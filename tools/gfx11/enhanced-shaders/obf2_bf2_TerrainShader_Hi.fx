@@ -165,6 +165,7 @@ float4 OBF2SunDirection;
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #if OBF2_REALISM
+#include "shaders/OpenBF2_GroundShadow.hlsli"
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #endif
@@ -978,20 +979,56 @@ struct Hi_VS2PS_SoftShadow
 {
 	Shared_VS2PS_DirectionalLightShadows Stock;
 	float4 OBF2Clip : TEXCOORD8;
+#if OBF2_REALISM
+	float2 OBF2Place : TEXCOORD6;
+	float3 Nrm : TEXCOORD7;
+#endif
 };
 Hi_VS2PS_SoftShadow Hi_VS_SoftShadow(Shared_APP2VS_Default indata)
 {
 	Hi_VS2PS_SoftShadow outdata;
 	outdata.Stock = Shared_VS_DirectionalLightShadows(indata);
 	outdata.OBF2Clip = outdata.Stock.Pos;
+#if OBF2_REALISM
+	outdata.OBF2Place = (indata.Pos0.xy * vScaleTransXZ.xy) + vScaleTransXZ.zw;
+	outdata.Nrm = indata.Normal * 2 - 1;
+#endif
 	return outdata;
 }
 vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 {
-	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
+#if OBF2_REALISM
+	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y);      // switch groundShadows
+	if (OBF2SoftShadowParams.x <= 0.0) return vec4(saturate(lightmap.z * vGIColor.rgb * 2) * 0.5, min(getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z, lightmap.y));       // as the stock pass
+#else
+	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
+#endif
 	float lit = OBF2_SoftShadow(ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
 	return vec4(saturate(lightmap.z * vGIColor.rgb * 2) * 0.5, min(lit, lightmap.y));       // as the stock pass: the darker one of baked and moving shadow
+}
+#endif
+
+#if OBF2_REALISM && OBF2_SM5
+// The first pass over the ground (light of the sky, and the sun with the baked shadows), with the ray traced shadows of the switch groundShadows.
+struct Hi_VS2PS_GroundShadow
+{
+	Shared_VS2PS_ZFillLightmap Stock;
+	float2 OBF2Place : TEXCOORD6;
+	float3 Nrm : TEXCOORD7;
+};
+Hi_VS2PS_GroundShadow Hi_VS_GroundShadow(Shared_APP2VS_Default indata)
+{
+	Hi_VS2PS_GroundShadow outdata;
+	outdata.Stock = Shared_VS_ZFillLightmap(indata);
+	outdata.OBF2Place = (indata.Pos0.xy * vScaleTransXZ.xy) + vScaleTransXZ.zw;
+	outdata.Nrm = indata.Normal * 2 - 1;
+	return outdata;
+}
+vec4 Hi_PS_GroundShadow(Hi_VS2PS_GroundShadow indata) : COLOR
+{
+	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
+	return vec4(lightmap.z * vGIColor.rgb, OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y));
 }
 #endif
 
@@ -1028,6 +1065,10 @@ technique Hi_Terrain
 		StencilFail			= KEEP;
 #endif
 
+#if OBF2_REALISM && OBF2_SM5
+		VertexShader = compile vs_1_1 Hi_VS_GroundShadow();
+		PixelShader = compile LOWPSMODEL Hi_PS_GroundShadow();
+#else
 		VertexShader = compile vs_1_1 Shared_VS_ZFillLightmap();
 
 		//tl: Using a 1.4 profile shortens this shader considerably (from 4 to 1
@@ -1041,6 +1082,7 @@ texld r1, t0
 mul r0.xyz, r1.z, c0
 +mov_sat r0.w, r1.y
 		};
+#endif
 	}
 	pass pointlight		//p1
 	{

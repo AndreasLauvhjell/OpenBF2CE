@@ -427,6 +427,100 @@ dx9rend::EngineTexture* pimpedSunShade(float values[8])
 
 namespace {
 
+struct GroundShadow
+{
+    dx9rend::EngineTexture* texture = 0;
+    std::string name;                   // level that was looked for, also when it has no file
+    float values[8] = {};
+} g_groundShadow;                       // draw thread only
+
+struct GroundShadowHead                 // the first 48 bytes of the file
+{
+    char magic[8];
+    std::int32_t width, height;
+    float lowX, lowZ, step, toSun[3], unused[2];
+};
+static_assert(sizeof(GroundShadowHead) == 48, "file format");
+
+// 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault.
+const char* readGroundShadow(const std::string& path, const Vec3& toGround, bool& found)
+{
+    ::renddx9abi::EngineStream stream;
+    found = stream.open(path, 2, 0, 0);
+    if (!found) return "no file";
+    GroundShadowHead head;
+    const int size = stream.getSize();
+    if (size < static_cast<int>(sizeof(head)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, "SUNGRD01", 8) != 0) return "not a ground shadow map";
+    if (head.width < 64 || head.height < 64 || head.width > 16384 || head.height > 16384) return "bad size";
+    if (static_cast<long long>(size) != 48LL + static_cast<long long>(head.width) * head.height) return "cut off";
+    for (const float v : { head.lowX, head.lowZ, head.step, head.toSun[0], head.toSun[1], head.toSun[2] }) if (!std::isfinite(v)) return "bad numbers";
+    if (head.step < 0.05f || head.step > 64.0f) return "bad numbers";
+    if (-(head.toSun[0] * toGround.x + head.toSun[1] * toGround.y + head.toSun[2] * toGround.z) < 0.995f) return "made for another sun";
+    int width = head.width, height = head.height;
+    std::vector<unsigned char> texels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    if (stream.read(texels.data(), static_cast<unsigned int>(texels.size())) != texels.size()) return "cut off";
+
+    unsigned int levels = 1;
+    for (int side = (std::max)(width, height); side > 1; side /= 2) ++levels;
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    g_groundShadow.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(width, height, D3DFMT_A8, levels, D3DUSAGE_DYNAMIC, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    IDirect3DTexture9* const target = g_groundShadow.texture ? static_cast<IDirect3DTexture9*>(g_groundShadow.texture->baseTexture) : 0;
+    if (!target) return "no texture";
+    for (unsigned int l = 0; l < levels; ++l)
+    {
+        D3DLOCKED_RECT rect;
+        if (FAILED(target->LockRect(l, &rect, 0, D3DLOCK_DISCARD))) return "no texture";
+        for (int z = 0; z < height; ++z)
+            std::memcpy(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(z) * rect.Pitch, &texels[static_cast<std::size_t>(z) * width], static_cast<std::size_t>(width));
+        target->UnlockRect(l);
+        // The next level in the same memory: each texel is the mean of four, and it is written in front of those that are still to be read.
+        const int nextWidth = (std::max)(width / 2, 1), nextHeight = (std::max)(height / 2, 1);
+        for (int z = 0; z < nextHeight; ++z)
+        {
+            const std::size_t row = static_cast<std::size_t>((std::min)(2 * z, height - 1)) * width, below = static_cast<std::size_t>((std::min)(2 * z + 1, height - 1)) * width;
+            for (int x = 0; x < nextWidth; ++x)
+            {
+                const int left = (std::min)(2 * x, width - 1), right = (std::min)(2 * x + 1, width - 1);
+                texels[static_cast<std::size_t>(z) * nextWidth + x] = static_cast<unsigned char>((texels[row + left] + texels[row + right] + texels[below + left] + texels[below + right] + 2) / 4);
+            }
+        }
+        width = nextWidth;
+        height = nextHeight;
+    }
+    const float values[8] = { head.lowX, head.lowZ, 1.0f / (head.step * static_cast<float>(head.width)), 1.0f / (head.step * static_cast<float>(head.height)), static_cast<float>(head.width), static_cast<float>(head.height), 1.0f, 0.0f };
+    std::memcpy(g_groundShadow.values, values, sizeof(values));
+    return 0;
+}
+
+} // namespace
+
+dx9rend::EngineTexture* pimpedGroundShadow(float values[8])
+{
+    std::memset(values, 0, 8 * sizeof(float));
+    Vec3 toGround;
+    if (::bf2gfx11::pimped::get().groundShadows.load(std::memory_order_relaxed) == 0 || pimpedTierRealism() == 0 || !level(toGround)) return 0;
+    if (g_groundShadow.name != g_level.name)
+    {
+        g_groundShadow.name = g_level.name;
+        if (g_groundShadow.texture) dx9rend::textureReleaseRef(g_groundShadow.texture);
+        const char* fault = 0;
+        for (const char* const place : { "objects/sunshade/", "common/sunshade/" })
+        {
+            bool found = false;
+            fault = readGroundShadow(place + g_level.name + ".sunground", toGround, found);
+            if (!fault || found) break;
+        }
+        if (fault && g_groundShadow.texture) dx9rend::textureReleaseRef(g_groundShadow.texture);
+        ::renddx9abi::logf("[pimped light] ground shadows of %s: %s", g_level.name.c_str(), fault ? fault : "read");
+    }
+    if (!g_groundShadow.texture) return 0;
+    std::memcpy(values, g_groundShadow.values, sizeof(g_groundShadow.values));
+    return g_groundShadow.texture;
+}
+
+namespace {
+
 struct BounceMap
 {
     dx9rend::EngineTexture* texture = 0;

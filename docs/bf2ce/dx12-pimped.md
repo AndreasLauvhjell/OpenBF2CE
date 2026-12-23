@@ -58,6 +58,7 @@ At start-up the environment variable `BF2_GFX_PIMPED_<NAME>=1` does the same, fo
 | `openbf2.gfx.pimped.realLightStrength` | 0 to 1 | 1 | `realLight 1` | 0.5 = half of the way from the original light |
 | `openbf2.gfx.pimped.realLightContrast` | 1 to 2.5 | 1.5 | `realLight 1` | From light to picture. Higher = darker shade. 1.0 = the plain eye, 1.8 = slide film |
 | `openbf2.gfx.pimped.skyDirection` | 0, 1 | 0 | 2026 realistic, `realLight 1` | NOT BUILT YET. The sky is not the same on all sides. Round the sun it is brighter, and what hides the sun hides a part of that too: shade is up to 17 % darker on a clear day. Low down it is whiter: walls and the sides of soldiers and vehicles get that colour. Open ground in the sun stays the same |
+| `openbf2.gfx.pimped.groundShadows` | 0, 1 | 0 | 2026 realistic, a `.sunground` file of the level, terrain quality above Low | NOT BUILT YET. Sharp sun shadows of houses and trees on the ground, on roads and in grass, ray traced beforehand. They replace the shadows in the light map of the game; the light on slopes stays. A level without the file does not change |
 | `openbf2.gfx.pimped.bounceLight` | 0, 1 | 0 | `realLight 1`, 2026 realistic, MSAA off | NOT BUILT YET. Light goes from one surface to the next: a sunny road lights the shaded wall beside it. Corners get a little darker. Grass, bushes, stones and boxes throw a short sun shadow (up to 2 m). Only things that are in the picture count. Takes the place of `ssao` |
 | `openbf2.gfx.pimped.bounceLightStrength` | 0 to 1 | 1 | `bounceLight 1` | how strong |
 | `openbf2.gfx.pimped.exposure` | 0, 1 | 0 | `realLight 1`, 2026 realistic | NOT BUILT YET. The eye gets used to the light: a dark shed becomes readable after about 3 seconds, and the street outside is too bright for a moment. Rooms are darker with it (4 % of the light of the sky at least, 10 % without it), because the eye makes up for it. Not with night vision, camera screens or while a scope is up |
@@ -124,6 +125,22 @@ Without this file the fog uses the shadow map of the level as before. NOT BUILT 
 | from 64 | two uint16 per texel, x first, the row with the lowest z first: share of the sun on the ground, height where the shade ends |
 
 A file is refused, with a line in the log, when its size is wrong or its sun stands more than 6 degrees from the sun of the level.
+
+### Ground shadow map of a level
+
+`groundShadows` with 2026 realistic reads `objects/sunshade/<level>.sunground` or `common/sunshade/<level>.sunground` from a mounted archive. `tools/gfx11/enhanced-shaders/pack-ground-shadow.py` makes it
+from the sun shadow maps above. NOT BUILT YET. All numbers are little endian:
+
+| Bytes | Content |
+| --- | --- |
+| 0 to 7 | `SUNGRD01` |
+| 8 to 15 | two int32: texels in x and in z, 64 to 16384 |
+| 16 to 27 | three float: lowest x and lowest z (corner of the first texel), metres per texel |
+| 28 to 39 | three float: direction to the sun (x, y, z), at most 6 degrees from the sun of the level |
+| 40 to 47 | not used |
+| from 48 | one byte per texel, x first, the row with the lowest z first: share of the sun that reaches the ground, 255 = all, mean over the texel, without the slope of the ground |
+
+Memory on the graphics card for a level of 2 km: 22 MB with texels of 0.5 m, 89 MB with 0.25 m.
 
 ### Bounce light of a level
 
