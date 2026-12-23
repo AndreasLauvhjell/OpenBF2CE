@@ -57,8 +57,11 @@ const float kOtherLift[4] = { 0.37f, 1.0f, 0.5f, 0.86f };                       
 const char* const kNight[] = { "devils_perch", "leviathan", "night_flight" };       // the numbers are for a sun: at night everything stays as it is
 const char kOther[] = "gulf_of_oman";   // for maps that the study does not know: a clear day
 
+std::atomic<unsigned int> g_levelNumber{ 0 };           // goes up when a level starts to load and when it is loaded: the next level can have its sun at the same address
+
 struct Level
 {
+    unsigned int number = 0;            // g_levelNumber at the last look
     const void* sky = 0;                // the sun of the level: another level has another one
     unsigned counter = 0;
     std::string name;
@@ -90,8 +93,10 @@ bool level(Vec3& toGround)
 {
     world::LightSource* const sun = g_LightManager ? g_LightManager->getSkyLight() : 0;
     if (!sun) return false;             // no level: getSunColor would read a null pointer
-    if (g_level.sky != sun || (++g_level.counter & 63u) == 0)
+    const unsigned int number = g_levelNumber.load(std::memory_order_acquire);
+    if (g_level.sky != sun || number != g_level.number || (++g_level.counter & 63u) == 0)
     {
+        g_level.number = number;
         const std::string name = levelName();
         if (g_level.sky != sun || name != g_level.name)
         {
@@ -286,6 +291,7 @@ struct GroundShade
     float sign[32] = {};
     float extent = 0.0f;
     unsigned int counter = 0;
+    unsigned int number = 0;            // g_levelNumber at the last look
     int failedSize = 0;
 } g_shade;                              // draw thread only
 std::atomic<const void*> g_mapOwner{ 0 };        // the light manager whose baked shadow map belongs to the present level, 0 = none yet
@@ -362,6 +368,7 @@ bool fillShade(const world::IHeightmapCluster& heights, dx9rend::EngineTexture* 
 void enhancedGroundShadeReady(bool ready)
 {
     g_mapOwner.store(ready ? static_cast<const void*>(g_LightManager) : 0, std::memory_order_release);
+    g_levelNumber.fetch_add(1, std::memory_order_acq_rel);
 }
 
 dx9rend::EngineTexture* enhancedGroundShade(float& extent)
@@ -369,7 +376,8 @@ dx9rend::EngineTexture* enhancedGroundShade(float& extent)
     extent = 0.0f;
     const void* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;
     if (!sky || g_mapOwner.load(std::memory_order_acquire) != static_cast<const void*>(g_LightManager)) return 0;      // the light manager reads its map without a check
-    const bool look = !g_shade.texture || sky != g_shade.sky || (++g_shade.counter & 63u) == 0;
+    const unsigned int number = g_levelNumber.load(std::memory_order_acquire);
+    const bool look = !g_shade.texture || sky != g_shade.sky || number != g_shade.number || (++g_shade.counter & 63u) == 0;
     if (look)
     {
         const world::IHeightmapCluster* const heights = cluster();
@@ -399,6 +407,7 @@ dx9rend::EngineTexture* enhancedGroundShade(float& extent)
             g_shade.extent = static_cast<float>(size);
         }
         g_shade.sky = sky;
+        g_shade.number = number;
     }
     extent = g_shade.extent;
     return g_shade.texture;
@@ -416,13 +425,15 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
     // [CHOSEN] Levels at the open sea. The others have lakes, rivers and harbours: a thin line of foam only.
     static const char* const kSea[] = { "wake_island_2007", "operation_clean_sweep", "gulf_of_oman", "sharqi_peninsula" };
     static const void* seenSky = 0;                          // draw thread only
-    static unsigned int counter = 0;
+    static unsigned int counter = 0, seenNumber = 0;
     static bool sea = false;
     const void* const sky = g_LightManager->getSkyLight();   // enhancedGroundShade gives no map without a light manager
-    if (sky != seenSky || (++counter & 63u) == 0)            // the next level can have its sky at the same address
+    const unsigned int number = g_levelNumber.load(std::memory_order_acquire);
+    if (sky != seenSky || number != seenNumber || (++counter & 63u) == 0)
     {
         const std::string name = levelName();
         seenSky = sky;
+        seenNumber = number;
         sea = false;
         for (const char* const level : kSea) if (name == level) sea = true;
     }
