@@ -135,6 +135,20 @@ float greenOfLevel(float height)
     return std::pow((std::min)((std::max)(more, 1.0f), 1.12f), 2.2f / contrast);
 }
 
+// [CHOSEN] The same for yellow light (Karkand: 40 % less blue than red and green on open ground). Its ground is painted violet to make up for it. 0 = the ground stays as it is, 0.16 on Karkand, 0.05 on Mashtuur
+// City. It is a third of the way in the picture and not all of it, because the ground is meant to look warm there. Only the ground and the roads get it: walls and things are the same on all levels.
+float violetOfLevel(float height)
+{
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain) return 0.0f;
+    Vec3 sun, sky;
+    terrain->getSunColor(&sun);
+    terrain->getGIColorTimes2(&sky);
+    const float red = 0.75f * sun.x * height + sky.x, green = 0.75f * sun.y * height + sky.y, blue = 0.75f * sun.z * height + sky.z;
+    if (!(red > 0.05f && green > 0.05f && blue > 0.05f)) return 0.0f;
+    return 1.0f - std::pow((std::min)((std::max)(blue / std::sqrt(red * green), 0.3f), 1.0f), 0.35f);
+}
+
 // [CHOSEN] White balance, as eyes and cameras have it. The numbers of the study leave open sunny ground with 14 % more red than green. The textures of the game were painted for a sun that is a little
 // green, so ground and concrete got pink. With this gain open ground in the sun is nearly white, only a little yellow, and the shade is bluer. The brightness of open ground stays.
 void whiteBalance(const float* v, float height, float gain[3])
@@ -221,6 +235,7 @@ bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
     out[18] = enhancedCrownPacked() ? 1.0f : 0.0f;
     out[19] = (std::min)((std::max)(on.skyShine.load(std::memory_order_relaxed), 0.0f), 2.0f);      // OpenBF2_SkyShine.hlsli
     out[20] = g_level.lift[1]; out[21] = g_level.lift[2]; out[22] = g_level.lift[3];
+    out[23] = violetOfLevel(out[7]);
     return out[3] > 0.0f;
 }
 

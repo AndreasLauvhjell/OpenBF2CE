@@ -14,7 +14,7 @@
 //       w   free
 //   [3] rgb = sky for a face that looks to the side   w = 1 when skyDirection is on
 //   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)      y, z see OpenBF2_Crown.hlsli      w = strength of skyShine
-//   [5] x   = blue of the light maps on an open roof      y, z = blue on the ground where no sky is seen, and in the open      w free
+//   [5] x   = blue of the light maps on an open roof      y, z = blue on the ground where no sky is seen, and in the open      w = violet in the paint of the ground, see OBF2_RealGround
 //   [6] xyz = direction to the sun                     w = how clear the sky is (skyDirection, 0 = off or clouds), see obf2SkyThere
 #ifndef OBF2_REALLIGHT_HLSLI
 #define OBF2_REALLIGHT_HLSLI
@@ -129,7 +129,10 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	float x = obf2BakedOpen(sky, OBF2RealLight[5].y, OBF2RealLight[5].z);
 	float real = 0.132 + 0.575 * pow(max(x, 1e-4), 0.6) + 0.293 * pow(max(x, 1e-4), 8.0);
 	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.026 * OBF2RealLight[1].w * saturate(4.0 - 4.0 * x) * (1.0 - obf2Around.w));
-	return OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
+	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
+	// On levels with yellow light (Karkand) the ground is painted more violet than it is meant to look. In white light gravel and asphalt were violet. This takes a part of that out, by the light of the level.
+	float less = OBF2RealLight[5].w * OBF2RealLight[0].w;
+	return light * (float3(1.0, 1.0, 1.0 - less) / (1.0 - 0.114 * less));
 }
 
 // Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
