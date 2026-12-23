@@ -13,7 +13,7 @@
 //       y   = contrast / 2.2 (realLightContrast)      z = part of the sunlight that the ground throws back
 //       w   = part of the light of the sky that comes from close to the sun (skyDirection, 0 = off)
 //   [3] rgb = sky for a face that looks to the side   w = 1 when skyDirection is on
-//   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)
+//   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)      y, z see OpenBF2_Crown.hlsli      w = strength of skyShine
 #ifndef OBF2_REALLIGHT_HLSLI
 #define OBF2_REALLIGHT_HLSLI
 
@@ -22,6 +22,8 @@ static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the
 
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
+static float3 obf2Shine = float3(0.0, 0.0, 0.0);            // sky that shows in the surface at a flat angle (OpenBF2_SkyShine.hlsli) ...
+static float3 obf2ShineOn = float3(1.0, 1.0, 1.0);          // ... and the colour that this light will be multiplied with
 
 // The bumps of a wall (normal map). sun and stock light as they would be here on the flat wall; a sun below 0 = no bumps. See obf2BumpGain.
 static float obf2FlatSun = -1.0;
@@ -68,6 +70,10 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 		float flatLight = obf2Lum(OBF2RealLight[0].rgb) * obf2FlatSun + obf2Lum(OBF2RealLight[1].rgb) * ring * min(obf2FlatSun / max(OBF2RealLight[1].w, 1e-3), 2.0) + obf2Lum(around);
 		shown *= obf2BumpGain(obf2Lum(stock), obf2Lum(light), flatLight);
 	}
+#ifdef OBF2_SKYSHINE
+	// The shine does not take the colour of the texture, so it counts more on a dark one. A texture in the picture is the power 1/2.2 of the real colour.
+	shown *= pow(1.0 + obf2Shine / (pow(clamp(obf2ShineOn * obf2Lum(open), 0.25, 1.0), 2.2) * max(light, 0.05)), OBF2RealLight[2].y);
+#endif
 	return lerp(stock, shown, OBF2RealLight[0].w);
 }
 

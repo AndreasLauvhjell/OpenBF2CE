@@ -51,8 +51,10 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #endif
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
+#define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_SkyShine.hlsli"
 float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/PimpedTextures.cpp)
 static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif
@@ -732,6 +734,14 @@ psStaticMesh(VS_OUT indata) : COLOR
 	#if OBF2_PARALLAX && OBF2_REALISM
 		if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) obf2Bumps = 0.0;      // the height map gives the depth: no stronger bumps and no dark slopes on top
 	#endif
+	#if _DETAIL_ || _PARALLAXDETAIL_
+		obf2Surf = OBF2_ReadSurface(indata.Interpolated[__TEXDETAIL_INTER].xy, compNormals);
+	#else
+		obf2Surf = OBF2_ReadSurface(indata.Interpolated[__TEXBASE_INTER].xy, compNormals);
+	#endif
+	#if OBF2_REALISM
+		OBF2_WallShine(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Surf, lightmap.b, 2.0 * FinalColor.rgb);      // switch skyShine
+	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);
 #else
@@ -747,11 +757,6 @@ psStaticMesh(VS_OUT indata) : COLOR
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		vec3 obf2Albedo = FinalColor.rgb;
-	#if _DETAIL_ || _PARALLAXDETAIL_
-		obf2Surf = OBF2_ReadSurface(indata.Interpolated[__TEXDETAIL_INTER].xy, compNormals);
-	#else
-		obf2Surf = OBF2_ReadSurface(indata.Interpolated[__TEXBASE_INTER].xy, compNormals);
-	#endif
 #endif
 		FinalColor.rgb *= 2 * diffuse;
 		
@@ -813,6 +818,9 @@ psStaticMesh(VS_OUT indata) : COLOR
 #endif
 		#endif
 
+#if OBF2_REALISM && OBF2_SM5
+		OBF2_WallShine(indata.OBF2Clip, -1.0, obf2Surf, lightmap.b, 2.0 * FinalColor.rgb);      // switch skyShine
+#endif
 		vec3 diffuse = getDiffuseVertexLighting(lightmap, indata);
 
 		#ifdef	SHADOW_CHANNEL		

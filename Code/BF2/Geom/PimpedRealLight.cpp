@@ -201,6 +201,7 @@ bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
     // Shade inside the crowns of trees (OpenBF2_Crown.hlsli): strength, and 1 = the far trees carry it in their shadow value.
     out[17] = (std::min)((std::max)(on.crownShade.load(std::memory_order_relaxed), 0.0f), 1.0f);
     out[18] = pimpedCrownPacked() ? 1.0f : 0.0f;
+    out[19] = (std::min)((std::max)(on.skyShine.load(std::memory_order_relaxed), 0.0f), 2.0f);      // OpenBF2_SkyShine.hlsli
     return out[3] > 0.0f;
 }
 

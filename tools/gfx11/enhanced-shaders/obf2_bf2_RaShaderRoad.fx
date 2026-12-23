@@ -11,8 +11,10 @@ int OBF2_Active_bf2_RaShaderRoad = OBF2_TIER;   // proof marker, read by the ren
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
+#define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_SkyShine.hlsli"
 vec4	OBF2GroundSky;     // light of the sky on open ground in the original game (Geom/PimpedTextures.cpp); the engine gives these shaders only the sun
 #endif
  
@@ -156,6 +158,7 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	float4 light = ((accumlights.w * float4(TerrainSunColor,1)*2) + accumlights)*2;
 #if OBF2_REALISM && OBF2_SM5
 	OBF2_UseBounceMap(VsOut.OBF2Clip, float3(0.0, 1.0, 0.0));
+	OBF2_RoadShine(VsOut.OBF2Clip, accumlights.rgb, OBF2GroundSky.rgb, 2.0 * color.rgb);      // switch skyShine
 	light.rgb = 2 * OBF2_RealGround(light.rgb * 0.5, accumlights.w, accumlights.rgb, TerrainSunColor, OBF2GroundSky.rgb);      // switch realLight, as the ground
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
