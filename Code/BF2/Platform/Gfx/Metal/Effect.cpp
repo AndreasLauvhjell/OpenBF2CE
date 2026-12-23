@@ -1194,6 +1194,10 @@ public:
     HRESULT STDMETHODCALLTYPE SetTexture(D3DXHANDLE h, IDirect3DBaseTexture9* t) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetTexture")) return D3DERR_INVALIDCALL;
         const auto p = parameter(h);
+        // [CHOSEN, not recovered] The same texture again: nothing to store (a new owner would AddRef and Release the same object and allocate a control block for it); the answer is the one the full path gives.
+        void* current = nullptr;
+        if (!live().runtime.getTextureRaw(p, current)) return D3DERR_INVALIDCALL;
+        if (current == static_cast<void*>(t)) return result(true, true);
         std::shared_ptr<void> previous;
         if (!live().runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
         std::shared_ptr<void> owner;
@@ -1920,8 +1924,9 @@ public:
 #endif
         live().begun = true; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
-        ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
-        bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
+        // [CHOSEN, not recovered] a map lookup by string and a string copy per Begin only when somebody reads them: the per-technique count is a PERF line, the technique name is for the diag dumps
+        if (bf2d9::perfOn()) ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
+        if (bf2d9::diagEnabled()) bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
         {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
             static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;
             if (trace) std::fprintf(stderr, "[TEMP dx trace] %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str());

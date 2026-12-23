@@ -92,6 +92,7 @@ public:
     // structs use D3DX's packed member layout (a float3 is 12 bytes) and bools store 0/1.
     // The shared owner is supplied by G4; a raw D3D texture pointer is never truncated into FX2 words.
     bool setTexture(Handle,std::shared_ptr<void>); bool getTexture(Handle,std::shared_ptr<void>&) const;
+    bool getTextureRaw(Handle,void*&) const;   // the stored pointer only: no reference-count change, no copy of the owner (the effect holds the reference)
     // skip (optional): one byte per pass state; a non-zero byte means the caller already applied that state (M10 flat pass block).
     bool applyPass(uint32_t technique,uint32_t pass,Callbacks&,const std::vector<uint8_t>* skip=nullptr) const;
     Value evaluate(const Value&) const;

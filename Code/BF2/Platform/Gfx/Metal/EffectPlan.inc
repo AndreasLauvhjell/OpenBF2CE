@@ -267,9 +267,9 @@
 
     void planSamplerRun(const PlanSampler& p, bool commit) {
         static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
-        std::shared_ptr<void> tex;
-        if (p.hasHandle) live().runtime.getTexture(p.texture, tex);
-        if (p.hasTexture && !(keepNull && !tex)) texture(p.index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
+        void* tex = nullptr;   // the pointer only: the effect holds the reference for the whole call (no reference-count pair per sampler per draw)
+        if (p.hasHandle) live().runtime.getTextureRaw(p.texture, tex);
+        if (p.hasTexture && !(keepNull && !tex)) texture(p.index, static_cast<IDirect3DBaseTexture9*>(tex));
         if (!commit) for (const auto& s : p.states) samplerState(p.index, s.first, s.second);
     }
 

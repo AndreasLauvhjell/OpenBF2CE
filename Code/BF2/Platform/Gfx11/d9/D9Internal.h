@@ -159,6 +159,7 @@ PerfStats& perfStats();
 // [TEMP] BF2_DX_BLACKWATCH: one line per draw of the frame being built (slot 0) and of the one before (slot 1)
 std::vector<std::string>& diagDraws(int slot);
 bool diagEnabled();
+bool perfOn();   // BF2_DX_PERF is on (and not BF2_DX_NOPERF): the counters that cost per draw run
 std::string& diagTechnique(); // [TEMP] technique of the last effect Begin (this thread)
 unsigned& diagDrawIndex(); // [TEMP bisect] draws seen so far in this frame (reset at Present)
 unsigned long long perfNow();

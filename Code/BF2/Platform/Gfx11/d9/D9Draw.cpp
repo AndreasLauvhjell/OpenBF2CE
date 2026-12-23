@@ -480,6 +480,12 @@ bool Device::chunkDue()
     return due && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed);
 }
 
+bool perfOn()
+{
+    static const bool on = std::getenv("BF2_DX_PERF") != nullptr && std::getenv("BF2_DX_NOPERF") == nullptr;   // the same test as perfNow()
+    return on;
+}
+
 unsigned long long perfNow()
 {
     // [CHOSEN, not recovered] 2026-12-23: the counters are OFF by default (about 11 000 clock reads per frame cost 0.4 ms on the draw thread, 20 % of it). BF2_DX_PERF=1 turns the

@@ -216,7 +216,7 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             for(size_t i=0;i<n;++i) {
                 const size_t e=first+i/per,rc=i%per;
                 const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
-                uint32_t w;std::memcpy(&w,p+i*4,4);dst[slot]=word(number(w,type),t.type);
+                uint32_t w;std::memcpy(&w,p+i*4,4);dst[slot]=(type==t.type && type!=Bool)?w:word(number(w,type),t.type);   // Float to Float, Int to Int: the word as it is, no trip through double (a Bool is made 0 or 1)
             }
             return true;
         }
@@ -267,32 +267,35 @@ bool Runtime::setVector(Handle h,const std::array<float,4>& v) {
 bool Runtime::getVector(Handle h,std::array<float,4>& v) const {
     auto t=viewShape(h);if(!value(h) || t.rows!=1 || t.columns>4) return false;v={};return getNumeric(h,Float,v.data(),t.columns);
 }
+// [CHOSEN, not recovered] The packed copy of a vector or matrix array lives on the stack up to 64 floats (one matrix, one vector, a few of them) and in one heap block above:
+// the std::vector that grew by push_back made about 8 heap blocks for one SetMatrix.
+namespace { struct PackBuf { float small[64]; std::vector<float> big; float* data; size_t size; explicit PackBuf(size_t n):size(n){ if(n<=64) data=small; else {big.resize(n); data=big.data();} } }; }
 bool Runtime::setVectorArray(Handle h,const float* p,size_t n) {
     auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
-    std::vector<float> packed;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.push_back(p[i*4+c]);
-    return setNumeric(h,Float,packed.data(),packed.size());
+    PackBuf packed(n*t.columns);size_t at=0;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.data[at++]=p[i*4+c];
+    return setNumeric(h,Float,packed.data,packed.size);
 }
 bool Runtime::getVectorArray(Handle h,float* p,size_t n) const {
     auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
-    std::vector<float> packed(n*t.columns);if(!getNumeric(h,Float,packed.data(),packed.size()))return false;
-    std::fill(p,p+n*4,0);for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)p[i*4+c]=packed[i*t.columns+c];return true;
+    PackBuf packed(n*t.columns);if(!getNumeric(h,Float,packed.data,packed.size))return false;
+    std::fill(p,p+n*4,0);for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)p[i*4+c]=packed.data[i*t.columns+c];return true;
 }
 bool Runtime::setMatrix(Handle h,const float* m,bool transpose) {return setMatrixArray(h,m,1,transpose);}
 bool Runtime::getMatrix(Handle h,float* m,bool transpose) const {return getMatrixArray(h,m,1,transpose);}
 bool Runtime::setMatrixArray(Handle h,const float* m,size_t n,bool transpose) {
     auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
-    std::vector<float> packed;for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
-        packed.push_back(m[e*16+(transpose?c*4+r:r*4+c)]);
-    return setNumeric(h,Float,packed.data(),packed.size());
+    PackBuf packed(n*t.rows*t.columns);size_t at=0;for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
+        packed.data[at++]=m[e*16+(transpose?c*4+r:r*4+c)];
+    return setNumeric(h,Float,packed.data,packed.size);
 }
 bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
     auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
-    std::vector<float> packed(n*t.rows*t.columns);if(!getNumeric(h,Float,packed.data(),packed.size()))return false;
+    PackBuf packed(n*t.rows*t.columns);if(!getNumeric(h,Float,packed.data,packed.size))return false;
     std::fill(m,m+n*16,0);size_t i=0;
     for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
-        m[e*16+(transpose?c*4+r:r*4+c)]=packed[i++];return true;
+        m[e*16+(transpose?c*4+r:r*4+c)]=packed.data[i++];return true;
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
     auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
@@ -311,6 +314,10 @@ bool Runtime::setTexture(Handle h,std::shared_ptr<void> ptr) {
 }
 bool Runtime::getTexture(Handle h,std::shared_ptr<void>& ptr) const {
     auto* v=value(h);if(!v || !texture(v->type))return false;ptr=textures_[h.parameter][h.element==UINT32_MAX?0:h.element];return true;
+}
+
+bool Runtime::getTextureRaw(Handle h,void*& ptr) const {
+    auto* v=value(h);if(!v || !texture(v->type))return false;ptr=textures_[h.parameter][h.element==UINT32_MAX?0:h.element].get();return true;
 }
 
 static void markKnown(uint32_t set,size_t first,size_t extent,Registers& regs);
