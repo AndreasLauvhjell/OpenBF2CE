@@ -90,6 +90,7 @@ struct Slice                                       // the work of one frame
     unsigned int      range = 0;                   // index in kRange
     unsigned int      size = 0;                    // texels on a side
     bool              first = false, last = false;
+    unsigned int      frames = 0;                  // of this picture until now, for the log
     Place             place;
     std::vector<Draw> draws;
 };
@@ -114,6 +115,7 @@ struct Walk                                        // game thread only
     int               patch = -1;                  // -1 = the objects of the level, then the trees and bushes of the overgrowth, one square of the level after the other
     std::size_t       plant = 0;                   // the next one in that square
     bool              first = true;
+    unsigned int      frames = 0;                  // that have worked on this picture
 } g_walk;
 
 double dot(const double* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -354,6 +356,7 @@ void pimpedSunMapFrame()
             g_walk.name.clear();
             g_walk.mesh = 0;
             g_walk.patch = -1;
+            g_walk.frames = 0;
         }
         if (!g_walk.on) return;
         g_busy.store(true, std::memory_order_relaxed);
@@ -361,6 +364,7 @@ void pimpedSunMapFrame()
     Slice slice;
     slice.draws.reserve(kDraws + 16);
     slice.last = walkOn(slice.draws);
+    slice.frames = ++g_walk.frames;
     if (slice.last) g_walk.on = false;
     if (slice.draws.empty() && !slice.last && !g_walk.first) return;
     slice.picture = g_walk.picture;
@@ -398,7 +402,7 @@ struct Picture                                     // draw thread only
     Place                   targetPlace;
     bool                    ready[kRanges] = { false, false };
     Place                   place[kRanges];
-    unsigned int            made = 0;
+    unsigned int            most[kRanges] = { 0, 0 };                          // draws of the largest picture in the log
 } g_picture;
 
 void takeForget()                                  // draw thread, holds g_mutex. Not later than the first work that came after it
@@ -552,7 +556,11 @@ void pimpedSunMapDraw()
         g_picture.targetPlace = slice.place;
         g_picture.complete = true;
         g_picture.drawing = 0;
-        if (g_picture.made++ < kRanges) ::renddx9abi::logf("[pimped light] sun map: the first picture of %.0f m is ready, %u draws", 2.0 * kRange[slice.range].half, g_picture.draws);
+        if (g_picture.draws > g_picture.most[slice.range] * 5 / 4)             // the first picture, and later ones that are clearly larger
+        {
+            g_picture.most[slice.range] = g_picture.draws;
+            ::renddx9abi::logf("[pimped light] sun map: a picture of %.0f m is ready, %u draws in %u frames", 2.0 * kRange[slice.range].half, g_picture.draws, slice.frames);
+        }
     }
     dx9rend::stateManagerPop();
     dx9rend::stateManagerSetRenderTarget(0, target);
