@@ -43,7 +43,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.lightFadeMeters` | 0 or metres | 0 | `manyLights 1` | lights fade out at this distance; 0 = no fade |
 | `openbf2.gfx.enhanced.shadowOvergrowth` | 0, 1 | 0 | tier 2015+ | trees get the moving sun shadow |
 | `openbf2.gfx.enhanced.bloom` | 0, 1 | 0 | tier 2015+ | bright spots glow a little |
-| `openbf2.gfx.enhanced.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+ |
+| `openbf2.gfx.enhanced.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+; at 2026 a mild tone: light parts warmer, dark parts cooler (NOT RUN YET) |
 | `openbf2.gfx.enhanced.heatHaze` | 0, 1 | 0 | tier 2015+ | hot air over explosions and fires |
 | `openbf2.gfx.enhanced.shockwave` | 0, 1 | 0 | tier 2020+ | a ring that bends the picture after a large explosion |
 | `openbf2.gfx.enhanced.mirror` | 0, 1 | 0 | tier 2020+; houses also `manyLights 1` | shiny vehicles, windows and metal show the surroundings more clearly |

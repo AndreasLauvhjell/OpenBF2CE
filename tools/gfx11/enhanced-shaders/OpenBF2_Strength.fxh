@@ -247,6 +247,10 @@
 #define OBF2_CLARITY             OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.14  )   // local contrast: difference to the average of the surroundings
 #define OBF2_CLARITY_RADIUS      0.030                                             // size of the surroundings, in picture heights (32 pixels at 1080): shapes, not grain
 #define OBF2_CLARITY_LIMIT       0.030                                             // most that local contrast may change a pixel (0..1), against bright edges around dark objects
+// Colour of the finished picture (part of postPolish), one tone for all maps. Both parts are 0 in black and white. OBF2_GRADE_TINT 0 and OBF2_GRADE_CONTRAST 0 = no change
+#define OBF2_GRADE_TINT          OBF2_PICK(  0.0,   0.0,   0.0,   0.0,   OBF2_REAL(0.012, 0.030)  )   // light parts warmer, dark parts cooler, never brighter: the brightness of the tint is 0. faithful: about 1/255
+#define OBF2_GRADE_CONTRAST      OBF2_PICK(  0.0,   0.0,   0.0,   0.0,   OBF2_REAL(0.0,   0.10 )  )   // light parts lighter, dark parts darker by half as much, so nobody vanishes in the shade
+#define OBF2_GRADE_MIDDLE        0.42                                              // brightness that stays as it is
 
 // ---- pixel shader profiles of the overrides ----
 // The DX11/DX12 layer compiles every profile as shader model 5. From 2026-12-22 on it refuses HLSL text under ps_1_x when the compiler of Direct3D 9 would refuse it, and our versions are far

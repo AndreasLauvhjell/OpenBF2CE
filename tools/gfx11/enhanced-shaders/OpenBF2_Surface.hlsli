@@ -5,7 +5,7 @@
 // directions, is about its peak times a2 (a2 = roughness to the power of 4), so the peak is scaled by a2 of the old shape divided by a2 of the new one.
 // The gloss picture of the artists still says HOW MUCH shines and where. Metal shines in its own colour, and does not get stronger at flat angles, since it is strong already.
 //
-// Safe without data: roughness 0 = "not known" keeps the shape of the old highlight, and metal 0 keeps its colour. Both are the default, and then every pixel is as without the switch.
+// Safe without data: roughness 0 = "not known" keeps the shape of the old highlight, and metal 0 keeps its colour. Then a pixel is as without the switch, except that bumps smaller than a pixel make the highlight wider and weaker (NOT RUN YET).
 //
 // Constants and texture (one set per material; who sets them: note 21):
 //   OBF2SurfaceParams : per view.     x = 1 when the switch is on, y = roughness 0.05..1 (0 = not known), z = metal 0..1: values from the console, for tests. They win over the table
@@ -19,12 +19,12 @@ float4 OBF2SurfaceRow;
 texture OBF2SurfaceMap;
 sampler OBF2SurfaceMapSampler = sampler_state { Texture = (OBF2SurfaceMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
 
-struct OBF2Surface { float a2; float metal; };      // a2 = roughness to the power of 4, 0 = as the old highlight
+struct OBF2Surface { float a2; float metal; float turn; };      // a2 = roughness to the power of 4, 0 = as the old highlight. turn = what bumps smaller than a pixel add to a2
 
 // uv = coordinates of the map. n = normal of the pixel, in any space.
 OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
 {
-	OBF2Surface s; s.a2 = 0.0; s.metal = 0.0;
+	OBF2Surface s; s.a2 = 0.0; s.metal = 0.0; s.turn = 0.0;
 	if (OBF2SurfaceParams.x < 0.5) return s;
 	bool byHand = OBF2SurfaceParams.y > 0.0 || OBF2SurfaceParams.z > 0.0;
 	float2 rm = byHand ? OBF2SurfaceParams.yz : OBF2SurfaceRow.xy;
@@ -32,17 +32,18 @@ OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
 	float3 nx = ddx(n), ny = ddy(n);
 	[branch] if (!byHand && OBF2SurfaceRow.z > 0.5) rm = tex2Dgrad(OBF2SurfaceMapSampler, uv, dx, dy).rg;
 	s.metal = saturate(rm.y);
+	// Bumps that turn within one pixel make the surface rougher for the eye. Without this, smooth walls sparkle at a distance. It holds for a surface without a known roughness too.
+	s.turn = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18);
 	if (rm.x < 0.01) return s;
 	float r = clamp(rm.x, OBF2_SURFACE_SMOOTHEST, 1.0);
-	// Bumps that turn within one pixel make the surface rougher for the eye. Without this, smooth walls sparkle at a distance.
-	s.a2 = min(r * r * r * r + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18), 1.0);
+	s.a2 = min(r * r * r * r + s.turn, 1.0);
 	return s;
 }
 
 // The highlight, 1 at the peak of the old shape. nh = normal . half vector, oldA2 = a2 of the shape that the shader had before.
 float OBF2_SurfaceLobe(float nh, float oldA2, OBF2Surface s)
 {
-	float a2 = s.a2 > 0.0 ? s.a2 : oldA2;
+	float a2 = s.a2 > 0.0 ? s.a2 : min(oldA2 + s.turn, 1.0);
 	float d = nh * nh * (a2 - 1.0) + 1.0;
 	return min(oldA2 / a2, OBF2_SURFACE_PEAK) * a2 * a2 / (d * d);
 }

@@ -6,7 +6,8 @@
 //  3. tier 2020+: local contrast ("clarity"): the difference of a pixel to the average of its surroundings (12 reads in two rings) grows. The differences of a picture
 //     to its own local average sum to about 0, so the average brightness stays; the limit keeps bright edges off dark objects in front of the sky.
 //  4. tier 2020+: smooth edges (obf2SmoothEdge); the HUD is drawn later and keeps its sharp text.
-// No tone curve: the retail brightness is the anchor, an identity curve is not written. No depth and no float target needed.
+//  5. tier 2026: one mild tone for the whole picture (obf2Grade): light parts warmer, dark parts cooler; 2026 realistic also gets a little contrast. NOT RUN YET.
+//     2026 faithful keeps the brightness of every pixel. No depth and no float target needed.
 // Constants are found by SEMANTIC like the retail post effect's.
 // Strengths: OpenBF2_Strength.fxh.
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -74,6 +75,18 @@ float3 obf2SmoothEdge(float2 uv, float2 px, float3 c)
 }
 #endif
 
+#if OBF2_TIER >= 2026 && OBF2_SM5
+// One tone for the whole picture, own formula. The tint has the brightness 0 (0.299 * 1 - 0.587 * 0.3152 - 0.114 * 1 = 0), so light and dark do not change through it.
+float3 obf2Grade(float3 c)
+{
+	c = saturate(c);
+	float own = dot(c, float3(0.299, 0.587, 0.114));
+	float from = (own - OBF2_GRADE_MIDDLE) * 4.0 * own * (1.0 - own);     // 0 in black, in the middle and in white
+	c *= 1.0 + from * (from > 0.0 ? OBF2_GRADE_CONTRAST : 0.5 * OBF2_GRADE_CONTRAST) / max(own, 0.02);
+	return c + float3(1.0, -0.3152, -1.0) * (2.0 * OBF2_GRADE_TINT * from);
+}
+#endif
+
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 
 VS_OUT polishVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
@@ -103,6 +116,9 @@ float4 polishPS(VS_OUT i) : COLOR
 		[branch] if (PolishParams.z < 0.5)
 		col *= 1.0 + obf2Clarity(i.Tex, px, c) / own;                     // scales the colour, so hue and saturation stay
 	}
+#endif
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	col = obf2Grade(col);
 #endif
 	float h = frac(sin(dot(floor(i.Tex / px), float2(12.9898, 78.233))) * 43758.5453);
 	col += (h - 0.5) * (1.0 / 255.0);
