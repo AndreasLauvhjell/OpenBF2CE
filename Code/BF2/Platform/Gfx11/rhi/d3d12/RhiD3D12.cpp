@@ -10,6 +10,7 @@
 #include "../RhiCommandStream.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
+#include "../../SelfCheck.h"
 #include <d3d12.h>
 #include <d3d12sdklayers.h>
 #include <dxgi1_5.h>
@@ -394,6 +395,10 @@ private:
     uint32_t samplerUsed_ = 0;
     std::map<std::array<uint64_t, MaxTextures>, uint32_t> samplerTables_;   // one key per distinct set of samplers (no heap key)
     bool heapsChanged_ = true;
+    // [CHOSEN, not recovered] BF2_DX12_VIEWCACHE=1|2 (off by default): a texture table with the same list of source descriptors as an earlier one of this frame and heap is not copied again, the earlier slice is bound.
+    // The key is the list itself (compared word for word, the hash only picks the entry), the slice stays valid until the frame ends. =2 counts the hits and the hash matches that differ.
+    struct ViewCacheEntry { uint64_t stamp = 0; D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize] = {}; D3D12_GPU_DESCRIPTOR_HANDLE out = {}; };
+    ViewCacheEntry viewCache_[128];
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
     ComPtr<ID3D12Resource> occlusionData_, timestampData_;
@@ -1186,11 +1191,6 @@ bool D3D12Device::newSamplerHeap()
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
 {
     Frame& f = frames_[frameNumber_ % FramesInFlight];
-    ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
-    D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
-    D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
-    to.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
-    out.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
     // One CopyDescriptors call for the whole table (one destination range, TableSize single sources) instead of TableSize calls.
     D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize];
     UINT sourceSizes[TableSize];
@@ -1199,9 +1199,33 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
         sources[i] = t && t->view.ptr ? t->view : nullView_;
         sourceSizes[i] = 1;
     }
+    static const int cacheMode = [] { const char* e = std::getenv("BF2_DX12_VIEWCACHE"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("VIEWCACHE"); return v; }();
+    ViewCacheEntry* cacheEntry = nullptr;
+    uint64_t cacheStamp = 0;
+    if (cacheMode) {
+        cacheStamp = ((static_cast<uint64_t>(frameNumber_) << 8) | (f.viewHeap & 0xFFu)) + 1;
+        uint64_t hash = 1469598103934665603ull;
+        for (uint32_t i = 0; i < TableSize; ++i) hash = (hash ^ static_cast<uint64_t>(sources[i].ptr)) * 1099511628211ull;
+        cacheEntry = &viewCache_[(hash ^ (hash >> 29)) & 127];
+        if (cacheEntry->stamp == cacheStamp) {
+            const bool same = std::memcmp(cacheEntry->sources, sources, sizeof sources) == 0;
+            if (cacheMode == 2) { static bf2selfcheck::Counter& check = bf2selfcheck::get("VIEWCACHE"); check.note(!same); }
+            if (same) return cacheEntry->out;
+        }
+    }
+    ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
+    D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
+    D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
+    to.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
+    out.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
     const UINT destinationSize = TableSize;
     device_->CopyDescriptors(1, &to, &destinationSize, TableSize, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     f.viewUsed += TableSize;
+    if (cacheEntry) {
+        cacheEntry->stamp = cacheStamp;
+        std::memcpy(cacheEntry->sources, sources, sizeof sources);
+        cacheEntry->out = out;
+    }
     return out;
 }
 
