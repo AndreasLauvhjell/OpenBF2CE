@@ -3074,7 +3074,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 skyDome()->drawFlare(1);
             }
-            pimpedJitterEnd();
+            pimpedJitterPause();                         // dx12-pimped: temporalAA
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
@@ -3085,9 +3085,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                pimpedDrawTemporal();                    // dx12-pimped: smooth edges over time
                 pimpedDrawDepthOfField();
+                pimpedKeepWorldDepth();                  // dx12-pimped: temporalAA
             }
+            pimpedJitterResume();
 
             if (m_clearDepthBeforeFirstPerson)
             {
@@ -3114,6 +3115,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x50, -1);                      // RSMTAux0PersonTransparency
             renderQueueFlush(0x20, m_clearDepthBeforeFirstPerson);              // RSMTDelta1PersonTransparency
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
+            pimpedJitterEnd();                               // dx12-pimped: temporalAA
 
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
@@ -3134,6 +3136,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 static QueueProfiler profile(std::string("PostProduction"));
                 profile.begin();
+                pimpedDrawTemporal();                        // dx12-pimped: smooth edges over time
                 postProductionFinish();
                 QueueProfiler::end();
             }

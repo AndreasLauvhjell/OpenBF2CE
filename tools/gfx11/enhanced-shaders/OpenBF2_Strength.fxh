@@ -146,6 +146,7 @@
 #define OBF2_TAA_WRONG           0.05                                              // difference in brightness that counts as "did not fit at all"
 #define OBF2_TAA_MOVED           0.02                                              // search for the movement of soldiers, vehicles and leaves where the old picture is off by this much brightness
 #define OBF2_TAA_SURE            0.70                                              // ... and believe the result only when it fits this much better than "nothing moved"
+#define OBF2_TAA_EDGE            0.30                                              // share of the edge smoothing of the polish pass that stays on top. More = softer texture
 #define OBF2_TAA_SHARPEN         0.80                                             // sharpness given back afterwards. No rims: the result stays within the range of its neighbours
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026

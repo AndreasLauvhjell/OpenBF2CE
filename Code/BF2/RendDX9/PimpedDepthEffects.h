@@ -47,12 +47,19 @@ void pimpedDrawWaterSource();
 /// That texture, 0 when there is none for the current view (switch off, first frame). No reference is counted; it is made and freed as the depth is.
 /// values: rows x, y, w of the view-projection for column vectors, then strength, width, height of the texture, 0.
 IDirect3DBaseTexture9* pimpedWaterSource(float values[16]);
-/// Smooth edges over time (openbf2.gfx.pimped.temporalAA, openbf2_taa.fx, tier 2026). Begin: just after the clear of the scene; from there on each world draw is shifted by a part
-/// of a pixel, another part in each frame. End: before the first full-screen pass that follows the world. Call End always, also when Begin did nothing.
+/// Smooth edges over time (openbf2.gfx.pimped.temporalAA, openbf2_taa.fx, tier 2026). Begin: just after the clear of the scene; from there on each draw of the world and of the first
+/// person weapon is shifted by a part of a pixel, another part in each frame. Pause and Resume: round passes in between. End: after the weapon, before nametags and HUD.
+/// Call them always: they do nothing when Begin did nothing.
 void pimpedJitterBegin();
+void pimpedJitterPause();
+void pimpedJitterResume();
 void pimpedJitterEnd();
-/// Puts this frame and the ones before together, also for things that move: the shader finds their movement in the pictures. After the last effect of the world, before the depth of field. Does nothing when Begin did nothing in this frame.
+/// Keeps the distances of the world for pimpedDrawTemporal, before the depth is cleared for the first person weapon.
+void pimpedKeepWorldDepth();
+/// Puts this frame and the ones before together, also for things that move: the shader finds their movement in the pictures. After the first person weapon, before the passes of postProductionFinish. Does nothing when Begin did nothing in this frame.
 void pimpedDrawTemporal();
+/// True when that was drawn in this frame: the polish pass then leaves most of the edges alone.
+bool pimpedTemporalDrawn();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void pimpedDrawDepthOfField();
 

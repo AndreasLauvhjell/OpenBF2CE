@@ -2,22 +2,24 @@
 // fetched from where each point was one frame ago, and old colours that do not fit the new surroundings are limited (variance clipping).
 //
 // Why: leaves, grass, wires and roof edges have steps and flicker when the camera moves. More samples per pixel (MSAA) cost much in this renderer and do not help cut-out leaves.
-// Three draws after the whole world with smoke and water, before depth of field, the first person weapon and the HUD:
+// Four draws. The first one after the whole world with smoke and water, the others after the first person weapon, before exposure, bloom, polish and the HUD:
+//   0. OpenBF2TaaKeepDepth  full size, R32F: the depth of the world, because the weapon clears the depth buffer
 //   1. OpenBF2TaaMotion   one pixel for each 8 x 8 pixels, A16B16G16R16F: how far things moved by themselves since the last frame
 //   2. OpenBF2TaaResolve  full size, A16B16G16R16F: old picture and new picture together. This is also the old picture of the next frame
 //   3. OpenBF2TaaApply    puts it into the scene and gives back the sharpness that the mixing took
 // The game does not tell how soldiers, vehicles and leaves in the wind moved. The first draw finds it from the pictures: where the old picture does not fit, it looks for the place
-// where it does, as a video encoder does. Our own vehicle, which goes with the camera, is one of the places that it tries first. What still does not fit is limited to the colours
+// where it does, as a video encoder does. Our own vehicle, which goes with the camera, is one of the places that it tries first. The weapon in our hands goes with the camera too. What still does not fit is limited to the colours
 // round the pixel, and there the new picture gets more weight. A soldier must never leave a trail.
 // Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
-//   TEXLAYER0  the scene depth (INTZ, not linear)     TEXLAYER1  scene copy     TEXLAYER2  the old picture, or the new one in the last draw
-//   TEXLAYER3  the result of the first draw
+//   TEXLAYER0  the scene depth (INTZ, not linear): after draw 0 only the weapon is in it     TEXLAYER4  the result of draw 0
+//   TEXLAYER1  scene copy     TEXLAYER2  the old picture, or the new one in the last draw
+//   TEXLAYER3  the result of draw 1
 //   TAAX, TAAY, TAAZ  place on the old screen: with s = (x, y, 1), x and y from -1 to 1, and z the distance along the view, the old place is (X, Y) / Z,
 //                     each = dot(row.xyz, s) * z + row.w. The w part is the step that the camera made
 //   TAAVIEW    projection m22 and m32 (view z = m32 / (depth - m22)), zw = shift of this frame in pixels, right and down
 //   TAASIZE    1/width, 1/height, width, height
 //   TAAUSE     x = 1 when the old picture can be used
-//   TAATILES   1/width, 1/height, width, height of the first draw
+//   TAATILES   1/width, 1/height, width, height of draw 1
 //   HAZEFOG, HAZEFOGCOLOR  FogRange and FogColor of the engine (calcFog in RaCommon.fx)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -35,7 +37,9 @@ texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture OldTex   : TEXLAYER2;
 texture MotionTex : TEXLAYER3;
+texture WorldTex : TEXLAYER4;
 sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler WorldSampler = sampler_state { Texture = (WorldTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler OldSampler   = sampler_state { Texture = (OldTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
@@ -61,9 +65,17 @@ float3 fromMix(float3 m)
 
 float brightness(float3 c) { return toMix(c).x; }
 
+// Depth of the world, or -1 where the weapon is. The weapon has other values than the world in the depth buffer; where it is not, that holds 1 (cleared) or still the world.
+float rawDepth(float2 uv)
+{
+	float world = tex2Dlod(WorldSampler, float4(uv, 0, 0)).r, last = tex2Dlod(DepthSampler, float4(uv, 0, 0)).r;
+	return last < 1.0 && last != world ? -1.0 : world;
+}
+
 // Where a thing that stands still was on the old screen: the step from its place now, in parts of the screen. False (y of the place = 10) when it was behind the camera.
 float2 stepOfStill(float2 pixel, float raw)
 {
+	if (raw < 0.0) return float2(0.0, 0.0);                                                // the weapon
 	float z = TaaView.y / (raw - TaaView.x);
 	float2 fogVals = z * TaaFog.xy + TaaFog.zw;
 	float clear = saturate(max(fogVals.y, TaaFogColor.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog
@@ -89,6 +101,8 @@ float3 oldPicture(float2 uv)
 	return max(sum / (up + left + centre + right + down), 0.0);
 }
 
+float4 keepPS(VS_OUT i) : COLOR { return tex2Dlod(DepthSampler, float4(i.Tex, 0, 0)).r; }
+
 // How badly the old picture fits the new one round a tile when the things there moved by `stride` pixels: mean difference in brightness of 16 places.
 float misfit(float now[16], float2 at[16], float2 stride)
 {
@@ -106,6 +120,7 @@ float4 motionPS(VS_OUT i) : COLOR
 	float now[16];
 	float2 at[16];
 	float2 still = 0.0;
+	float limit = OBF2_TAA_MOVED;
 	for (int k = 0; k < 16; ++k)
 	{
 		float2 cell = float2(k % 4, k / 4);
@@ -113,12 +128,14 @@ float4 motionPS(VS_OUT i) : COLOR
 		q = floor(q);
 		float2 uv = (q + 0.5) * TaaSize.xy;
 		now[k] = brightness(tex2Dlod(SoftSampler, float4(uv + TaaView.zw * TaaSize.xy, 0, 0)).rgb);      // the picture without its shift
-		float2 stride = stepOfStill(q, tex2Dlod(DepthSampler, float4(uv, 0, 0)).r);
+		float raw = rawDepth(uv);
+		if (raw < 0.0) limit = 0.3 * OBF2_TAA_MOVED;                                       // the weapon is near and always sways a little
+		float2 stride = stepOfStill(q, raw);
 		at[k] = uv + stride;
 		still += stride / 16.0;
 	}
 	float none = misfit(now, at, float2(0.0, 0.0));
-	if (none < OBF2_TAA_MOVED) return float4(0.0, 0.0, none, none);                        // almost the whole picture ends here
+	if (none < limit) return float4(0.0, 0.0, none, none);                                  // almost the whole picture ends here
 	float2 best = 0.0, middle = 0.0;
 	float least = none;
 	float2 with = -still * TaaSize.zw;                                                     // goes with the camera: our own vehicle
@@ -165,7 +182,7 @@ float4 resolvePS(VS_OUT i) : COLOR
 			float w = exp(-OBF2_TAA_FILTER * dot(d, d));
 			fresh += c * w;
 			weights += w;
-			float raw = tex2Dlod(DepthSampler, uv).r;
+			float raw = rawDepth(uv.xy);
 			if (raw < nearest) { nearest = raw; place = q; }                               // an edge moves with the thing in front
 		}
 	}
@@ -233,6 +250,16 @@ float4 applyPS(VS_OUT i) : COLOR
 	return float4(clamp(c + (c - 0.25 * (l + r + u + d)) * OBF2_TAA_SHARPEN, low, high), 1.0);
 }
 
+technique OpenBF2TaaKeepDepth
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 taaVS();
+		PixelShader  = compile ps_3_0 keepPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
 technique OpenBF2TaaMotion
 {
 	pass P0

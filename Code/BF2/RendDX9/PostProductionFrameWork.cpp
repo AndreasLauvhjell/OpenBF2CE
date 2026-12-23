@@ -1987,7 +1987,7 @@ void drawPolish(PostProductionOwner*)
     if (!polishEffect)
         return;
     const float* const viewport = rendererGetRenderView()->getViewport();
-    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], pimpedContactOwnsCorners() ? 1.0f : 0.0f, 0.0f };      // z = 1: no local contrast
+    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], pimpedContactOwnsCorners() ? 1.0f : 0.0f, pimpedTemporalDrawn() ? 1.0f : 0.0f };      // z = 1: no local contrast, w = 1: the edges are smooth already
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();

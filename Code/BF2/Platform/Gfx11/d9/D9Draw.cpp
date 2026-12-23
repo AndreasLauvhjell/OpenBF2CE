@@ -892,7 +892,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     bf2rhi::Viewport viewport;
     viewport.x = v.X + 0.5f;
     viewport.y = v.Y + 0.5f;
-    bf2gfx11::pimped::addJitter(rs, viewport.x, viewport.y);        // dx12-pimped: temporalAA
+    bf2gfx11::pimped::addJitter(rs, v.Width, v.Height, viewport.x, viewport.y);        // dx12-pimped: temporalAA
     viewport.width = static_cast<float>(v.Width);
     viewport.height = static_cast<float>(v.Height);
     viewport.minDepth = v.MinZ;
@@ -1354,7 +1354,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     bf2rhi::Viewport viewport;
     viewport.x = v.X + 0.5f;
     viewport.y = v.Y + 0.5f;
-    bf2gfx11::pimped::addJitter(rs, viewport.x, viewport.y);        // dx12-pimped: temporalAA
+    bf2gfx11::pimped::addJitter(rs, v.Width, v.Height, viewport.x, viewport.y);        // dx12-pimped: temporalAA
     viewport.width = static_cast<float>(v.Width);
     viewport.height = static_cast<float>(v.Height);
     viewport.minDepth = v.MinZ;

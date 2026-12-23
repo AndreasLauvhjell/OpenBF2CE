@@ -44,6 +44,7 @@ EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: dis
 EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
 EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
 EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
+EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
 EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 
@@ -190,6 +191,9 @@ struct TemporalState
     unsigned long long lastStage = 0;          // ... and its stage
     unsigned int       newest = 0;
     bool               shifted = false;        // the world of this frame is drawn with `shift`
+    bool               kept = false;           // g_worldDepth holds the depth of this frame
+    bool               drawn = false;          // this frame went through the last draw
+    unsigned int       failedWidth = 0;        // no targets for a picture of this width: then no shift, or the picture shakes
     float              shift[2] = { 0.0f, 0.0f };
     float              axes[16] = {};          // the camera of `last`: rows right, up, forward, position
     float              tangent[2] = { 1.0f, 1.0f };
@@ -203,7 +207,10 @@ void releaseTemporalTargets()
             textureReleaseRef(target);
     if (g_movement)
         textureReleaseRef(g_movement);
+    if (g_worldDepth)
+        textureReleaseRef(g_worldDepth);
     g_temporalState.last = 0;
+    g_temporalState.failedWidth = 0;
 }
 
 Effect* temporalEffect()
@@ -212,10 +219,14 @@ Effect* temporalEffect()
     return file.get("shaders/openbf2_taa.fx", "shaders/openbf2_taa");
 }
 
+// The two numbers belong to the DX11/DX12 layer. A real Direct3D 9 device never sees them: the readable depth, which Begin asks for, exists only in the layer.
 void setJitter(float x, float y)
 {
-    if (IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice()))
-        device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(::bf2gfx11::pimped::kJitterState), ::bf2gfx11::pimped::packJitter(x, y));
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice());
+    if (!device)
+        return;
+    device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(::bf2gfx11::pimped::kJitterSizeState), ::bf2gfx11::pimped::packHalves(g_texture ? g_texture->width : 0u, g_texture ? g_texture->height : 0u));
+    device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(::bf2gfx11::pimped::kJitterState), ::bf2gfx11::pimped::packJitter(x, y));
 }
 
 float halton(unsigned int index, unsigned int base)
@@ -663,9 +674,9 @@ IDirect3DBaseTexture9* pimpedWaterSource(float values[16])
 void pimpedJitterBegin()
 {
     TemporalState& state = g_temporalState;
-    state.shifted = false;
+    state.shifted = state.kept = state.drawn = false;
     ViewValues view;
-    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().temporalAA) || !temporalEffect() || !readView(view))
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().temporalAA) || !temporalEffect() || !readView(view) || state.failedWidth == view.width)
         return;
     ++state.frame;                                                                      // not before: a camera screen in between is no frame of this picture
     const unsigned int step = static_cast<unsigned int>(state.frame % 8u) + 1u;         // eight places inside the pixel, spread evenly
@@ -675,39 +686,78 @@ void pimpedJitterBegin()
     setJitter(state.shift[0], state.shift[1]);
 }
 
-void pimpedJitterEnd()
+void pimpedJitterPause()
 {
     if (g_temporalState.shifted)
         setJitter(0.0f, 0.0f);
 }
 
+void pimpedJitterResume()
+{
+    if (g_temporalState.shifted)
+        setJitter(g_temporalState.shift[0], g_temporalState.shift[1]);
+}
+
+void pimpedJitterEnd()
+{
+    pimpedJitterPause();
+}
+
+bool pimpedTemporalDrawn()
+{
+    return g_temporalState.drawn;
+}
+
+void pimpedKeepWorldDepth()
+{
+    TemporalState& state = g_temporalState;
+    Effect* const effect = state.shifted ? temporalEffect() : 0;
+    ViewValues view;
+    if (!effect || !g_texture || !readView(view))
+        return;
+    if (g_worldDepth && (g_worldDepth->width != view.width || g_worldDepth->height != view.height))
+        releaseTemporalTargets();                                             // all of them: pimpedDrawTemporal counts on one size
+    if (!g_worldDepth)
+    {
+        g_worldDepth = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+        ::renddx9abi::logf("[pimped depth] kept world depth %ux%u %s", view.width, view.height, g_worldDepth ? "created" : "FAILED, the edges stay as they are");
+        if (!g_worldDepth)
+        {
+            state.failedWidth = view.width;
+            return;
+        }
+    }
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "TEXLAYER0", g_texture);
+    geom::lightManagerSetRenderTargetTexture(0, g_worldDepth);
+    drawPass(effect, "OpenBF2TaaKeepDepth");
+    setValue(effect, "TEXLAYER0", 0);
+    state.kept = true;
+}
+
 void pimpedDrawTemporal()
 {
-    static unsigned int failedWidth = 0;
     TemporalState& state = g_temporalState;
     if (!state.shifted)
         return;
     state.shifted = false;
     Effect* const effect = temporalEffect();
     ViewValues view;
-    if (!g_texture || !effect || !readView(view))
+    if (!g_texture || !effect || !state.kept || !g_worldDepth || !readView(view))
         return;
-    if (g_temporal[0] && (g_temporal[0]->width != view.width || g_temporal[0]->height != view.height))
-        releaseTemporalTargets();
     const unsigned int tilesX = (view.width + 7u) / 8u, tilesY = (view.height + 7u) / 8u;
     if (!g_temporal[0])
     {
-        if (failedWidth == view.width)
-            return;
         g_movement = createTarget(tilesX, tilesY, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         for (EngineTexture*& target : g_temporal)
             target = createTarget(view.width, view.height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         const bool made = g_movement && g_temporal[0] && g_temporal[1];
-        failedWidth = made ? 0u : view.width;
         ::renddx9abi::logf("[pimped depth] temporal anti-aliasing targets %ux%u %s", view.width, view.height, made ? "created" : "FAILED, the edges stay as they are");
         if (!made)
         {
             releaseTemporalTargets();
+            state.failedWidth = view.width;
             return;
         }
     }
@@ -740,7 +790,10 @@ void pimpedDrawTemporal()
     const SceneBracket bracket;
     EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
     if (!isFullSize(scene, view))
+    {
+        state.failedWidth = view.width;
         return;
+    }
     stateManagerSetDepthStencilSurface(0);                                    // the copy may have selected the depth buffer again
     IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);         // the bracket holds a reference
     EngineTexture* const old = g_temporal[state.newest];
@@ -757,6 +810,7 @@ void pimpedDrawTemporal()
     setValue(effect, "TEXLAYER0", g_texture);
     setValue(effect, "TEXLAYER1", scene);
     setValue(effect, "TEXLAYER2", old);
+    setValue(effect, "TEXLAYER4", g_worldDepth);
     geom::lightManagerSetRenderTargetTexture(0, g_movement);
     drawPass(effect, "OpenBF2TaaMotion");
     setValue(effect, "TEXLAYER3", g_movement);
@@ -766,12 +820,13 @@ void pimpedDrawTemporal()
     stateManagerSetRenderTarget(0, target);
     setValue(effect, "TEXLAYER2", fresh);
     drawPass(effect, "OpenBF2TaaApply");
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 
     state.newest ^= 1u;
     state.last = state.frame;
     state.lastStage = state.stage;
+    state.drawn = true;
     std::copy(now, now + 16, state.axes);
     state.tangent[0] = view.params[2];
     state.tangent[1] = view.params[3];
