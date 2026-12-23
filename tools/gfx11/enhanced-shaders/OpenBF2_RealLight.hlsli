@@ -10,6 +10,7 @@
 //   [0] rgb = sun, on a surface that looks at it      w = share of this light, 0 = the light of the original game
 //   [1] rgb = sky, on open flat ground                w = height of the sun (sine)
 //   [2] x   = what the baked light maps of this level hold in blue where no sky is seen
+//       y   = contrast / 2.2 (realLightContrast)      z = part of the sunlight that the ground throws back
 #ifndef OBF2_REALLIGHT_HLSLI
 #define OBF2_REALLIGHT_HLSLI
 
@@ -20,7 +21,7 @@ float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 // Light to picture: contrast of film, with a soft toe below 0.1 (there the power would run into black).
 float3 obf2Film(float3 light)
 {
-	const float power = OBF2_REAL_CONTRAST / 2.2;
+	const float power = OBF2RealLight[2].y;
 	light = max(light, 0.0);
 	return light > 0.1 ? pow(max(light, 1e-4), power) : pow(0.1, power) * sqrt(light * 10.0);
 }
@@ -40,6 +41,10 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	float3 lamps = max(accum - sky * skyColour, 0.0);
 	return OBF2_RealLight(stock - lamps, sun, sky, 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
 }
+
+// Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
+// reaches the ground here. To be added to `sun`. Path traced reference: an upright face in shade gets 20 % of the light on open ground at a sun height of 60 degrees, more than half of it this way.
+float OBF2_GroundBounce(float down, float lit) { return OBF2RealLight[2].z * OBF2RealLight[1].w * saturate(down) * lit; }
 
 // Highlights of the sun have the colour of the sun.
 float3 OBF2_RealSunTint() { return lerp(float3(1.0, 1.0, 1.0), OBF2RealLight[0].rgb, OBF2RealLight[0].w); }

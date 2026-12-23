@@ -111,7 +111,6 @@
 #define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place
 // Sun and sky (OpenBF2_RealLight.hlsli, switch realLight). The values of each map: realistic-maps.csv.
-#define OBF2_REAL_CONTRAST       1.8                                               // contrast from light to picture, as film has. 1.0 = the plain eye. Higher = darker shade
 #define OBF2_REAL_INSIDE         0.10                                              // smallest part of the sky light in a house. 0.02 is real; this is for a picture without eye adaptation
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026

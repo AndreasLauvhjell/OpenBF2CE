@@ -55,6 +55,7 @@ struct Switches {
     std::atomic<float> waterMirrorStrength{1.0f};  // ... 0..1
     std::atomic<int> realLight{0};         // sun and sky light of the real weather of each map (only with the zip "2026 realistic", not on xpack maps)
     std::atomic<float> realLightStrength{1.0f};    // ... 0..1, part of the way from the light of the original game
+    std::atomic<float> realLightContrast{1.5f};    // ... from light to picture. 1.0 = the plain eye, 1.8 = slide film; higher = darker shade
 };
 
 inline int envFlag(const char* name) {
@@ -114,6 +115,7 @@ inline Switches::Switches() {
     waterMirrorStrength = envFloat("BF2_GFX_PIMPED_WATERMIRRORSTRENGTH", 1.0f);
     realLight = envFlag("BF2_GFX_PIMPED_REALLIGHT");
     realLightStrength = envFloat("BF2_GFX_PIMPED_REALLIGHTSTRENGTH", 1.0f);
+    realLightContrast = envFloat("BF2_GFX_PIMPED_REALLIGHTCONTRAST", 1.5f);
 }
 
 inline Switches& get() {

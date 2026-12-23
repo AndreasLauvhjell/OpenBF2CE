@@ -124,7 +124,9 @@ bool pimpedRealSurfaces(float out[12])
     out[3] = (std::min)((std::max)(on.realLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
     out[7] = (std::max)(-direction.y, 0.05f);
     out[8] = g_level.lift;
-    out[9] = out[10] = out[11] = 0.0f;
+    out[9] = (std::min)((std::max)(on.realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f) / 2.2f;
+    out[10] = 0.25f;                  // [CHOSEN] what the ground throws back of the sunlight: soil and grass 0.15 to 0.30
+    out[11] = 0.0f;
     return out[3] > 0.0f;
 }
 

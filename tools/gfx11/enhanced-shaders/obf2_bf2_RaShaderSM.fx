@@ -393,8 +393,14 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	// Switch realLight: the sky on open ground, and how much of it reaches this pixel.
 	#if (_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_) || (_USEPERPIXELHEMIMAP_ && !_NOTHING_)
 		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
+		#if _USEPERPIXELHEMIMAP_ && !_NOTHING_ && !((_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_))
+			scalar obf2Bounce = OBF2_GroundBounce(1.0 - GroundUVAndLerp.z, groundcolor.a);
+		#else
+			scalar obf2Bounce = OBF2_GroundBounce(1.0 - input.DiffuseAndHemiLerp.w, groundcolor.a);
+		#endif
 	#else
 		vec3 obf2SkyOpen = hemicolor;
+		scalar obf2Bounce = 0.0;
 	#endif
 	scalar obf2SkyPart = obf2Lum(hemicolor) / max(obf2Lum(obf2SkyOpen), 0.004);
 	vec3 obf2Open = Lights[0].color.rgb * OBF2RealLight[1].w + obf2SkyOpen;
@@ -422,7 +428,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#else
 		outColor.rgb = (dot3Light * Lights[0].color) + hemicolor;
 		#if OBF2_REALISM && OBF2_SM5
-			outColor.rgb = OBF2_RealLight(outColor.rgb, dot3Light, obf2SkyPart, obf2Open);
+			outColor.rgb = OBF2_RealLight(outColor.rgb, dot3Light + obf2Bounce, obf2SkyPart, obf2Open);
 		#endif
 	#endif
 	#ifdef SHADOW_CHANNEL
@@ -447,7 +453,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#else
 		outColor.rgb = (input.DiffuseAndHemiLerp * 2) * dirShadow + hemicolor;
 		#if OBF2_REALISM && OBF2_SM5
-			outColor.rgb = OBF2_RealLight(outColor.rgb, 2 * dirShadow * obf2Lum(input.DiffuseAndHemiLerp.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004), obf2SkyPart, obf2Open);
+			outColor.rgb = OBF2_RealLight(outColor.rgb, 2 * dirShadow * obf2Lum(input.DiffuseAndHemiLerp.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004) + obf2Bounce, obf2SkyPart, obf2Open);
 		#endif
 	#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
