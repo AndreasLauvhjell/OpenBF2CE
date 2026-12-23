@@ -31,7 +31,7 @@ Work in progress. State on 2026-12-23:
 - `radialFog`: fog by the real distance to the camera, so nobody sees farther at the side of the picture than in the middle. On by default, only with the 2026 zips.
 - `objectLight`: new ray traced light maps for walls, roofs and bridges, 5 cm per texel. The light map files are separate and not in this branch. The shade of a bridge goes away when the bridge is destroyed.
 - Exact light tiles for `manyLights`. Code for `ps_5_1` and three compute shaders that nothing calls yet.
-- Newer than that build: calmer edges in water, foam and sun lines, and no double near light on walls with new light maps. The shaders compile; the few lines of program code for it are not built.
+- Calmer edges in water, foam and sun lines, and no double near light on walls with new light maps.
 - 2026 realistic: light of the sky and shade in the houses, lit smoke, marks with the light of their place, trees and grass towards the sun, exposure that keeps sunny ground from getting white, and `closeDetail`, `skyDetail`, `streetMirror`, `waterDepthColor`.
 - Depth in compiled roads and on vehicles (`parallax`). The outline of a vehicle stays the same: this is not tessellation.
 - `waterFoam`: waves break on the shore and leave foam. Full waves on levels at the sea, a thin line of foam on lakes and rivers.
@@ -40,6 +40,10 @@ Work in progress. State on 2026-12-23:
 - `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
+- `weaponLights` and `tracerLights`: shots of ordinary weapons and their tracers give light. Off in the settings files.
+- Light: a clear sky lights by direction, no violet or green cast on walls and ground, no glow on things in the shade, bumps lit from the right side where a texture is mirrored, bright fog stays bright, and the eye opens far only inside houses.
+- `modelNormals`: normal maps for hand weapons and wrecks that do not name one. The table is separate and not in this branch.
+- The first start compiles the shaders on several threads (`BF2_SHADER_THREADS`, 0 = off).
 - Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
 - The depth effects were not drawn in a window that does not fit on the screen (3840x2160 on a 4K screen). Repaired, not run yet.
 - The multithreading work of `wip/cedar` up to `160458877` is merged. Its switches are environment variables (`BF2_DX_*`), off by default. Leave `openbf2.mt.drawContexts` at 0 with the 2026 versions. Leave `BF2_DX_REVDEPTH` off with them.
