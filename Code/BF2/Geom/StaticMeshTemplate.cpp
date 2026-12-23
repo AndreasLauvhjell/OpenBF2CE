@@ -21,6 +21,7 @@
 #include "../RendDX9/Ra/RaShaderPermutator.h"
 #include "../Game/Main/IVideoOptions.h"
 #include "StaticMeshTemplate.h"
+#include "PimpedSunMap.h"                // [CHOSEN, not recovered] pimpedSunMapBuffersGo
 #include "StaticMesh.h"
 #include "../Core/StringUtil.h"      // eraseSubString (PE 0x10074BA0)
 
@@ -647,6 +648,7 @@ void staticMeshReleaseShadersAndStreams(StaticMeshTemplate* self)
 // is freed afterwards without a C++ destructor, so the std members are destroyed explicitly.
 void StaticMeshTemplate::destroyMembers()
 {
+    pimpedSunMapBuffersGo();                                      // [CHOSEN, not recovered] dx12-pimped, sunMap
     staticMeshReleaseShadersAndStreams(this);
     m_occluderGroups.~OccluderGroupVector();                      // sub_10120D40 on +0x2BC
 

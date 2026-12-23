@@ -11,7 +11,7 @@
 // vehicles throw their shadow with the moving shadow map of the game.
 //
 // Threads: pimpedSunMapFrame on the game thread, all else on the draw thread. The game thread gives away pointers to vertex and index buffers. They are used by the draw of the same frame or
-// dropped, as those of a frame packet; what frees a buffer waits for the draw first.
+// dropped, as those of a frame packet; what frees a buffer waits for the draw first and then calls pimpedSunMapBuffersGo.
 #pragma once
 
 namespace dice { namespace hfe {
@@ -24,6 +24,9 @@ namespace geom {
 void pimpedSunMapFrame();
 /// Draw thread, once per frame before the world is drawn. Leaves target, depth buffer and viewport as they were.
 void pimpedSunMapDraw();
+
+/// Any thread, before the buffers of a still mesh are freed: work that nobody has drawn yet is thrown away, and the picture starts again.
+void pimpedSunMapBuffersGo();
 
 constexpr unsigned int kSunMapFloats = 32;
 /// Draw thread. The picture and the values of OBF2SunMap (OpenBF2_SunMap.hlsli); null and all zero while there is none.

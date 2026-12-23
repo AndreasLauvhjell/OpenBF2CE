@@ -59,6 +59,7 @@ constexpr double kReach = 1000.0;                  // metres before and behind t
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
 constexpr std::size_t kDraws = 64;                 // draws that are given away in one frame
 constexpr std::size_t kWaiting = 4;                // slices that nobody has drawn: the draw does not run, start again later
+constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded, or the window was away. Old pictures do not count any more
 
 struct Place                                       // where the picture lies. The three axes have length 1; `down` goes from the sun to the ground
 {
@@ -89,9 +90,11 @@ struct Slice                                       // the work of one frame
     std::vector<Draw> draws;
 };
 
-std::mutex         g_mutex;                        // guards the next two
+std::mutex         g_mutex;                        // guards the next four
 std::vector<Slice> g_slices;                       // from the game thread to the draw thread
 bool               g_wanted = false;
+bool               g_forget = false;               // to the draw thread: the pictures it has are of another level
+bool               g_again = false;                // to the game thread: work or finished pictures were lost, make them anew
 std::atomic<bool>  g_busy{false};                  // from the start of a picture until the shaders can read it, or until it was dropped. One picture at a time
 
 typedef std::chrono::steady_clock Clock;
@@ -109,19 +112,21 @@ struct Walk                                        // game thread only
 
 double dot(const double* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
-void forgetPictures()
+void startAgain()                                  // game thread. The shaders keep the old pictures until the new ones are ready
 {
     g_walk.on = false;
     for (Walk::Made& m : g_walk.made) m.on = false;
     g_busy.store(false, std::memory_order_relaxed);
 }
 
-void stop()
+void forget(bool wanted)                           // game thread. The shaders get none of the old pictures any more
 {
-    forgetPictures();
+    startAgain();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.clear();
-    g_wanted = false;
+    g_wanted = wanted;
+    g_forget = true;
+    g_again = false;
 }
 
 unsigned int wantedSize()
@@ -239,24 +244,29 @@ void pimpedSunMapFrame()
     if (!on.sunMap.load(std::memory_order_relaxed) || !::bf2gfx11::active() || !pimpedTierRealism() || !sky || !view || !g_GeometryTemplateManager || !g_StaticMeshRenderer
         || dx9rend::rendererIsExpansionPack() || sky->getDirection().y > -0.05f)                     // night maps, and a sun on the horizon: no picture
     {
-        if (g_walk.made[0].on || g_walk.made[1].on) stop();
+        if (g_walk.made[0].on || g_walk.made[1].on) forget(false);
         return;
     }
+    const Clock::time_point now = Clock::now();
+    static Clock::time_point before = now;
+    if (std::chrono::duration<double>(now - before).count() > kPause) forget(true);
+    before = now;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         if (g_slices.size() >= kWaiting)                                      // no frame was drawn: the pointers must not grow old
         {
             g_slices.clear();
-            forgetPictures();
+            startAgain();
             return;
         }
+        if (g_again) startAgain();
+        g_again = false;
         g_wanted = true;
     }
     if (!g_walk.on)
     {
         if (g_busy.load(std::memory_order_acquire)) return;                    // the last one waits for the shaders
         const unsigned int size = wantedSize();
-        const Clock::time_point now = Clock::now();
         for (unsigned int i = 0; i < kRanges && !g_walk.on; ++i)
         {
             Walk::Made& made = g_walk.made[i];
@@ -292,6 +302,14 @@ void pimpedSunMapFrame()
     g_slices.push_back(std::move(slice));
 }
 
+void pimpedSunMapBuffersGo()
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_slices.empty()) return;                  // all that was given away is drawn
+    g_slices.clear();
+    g_again = true;
+}
+
 namespace {
 
 struct Picture                                     // draw thread only
@@ -311,6 +329,15 @@ struct Picture                                     // draw thread only
     Place                   place[kRanges];
     unsigned int            made = 0;
 } g_picture;
+
+void takeForget()                                  // draw thread, holds g_mutex. Not later than the first work that came after it
+{
+    if (!g_forget) return;
+    g_forget = false;
+    for (bool& ready : g_picture.ready) ready = false;
+    g_picture.complete = false;
+    g_picture.drawing = 0;
+}
 
 bool makeTextures(unsigned int size)
 {
@@ -412,6 +439,7 @@ void pimpedSunMapDraw()
     bool wanted;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
+        takeForget();
         mine.swap(g_slices);
         wanted = g_wanted;
     }
@@ -485,6 +513,10 @@ bool takeOver()
 
 const dx9rend::EngineTexture* pimpedSunMap(float (&values)[kSunMapFloats])
 {
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        takeForget();
+    }
     if (g_picture.drop) pimpedSunMapRelease();
     if (g_picture.complete)
     {
@@ -504,6 +536,11 @@ void pimpedSunMapRelease()
     if (g_picture.map) dx9rend::textureReleaseRef(g_picture.map);              // nulls the slot
     if (g_picture.target) dx9rend::textureReleaseRef(g_picture.target);
     if (g_picture.depth) g_picture.depth->Release();
+    if (g_picture.size)                                                        // finished pictures go too, also one that the game thread still waits for
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_again = true;
+    }
     g_picture = Picture();
 }
 
