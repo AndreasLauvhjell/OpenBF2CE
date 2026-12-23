@@ -169,7 +169,7 @@ the original page: same texture slot, no more constants. NOT BUILT YET.
 | `.objmaps.csv` | one line for each light map of the original level. The heading names the columns; needed are `mesh`, `key` (LOD + 10 * geometry, 10 and up = destroyed), `x`, `y`, `z` (place in the world, metres), `new_page` (0 to 15), `new_u`, `new_v`, `new_width`, `new_height` (parts of the page) |
 | `_objlight-K.dds` | page K, BC3 (DXT5) with mip levels. No dot before `objlight`: the texture loader takes a second dot for an extension and does not find the file. Alpha = part of the sun disc that is seen, green = light of the sky, 1 = open level ground (the angle to the wall counts already), red = lamps as in the original light map, blue = not used. Every place needs a rim of repeated texels |
 
-A water mesh with a light map must not be in the table: the water shader reads the original channels. When a page or a column is missing, the level keeps all of its original light maps, and the
+Water (`objects/water/`) and the maps of the expansion keep their original light maps, also when the table names them: their shaders read the original channels. When a page or a column is missing, the level keeps all of its original light maps, and the
 renderer log says why.
 
 ### Bounce light of a level

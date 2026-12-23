@@ -14,7 +14,6 @@
 #include "../RendDX9/ShaderParameter.h"
 #include "HemiMapManager/HemiMapDependencies.h"
 #include "StaticMeshRenderer.h"
-#include "EnhancedObjectLight.h"
 #include "StaticMeshTemplate.h"
 #include "BundledMeshStateManager.h"
 #include "XpLightManager.h"
@@ -380,10 +379,6 @@ bool staticMeshRendererTryLoadLightmapTexture(StaticMeshRenderer* self,
     dx9rend::TextureAtlasEntry* const entry = dx9rend::textureAtlasFind(atlas, name);
     if (!entry)
         return false;
-
-    // [CHOSEN, not recovered] openbf2.gfx.enhanced.objectLight, off by default
-    if (enhancedObjectLight(objectName, outOffset, *outTexture))
-        return true;
 
     outOffset[0] = entry->width;
     outOffset[1] = entry->height;

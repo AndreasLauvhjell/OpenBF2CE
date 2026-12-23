@@ -45,6 +45,7 @@
 #include "BoxCorners.h"                       // the eight-corner material box test
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
+#include "EnhancedObjectLight.h"              // [CHOSEN, not recovered]
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
 #include "Terrain.h"                          // the water arm's techniques and envmap
 #include "XpLightManager.h"                   // the light gather and the five colour getters
@@ -2027,6 +2028,15 @@ void StaticMesh::loadLightmap()
         std::string directory("");
         staticMeshLightmapDirectory(directory);
         staticMeshRendererTryLoadLightmapTexture(smr, directory, objectName, entry.offset, &slot);
+        // [CHOSEN, not recovered] openbf2.gfx.enhanced.objectLight, off by default. Only for meshes that RaShaderSTM draws with a shader of ours: water (objects/water/) reads from the red of the
+        // original page how much water there is, and the shaders of the expansion do not know the new pages.
+        dx9rend::EngineTexture* newPage = 0;
+        if (slot && !static_cast<const StaticMeshTemplate*>(m_template)->m_isWater && !dx9rend::rendererIsExpansionPack()
+            && enhancedObjectLight(objectName, entry.offset, newPage))
+        {
+            dx9rend::textureReleaseRef(slot);
+            slot = newPage;
+        }
         dx9rend::textureManagerSwapDefaultMipClass(savedMipClass);
         if (!slot)
         {
