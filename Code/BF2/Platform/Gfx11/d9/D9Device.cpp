@@ -6,6 +6,7 @@
 #include "D9.h"
 #include "../Switch.h"
 #include "../../Gfx/Effect/FxBuild.h"
+#include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -634,9 +635,53 @@ void samplerMain()
 void startSampler() { static std::once_flag once; std::call_once(once, [] { if (std::getenv("BF2_DX_SAMPLE")) std::thread(samplerMain).detach(); }); }
 } // namespace
 
+// [CHOSEN, not recovered] BF2_DX12_COMPUTE=1|2 (off by default, D3D12 only): the compute path of the RHI (Storage buffers, dispatch, indirect draw). 1: a backend without compute (D3D11) says so once and the
+// features that need compute stay off (they check Device::supportsCompute). 2: also a self check at start-up: two chained dispatches on raw buffers (the second reads the first one's result, which
+// tests the UAV -> SRV barrier) are read back and compared with the CPU; "[COMPUTE check] n comparisons, m differences" must show 0 differences. Nothing else changes with this switch.
+namespace {
+int computeLevel() { static const int v = [] { const char* e = std::getenv("BF2_DX12_COMPUTE"); return e ? std::atoi(e) : 0; }(); return v; }
+void computeSelfCheck(bf2rhi::Device& gpu)
+{
+    static bf2selfcheck::Counter& check = bf2selfcheck::get("COMPUTE");
+    const char* const source =
+        "ByteAddressBuffer src : register(t0);\nRWByteAddressBuffer dst : register(u0);\n"
+        "cbuffer C : register(b0) { uint mul; uint add; uint count; };\n"
+        "[numthreads(64, 1, 1)] void main(uint3 id : SV_DispatchThreadID) { if (id.x >= count) return; dst.Store(id.x * 4, src.Load(id.x * 4) * mul + add); }\n";
+    bf2fx::Bytes code;
+    std::string error;
+    if (!bf2gfx11::compileComputeSm5(source, "main", code, error)) { std::fprintf(stderr, "[COMPUTE check] shader did not compile: %s\n", error.c_str()); check.note(true); return; }
+    const bf2rhi::PipelineRef pipeline = gpu.createComputePipeline(code.data(), code.size());
+    const uint32_t count = 1000;
+    std::vector<uint32_t> input(count), expectA(count), expectB(count);
+    for (uint32_t i = 0; i < count; ++i) { input[i] = i * 7u + 1u; expectA[i] = input[i] * 5u + 3u; expectB[i] = expectA[i] * 3u; }
+    const bf2rhi::BufferRef a = gpu.createBuffer(bf2rhi::BufferKind::Storage, count * 4, false, input.data());
+    const bf2rhi::BufferRef b = gpu.createBuffer(bf2rhi::BufferKind::Storage, count * 4, false, nullptr);
+    const bf2rhi::BufferRef c = gpu.createBuffer(bf2rhi::BufferKind::Storage, count * 4, false, nullptr);
+    if (!pipeline || !a || !b || !c) { std::fprintf(stderr, "[COMPUTE check] pipeline or buffers could not be created: %s\n", gpu.lastError().c_str()); check.note(true); return; }
+    bf2rhi::CommandList list;
+    const uint32_t first[3] = { 5, 3, count }, second[3] = { 3, 0, count };
+    bf2rhi::ComputeBindings k;
+    k.srv[0] = a; k.uav[0] = b; k.constants = first; k.constantCount = 3;
+    list.dispatch(pipeline, k, (count + 63) / 64, 1, 1);
+    k.srv[0] = b; k.uav[0] = c; k.constants = second; k.constantCount = 3;
+    list.dispatch(pipeline, k, (count + 63) / 64, 1, 1);
+    gpu.submit(list);
+    std::vector<uint8_t> outB, outC;
+    const bool read = gpu.readBuffer(b, outB) && gpu.readBuffer(c, outC) && outB.size() >= count * 4 && outC.size() >= count * 4;
+    if (!read) { std::fprintf(stderr, "[COMPUTE check] readback failed\n"); check.note(true); return; }
+    const uint32_t* pb = reinterpret_cast<const uint32_t*>(outB.data());
+    const uint32_t* pc = reinterpret_cast<const uint32_t*>(outC.data());
+    for (uint32_t i = 0; i < count; ++i) { check.note(pb[i] != expectA[i]); check.note(pc[i] != expectB[i]); }
+}
+} // namespace
+
 Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
 {
     gpuRef_ = gpu_.get();
+    if (computeLevel() >= 1 && gpu_) {
+        if (!gpu_->supportsCompute()) std::fprintf(stderr, "bf2rhi: BF2_DX12_COMPUTE=%d refused: this backend has no compute (D3D12 only); the features that need it stay off\n", computeLevel());
+        else if (computeLevel() >= 2) computeSelfCheck(*gpu_);
+    }
     startSampler();
     parent_->AddRef();
     // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP=1: vs_1_x/vs_2_x colour outputs are clamped before interpolation, as Direct3D 9 does

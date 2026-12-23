@@ -95,6 +95,9 @@ DXGI_FORMAT vertexFormat(Format f)
     }
 }
 
+// BF2_DX12_COMPUTE: the rest state a Storage buffer is read in (compute srv, indirect draw arguments); a dispatch moves its uav buffers to UNORDERED_ACCESS and the state map brings them back.
+const D3D12_RESOURCE_STATES kStorageRead = static_cast<D3D12_RESOURCE_STATES>(
+    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
 const D3D12_RESOURCE_STATES kShaderRead = static_cast<D3D12_RESOURCE_STATES>(
     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 const D3D12_RESOURCE_STATES kVertexRead = static_cast<D3D12_RESOURCE_STATES>(
@@ -346,6 +349,8 @@ public:
     TextureRef createTexture(const TextureDesc& desc) override;
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
     PipelineRef createPipeline(const PipelineDesc& desc) override;
+    bool supportsCompute() const override { return computeRoot_ && drawIndirectSig_; }
+    PipelineRef createComputePipeline(const void* bytecode, size_t size) override;
     SamplerRef createSampler(const SamplerState& state) override;
     uint64_t frameNumber() const override { return frameNumber_; }
     uint32_t supportedSamples(Format format, uint32_t requested) override
@@ -504,6 +509,8 @@ private:
     Frame frames_[FramesInFlight];
     std::atomic<uint64_t> frameNumber_{ 0 };
     ComPtr<ID3D12RootSignature> root_;
+    ComPtr<ID3D12RootSignature> computeRoot_;       // BF2_DX12_COMPUTE: b0 = 16 root constants, t0-t3 root SRV, u0-u3 root UAV
+    ComPtr<ID3D12CommandSignature> drawIndirectSig_; // one DrawIndexedArguments per record
     GraveyardRef graveyard_ = std::make_shared<Graveyard>();
 
     PoolRef views_, targetViews_, depthViews_, samplers_;
@@ -840,8 +847,35 @@ bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
     d.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
     ComPtr<ID3DBlob> blob, log;
     if (!check(serialize(&d, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &log), "D3D12SerializeRootSignature")) return false;
-    return check(device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)),
-                 "CreateRootSignature");
+    if (!check(device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)),
+               "CreateRootSignature")) return false;
+    // [CHOSEN, not recovered] BF2_DX12_COMPUTE: compute root signature and the indirect draw command signature. A failure here is not fatal: supportsCompute() is then false and the switch refuses.
+    {
+        D3D12_ROOT_PARAMETER c[1 + MaxComputeSrv + MaxComputeUav] = {};
+        c[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        c[0].Constants.ShaderRegister = 0;
+        c[0].Constants.Num32BitValues = MaxComputeConstants;
+        for (uint32_t i = 0; i < MaxComputeSrv + MaxComputeUav; ++i) {
+            D3D12_ROOT_PARAMETER& q = c[1 + i];
+            q.ParameterType = i < MaxComputeSrv ? D3D12_ROOT_PARAMETER_TYPE_SRV : D3D12_ROOT_PARAMETER_TYPE_UAV;
+            q.Descriptor.ShaderRegister = i < MaxComputeSrv ? i : i - MaxComputeSrv;
+            q.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        }
+        D3D12_ROOT_SIGNATURE_DESC cd = {};
+        cd.NumParameters = 1 + MaxComputeSrv + MaxComputeUav;
+        cd.pParameters = c;
+        ComPtr<ID3DBlob> cblob, clog;
+        if (SUCCEEDED(serialize(&cd, D3D_ROOT_SIGNATURE_VERSION_1, &cblob, &clog)))
+            device_->CreateRootSignature(0, cblob->GetBufferPointer(), cblob->GetBufferSize(), IID_PPV_ARGS(&computeRoot_));
+        D3D12_INDIRECT_ARGUMENT_DESC arg = {};
+        arg.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+        D3D12_COMMAND_SIGNATURE_DESC sd = {};
+        sd.ByteStride = sizeof(DrawIndexedArguments);
+        sd.NumArgumentDescs = 1;
+        sd.pArgumentDescs = &arg;
+        device_->CreateCommandSignature(&sd, nullptr, IID_PPV_ARGS(&drawIndirectSig_));
+    }
+    return true;
 }
 
 D3D12Device::~D3D12Device()
@@ -1094,6 +1128,7 @@ void D3D12Device::reclaim(Frame& f)
 
 BufferRef D3D12Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial)
 {
+    if (kind == BufferKind::Storage && (dynamic || !supportsCompute() || (size & 3u))) { check(E_INVALIDARG, "storage buffer (dynamic, size not a multiple of 4, or no compute)"); return nullptr; }
     auto out = std::make_shared<D3D12Buffer>();
     out->graveyard = graveyard_;
     out->size = size;
@@ -1111,6 +1146,7 @@ BufferRef D3D12Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic
     d.Height = d.DepthOrArraySize = d.MipLevels = 1;
     d.SampleDesc.Count = 1;
     d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (kind == BufferKind::Storage) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, D3D12_RESOURCE_STATE_COMMON, "buffer");
     if (!out->resource) return nullptr;
     if (initial && size) {
@@ -1232,6 +1268,19 @@ ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t si
     const uint8_t* bytes = static_cast<const uint8_t*>(bytecode);
     out->code.assign(bytes, bytes + size);
     out->bindings = reflectBindings(bytecode, size);
+    return out;
+}
+
+PipelineRef D3D12Device::createComputePipeline(const void* bytecode, size_t size)
+{
+    if (!supportsCompute() || !bytecode || !size) return nullptr;
+    auto out = std::make_shared<D3D12Pipeline>();
+    out->graveyard = graveyard_;
+    out->compute = true;
+    D3D12_COMPUTE_PIPELINE_STATE_DESC p = {};
+    p.pRootSignature = computeRoot_.Get();
+    p.CS = { bytecode, size };
+    if (!check(device_->CreateComputePipelineState(&p, IID_PPV_ARGS(&out->state)), "CreateComputePipelineState")) return nullptr;
     return out;
 }
 
@@ -1736,6 +1785,8 @@ struct QueryScan final : CommandSink {
     void copyTexture(Texture*, const Region&, Texture*, const Region&) override {}
     void beginQuery(Query*) override { found = true; }
     void endQuery(Query*) override { found = true; }
+    void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { found = true; }   // compute: the serial path
+    void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { found = true; }
 };
 
 // [CHOSEN, not recovered] BF2_DX12_CTXRECORD: a list another thread may record before the submit thread reaches it has to be independent of everything that earlier lists change. That is
@@ -1744,7 +1795,7 @@ struct QueryScan final : CommandSink {
 // the list (the worker takes its own upload memory, the submit thread publishes it as the buffer's current one when it sends the list). Draws, state, constants, texture and sampler
 // bindings, clears and passes remain: a pass starts from the rest state of its targets and ends there, a buffer starts and ends in COMMON (finish()).
 struct AheadScan final : CommandSink {
-    enum Why : uint8_t { WhyNone, WhyDynamic, WhyUpload, WhyCopy, WhyQuery, WhySwap, WhyNoDraw, WhyCount };
+    enum Why : uint8_t { WhyNone, WhyDynamic, WhyUpload, WhyCopy, WhyQuery, WhySwap, WhyNoDraw, WhyCompute, WhyCount };
     Why why = WhyNone;
     uint32_t draws = 0;
     Buffer* streamBound[MaxStreams + 1] = {};
@@ -1791,6 +1842,9 @@ struct AheadScan final : CommandSink {
     void copyTexture(Texture*, const Region&, Texture*, const Region&) override { fail(WhyCopy); }
     void beginQuery(Query*) override { fail(WhyQuery); }
     void endQuery(Query*) override { fail(WhyQuery); }
+    // BF2_DX12_COMPUTE: a list with compute is sent the usual way (it reads buffers other lists wrote)
+    void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { fail(WhyCompute); }
+    void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { fail(WhyCompute); }
 };
 
 // The serial pre-pass: runs the commands that change shared state (buffer renames, upload memory) in list order and
@@ -2387,6 +2441,59 @@ struct Replayer final : CommandSink {
     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex) override
     {
         if (indices && prepare() && !skipDraws()) { flushBarriers(); c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0); }
+    }
+
+    // Moves a Storage buffer into `state` (the state map knows where it is; a new buffer is in COMMON).
+    void storageTo(Buffer* buffer, D3D12_RESOURCE_STATES state)
+    {
+        D3D12Buffer* b = static_cast<D3D12Buffer*>(buffer);
+        if (!b || !b->resource) return;
+        auto found = bufferStates().emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first;
+        if (found->second != state) {
+            barrier(b->resource.Get(), found->second, state);
+            found->second = state;
+        }
+    }
+    static D3D12_GPU_VIRTUAL_ADDRESS storageAddress(Buffer* buffer)
+    {
+        const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer);
+        return b && b->resource ? b->resource->GetGPUVirtualAddress() : 0;
+    }
+
+    // BF2_DX12_COMPUTE: one dispatch with root constants and root descriptors only. Outside a pass (CommandList::dispatch ended it).
+    void dispatch(Pipeline* pipeline, Buffer* const* srv, Buffer* const* uav, const uint32_t* constants, uint32_t constantCount, const uint32_t groups[3]) override
+    {
+        const D3D12Pipeline* p = static_cast<const D3D12Pipeline*>(pipeline);
+        if (!p || !p->compute || !p->state || !device.computeRoot_ || inPass) return;
+        for (uint32_t i = 0; i < MaxComputeSrv; ++i) storageTo(srv[i], kStorageRead);
+        for (uint32_t i = 0; i < MaxComputeUav; ++i) storageTo(uav[i], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        flushBarriers();
+        c->SetComputeRootSignature(device.computeRoot_.Get());
+        c->SetPipelineState(p->state.Get());
+        if (constantCount) c->SetComputeRoot32BitConstants(0, std::min(constantCount, static_cast<uint32_t>(MaxComputeConstants)), constants, 0);
+        for (uint32_t i = 0; i < MaxComputeSrv; ++i)
+            if (srv[i]) c->SetComputeRootShaderResourceView(1 + i, storageAddress(srv[i]));
+        for (uint32_t i = 0; i < MaxComputeUav; ++i)
+            if (uav[i]) c->SetComputeRootUnorderedAccessView(1 + MaxComputeSrv + i, storageAddress(uav[i]));
+        c->Dispatch(groups[0], groups[1], groups[2]);
+        // the next dispatch (or a copy) must see these writes: one UAV barrier per written buffer
+        for (uint32_t i = 0; i < MaxComputeUav; ++i) {
+            if (!uav[i]) continue;
+            D3D12_RESOURCE_BARRIER u = {};
+            u.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            u.UAV.pResource = static_cast<D3D12Buffer*>(uav[i])->resource.Get();
+            c->ResourceBarrier(1, &u);
+        }
+        pipelineDirty = true;   // the graphics pipeline state was replaced
+    }
+
+    void drawIndexedIndirect(Buffer* arguments, uint32_t offset, uint32_t maxCount) override
+    {
+        D3D12Buffer* a = static_cast<D3D12Buffer*>(arguments);
+        if (!a || !a->resource || !maxCount || !device.drawIndirectSig_ || !indices || !prepare() || skipDraws()) return;
+        storageTo(arguments, kStorageRead);
+        flushBarriers();
+        c->ExecuteIndirect(device.drawIndirectSig_.Get(), maxCount, a->resource.Get(), offset, nullptr, 0);
     }
 
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override

@@ -31,7 +31,8 @@ enum class Format : uint8_t {
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
-enum class BufferKind : uint8_t { Vertex, Index, Constant };
+// Storage: a raw (byte address) buffer a compute shader reads and writes and a draw can read as indirect arguments. BF2_DX12_COMPUTE; D3D12 only (see Device::supportsCompute).
+enum class BufferKind : uint8_t { Vertex, Index, Constant, Storage };
 enum class Topology : uint8_t { PointList, LineList, LineStrip, TriangleList, TriangleStrip };
 enum class Compare : uint8_t { Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always };
 enum class StencilOp : uint8_t { Keep, Zero, Replace, IncrSat, DecrSat, Invert, Incr, Decr };
@@ -161,6 +162,7 @@ struct PipelineDesc {
     uint32_t samples = 1;             // sample count of the pass the pipeline draws into
 };
 struct Pipeline : Object {
+    bool compute = false;   // made by createComputePipeline: only CommandList::dispatch takes it
     Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;
@@ -190,6 +192,17 @@ using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
 using SamplerRef = std::shared_ptr<Sampler>;
+
+// [CHOSEN, not recovered] Compute (BF2_DX12_COMPUTE, D3D12): one self-contained dispatch. The compute root signature is fixed: constants b0 = up to 16 dwords as root constants, ByteAddressBuffer t0-t3, RWByteAddressBuffer u0-u3
+// (root descriptors: no descriptor heap, no textures in this first version). A buffer may not be both srv and uav of one dispatch. A dispatch is outside a pass.
+enum : uint32_t { MaxComputeSrv = 4, MaxComputeUav = 4, MaxComputeConstants = 16 };
+struct ComputeBindings {
+    BufferRef srv[MaxComputeSrv], uav[MaxComputeUav];
+    const uint32_t* constants = nullptr;
+    uint32_t constantCount = 0;
+};
+// One record of DrawIndexedIndirect arguments, as D3D12_DRAW_INDEXED_ARGUMENTS.
+struct DrawIndexedArguments { uint32_t indexCount, instanceCount, firstIndex; int32_t baseVertex; uint32_t firstInstance; };
 
 struct TextureDesc {
     uint32_t width = 1, height = 1, depth = 1, levels = 1;
@@ -266,6 +279,10 @@ public:
     void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
     void setTexture(Stage stage, uint32_t slot, const TextureRef& texture);
     void setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler);
+    // Compute (see ComputeBindings). The pipeline must come from Device::createComputePipeline. Ends an open pass.
+    void dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
+    // maxCount DrawIndexedArguments records from a Storage buffer, drawn with the bound pipeline, vertex and index buffers (inside a pass).
+    void drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount);
     void draw(uint32_t vertices, uint32_t firstVertex);
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex);
     void updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard);
@@ -312,6 +329,9 @@ public:
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
+    // Compute and Storage buffers: false/null where the backend has none (D3D11): the caller must refuse its switch, never go on without.
+    virtual bool supportsCompute() const { return false; }
+    virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
 
     virtual void submit(const CommandList& list) = 0;
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.

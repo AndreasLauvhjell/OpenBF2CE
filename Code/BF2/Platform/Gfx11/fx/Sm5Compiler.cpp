@@ -102,6 +102,25 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
 }
 
 
+bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error)
+{
+    ID3DBlob* code = nullptr;
+    ID3DBlob* log = nullptr;
+    const HRESULT hr = D3DCompile(source.data(), source.size(), "compute", nullptr, nullptr, entry.c_str(), "cs_5_0", D3DCOMPILE_IEEE_STRICTNESS, 0, &code, &log);
+    if (log) {
+        error.assign(static_cast<const char*>(log->GetBufferPointer()), log->GetBufferSize());
+        log->Release();
+    }
+    if (FAILED(hr) || !code) {
+        if (error.empty()) error = "D3DCompile failed";
+        return false;
+    }
+    const uint8_t* begin = static_cast<const uint8_t*>(code->GetBufferPointer());
+    bytecode.assign(begin, begin + code->GetBufferSize());
+    code->Release();
+    return true;
+}
+
 namespace {
 // D3D9 shader models evaluate pow(x, y) on |x|; SM5 returns NaN for a negative x, and d3dcompiler in compatibility
 // mode does not add the abs() itself. Its preprocessor does not expand a macro that names itself, hence bf2_pow.

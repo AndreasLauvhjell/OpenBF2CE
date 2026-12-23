@@ -111,6 +111,26 @@ struct Checker final : CommandSink {
         require(!inPass, "copy inside a pass");
         require(to && from && to != from, "copy needs two different textures");
     }
+    void dispatch(Pipeline* p, Buffer* const* srv, Buffer* const* uav, const uint32_t*, uint32_t constantCount, const uint32_t groups[3]) override
+    {
+        require(!inPass, "dispatch inside a pass");
+        require(p && p->compute, "dispatch without a compute pipeline");
+        require(constantCount <= MaxComputeConstants, "dispatch constants over 16 dwords");
+        require(groups[0] && groups[1] && groups[2] && groups[0] <= 65535 && groups[1] <= 65535 && groups[2] <= 65535, "dispatch group count out of range");
+        for (uint32_t i = 0; i < MaxComputeUav; ++i) {
+            if (!uav[i]) continue;
+            require(uav[i]->kind == BufferKind::Storage, "compute buffer is not a Storage buffer");
+            for (uint32_t j = 0; j < MaxComputeSrv; ++j) require(srv[j] != uav[i], "a buffer is srv and uav of one dispatch");
+        }
+        for (uint32_t j = 0; j < MaxComputeSrv; ++j) require(!srv[j] || srv[j]->kind == BufferKind::Storage, "compute buffer is not a Storage buffer");
+    }
+    void drawIndexedIndirect(Buffer* a, uint32_t offset, uint32_t maxCount) override
+    {
+        checkDraw();
+        require(indices, "indirect draw without an index buffer");
+        require(a && a->kind == BufferKind::Storage, "indirect arguments are not in a Storage buffer");
+        require(!a || (static_cast<uint64_t>(offset) + static_cast<uint64_t>(maxCount) * sizeof(DrawIndexedArguments) <= a->size), "indirect arguments out of range");
+    }
     void beginQuery(Query*) override {}
     void endQuery(Query*) override {}
 };

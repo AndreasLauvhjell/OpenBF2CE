@@ -116,6 +116,23 @@ void CommandList::setSampler(Stage stage, uint32_t slot, const SamplerRef& sampl
     put(OpSampler, Slot{ static_cast<uint8_t>(stage), slot, keep(sampler) });
 }
 
+void CommandList::dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+{
+    endPass();
+    Dispatch a = {};
+    a.pipeline = keep(pipeline);
+    for (uint32_t i = 0; i < MaxComputeSrv; ++i) a.srv[i] = keep(bindings.srv[i]);
+    for (uint32_t i = 0; i < MaxComputeUav; ++i) a.uav[i] = keep(bindings.uav[i]);
+    a.groups[0] = groupsX; a.groups[1] = groupsY; a.groups[2] = groupsZ;
+    a.constantCount = bindings.constants ? (bindings.constantCount < MaxComputeConstants ? bindings.constantCount : MaxComputeConstants) : 0;
+    put(OpDispatch, a, bindings.constants, a.constantCount * 4);
+}
+
+void CommandList::drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount)
+{
+    put(OpDrawIndexedIndirect, DrawIndirect{ keep(arguments), offset, maxCount });
+}
+
 void CommandList::draw(uint32_t vertices, uint32_t firstVertex) { put(OpDraw, Draw{ vertices, firstVertex, 0 }); }
 
 void CommandList::drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex)

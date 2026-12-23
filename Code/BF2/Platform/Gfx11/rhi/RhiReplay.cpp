@@ -1,10 +1,22 @@
 // [CHOSEN, not recovered] DX11 renderer: the one decoder of a bf2rhi::CommandList. No graphics API here.
 #include "RhiCommandStream.h"
+#include <cstdio>
 #include <cstring>
 
 namespace bf2rhi {
 
 using namespace stream;
+
+void CommandSink::dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3])
+{
+    static bool said = false;
+    if (!said) { said = true; std::fprintf(stderr, "bf2rhi: a compute dispatch reached a backend without compute (the command is dropped; the caller must check Device::supportsCompute)\n"); }
+}
+void CommandSink::drawIndexedIndirect(Buffer*, uint32_t, uint32_t)
+{
+    static bool said = false;
+    if (!said) { said = true; std::fprintf(stderr, "bf2rhi: an indirect draw reached a backend without it (the command is dropped)\n"); }
+}
 
 bool replay(const CommandList& list, CommandSink& sink)
 {
@@ -110,6 +122,21 @@ bool replay(const CommandList& list, CommandSink& sink)
             sink.copyTexture(texture(a.destination), a.to, texture(a.source), a.from);
             break;
         }
+        case OpDispatch: {
+            Dispatch a;
+            const uint32_t length = size;
+            const uint8_t* payload = read(a);
+            Buffer* srv[MaxComputeSrv];
+            Buffer* uav[MaxComputeUav];
+            for (uint32_t i = 0; i < MaxComputeSrv; ++i) srv[i] = buffer(a.srv[i]);
+            for (uint32_t i = 0; i < MaxComputeUav; ++i) uav[i] = buffer(a.uav[i]);
+            uint32_t constants[MaxComputeConstants] = {};
+            if (length) std::memcpy(constants, payload, length < sizeof constants ? length : sizeof constants);
+            inPass = false;
+            sink.dispatch(static_cast<Pipeline*>(object(a.pipeline)), srv, uav, constants, a.constantCount, a.groups);
+            break;
+        }
+        case OpDrawIndexedIndirect: { DrawIndirect a; read(a); sink.drawIndexedIndirect(buffer(a.object), a.offset, a.maxCount); break; }
         case OpBeginQuery:
         case OpEndQuery: {
             Bind a;

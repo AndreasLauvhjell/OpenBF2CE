@@ -254,6 +254,7 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
 
 BufferRef D3D11Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial)
 {
+    if (kind == BufferKind::Storage) return nullptr;   // no compute in the D3D11 backend (supportsCompute() is false): the caller refuses its switch
     auto out = std::make_shared<D3D11Buffer>();
     out->size = size;
     out->kind = kind;
