@@ -649,7 +649,7 @@ void Device::recycleJob(Job& job)
         for (Held* h : job.held) h->drop();
         job.held.clear();
         if (frameMem_ && job.arena) {
-            limbo_.push_back({ std::move(job.arena), frameEpoch_ });
+            limbo_.push_back({ std::move(job.arena), frameCount_.load(std::memory_order_relaxed), frameEpoch_ });
             trimLimbo();
         }
     }
@@ -665,8 +665,20 @@ void Device::recycleJob(Job& job)
 
 void Device::trimLimbo()
 {
-    while (!limbo_.empty() && limbo_.front().second + 3 <= frameEpoch_) {
-        std::unique_ptr<FrameArena> old = std::move(limbo_.front().first);
+    // [CHOSEN, not recovered] Counted in presented frames, not epochs: an owner epoch is one flush chunk and a frame has hundreds of them, so an epoch count freed arenas within a fraction of a frame.
+    // Cap: with no Present for a long time (loading) the list would grow with every job; past the cap the oldest arena goes at once and its epoch is remembered (limboFreedEpoch_): a block
+    // of that epoch or older is then not readable (frameTakeBlock), the same way as an expired one.
+    const uint64_t frames = frameCount_.load(std::memory_order_relaxed);
+    while (!limbo_.empty() && limbo_.front().frame + 3 <= frames) {
+        std::unique_ptr<FrameArena> old = std::move(limbo_.front().arena);
+        limbo_.pop_front();
+        old->reset(frameMemPoison_);
+        spare_.push_back(std::move(old));
+    }
+    const size_t cap = size_t(8) * (size_t(frameAhead_) + contexts_.size()) + 32;
+    while (limbo_.size() > cap) {
+        std::unique_ptr<FrameArena> old = std::move(limbo_.front().arena);
+        if (limbo_.front().epoch > limboFreedEpoch_) limboFreedEpoch_ = limbo_.front().epoch;
         limbo_.pop_front();
         old->reset(frameMemPoison_);
         spare_.push_back(std::move(old));
@@ -740,7 +752,7 @@ void Device::beginChildFrame(bool ordered)
             nextLog = GetTickCount64() + 10000;
             size_t freeCount, bytes = 0;
             { std::lock_guard<std::mutex> lock(o.queueMutex_); freeCount = o.free_.size(); }
-            for (auto& l : o.limbo_) bytes += l.first->capacity();
+            for (auto& l : o.limbo_) bytes += l.arena->capacity();
             for (auto& a : o.spare_) bytes += a->capacity();
             std::fprintf(stderr, "[ctx] pool: free_ %zu, limbo_ %zu, spare_ %zu, stock %zu, arena bytes %zu\n", freeCount, o.limbo_.size(), o.spare_.size(), stock_.size(), bytes);
         }
@@ -2169,6 +2181,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     markPresentThread();
     joinPending();
     D9_DEVICE_LOCK();
+    frameCount_.fetch_add(1, std::memory_order_relaxed);   // arena lifetimes (trimLimbo)
     if (swapTexture_) {
         bf2rhi::Region all;
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);

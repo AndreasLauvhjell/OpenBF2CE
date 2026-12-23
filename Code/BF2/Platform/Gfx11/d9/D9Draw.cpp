@@ -1229,9 +1229,11 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
 bool Device::frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size)
 {
     if (b.epoch == frameEpoch_) { ptr = b.data; size = b.size; return true; }
-    if (b.epoch + 3 >= frameEpoch_) { uint8_t* const c = frameAlloc(b.size); std::memcpy(c, b.data, b.size); ptr = c; size = b.size; return true; }
+    // readable while the arena is certainly alive: written at most 2 presented frames ago (it is freed at 3 after its job came back), and not freed early by the limbo cap
+    const Device& home = owner_ ? *owner_ : *this;
+    if (b.frame + 2 >= frameCount() && b.epoch > home.limboFreedEpoch_) { uint8_t* const c = frameAlloc(b.size); std::memcpy(c, b.data, b.size); ptr = c; size = b.size; return true; }
     static uint64_t expired = 0;   // must stay 0 in a good run: any other number means a wrong picture
-    if (++expired == 1 || expired % 1000 == 0) std::fprintf(stderr, "[DX frame memory] EXPIRED constant block #%llu (epoch %llu, now %llu): zero block used\n", (unsigned long long)expired, (unsigned long long)b.epoch, (unsigned long long)frameEpoch_);
+    if (++expired == 1 || expired % 1000 == 0) std::fprintf(stderr, "[DX frame memory] EXPIRED constant block #%llu (frame %llu, now %llu): zero block used\n", (unsigned long long)expired, (unsigned long long)b.frame, (unsigned long long)frameCount());
     uint8_t* const z = frameAlloc(b.size); std::memset(z, 0, b.size); ptr = z; size = b.size; return true;
 }
 

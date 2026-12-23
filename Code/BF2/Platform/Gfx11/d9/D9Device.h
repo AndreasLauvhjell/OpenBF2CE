@@ -39,11 +39,12 @@ inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; 
 
 // [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1 (deferred draws only, off by default): effect constant blocks are packed into per-job memory and the draw packets point at
 // them, instead of vector -> shader vector -> packet vector copies. See META/notes/graphics/dx12/frame-memory-design-2026-12-23.md for the lifetime rules.
-// A FrameBlock lives in the arena of one job; `epoch` names that arena (Device::frameEpoch_ at the time it was written).
+// A FrameBlock lives in the arena of one job; `epoch` names that arena (Device::frameEpoch_ at the time it was written), `frame` its age in presented frames.
 struct FrameBlock {
     const uint8_t* data = nullptr;
     uint32_t size = 0;                        // 0: no block (the shader's vector is the source)
     uint64_t epoch = 0;
+    uint64_t frame = 0;                       // the owner's presented-frame count when it was written (Device::frameCount): the lifetime of the arena is counted in these, not in epochs
 };
 // Bump memory in pages that never move: a pointer stays valid until reset(). Written by the draw thread only; read by the thread that consumes the job.
 class FrameArena {
@@ -336,9 +337,11 @@ public:
     bool hasFrameArena() const { return arena_ != nullptr; }
     ContextConstants* constantSlotIfAny(const void* shader) { const auto it = constantSlots_.find(shader); return it == constantSlots_.end() ? nullptr : &it->second; }
     uint64_t frameEpoch() const { return frameEpoch_; }
+    // The frames presented so far, counted on the owner at Present; a context reads its owner's. An arena lives 3 of these after its job came back (see trimLimbo).
+    uint64_t frameCount() const { return (owner_ ? owner_->frameCount_ : frameCount_).load(std::memory_order_relaxed); }
     uint8_t* frameAlloc(size_t bytes) { return arena_->alloc(bytes); }
     // A block the effect may keep using at the next apply: written in this chunk or the one before.
-    bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_; }
+    bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.frame + 1 >= frameCount(); }
     bool frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
     // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
     // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
@@ -705,8 +708,11 @@ private:
     bool frameMem_ = false;
     bool frameMemPoison_ = false;
     uint64_t frameEpoch_ = 1;
+    std::atomic<uint64_t> frameCount_{ 0 };   // owner: ++ at Present
+    uint64_t limboFreedEpoch_ = 0;            // owner: the newest arena epoch that was freed early (limbo cap, no Present for a long time); blocks of that epoch or older are not readable
     std::unique_ptr<FrameArena> arena_;
-    std::deque<std::pair<std::unique_ptr<FrameArena>, uint64_t>> limbo_;   // arena + the owner epoch at its push: released when the epoch is 2 higher
+    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame, epoch; };
+    std::deque<LimboEntry> limbo_;   // arena + the frame count and epoch at its push: released when 3 frames were presented since (or at once past the cap, see trimLimbo)
     std::deque<std::unique_ptr<FrameArena>> spare_;
     std::vector<std::unique_ptr<Job>> stock_;   // context: clean jobs for the pieces of one recording (filled by the owner at open, so the worker never touches free_)
     std::vector<std::unique_ptr<FrameArena>> arenaStock_;   // context: arenas for the pieces (from the owner's spare_ at open)
