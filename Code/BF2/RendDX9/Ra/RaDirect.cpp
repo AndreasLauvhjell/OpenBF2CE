@@ -28,6 +28,8 @@ extern void* g_stateManager;
 void* stateManagerCurrent();                  // StateManager.cpp: the context manager of this thread, else g_stateManager
 void stateManagerConstantMirror(bool pixel, Ra::ConstantMirror& out);     // StateManager.cpp
 void* stateManagerCurrent();                                                       // StateManager.cpp: the manager of this thread (a drawing context has its own)
+void stateManagerPush();                                                            // StateManager.cpp
+void stateManagerPop();                                                             // StateManager.cpp
 
 namespace Ra {
 
@@ -50,9 +52,10 @@ public:
     std::vector<Constant>     constants;
     std::vector<unsigned int> stages;
     IDirect3DBaseTexture9*    expected;
+    IDirect3DPixelShader9*    pixelShader;        // the last one that was set; the effect owns it
     bool                      other;
 
-    ProbeStateManager() : expected(0), other(false) {}
+    ProbeStateManager() : expected(0), pixelShader(0), other(false) {}
     void clear() { constants.clear(); stages.clear(); other = false; }
 
     STDMETHOD(QueryInterface)(REFIID, void** out) { *out = this; return S_OK; }     // lives on the stack of its user
@@ -78,7 +81,7 @@ public:
     STDMETHOD(SetVertexShaderConstantF)(UINT reg, CONST FLOAT* data, UINT count) { return take(false, reg, data, count); }
     STDMETHOD(SetVertexShaderConstantI)(UINT, CONST INT*, UINT)  { return note(); }
     STDMETHOD(SetVertexShaderConstantB)(UINT, CONST BOOL*, UINT) { return note(); }
-    STDMETHOD(SetPixelShader)(LPDIRECT3DPIXELSHADER9) { return note(); }
+    STDMETHOD(SetPixelShader)(LPDIRECT3DPIXELSHADER9 shader) { pixelShader = shader; return note(); }
     STDMETHOD(SetPixelShaderConstantF)(UINT reg, CONST FLOAT* data, UINT count) { return take(true, reg, data, count); }
     STDMETHOD(SetPixelShaderConstantI)(UINT, CONST INT*, UINT)   { return note(); }
     STDMETHOD(SetPixelShaderConstantB)(UINT, CONST BOOL*, UINT)  { return note(); }
@@ -588,6 +591,40 @@ RaTechniqueBindings* raDirectBindings(RaShader* shader)
                        kinds[RaDirectBinding::Registers], kinds[RaDirectBinding::Stages], kinds[RaDirectBinding::Unused],
                        kinds[RaDirectBinding::Effect], slow.c_str());
     return cached.bindings;
+}
+
+// [CHOSEN, not recovered] For RaShader::build, which needs the shader model of an effect. Retail (PE 0x1004B4E0) runs an empty pass on the shared state manager
+// and reads the pixel shader back from it. Here build() also runs on a thread that records a draw list, when an object with a new shader comes into view, while
+// the draw thread uses that manager. Two writers of its pending list can lose an entry: the state keeps its pending bit, is not in the list, and is never sent
+// again (seen: DESTBLEND stayed ZERO, so every blended draw was black where it is transparent). The probe takes the pass instead; the shared manager gets no call.
+// A pass that sets no pixel shader gives null; retail then found the shader of an earlier draw.
+void* raDirectPixelShader(void* d3dxEffect)
+{
+    ID3DXEffect* const effect = static_cast<ID3DXEffect*>(d3dxEffect);
+    unsigned int passes = 0;
+    if (stateManagerCurrent() != g_stateManager)
+    {
+        // A thread with a drawing context: its effects answer to the manager of the context, whichever is installed, and no other thread uses that one.
+        stateManagerPush();
+        effect->Begin(&passes, 7u);
+        effect->BeginPass(0);
+        effect->EndPass();
+        effect->End();
+        void* const shader = stateManagerCurrentPixelShader();
+        stateManagerPop();
+        return shader;
+    }
+
+    ProbeStateManager probe;
+    effect->SetStateManager(&probe);
+    if (SUCCEEDED(effect->Begin(&passes, 7u)))
+    {
+        if (SUCCEEDED(effect->BeginPass(0)))
+            effect->EndPass();
+        effect->End();
+    }
+    effect->SetStateManager(stateManager());        // what effectManagerGetEffect gave it
+    return probe.pixelShader;
 }
 
 void raDirectPassActive(bool active)
