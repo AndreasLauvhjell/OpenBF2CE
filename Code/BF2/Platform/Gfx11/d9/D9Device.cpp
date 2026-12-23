@@ -1204,7 +1204,7 @@ void Device::submitMain()
                 batch.push_back(std::move(source.front()));
                 source.pop_front();
             } while (batch.size() < batchMax && !batch.back()->present && !source.empty() && !source.front()->pending
-                     && !(execMerge && source.front()->recPhase == 2));   // a piece that a recorder is in the middle of: not in this batch (the claim below would wait for it)
+                     && !(execMerge && (source.front()->recPhase == 1 || source.front()->recPhase == 2)));   // a piece that waits for a recorder (the claim below would record it serially before anything is sent) or is being recorded (the claim would wait): only as the first job of a batch
             submitBusy_ = true;
         }
         queueCv_.notify_all();   // room in ready_ for the translate thread
