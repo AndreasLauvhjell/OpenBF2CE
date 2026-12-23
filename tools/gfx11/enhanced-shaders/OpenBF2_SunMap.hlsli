@@ -112,10 +112,11 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 			float2(3, 0), float2(2, 2), float2(0, 3), float2(-2, 2), float2(-3, 0), float2(-2, -2), float2(0, -3), float2(2, -2) };
 		float2 middle = floor(place.xy);
 		float gap = 0.0, found = 0.0;
+		uint dark = 0u;                              // one bit for each of the first 9 texels
 		[loop] for (int s = 0; s < 17; ++s)          // the 9 texels round the place, then a ring round them
 		{
 			float g = obf2SunMapGap(middle + around[s], place, slope, lift, 1.0, m);
-			if (g > 0.0) { gap += g; found += 1.0; }
+			if (g > 0.0) { gap += g; found += 1.0; if (s < 9) dark |= 1u << uint(s); }
 		}
 		if (found > 16.5) share = 0.0;
 		else if (found > 0.5)
@@ -125,13 +126,25 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 			float2 low = place.xy - soft, high = place.xy + soft, first = floor(low);
 			int count = int(ceil(2.0 * soft)) + 1;
 			float lit = 0.0;
-			[loop] for (int y = 0; y < count; ++y)
+			[branch] if (soft <= 1.0)                // the square lies in the 9 texels that are known already
 			{
-				[loop] for (int x = 0; x < count; ++x)
+				[loop] for (int k = 0; k < 9; ++k)
 				{
-					float2 cell = first + float2(x, y);
+					float2 cell = middle + around[k];
 					float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
-					lit += obf2SunMapGap(cell, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : part.x * part.y;
+					lit += (dark >> uint(k)) & 1u ? 0.0 : part.x * part.y;
+				}
+			}
+			else
+			{
+				[loop] for (int y = 0; y < count; ++y)
+				{
+					[loop] for (int x = 0; x < count; ++x)
+					{
+						float2 cell = first + float2(x, y);
+						float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
+						lit += obf2SunMapGap(cell, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : part.x * part.y;
+					}
 				}
 			}
 			share = saturate(lit / (4.0 * soft * soft));
@@ -145,8 +158,11 @@ float obf2SunMapClose(float3 place, float2 slope, int m)
 {
 	const float2 around[8] = { float2(0.5, 0), float2(0, 0.5), float2(-0.5, 0), float2(0, -0.5), float2(0.85, 0.85), float2(-0.85, 0.85), float2(-0.85, -0.85), float2(0.85, -0.85) };
 	float found = 0.0;
-	[loop] for (int s = 0; s < 8; ++s) found += obf2SunMapGap(floor(place.xy + around[s] / OBF2SunMap[m + 3].y), place, slope, 0.05, 0.35, m) > 0.0 ? 1.0 : 0.0;
-	return saturate(found);
+	[loop] for (int s = 0; s < 8; ++s)
+	{
+		if (obf2SunMapGap(floor(place.xy + around[s] / OBF2SunMap[m + 3].y), place, slope, 0.05, 0.35, m) > 0.0) { found = 1.0; break; }      // one is enough
+	}
+	return found;
 }
 
 // A light map holds 0.5 where the shadow has its edge. A third is enough here: the picture draws the edge.
@@ -163,7 +179,8 @@ float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 	if (m > 0) lift += 0.1;                                                                                       // far away the game draws a simpler house than the picture has
 	float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 	float limit = baked;
-	[branch] if (facing < 0.0 && share > 0.0 && baked < 0.95) limit = lerp(baked, obf2SunMapUnsmear(baked), obf2SunMapClose(place, slope, m));
+	float clean = obf2SunMapUnsmear(baked);
+	[branch] if (facing < 0.0 && share > 0.0 && baked < 0.95 && clean > baked) limit = lerp(baked, clean, obf2SunMapClose(place, slope, m));
 	return limit * share;
 }
 

@@ -336,11 +336,13 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #endif
 	if (OBF2ParallaxParams.x <= 0.0 && OBF2CloseDetail.x <= 0.0) return;
 	float2 shift = float2(0.0, 0.0);
-	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, tex2Dlod(OBF2HeightMapSampler, float4(0.5, 0.5, 0.0, 15.0)).a, eye);
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, -1.0, eye);
 #if _PARALLAXDETAIL_
 	else if (OBF2ParallaxParams.x > 0.0) shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
 #endif
 	shift += OBF2_CloseMove(uv + shift, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.6));      // switch closeDetail
+	[branch] if (dot(shift, shift) > 0.0)
+	{
 	indata.Interpolated[OBF2_HEIGHT_INTER].xy = uv + shift;
 #if _BASE_ && (_NDETAIL_ || _PARALLAXDETAIL_)
 	indata.Interpolated[__TEXBASE_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2BaseDx, obf2BaseDy);
@@ -354,6 +356,7 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #if OBF2_DETAIL_FOLLOWS
 	indata.Interpolated[__TEXDETAIL_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2OwnDx, obf2OwnDy);
 #endif
+	}
 }
 #else
 #define OBF2_PARALLAX 0
@@ -701,14 +704,14 @@ obf2WallColour(VS_OUT indata)
 		scalar obf2Baked = lightmap.g;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-		lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
+		[branch] if (lightmap.g > 0.0) lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
 #endif
 #if OBF2_PARALLAX && OBF2_REALISM
 		// Small shadows of the relief: in the joints between bricks, behind the folds of sandbags.
 		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
 		{
 			obf2Joint = OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy);
-			[branch] if (lightmap.g > 0.004) lightmap.g *= OBF2_ParallaxSun(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec));
+			[branch] if (lightmap.g > 0.004) lightmap.g *= OBF2_ParallaxSunFrom(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec), obf2HeightHere);      // OBF2_ParallaxSky has read the height here
 		}
 #endif
 		
@@ -787,7 +790,8 @@ obf2WallColour(VS_OUT indata)
 #endif
 		
 		#if _USESPECULAR_
-			scalar specular = getSpecularPixelLighting(lightmap, compNormals, normLightVec, normEyeVec, gloss);
+			scalar specular = 0.0;
+			[branch] if (lightmap.g * gloss > 0.0) specular = getSpecularPixelLighting(lightmap, compNormals, normLightVec, normEyeVec, gloss);
 			#if OBF2_REALISM && OBF2_SM5
 				FinalColor.rgb += specular * CEXP(StaticSpecularColor) * OBF2_SurfaceTint(obf2Albedo, obf2Surf) * OBF2_RealSunTint();
 			#elif OBF2_TIER >= 2020 && OBF2_SM5
@@ -821,7 +825,7 @@ obf2WallColour(VS_OUT indata)
 		scalar obf2Baked = lightmap.g;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-		lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
+		[branch] if (lightmap.g > 0.0) lightmap.g *= OBF2_CloudShadeClip(indata.OBF2Clip);   // cloud shadows: g is the baked sunlight
 #endif
 	
 		#if _SHADOW_

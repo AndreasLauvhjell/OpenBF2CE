@@ -38,6 +38,7 @@ float2 OBF2_ParallaxShift(sampler2D heights, float2 uv, float2 dx, float2 dy, fl
 	float pixels = OBF2ParallaxParams.x / max(max(across, down), 1e-6);      // along the long side of the pixel, for the steps
 	float fade = saturate((OBF2ParallaxParams.x / max(min(across, down), 1e-6) - 1.0) * 0.5);      // the short side: a flat view alone does not make the relief smaller
 	if (fade <= 0.0) return float2(0.0, 0.0);
+	[branch] if (flatPart < 0.0) flatPart = tex2Dlod(heights, float4(0.5, 0.5, 0.0, 15.0)).a;      // below 0: read it here, where the relief shows
 	// From the bottom of the relief to its top the ray moves this far towards the eye. The limit on z keeps flat angles calm.
 	float2 slant = eye.xy * float2(1.0, -1.0) / max(eye.z, OBF2_PARALLAX_FLATTEST) * fade;
 	float2 way = slant * full * OBF2ParallaxParams.x;
@@ -59,24 +60,30 @@ float2 OBF2_ParallaxShift(sampler2D heights, float2 uv, float2 dx, float2 dy, fl
 }
 
 #if OBF2_REALISM
+static float obf2HeightHere = -1.0;     // height that OBF2_ParallaxSky has read last
 // How much of the sun reaches a point of the relief, 1 = all: from the point a ray goes towards the sun, up to the top of the relief. Where the relief is higher than the ray, there is shade.
 // uv = the coordinates after the move, sun = direction to the sun in tangent space, the rest as above.
-float OBF2_ParallaxSun(sampler2D heights, float2 uv, float2 dx, float2 dy, float2 full, float3 sun)
+// start = height at uv, below 0 = not known.
+float OBF2_ParallaxSunFrom(sampler2D heights, float2 uv, float2 dx, float2 dy, float2 full, float3 sun, float start)
 {
 	if (OBF2ParallaxParams.y <= 0.0 || sun.z <= 0.0) return 1.0;                                            // the wall looks away from the sun: it has no sun light anyway
 	float fade = saturate((OBF2ParallaxParams.x / max(min(length(dx / full), length(dy / full)), 1e-6) - 1.0) * 0.5);
 	[branch] if (fade <= 0.0) return 1.0;
 	float2 way = sun.xy * float2(1.0, -1.0) / max(sun.z, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;       // of the ray, from the bottom of the relief to its top
-	float start = tex2Dgrad(heights, uv, dx, dy).a, shade = 0.0;
+	float shade = 0.0;
+	[branch] if (start < 0.0) start = tex2Dgrad(heights, uv, dx, dy).a;
 	[loop] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
 		float up = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;                               // height over the point
+		if (0.98 - start - up <= shade) break;                                    // not even the highest point (1) can give more shade from here on
 		float over = tex2Dgrad(heights, uv + way * up, dx, dy).a - start - up;                                // how far the relief stands over the ray
 		shade = max(shade, over - 0.02);
 		if (shade * OBF2_PARALLAX_SUN_EDGE >= 1.0) break;                         // full shade already
 	}
 	return 1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y;
 }
+
+float OBF2_ParallaxSun(sampler2D heights, float2 uv, float2 dx, float2 dy, float2 full, float3 sun) { return OBF2_ParallaxSunFrom(heights, uv, dx, dy, full, sun, -1.0); }
 
 // How much light of the sky and of the surroundings reaches a point of the relief, 1 = as much as the flat wall: a point that lies lower than the wall round it sees less. This is what
 // makes the joints of a wall dark that is seen straight on or that stands in the shade, where the move and the sun show nothing.
@@ -86,6 +93,7 @@ float OBF2_ParallaxSky(sampler2D heights, float2 uv, float2 dx, float2 dy, float
 {
 	if (OBF2ParallaxParams.y <= 0.0) return 1.0;
 	float2 here = tex2Dgrad(heights, uv, dx, dy).ga;
+	obf2HeightHere = here.y;
 	[branch] if (here.x > 0.02) return obf2OpenOf(here.x);
 	float fade = saturate((OBF2ParallaxParams.x / max(min(length(dx / full), length(dy / full)), 1e-6) - 1.0) * 0.5);
 	[branch] if (fade <= 0.0) return 1.0;
@@ -135,14 +143,14 @@ float obf2GroundHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, flo
 }
 
 #if OBF2_REALISM
-// The green channel in the same way, see obf2OpenOf. 0 = not in the file
-float obf2GroundOpen(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
+// The same with the green channel in x (see obf2OpenOf, 0 = not in the file) and the height in y
+float2 obf2GroundOpenHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
-	float g = 0.0;
-	[branch] if (w.x > 0.0) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).g * w.x;
-	[branch] if (w.y > 0.0) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).g * w.y;
-	[branch] if (w.z > 0.0) g += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).g * w.z;
-	return g;
+	float2 v = float2(0.0, 0.0);
+	[branch] if (w.x > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).ga * w.x;
+	[branch] if (w.y > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).ga * w.y;
+	[branch] if (w.z > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).ga * w.z;
+	return v;
 }
 #endif
 
@@ -185,10 +193,11 @@ float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float
 	float up = dot(sun, normal) / max(normal.y, 0.25);
 	if (OBF2ParallaxParams.y <= 0.0) return float2(1.0, 1.0);
 	float fade = saturate((OBF2ParallaxParams.x / max(sqrt(length(dx / full) * length(dy / full)), 1e-6) - 1.0) * 0.5);
-	float green = obf2GroundOpen(uv, dx, dy, w, o1, o2, o3), sky = green > 0.02 ? obf2OpenOf(green) : 1.0;
+	float2 here = obf2GroundOpenHeight(uv, dx, dy, w, o1, o2, o3);
+	float green = here.x, sky = green > 0.02 ? obf2OpenOf(green) : 1.0;
 	[branch] if (fade <= 0.0) return float2(1.0, sky);
 	float2 way = sun.xz * axis / max(up, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;
-	float start = obf2GroundHeight(uv, dx, dy, w, o1, o2, o3), shade = 0.0;
+	float start = here.y, shade = 0.0;
 	[branch] if (green <= 0.02)
 	{
 		float around = obf2GroundHeight(uv, max(abs(dx), float2(2.0 * full.x, 0.0)), max(abs(dy), float2(0.0, 2.0 * full.y)), w, o1, o2, o3);
@@ -199,6 +208,7 @@ float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float
 	[loop] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
 		float rise = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;
+		if (0.98 - start - rise <= shade) break;                                  // not even the highest point (1) can give more shade from here on
 		shade = max(shade, obf2GroundHeight(uv + way * rise, dx, dy, w, o1, o2, o3) - start - rise - 0.02);
 		if (shade * OBF2_PARALLAX_SUN_EDGE >= 1.0) break;                         // full shade already
 	}

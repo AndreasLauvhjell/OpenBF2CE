@@ -70,17 +70,11 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				bool isFlash = a.w < 0.0;
 				if (flashOnly > 0.5 && !isFlash) continue;
 				a.w = abs(a.w);
-				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
 				float3 toLight = a.xyz - worldPos;
 				float distSq = dot(toLight, toLight);
 				float att = OBF2_Attenuation(distSq, a.w);
 				if (att <= 0.0) continue;
 				float3 dir = toLight * rsqrt(max(distSq, 1e-6));
-				if (b.w > 0.0)
-				{
-					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
-					att *= saturate((dot(-dir, d.xyz) - d.w) * b.w);
-				}
 				// a zero normal means "scatter" (smoke billboards: no surface, constant 0.6 instead of N.L)
 				bool scatter = dot(normal, normal) < 0.01;
 				float amount;
@@ -98,6 +92,13 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				float ndl = scatter ? 0.6 : saturate(dot(normal, dir));
 				amount = att * ndl;
 #endif
+				if (amount <= 0.0) continue;                         // the surface looks away: its colour is not needed
+				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
+				if (b.w > 0.0)
+				{
+					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
+					amount *= saturate((dot(-dir, d.xyz) - d.w) * b.w);
+				}
 				if (isFlash) flash += b.xyz * amount;
 				else sum += b.xyz * amount;
 			}

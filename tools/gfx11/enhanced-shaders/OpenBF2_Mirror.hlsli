@@ -44,6 +44,9 @@ float3 OBF2_WallMirror(float4 clip, float gloss, float openSky)
 	float grazing = 1.0 - saturate(abs(facing));
 	gloss = gloss > 0.99 ? 0.2 : gloss;                              // 1 = the texture has no gloss picture at all (about every tenth house texture)
 	float weight = OBF2_WALL_MIRROR * gloss * (0.3 + 0.7 * grazing * grazing * grazing) * openSky * saturate(2.0 - metres / 60.0);     // ends at 120 m: small triangles there
-	return weight * OBF2_MIRROR(OBF2MirrorCubeSampler, dir, gloss);
+	float level = OBF2_MirrorLevel(dir, gloss);                      // has ddx and ddy: not in the branch
+	float3 seen = float3(0.0, 0.0, 0.0);
+	[branch] if (weight > 0.001) seen = weight * (texCUBElod(OBF2MirrorCubeSampler, float4(dir, level)).rgb - texCUBElod(OBF2MirrorCubeSampler, float4(dir, OBF2_MIRROR_BLUR)).rgb);
+	return seen;
 }
 #endif

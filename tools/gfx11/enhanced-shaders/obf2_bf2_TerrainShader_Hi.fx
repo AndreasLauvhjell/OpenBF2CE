@@ -223,30 +223,48 @@ Hi_VS2PS_LowDetail Hi_VS_LowDetail(Shared_APP2VS_Default indata)
 }
 #if OBF2_REALISM
 // Shared_PS_LowDetail with the light of OpenBF2_RealLight.hlsli.
-vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float cloud, float4 clip)
+#if HIGHTERRAIN
+// Green of the low-detail map from one side. share = how much it counts, 0 = it is not read
+scalar obf2FarSide(sampler2D map, vec2 uv, scalar share)
 {
+	vec2 dx = ddx(uv), dy = ddy(uv);
+	scalar low = 0.0;
+	[branch] if (share > 0.0) low = tex2Dgrad(map, uv, dx, dy).y;
+	return low;
+}
+#endif
+vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip)
+{
+	scalar water = saturate(indata.BlendValueAndWater.w);      // 1 = three metres under the water or more: only the colour of the water is left at the end
 	vec4 accum = tex2Dproj(sampler1ClampPoint, indata.Tex1);
-	accum.w *= cloud;
-	OBF2_UseBounceMap(clip, obf2SideOf(clip));
-	vec3 light = OBF2_RealGround(2 * accum.w * vSunColor.rgb + accum.rgb, accum.w, accum.rgb, vSunColor.rgb, vGIColor.rgb);
+	float3 side = obf2SideOf(clip);
+	vec3 light = vec3(0.0, 0.0, 0.0);
+	[branch] if (water < 1.0)
+	{
+		[branch] if (accum.w > 0.0) accum.w *= OBF2_CloudShadeClip(clip);
+		OBF2_UseBounceMap(clip, side);
+		light = OBF2_RealGround(2 * accum.w * vSunColor.rgb + accum.rgb, accum.w, accum.rgb, vSunColor.rgb, vGIColor.rgb);
+	}
 #if HIGHTERRAIN
 	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0a).rgb;
 	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex3);
 	vec4 top = tex2D(sampler4Wrap, indata.Tex0b);
-	scalar mounten = tex2D(sampler4Wrap2, indata.Tex2a).y * indata.BlendValueAndWater.x + top.x * indata.BlendValueAndWater.y + tex2D(sampler4Wrap3, indata.Tex2b).y * indata.BlendValueAndWater.z;
+	vec3 blend = saturate(indata.BlendValueAndWater.xyz);
+	scalar dry = lowComponent.z * (1.0 - water);
+	scalar mounten = obf2FarSide(sampler4Wrap2, indata.Tex2a, blend.x * dry) * blend.x + top.x * blend.y + obf2FarSide(sampler4Wrap3, indata.Tex2b, blend.z * dry) * blend.z;
 	vec3 outColor = colormap * light * 8 * lerp(0.5, top.z, lowComponent.x) * lerp(0.5, mounten, lowComponent.z);
 #else
 	vec3 colormap = tex2D(ssampler0Clamp, indata.Tex0a).rgb;
 	vec4 top = tex2D(ssampler4Wrap, indata.Tex0b);
 	vec3 outColor = colormap * light * 4 * lerp(top.x, top.z, indata.BlendValueAndWater.y);
 #endif
-	return vec4(lerp(outColor, terrainWaterColor.rgb, indata.BlendValueAndWater.w), 1);
+	return vec4(lerp(outColor, terrainWaterColor.rgb, water), 1);
 }
 #endif
 vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 {
 #if OBF2_REALISM
-	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, OBF2_CloudShadeClip(indata.OBF2Clip), indata.OBF2Clip);
+	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, indata.OBF2Clip);
 #endif
 	vSunColor *= OBF2_CloudShadeClip(indata.OBF2Clip);
 	return Shared_PS_LowDetail(indata.Stock);
@@ -283,19 +301,24 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #if DEBUGTERRAIN
 	return vec4(0,0,1,1);
 #endif
+	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
+	scalar chartcontrib = dot(vComponentsel, component);
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	// The ground is drawn once per layer of the detail map and added up. Where this layer is not used the result is 0 and the alpha test throws the pixel away: leave
+	// at once, before all other texture reads. Same picture.
+	clip(chartcontrib > 0.0 ? 1.0 : -1.0);
+#endif
 	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0.xy);
 	
 	vec4 accumlights = tex2Dproj(sampler1Clamp, indata.Tex1);
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	accumlights.w *= OBF2_CloudShade(indata.OBF2WPos);   // cloud shadows: the baked sunlight only
+	[branch] if (accumlights.w > 0.0) accumlights.w *= OBF2_CloudShade(indata.OBF2WPos);   // cloud shadows: the baked sunlight only
 #endif
 	//tl: 2* moved later in shader to avoid clamping at -+2.0 in ps1.4
 	vec3 light = 2*accumlights.w * vSunColor.rgb + accumlights.rgb;
 	float obf2SunPart = accumlights.w;       // sun without its colour, for the switch realLight
 
-	vec4 component = tex2D(sampler2Clamp, indata.Tex6);
-	scalar chartcontrib = dot(vComponentsel, component);
 	vec3 detailmap = tex2D(dsampler3Wrap, indata.Tex3.xy);
 
 #if HIGHTERRAIN
@@ -333,9 +356,6 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		scalar obf2Macro = tex2D(ssampler4Wrap, indata.Tex5 * 0.0713).x - yplaneLowDetailmap.x;
 	#endif
 	#if OBF2_TIER >= 2015 && OBF2_SM5
-		// The ground is drawn once per layer of the detail map and added up. Where this layer is not used the result is 0 and the alpha test throws the pixel away: leave
-		// at once, before the many texture reads below. Same picture.
-		clip(chartcontrib > 0.0 ? 1.0 : -1.0);
 		// Real hex tiling of the detail map: three samples (gradients from the unmodified uv keep the mip level right at the cell seams).
 		float2 obf2Uv = indata.Tex3.xy;
 		float2 obf2Dx = ddx(obf2Uv), obf2Dy = ddy(obf2Uv);
@@ -600,7 +620,7 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           vec4 accumlights = tex2Dproj(sampler1Clamp, indata.Tex1);
  
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	accumlights.w *= OBF2_CloudShade(indata.OBF2WPos);   // cloud shadows: the baked sunlight only
+	[branch] if (accumlights.w > 0.0) accumlights.w *= OBF2_CloudShade(indata.OBF2WPos);   // cloud shadows: the baked sunlight only
 #endif
           //tl: 2* moved later in shader to avoid clamping at -+2.0 in ps1.4
           vec3 light = 2*accumlights.w * vSunColor.rgb + accumlights.rgb;
@@ -828,7 +848,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	vec4 accumlights = tex2Dproj(sampler1Clamp, indata.Tex1);
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	accumlights.w *= OBF2_CloudShade(indata.OBF2WPos);   // cloud shadows: the baked sunlight only
+	[branch] if (accumlights.w > 0.0) accumlights.w *= OBF2_CloudShade(indata.OBF2WPos);   // cloud shadows: the baked sunlight only
 #endif
 	//tl: 2* moved later in shader to avoid clamping at -+2.0 in ps1.4
 	vec3 light = 2*accumlights.w * vSunColor.rgb + accumlights.rgb;

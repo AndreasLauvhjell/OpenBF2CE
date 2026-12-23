@@ -52,8 +52,10 @@ float3 obf2BouncePoint(float3 p)
 // Light on a side that looks to n
 float3 obf2BounceLight(float3 at, float3 n)
 {
-	float4 sky = obf2BounceAt(0.0, at), back = obf2BounceAt(1.0, at);
-	float2 turn = obf2BounceAt(2.0, at).xy;
+	float4 sky = float4(0.0, 0.0, 0.0, 0.0), back = obf2BounceAt(1.0, at);
+	float2 turn = float2(0.0, 0.0);
+	[branch] if (obf2SkyKnown < 0.0) sky = obf2BounceAt(0.0, at);                                // a new light map has the sky, and the brightness of the light that comes back:
+	[branch] if (obf2BackKnown < 0.0) turn = obf2BounceAt(2.0, at).xy;                           // then these reads would be thrown away below
 	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
 	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb;
 	if (obf2BackKnown >= 0.0)                                                                    // a new light map has the brightness: only the colour is taken from here
