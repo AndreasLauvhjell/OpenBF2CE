@@ -59,6 +59,7 @@
 
 namespace dice {
 namespace hfe {
+namespace geom { void terrainStatsTake(unsigned long long& patches, unsigned long long& ranges); }   // Geom/QuadPatch.cpp
 namespace dx9rend {
 bool rendererWorldBeside();   // BF2Render.cpp
 
@@ -1245,6 +1246,11 @@ void stageReport()
         for (size_t i = 0; i < marks.size() && i < 12; ++i)
             std::fprintf(stderr, "[TEMP stage]   section %-34s %8.3f ms/frame outside queues (%.3f with queue stages inside)\n", marks[i].name.c_str(), (marks[i].ticks - marks[i].named) * ms, marks[i].ticks * ms);
         for (MarkAcc& m : g_markAcc) { m.ticks = 0; m.named = 0; m.calls = 0; }
+        {   // the terrain patches per frame (the design of an indirect terrain draw needs them)
+            unsigned long long patches = 0, ranges = 0;
+            geom::terrainStatsTake(patches, ranges);
+            std::fprintf(stderr, "[TEMP stage]   terrain: %.1f patches, %.1f index-range draws per frame\n", patches / static_cast<double>(g_stageFrames), ranges / static_cast<double>(g_stageFrames));
+        }
 #if defined(BF2_GFX_DX11)
         // Device calls per frame in each section (0 on real D3D9: only the layer counts). [TEMP] counts only, no clock.
         bf2d9::SectionData& counts = bf2d9::sectionData();

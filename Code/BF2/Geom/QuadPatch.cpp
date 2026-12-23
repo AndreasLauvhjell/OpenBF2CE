@@ -49,6 +49,7 @@
 #include <cmath>
 #include <new>
 #include <cstdio>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -2725,8 +2726,13 @@ namespace {
 
 // The per-patch constants the three draws set first: scaletransxz, scalebaseuv, the stream, and
 // colorlighttex from the lightmap's width.
+// [TEMP] BF2_STAGETIMES: patches and index ranges the terrain draws per frame (printed with the stage report, RenderQueues.cpp). RETIRE-WHEN the terrain draw design is settled.
+std::atomic<unsigned long long> g_statPatches{ 0 }, g_statRanges{ 0 };
+bool statOn() { static const bool on = std::getenv("BF2_STAGETIMES") != nullptr; return on; }
+
 void beginPatchDraw(QuadPatch* patch)
 {
+    if (statOn()) g_statPatches.fetch_add(1, std::memory_order_relaxed);
     Terrain* const t = patch->terrain;
     float scaleTrans[4];
     scaleTrans[0] = terrainarith::unpackScale(t->m_primaryWorldScale.x);
@@ -2743,6 +2749,7 @@ void beginPatchDraw(QuadPatch* patch)
 
 inline void drawPatchRange(Terrain* t, unsigned int primCount, unsigned int vertexCount, unsigned int start)
 {
+    if (statOn()) g_statRanges.fetch_add(1, std::memory_order_relaxed);
     dx9rend::rendererDrawIndexedPrimitive(primCount, static_cast<unsigned int>(t->m_primitiveType),
                                           0, 0u, vertexCount, start);
 }
@@ -2779,6 +2786,12 @@ void setShadowBatchMorph(Terrain* t, int lod)
 }
 
 } // anonymous namespace
+
+void terrainStatsTake(unsigned long long& patches, unsigned long long& ranges)   // RenderQueues.cpp stage report
+{
+    patches = g_statPatches.exchange(0);
+    ranges = g_statRanges.exchange(0);
+}
 
 // PE 0x10188B80. Tangency and unordered distances both refuse the sphere.
 bool QuadPatch::intersectsLightSphere(const Vec3& position, float radius) const
