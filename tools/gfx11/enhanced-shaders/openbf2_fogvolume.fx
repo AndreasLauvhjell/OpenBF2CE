@@ -16,6 +16,7 @@
 // All that is the version for "2026 faithful" and for tier 2020. "2026 realistic" (OBF2_REALISM 1) has light like real fog, see the part `realistic` below:
 //   * droplets throw most light forward: a wide bright glow towards the sun, grey and darker fog with the sun in the back
 //   * shade from everything that throws a shadow on the ground, also outside the picture: each step goes along the ray of the sun down to the ground and reads the baked shadow map there
+//   * with the switch sunMap: close to the camera the shade of houses is that of the real walls, so beams come in through windows and doors (OpenBF2_SunMap.hlsli)
 //   * thin dust close to the camera that shows the rays of the sun between houses and trees, also where the fog of the map begins far away. It adds light and never hides anything more
 //   * lamps, flashes and explosions light the air round them (switch lampFog, OpenBF2_LampAir.hlsli)
 //   * thin mist on low ground. The fog of the map is never thinner than in the stock game, so nobody sees farther
@@ -237,6 +238,7 @@ float4 applyPS(VS_OUT i) : COLOR
 #include "shaders/OpenBF2_FogLight.hlsli"
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SunShade.hlsli"
+#include "shaders/OpenBF2_SunMap.hlsli"
 #include "shaders/OpenBF2_LampAir.hlsli"
 #define OBF2_FOGR_LIT_MOST 1.25       // largest part of the sun that the target holds: a light place between two clouds has more than 1
 
@@ -279,16 +281,19 @@ float4 lightPS(VS_OUT i) : COLOR
 		float3 place = ray * along + FogvCamera.xyz;
 		float thick = 0.0, shaded = 1.0;                                                   // the ray traced map of the level where there is one, else sunAt
 		if (SunShadeSize.w > 0.5) shaded = OBF2_SunShadeAt(place);
-		float sun = shaded * OBF2_CloudShade(place);                                                // the same clouds as on the ground below (openbf2.gfx.pimped.cloudShade); 1 = off
+		float down = 1000.0;                                                               // metres along the light to the terrain
 		if (FogvGround.y > 0.5)
 		{
 			float height = groundAt(place.xz).y;
-			if (SunShadeSize.w <= 0.5) sun *= sunAt(place, height);
+			if (SunShadeSize.w <= 0.5) shaded = sunAt(place, height);
+			down = max(place.y - height, 0.0) / max(HazeSun.y, 0.15);
 			float2 p = place.xz / OBF2_FOGR_MIST_SIZE + float2(drift, drift * 0.5);
 			float patch = saturate(0.5 + 0.35 * fogNoise(p) + 0.25 * fogNoise(p * 2.7 + 3.1));      // 0..1: thicker and thinner places, never below none
 			through *= exp(-mist * 2.0 * patch * exp(-max(place.y - height, 0.0) / OBF2_FOGR_MIST_HEIGHT) * (zb - za) * metres);
 			thick = (0.5 + patch) * exp(-max(place.y - height, 0.0) / OBF2_DUST_HEIGHT);       // 1 on average
 		}
+		float2 walls = OBF2_SunMapAir(place, down);
+		float sun = lerp(shaded, walls.x, walls.y) * OBF2_CloudShade(place);               // the same clouds as on the ground below (openbf2.gfx.pimped.cloudShade); 1 = off
 		// The weight is what the fog takes away between the two places, so the sum is right for any number of steps.
 		float after = clearAt(zb) * through;
 		float amount = max(before - after, 0.0);

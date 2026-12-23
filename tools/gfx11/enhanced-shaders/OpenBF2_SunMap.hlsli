@@ -143,4 +143,15 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 	}
 	return stock;
 }
+
+// A place in the air (fog, dust), one read. x = 1: the sun gets there. y = how much x counts. toGround = metres along the light from the place down to the terrain. The light maps know only the
+// terrain, and under a house that is dark, so they would close every window. Where the light meets a thing of the picture on its way to the terrain, the picture counts, else the light map:
+// then a dark terrain comes from a hill or a tree.
+float2 OBF2_SunMapAir(float3 world, float toGround)
+{
+	if (OBF2SunMap[3].w <= 0.0) return float2(1.0, 0.0);
+	float3 place = obf2SunMapPlace(world);
+	float stored = tex2Dlod(OBF2SunMapSampler, float4(place.xy * OBF2SunMap[3].x, 0, 0)).r * OBF2SunMap[3].z;
+	return float2(stored > place.z ? 1.0 : 0.0, stored < place.z + toGround - 0.3 ? obf2SunMapKnown(place.xy) : 0.0);
+}
 #endif
