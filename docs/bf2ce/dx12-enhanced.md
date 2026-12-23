@@ -166,8 +166,8 @@ the original page: same texture slot, no more constants. NOT BUILT YET.
 
 | File | Content |
 | --- | --- |
-| `.objmaps.csv` | one line for each light map of the original level. The heading names the columns; needed are `mesh`, `key` (LOD + 10 * geometry, 10 and up = destroyed), `x`, `y`, `z` (place in the world, metres), `new_page` (0 to 15), `new_u`, `new_v`, `new_width`, `new_height` (parts of the page) |
-| `_objlight-K.dds` | page K, BC3 (DXT5) with mip levels. No dot before `objlight`: the texture loader takes a second dot for an extension and does not find the file. Alpha = part of the sun disc that is seen, green = light of the sky, 1 = open level ground (the angle to the wall counts already), red = lamps as in the original light map, blue = not used. Every place needs a rim of repeated texels |
+| `.objmaps.csv` | one line for each light map of the original level. The heading names the columns; needed are `mesh`, `key` (LOD + 10 * geometry, 10 and up = destroyed), `x`, `y`, `z` (place in the world, metres), `new_page` (0 to 15), `new_u`, `new_v`, `new_width`, `new_height` (parts of the page). `bounce_scale` may be there too: the light that a full blue stands for, the same number in every line, 1 = sun and sky on open level ground |
+| `_objlight-K.dds` | page K, BC3 (DXT5) with mip levels. No dot before `objlight`: the texture loader takes a second dot for an extension and does not find the file. Alpha = part of the sun disc that is seen, green = light of the sky, 1 = open level ground (the angle to the wall counts already), red = lamps as in the original light map, blue = root of (light that comes back from ground and walls / `bounce_scale`), brightness only. Every place needs a rim of repeated texels |
 
 Water (`objects/water/`) and the maps of the expansion keep their original light maps, also when the table names them: their shaders read the original channels. When a page or a column is missing, the level keeps all of its original light maps, and the
 renderer log says why.

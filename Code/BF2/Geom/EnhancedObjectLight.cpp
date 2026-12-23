@@ -10,6 +10,7 @@
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
+#include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -44,6 +45,8 @@ struct ObjectLight
     unsigned int missed = 0;
 } g_objects;                            // under the LoadLock of StaticMesh::loadLightmap
 
+std::atomic<float> g_bounce{0.0f};      // enhancedObjectBounce
+
 std::vector<std::string> splitLine(const std::string& text, std::size_t& from)
 {
     std::size_t to = text.find('\n', from);
@@ -68,6 +71,7 @@ void clearLevel()
     }
     g_objects.places.clear();
     g_objects.missed = 0;
+    g_bounce.store(0.0f);
 }
 
 // 0 = the level has new light maps, else the reason for the log
@@ -85,6 +89,9 @@ const char* readLevel(const std::string& base)
         for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == names[n]) column[n] = c;
         if (column[n] == heading.size()) return "a column is missing in the table";
     }
+    std::size_t bounceColumn = heading.size();              // may be missing
+    for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == "bounce_scale") bounceColumn = c;
+    float bounce = 0.0f;
 
     bool used[kPages] = {};
     while (from < text.size())
@@ -102,6 +109,7 @@ const char* readLevel(const std::string& base)
                       static_cast<int>(std::atof(line[column[3]].c_str())), static_cast<int>(std::atof(line[column[4]].c_str())));
         g_objects.places[line[column[0]] + where] = place;
         used[place.page] = true;
+        if (bounceColumn < heading.size()) bounce = static_cast<float>(std::atof(line[bounceColumn].c_str()));       // the same in every line
     }
     if (g_objects.places.empty()) return "the table is empty";
 
@@ -114,10 +122,13 @@ const char* readLevel(const std::string& base)
         g_objects.pages[k] = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file));
         if (!g_objects.pages[k]) return "a page can not be read";       // while a level loads there is no picture in it yet: TextureManager::sweepPass2 reads the file
     }
+    if (bounce > 0.0f && bounce <= 16.0f) g_bounce.store(bounce);
     return 0;
 }
 
 } // namespace
+
+float enhancedObjectBounce() { return g_bounce.load(std::memory_order_relaxed); }
 
 bool enhancedObjectLight(const std::string& objectName, float offset[4], dx9rend::EngineTexture*& texture)
 {

@@ -59,8 +59,8 @@ float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (G
 #define OBF2_REALLIGHT_WALL 1
 #define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
-#include "shaders/OpenBF2_ObjectLight.hlsli"   // switch objectLight
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_ObjectLight.hlsli"   // switch objectLight
 #include "shaders/OpenBF2_SkyShine.hlsli"
 static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif

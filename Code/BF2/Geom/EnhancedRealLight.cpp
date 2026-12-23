@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedRealLight.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedRealLight.h"
+#include "EnhancedObjectLight.h"
 #include "EnhancedRoofShade.h"
 #include "EnhancedShaderRedirect.h"
 #include "XpLightManager.h"
@@ -720,7 +721,10 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[16])
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
     float gain[3];
     whiteBalance(g_level.light->v, (std::max)(-toGround.y, 0.05f), gain);
+    const Vec3 raw = { place[8], place[9], place[10] };
     for (int i = 0; i < 3; ++i) place[8 + i] *= gain[i];        // the file was made with the numbers of the study
+    const Vec3 shown = { place[8], place[9], place[10] };
+    place[15] = enhancedObjectBounce() * brightness(shown) / (std::max)(brightness(raw), 1e-4f);        // and so were the new light maps
     return g_bounceMap.texture;
 }
 

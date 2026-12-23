@@ -7,7 +7,8 @@
 //   OBF2BounceAtlas    four rows of pictures, one picture for each layer: 0 sky (direction, amount), 1 light that comes back (amount, height of its direction), 2 (x and z of its direction, walls between
 //                      the points), 3 height of the ground in 16 bits
 //   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map     1: points in x, z and up, height of the first layer
-//                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, free
+//                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, light that
+//                      a full blue of a new light map stands for (OpenBF2_ObjectLight.hlsli), 0 = the light maps have none
 #ifndef OBF2_BOUNCEMAP_HLSLI
 #define OBF2_BOUNCEMAP_HLSLI
 
@@ -54,7 +55,13 @@ float3 obf2BounceLight(float3 at, float3 n)
 	float4 sky = obf2BounceAt(0.0, at), back = obf2BounceAt(1.0, at);
 	float2 turn = obf2BounceAt(2.0, at).xy;
 	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
-	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
+	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb;
+	if (obf2BackKnown >= 0.0)                                                                    // a new light map has the brightness: only the colour is taken from here
+	{
+		light += 0.002 * OBF2BouncePlace[2].rgb;
+		light *= obf2BackKnown / max(obf2Lum(light), 1e-6);
+	}
+	else light *= max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
 	if (obf2SkyKnown >= 0.0) seen = obf2SkyKnown;                                                // a new light map knows it better: no leaks through walls
 	seen *= 1.0 - 0.5 * OBF2RealLight[2].w;                                                      // skyDirection, see OBF2_RealLight
 	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
