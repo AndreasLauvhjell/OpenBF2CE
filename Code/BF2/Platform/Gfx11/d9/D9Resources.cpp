@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: textures, surfaces and buffers of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "../../../Core/DepthMode.h"   // BF2_DX_REVDEPTH
 #include <algorithm>
 #include <cstring>
 #include <cstdio>
@@ -52,7 +53,16 @@ const FormatMap* findFormat(D3DFORMAT format)
         { D3DFMT_D32F_LOCKABLE, Format::D32F, 4, false, Convert::None },
     };
     for (const FormatMap& f : kFormats)
-        if (f.d3d == format) return &f;
+        if (f.d3d == format) {
+            // BF2_DX_REVDEPTH: the world depth surfaces (D24S8, INTZ, DF24) hold reversed float depth with stencil; D24X8 (shadow maps) and D16 keep their own depth.
+            if (bf2depth::reversed() && f.rhi == Format::D24S8 && format != D3DFMT_D24X8) {
+                static const FormatMap kInZ = { D3DFMT_D24S8, Format::D32FS8, 8, false, Convert::None };
+                static const FormatMap kInZIntz = { static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), Format::D32FS8, 8, false, Convert::None };
+                static const FormatMap kInZDf24 = { static_cast<D3DFORMAT>(MAKEFOURCC('D', 'F', '2', '4')), Format::D32FS8, 8, false, Convert::None };
+                return format == D3DFMT_D24S8 ? &kInZ : format == static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')) ? &kInZIntz : &kInZDf24;
+            }
+            return &f;
+        }
     return nullptr;
 }
 

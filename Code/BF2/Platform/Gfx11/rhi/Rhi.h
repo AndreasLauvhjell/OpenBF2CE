@@ -25,6 +25,7 @@ namespace bf2rhi {
 enum class Format : uint8_t {
     Unknown, RGBA8, BGRA8, BGRX8, B5G6R5, BGR5A1, BGRA4, R8, RG8, A8, R16, RG16, RGBA16, R16F, RG16F, RGBA16F,
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
+    D32FS8,   // BF2_DX_REVDEPTH: D32_FLOAT_S8X24, the world depth buffer when depth is reversed (1 near, 0 far); see Core/DepthMode.h
     // vertex attribute formats
     Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N
 };
@@ -90,6 +91,24 @@ struct Object {
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
+
+inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::D32FS8; }
+inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || f == Format::D32FS8; }
+inline bool formatIsReversedDepth(Format f) { return f == Format::D32FS8; }   // the one place that says which depth buffers hold near = 1
+// BF2_DX_REVDEPTH: what the layer turns round for a pass or pipeline whose depth format is reversed. Stencil compares are not depth compares: they stay.
+inline Compare reverseDepthCompare(Compare c)
+{
+    switch (c) {
+    case Compare::Less: return Compare::Greater;
+    case Compare::LessEqual: return Compare::GreaterEqual;
+    case Compare::Greater: return Compare::Less;
+    case Compare::GreaterEqual: return Compare::LessEqual;
+    default: return c;   // Never, Equal, NotEqual, Always
+    }
+}
+inline Compare depthCompareFor(Compare c, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? reverseDepthCompare(c) : c; }
+inline float depthBiasSign(Format depthFormat) { return formatIsReversedDepth(depthFormat) ? -1.0f : 1.0f; }
+inline float depthClearFor(float z, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? 1.0f - z : z; }
 
 // D3D9 depth bias is a fraction of the depth range; D3D10+ counts the smallest step of the buffer: 2^16 (D16), 2^24 (D24), and for
 // float depth 2^23 (the largest mantissa step below 1.0). [CHOSEN, not recovered] matches the D3D9 reference for fixed-point buffers.

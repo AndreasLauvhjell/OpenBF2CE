@@ -1,18 +1,31 @@
 # OpenBF2
 
-**Last commit built and run without a crash: `ce05288df` (2026-12-23 05:00 test round: 22 of 22 rows, no crash, all error counters 0; dragon_valley only so far, DX11 and DX12, FAST, 1440p).** It matches the local build `eb126d6cd` that was tested (the public copy carries the same code changes; the private branch also holds one more merge that is not in the public history). Commits after it are NOT BUILT YET, NOT RUN: `ec914a38a` (constants written once, FRAMETIMES side thread), `68d37506a` (CTXCHUNK), `1a2d82f97` + `35422a5b7` (PIPELAST), `66f8bddec` (texture slots by reference), `a9877ea6f` (CONSTREF), `0b65c9fe0` (DX12_CUT), `54e066daf` (frames-in-flight counter, self-check counters, CHUNK implies EXECUTE=1).
+**Last commit built and run without a crash: `ce05288df` (2026-12-23 05:00 test round, 22 of 22 rows, all error counters 0).** Newer commits on this branch are NOT BUILT YET and NOT RUN until a test round has built them; the round is the only test.
 
 ## Work in progress: DX11 and DX12 renderer
 
-**Status of this branch (2026-12-23, 03:10).**** Built and run without a crash (one PC, one GPU, dragon_valley, DX11 and DX12, 75-110 s rows, no crash and no expired frame-memory block in the K2 rows): the code up to and including "Fix literal newline in ROWMASK character constants", with frame memory, the per-call cost fixes, the last-plan cache and the row-mask log. Also built and run (turn10/11): the [TEMP] switches BF2_DX_SKIPDRAWS, BF2_DX_GPUTIME (without the submit-to-GPU-done delay), the dynamic-buffer draw counter in BF2_DX_DRAWSTATS. NOT built and NOT run (last built and run state = the commit "Fix literal newline in ROWMASK character constants" plus the turn10/11 TEMP switches; everything below came after it): FRAMEMEM with drawing contexts, DX11 Event queries through an ID3D11Fence, drawStage section timers (BF2_STAGETIMES), non-indexed counters in BF2_DX_DRAWSTATS, barrier/pass/copy counters in BF2_DX_GPUTIME, the constants split in BF2_DX_PERF, BF2_DX_BANDSHIFT, the submit-to-GPU-done delay in BF2_DX_GPUTIME, the one-copy-per-uniform constant pack, BF2_DX_FAST=1 (one switch for the measured set), and BF2_DX_RADIRECT=1|2 (fast parameter writes from the Ra setters into the effect value store; 2 checks each write against the normal setter; off by default). Also NOT built, NOT run (added 03:10): BF2_DX_FRAMES=1..4 (default 2; one switch for the number of frames in flight: engine fence ring, submit run-ahead, DX12/DX11 frame latency, DX12 swap chain buffers; N counts the frames that exist at the same time, the one being recorded included; BF2_DX_FAST no longer sets the frame numbers), the fix of early fence waits (Event queries: an End that is recorded but not yet played now answers "not done"), BF2_DX_CHUNK pieces (first piece early, BF2_DX_CHUNKUS, BF2_DX_SPIN, BF2_DX12_EXECUTE), BF2_DX_CAPFAST=1|2, BF2_DX_CHANGELOG=1|2, BF2_DX_INPUTLAT=1 (frame top to Present, frames in flight), BF2_DX_FRAMETIMES=<file> (every frame time into a csv at exit). Measured on that build (dx12 SPLIT, 2560x1440): default about 415-435 fps; with BF2_DX_FRAMEMEM=1, BF2_DX_PASSPLAN=1, BF2_DX_FASTQUERY=1, BF2_DX_FENCERING=4, BF2_DX_FRAMEAHEAD=3, BF2_DX12_LATENCY=3, BF2_DX12_BUFFERS=4 about 600-650 fps (CORRECTION 03:10: the fence waits could end early, see the fix above, so those runs had an unknown number of frames in flight, at most the ring and possibly more; read these numbers as upper limits, not as "4 frames"; the D3D9 number is not affected) (the frame chain, not CPU work, was the limit; more frames in flight means more input delay). Known: drawContexts needs BF2_DX_CTXEFFECT=1 (without it the draw thread touches shared effects and the run asserts); drawContexts with the fast set is not tested yet. Not tested: long runs, other maps, the server. Some of the newest per-call savings are ON by default (each has a switch to the old path, see the commit message), and the perf counters are off unless `BF2_DX_PERF=1`; the paragraph below about switches being off by default is true for the threading and test switches only.
+This branch is work in progress and not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer to the x64 Windows client, on top of the BF2CE base. The default is still Direct3D 9: the game looks and plays as before until you ask for another renderer. The server is not changed.
 
-This branch is work in progress and is not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer
-to the x64 Windows client, built on top of the BF2CE base. The default is still Direct3D 9, so the game looks and
-plays as before until you ask for another renderer. All new switches below are off by default. The code has been built
-and run on one map (dragon_valley, 120 s per run, DX11 and DX12, with each switch on its own and in combination)
-without a crash, on one PC and one GPU only. It is not finished: shadow edges and some effects are not yet compared with Direct3D 9 in pictures. Black far tree trunks and stumps,
-leaves that were too bright, and the half sun on vehicles, weapons and soldiers are fixed (see the renderer page). Test code marked `[TEMP]` is still in the code.
-Frame rate numbers are not measured yet. The server is not changed by the renderers.
+**Measured on the last tested commit** (05:00 round; one PC, one GPU, one map: dragon_valley, 2560x1440, mean frames per second, 2 frames in flight):
+
+| Renderer | Frames per second |
+| --- | --- |
+| Direct3D 9 | 1526 |
+| Direct3D 11 | 640 |
+| Direct3D 12 | 498 |
+| Direct3D 12, `BF2_DX_CHUNK=60` | 610 |
+
+Not tested yet: other maps, long runs, the server, and every commit after `ce05288df`. Shadow edges and some effects are not compared with Direct3D 9 in pictures. Test code marked `[TEMP]` is still in the code.
+
+**What is not built yet:** every commit after `ce05288df` (per-draw cost savings in the d9 layer, `BF2_DX_PACKREF`, `BF2_DX_PACKSTATE`, `BF2_DX_CONSTREF`, `BF2_DX_PIPELAST`, `BF2_DX_SAMEVALUE`, `BF2_DX12_VIEWCACHE`, `BF2_DX12_CUT`, the job pool and the shared-state fixes for drawing contexts, `BF2_RENDDX9_LOG`).
+
+**Switches** (environment variables, set before the start; all are off unless said otherwise):
+- `BF2_DX_FAST=1`: one switch for the set of measured savings.
+- `BF2_DX_FRAMES=1..4`: frames that exist at the same time, the one being recorded included (default 2; more frames means more input delay).
+- `BF2_DX_CHUNK=<draws>` (with `BF2_DX12_EXECUTE=1`): hand the draws to the submit thread in pieces.
+- Per-draw savings, each `=1` on, `=2` on and checked against the old path (a line `[NAME check]` must show 0 differences): `BF2_DX_CAPFAST`, `BF2_DX_CHANGELOG`, `BF2_DX_RADIRECT`, `BF2_DX_PIPELAST`, `BF2_DX_CONSTREF`, `BF2_DX_PACKREF`, `BF2_DX_PACKSTATE`, `BF2_DX_SAMEVALUE`, `BF2_DX12_VIEWCACHE`; `BF2_DX_NOSTATELOCK=1` (no device lock on the draw thread).
+- Threads: `BF2_DX_DEFER=1`, `BF2_DX_SPLIT=1`, `BF2_DX_PARALLELX=2|4`, `BF2_DX12_PARALLEL=2`; drawing contexts need `BF2_DX_CTXEFFECT=1` and the engine option `openbf2.mt.drawContexts`.
+- Measuring: `BF2_DX_PERF=1`, `BF2_STAGETIMES=1`, `BF2_DX_INPUTLAT=1`, `BF2_DX_FRAMETIMES=<file>`, `BF2_DX_SAMPLE=1`, `BF2_RENDDX9_LOG=<file>`. These cost time: do not read frame rates from a run that has one on.
 
 Build the x64 client as described in [docs/building.md](docs/building.md). To choose the renderer, add one option
 to the client command line, or set the matching environment variable before the start:

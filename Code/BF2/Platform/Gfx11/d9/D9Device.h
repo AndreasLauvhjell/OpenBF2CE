@@ -276,7 +276,39 @@ struct DrawPacket {
     uint32_t indexOffset = 0, count = 0, first = 0;
     int32_t base = 0;
 };
+// [CHOSEN, not recovered] BF2_DX_SMALLPACKET step c: the one reader translateDraw works from. Every packet kind fills it; translateDraw has a single path. It holds references into the packet,
+// so it must not outlive it. Textures, streams and the index buffer are asked for by slot (they live in the job lists, or in the packet when it is not byIndex).
+struct PacketView {
+    explicit PacketView(const DrawPacket& k)
+        : packet(k), vs(k.vs), ps(k.ps), type(k.type), post(k.post), missing(k.missing), x8Mask(k.x8Mask), elementsFrom(k.elementsFrom), elements(k.elements),
+          viewport(k.viewport), scissor(k.scissor), vertexBlock(k.vertexBlock), vertexBlockSize(k.vertexBlockSize), vertexData(k.vertexData), pixelEffectBlock(k.pixelEffectBlock),
+          pixelBlock(k.pixelBlock), pixelBlockSize(k.pixelBlockSize), pixelEffect(k.pixelEffect), pixelRegisters(k.pixelRegisters), indexSet(k.indexSet), indexWide(k.indexWide),
+          indexed(k.indexed), indexOffset(k.indexOffset), count(k.count), first(k.first), base(k.base) {}
+    const DrawPacket& packet;                 // the full packet; a small packet will not have one, its fields below come from its own storage
+    VertexShader* vs; PixelShader* ps;
+    D3DPRIMITIVETYPE type;
+    const bf2gfx11::PostProcess& post;
+    bool missing; uint8_t x8Mask;
+    uint64_t elementsFrom;
+    const std::vector<bf2rhi::VertexElement>& elements;
+    const D3DVIEWPORT9& viewport;
+    const RECT& scissor;
+    const uint8_t* vertexBlock; uint32_t vertexBlockSize;
+    const std::vector<uint8_t>& vertexData;
+    bool pixelEffectBlock;
+    const uint8_t* pixelBlock; uint32_t pixelBlockSize;
+    const std::vector<uint8_t>& pixelEffect;
+    const std::vector<uint8_t>& pixelRegisters;
+    bool indexSet, indexWide, indexed;
+    uint32_t indexOffset, count, first;
+    int32_t base;
+    bool vertexStageBound(uint32_t i) const { return packet.vertexStageBound[i]; }
+    bool streamSet(uint32_t s) const { return packet.stream[s].set; }
+    uint32_t streamOffset(uint32_t s) const { return packet.stream[s].offset; }
+    uint32_t streamStride(uint32_t s) const { return packet.stream[s].stride; }
+};
 struct DeferredItem {
+
     enum Kind : uint8_t { Draw, Pass, Invalidate } kind = Draw;
     bool passOpenBefore = false;              // the draw thread's list had an open pass at this point
     bool inQuery = false;                     // a Begin/End query was open at this draw: BF2_DX_PARALLELX never splits it from its End (a query cannot cross lists)
@@ -298,6 +330,7 @@ public:
     bf2rhi::Device& gpu() { return *gpuRef_; }
     // BF2_DX_FRAMEMEM: true when effect constants of this device are packed into the job's arena (deferred draws, not a recording context, switch on).
     bool frameMemOn() const { return frameMem_; }
+    void stateReplaced() { ++renderVersion_; ++samplerVersion_; ++textureVersion_; ++viewVersion_; }   // the whole state was assigned or rewritten behind SetRenderState/SetSamplerState
     bool onDrawThread() const { return drawThreadId_.load(std::memory_order_relaxed) == GetCurrentThreadId(); }   // the thread that last presented this device
     void markPresentThread() { drawThreadId_.store(GetCurrentThreadId(), std::memory_order_relaxed); }
     bool hasFrameArena() const { return arena_ != nullptr; }
@@ -697,6 +730,12 @@ private:
     // [CHOSEN, not recovered] Run-ahead limit in FRAMES (BF2_DX_FRAMEAHEAD=1..3, default 1): the draw thread may hand over the end of frame N
     // only when at most (limit - 1) earlier frames are still queued, so it is at most `limit` frames ahead of the submit thread (input delay).
     uint32_t frameAhead_ = 1;
+    // [CHOSEN, not recovered] BF2_DX_SMALLPACKET=1|2: version counters of the render and sampler state arrays. A write that changes a value, and every whole-state assignment (stateReplaced), moves them; the capture of a draw
+    // that sees the version it saw at the draw before skips the 1 KB and 1.1 KB compares against the last snapshot. =2 compares anyway and counts a compare that differs although the version did not move.
+    uint64_t textureVersion_ = 1, textureSeen_ = 0, lastTexSerial_ = 0;   // step a: SetTexture (changed value) and stateReplaced move textureVersion_
+    uint32_t lastTexIdx_[kStages] = {};
+    uint64_t viewVersion_ = 1;   // step b: SetViewport, SetScissorRect, the reset in SetRenderTarget and stateReplaced move it (the small packet names viewport+scissor by one index)
+    uint64_t renderVersion_ = 1, samplerVersion_ = 1, renderSeen_ = 0, samplerSeen_ = 0;
     std::atomic<DWORD> drawThreadId_{ 0 };   // set at every Present; the arena of the draw thread (frameAlloc) may only be used from this thread
     unsigned framesQueued_ = 0;                       // frames handed over and not yet presented; guarded by queueMutex_
     unsigned long long queuedSum_ = 0, queuedSamples_ = 0;   // measured at Present on the draw thread: frames still queued before the wait

@@ -701,6 +701,7 @@ void Device::beginChildFrame(bool ordered)
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
     holdAll(state, false);
     state = o.state;
+    stateReplaced();
     holdAll(state, true);
     for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
     setTarget(depth_, o.depth_.surface);
@@ -946,6 +947,7 @@ void Device::releaseForReset()
     held_.clear();
     holdAll(state, false);
     state = State();
+    stateReplaced();
     for (Target& t : targets_) setTarget(t, nullptr);
     setTarget(depth_, nullptr);
     list_.reset();
@@ -980,6 +982,7 @@ Device::~Device()
     for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }
     holdAll(state, false);
     state = State();
+    stateReplaced();
     list_.reset();
     resetEmitted();
     for (auto& v : fixedVertex_) v.second->Release();
@@ -1594,6 +1597,7 @@ HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
         }
         touch(state.viewport);
         touch(state.scissor);
+        ++viewVersion_;
         state.viewport = { 0, 0, l.width, l.height, 0.0f, 1.0f };
         state.scissor = { 0, 0, static_cast<LONG>(l.width), static_cast<LONG>(l.height) };
     }
@@ -1807,6 +1811,7 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     state.stage[1][D3DTSS_COLOROP] = D3DTOP_DISABLE;
     state.viewport.MinZ = 0.0f;
     state.viewport.MaxZ = 1.0f;
+    stateReplaced();   // the clear quad draws with the render states written above
     for (const D3DRECT& a : areas) {
         const float x0 = a.x1 - 0.5f, y0 = a.y1 - 0.5f, x1 = a.x2 - 0.5f, y1 = a.y2 - 0.5f;
         const Vertex quad[4] = { { x0, y0, z, 1, color }, { x1, y0, z, 1, color }, { x0, y1, z, 1, color },
@@ -1822,6 +1827,7 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     }
     holdAll(state, false);
     state = saved; // takes over the holds
+    stateReplaced();
     return D3D_OK;
 }
 
@@ -1832,6 +1838,7 @@ void Device::defaults()
     D9_DEVICE_LOCK();
     holdAll(state, false);
     state = State();
+    stateReplaced();
     DWORD (&rs)[256] = state.render;
     auto f = [](float v) { DWORD d; std::memcpy(&d, &v, 4); return d; };
     rs[D3DRS_ZENABLE] = parameters_.EnableAutoDepthStencil ? D3DZB_TRUE : D3DZB_FALSE;
@@ -2350,6 +2357,7 @@ HRESULT Device::SetViewport(const D3DVIEWPORT9* v)
     D9_DEVICE_LOCK();
     if (!v) return D3DERR_INVALIDCALL;
     touch(state.viewport);
+    ++viewVersion_;
     state.viewport = *v;
     return D3D_OK;
 }
@@ -2367,6 +2375,7 @@ HRESULT Device::SetScissorRect(const RECT* r)
     D9_DEVICE_LOCK();
     if (!r) return D3DERR_INVALIDCALL;
     touch(state.scissor);
+    ++viewVersion_;
     state.scissor = *r;
     return D3D_OK;
 }
@@ -2401,6 +2410,7 @@ HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
     D9_STATE_LOCK();
     if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
     touch(state.render[id]);
+    if (state.render[id] != value) ++renderVersion_;
     state.render[id] = value;
     // [TEMP] first few vendor alpha-to-coverage codes seen (D3DRS_ADAPTIVETESS_Y 'ATOC', D3DRS_POINTSIZE 'A2M0'/'A2M1')
     if ((id == D3DRS_ADAPTIVETESS_Y || id == D3DRS_POINTSIZE) && value > 0x1000000u) {
@@ -2438,6 +2448,7 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
     if (state.textures[i] == texture) return D3D_OK;   // the same object: hold and drop would cancel
+    ++textureVersion_;
     if (Held* h = heldOfTexture(texture)) h->hold();
     if (Held* h = heldOfTexture(state.textures[i])) h->drop();
     state.textures[i] = texture;
@@ -2478,6 +2489,7 @@ HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value
     const int i = stageIndex(stage);
     if (i < 0 || static_cast<unsigned>(id) >= 14) return D3DERR_INVALIDCALL;
     touch(state.sampler[i][id]);
+    if (state.sampler[i][id] != value) ++samplerVersion_;
     state.sampler[i][id] = value;
     return D3D_OK;
 }
@@ -2621,6 +2633,7 @@ HRESULT StateBlock::Apply()
     holdAll(next, true);
     holdAll(device_->state, false);
     device_->state = next;
+    device_->stateReplaced();
     return D3D_OK;
 }
 
@@ -2644,6 +2657,7 @@ HRESULT Device::EndStateBlock(IDirect3DStateBlock9** out)
     // recording does not change the device
     holdAll(state, false);
     state = *beforeRecording_; // takes over the holds
+    stateReplaced();
     beforeRecording_.reset();
     *out = block;
     return D3D_OK;

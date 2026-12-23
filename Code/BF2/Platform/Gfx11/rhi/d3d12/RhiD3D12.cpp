@@ -68,6 +68,7 @@ FormatInfo formatInfo(Format f)
     case Format::D24S8: return { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
                                  DXGI_FORMAT_D24_UNORM_S8_UINT, 4, false };
     case Format::D32F: return { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT, 4, false };
+    case Format::D32FS8: return { DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 8, false };
     default: return { none, none, none, 0, false };
     }
 }
@@ -1014,7 +1015,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
                 device_->CreateDepthStencilView(out->resource.Get(), &s, out->depths.back());
                 if (!desc.cube && samples <= 1 && (desc.usage & UsageSampled)) {
                     s.Flags = static_cast<D3D12_DSV_FLAGS>(D3D12_DSV_FLAG_READ_ONLY_DEPTH |
-                                                           (f.depth == DXGI_FORMAT_D24_UNORM_S8_UINT ? D3D12_DSV_FLAG_READ_ONLY_STENCIL : 0));
+                                                           (f.depth == DXGI_FORMAT_D24_UNORM_S8_UINT || f.depth == DXGI_FORMAT_D32_FLOAT_S8X24_UINT ? D3D12_DSV_FLAG_READ_ONLY_STENCIL : 0));
                     out->depthsReadOnly.push_back(depthViews_->take());
                     device_->CreateDepthStencilView(out->resource.Get(), &s, out->depthsReadOnly.back());
                 }
@@ -1064,15 +1065,15 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     p.RasterizerState.CullMode = desc.raster.cull == Cull::None ? D3D12_CULL_MODE_NONE
                                : desc.raster.cull == Cull::Front ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_BACK;
     p.RasterizerState.DepthClipEnable = TRUE;
-    p.RasterizerState.DepthBias = depthBiasSteps(desc.raster.depthBias, desc.depthFormat == Format::D16, desc.depthFormat == Format::D32F);
-    p.RasterizerState.SlopeScaledDepthBias = desc.raster.slopeBias;
+    p.RasterizerState.DepthBias = depthBiasSteps(desc.raster.depthBias * depthBiasSign(desc.depthFormat), desc.depthFormat == Format::D16, formatIsFloatDepth(desc.depthFormat));
+    p.RasterizerState.SlopeScaledDepthBias = desc.raster.slopeBias * depthBiasSign(desc.depthFormat);   // BF2_DX_REVDEPTH: sign flips
 
     auto compare = [](Compare c) { return static_cast<D3D12_COMPARISON_FUNC>(static_cast<int>(c) + 1); };
     auto stencil = [](StencilOp op) { return static_cast<D3D12_STENCIL_OP>(static_cast<int>(op) + 1); };
     D3D12_DEPTH_STENCIL_DESC& d = p.DepthStencilState;
     d.DepthEnable = desc.depth.test;
     d.DepthWriteMask = desc.depth.write ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
-    d.DepthFunc = compare(desc.depth.compare);
+    d.DepthFunc = compare(depthCompareFor(desc.depth.compare, desc.depthFormat));   // BF2_DX_REVDEPTH: LESS <-> GREATER on a reversed depth buffer
     d.StencilEnable = desc.depth.stencil;
     d.StencilReadMask = desc.depth.readMask;
     d.StencilWriteMask = desc.depth.writeMask;
@@ -1690,7 +1691,7 @@ struct Replayer final : CommandSink {
             if (targets[i].ptr && p.color[i].load == LoadOp::Clear)
                 c->ClearRenderTargetView(targets[i], p.color[i].clear, 0, nullptr);
         if (depth.ptr && !depthReadOnlyNow && p.depthLoad == LoadOp::Clear)
-            c->ClearDepthStencilView(depth, depthFlags(ClearDepth | ClearStencil), p.clearDepth, p.clearStencil, 0, nullptr);
+            c->ClearDepthStencilView(depth, depthFlags(ClearDepth | ClearStencil), depthClearFor(p.clearDepth, p.depth ? p.depth->format : Format::Unknown), p.clearStencil, 0, nullptr);
     }
     void endPass() override
     {
@@ -1703,7 +1704,7 @@ struct Replayer final : CommandSink {
     {
         UINT out = 0;
         if (flags & ClearDepth) out |= D3D12_CLEAR_FLAG_DEPTH;
-        if ((flags & ClearStencil) && pass.depth && pass.depth->format == Format::D24S8) out |= D3D12_CLEAR_FLAG_STENCIL;
+        if ((flags & ClearStencil) && pass.depth && formatHasStencil(pass.depth->format)) out |= D3D12_CLEAR_FLAG_STENCIL;
         return static_cast<D3D12_CLEAR_FLAGS>(out);
     }
 
@@ -1723,7 +1724,7 @@ struct Replayer final : CommandSink {
             for (uint32_t i = 0; i < MaxTargets; ++i)
                 if (targets[i].ptr && inPass) c->ClearRenderTargetView(targets[i], rgba, 0, nullptr);
         const D3D12_CLEAR_FLAGS what = depthFlags(flags);
-        if (what && depth.ptr && inPass && !depthReadOnlyNow) c->ClearDepthStencilView(depth, what, z, s, 0, nullptr);
+        if (what && depth.ptr && inPass && !depthReadOnlyNow) c->ClearDepthStencilView(depth, what, depthClearFor(z, pass.depth ? pass.depth->format : Format::Unknown), s, 0, nullptr);
     }
     void pipeline(Pipeline* p) override
     {
@@ -2072,7 +2073,7 @@ struct Replayer final : CommandSink {
         D3D12Texture* in = native(source);
         if (!out || !in) return;
         const bool depthCopy = formatInfo(in->format).depth != DXGI_FORMAT_UNKNOWN;
-        const UINT planes = in->format == Format::D24S8 ? 2 : 1;
+        const UINT planes = formatHasStencil(in->format) ? 2 : 1;
         const UINT all = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         const UINT inSub = subresource(*in, from.face, from.level), outSub = subresource(*out, to.face, to.level);
         if (out == in && (inSub == outSub || depthCopy)) return;

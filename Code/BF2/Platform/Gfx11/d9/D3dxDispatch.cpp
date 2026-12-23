@@ -8,6 +8,7 @@
 #include "D9Asm.h"
 #include "../fx/Sm5Compiler.h"
 #include "../Switch.h"
+#include "../../../Core/DepthMode.h"   // BF2_DX_REVDEPTH
 #include <cstdlib>
 #include <cstring>
 
@@ -46,6 +47,8 @@ IDirect3D9* createDirect3D(unsigned sdkVersion)
     if (active()) {
         const bool d3d12 = wantsD3D12();
         bf2d9::log("renderer: Direct3D %d", d3d12 ? 12 : 11);
+        // [CHOSEN, not recovered] BF2_DX_REVDEPTH=1 (off by default): reversed float depth for the world, read once here, before any surface or projection exists (never for D3D9).
+        { const char* const rev = std::getenv("BF2_DX_REVDEPTH"); bf2depth::setReversed(rev && rev[0] == '1'); if (bf2depth::reversed()) bf2d9::log("depth: reversed float (D32_FLOAT_S8X24)"); }
         // compiled shaders are kept beside the game executable
         char path[MAX_PATH] = {};
         const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);

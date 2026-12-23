@@ -18,6 +18,8 @@
 #include <string>
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/Ra/RaShader.h"
+#include "../RendDX9/DrawList.h"      // drawListRecording (mergeShadowIndexRanges guard)
+#include "../Core/Mt/MtSwitches.h"   // openbf2.mt.shadowList
 #include "../RendDX9/Ra/RaShaderPermutator.h"
 #include "../Game/Main/IVideoOptions.h"
 #include "StaticMeshTemplate.h"
@@ -798,6 +800,11 @@ bool StaticMeshTemplate::load()
     // straight through and marks the template loaded. Preserved.
 
     m_loaded = 1;
+
+    // [CHOSEN, not recovered] openbf2.mt.shadowList: the shadow draw is recorded into a DrawList, where an index buffer lock returns list memory, not the buffer; the merge below would read indices
+    // nobody wrote and the playback would then copy that over the whole index buffer. So the merge runs here, once per template, where nothing records. Retail place (switch off): first shadow draw.
+    if (m_indexBuffer && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowList) && !::dice::hfe::dx9rend::drawListRecording())
+        mergeShadowIndexRanges();
 
     std::string occPath(m_path.c_str());                           // sub_10001920: path + name
     occPath += m_name;
@@ -1872,6 +1879,11 @@ namespace geom {
 void StaticMeshTemplate::mergeShadowIndexRanges()
 {
     if (m_byte190)
+        return;
+
+    // [CHOSEN, not recovered] A thread that records a DrawList gets list memory from indexBufferLock: reading and rewriting indices there would corrupt the real buffer at playback. Do nothing and set no
+    // flag (byte5C stays 0: the caller then draws the first material of the last LOD only, which is the retail path for a LOD that does not fit; the merge at the end of load makes this rare).
+    if (::dice::hfe::dx9rend::drawListRecording())
         return;
 
     if (m_primitiveType == 4u)
