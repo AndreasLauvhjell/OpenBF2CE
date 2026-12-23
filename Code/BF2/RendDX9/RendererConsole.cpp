@@ -1365,6 +1365,8 @@ void setGfx_surfaceRoughness(float v) { ::bf2gfx11::enhanced::get().surfaceRough
 float getGfx_surfaceMetal() { return ::bf2gfx11::enhanced::get().surfaceMetal.load(); }
 void setGfx_surfaceMetal(float v) { ::bf2gfx11::enhanced::get().surfaceMetal.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_parallax() { return ::bf2gfx11::enhanced::get().parallax.load() != 0; }
+bool getGfx_modelNormals() { return ::bf2gfx11::enhanced::get().modelNormals.load() != 0; }
+void setGfx_modelNormals(bool v) { ::bf2gfx11::enhanced::get().modelNormals.store(v ? 1 : 0); }
 void setGfx_parallax(bool v) { ::bf2gfx11::enhanced::get().parallax.store(v ? 1 : 0); }
 float getGfx_parallaxStrength() { return ::bf2gfx11::enhanced::get().parallaxStrength.load(); }
 void setGfx_parallaxStrength(float v) { ::bf2gfx11::enhanced::get().parallaxStrength.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
@@ -1480,6 +1482,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.surface", bool, true, getGfx_surface
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.surfaceRoughness", float, true, getGfx_surfaceRoughness(), setGfx_surfaceRoughness, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.surfaceMetal", float, true, getGfx_surfaceMetal(), setGfx_surfaceMetal, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallax", bool, true, getGfx_parallax(), setGfx_parallax, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.modelNormals", bool, true, getGfx_modelNormals(), setGfx_modelNormals, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallaxStrength", float, true, getGfx_parallaxStrength(), setGfx_parallaxStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallaxShadow", float, true, getGfx_parallaxShadow(), setGfx_parallaxShadow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.softShadows", bool, true, getGfx_softShadows(), setGfx_softShadows, kRendererConsoleTag)

@@ -45,6 +45,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.streetMirror 0..1` | 0 | Houses and cars show in windows, roads and metal. Needs `skyShine`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.handShade 0..1` | 0 | The weapon in your hands throws shadows on itself and on the hands. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.closeDetail 0..1` | 0 | Walls, ground, roads, vehicles and weapons close to the eye get fine grains instead of a blur. Tier 2026, both versions. |
+| `openbf2.gfx.enhanced.modelNormals 0\|1` | 0 | Light falls on the dents, screws and grips of hand weapons and wrecks. Needs the zip with `objects/modelnormals.csv`. Read when a level loads. |
 | `openbf2.gfx.enhanced.skyDetail 0..1` | 0 | Clouds with fine edges instead of soft stains. Tier 2026, both versions. |
 | `openbf2.gfx.enhanced.localExposure 0..1` | 0 | A dark room and the sunny street outside its door show at the same time. Needs `exposure 1`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |

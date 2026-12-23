@@ -3,6 +3,7 @@
 // This is client renderer code; the dedicated ELF contains no counterpart.
 #ifdef BF2_IMAGE_RENDDX9
 #include "BundledMeshStateManager.h"
+#include "EnhancedModelNormals.h"     // [CHOSEN, not recovered] openbf2.gfx.enhanced.modelNormals
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../RendDX9/Texture.h"
@@ -189,7 +190,7 @@ void BundledMeshStateManager::remove(const BundledMeshState* state)
 
 // PE 0x10192FF0
 BundledMeshState* BundledMeshStateManager::read(void* effect, const std::string& templatePath,
-    ::renddx9abi::HostNonlinearStream* stream, bool arg4, bool skipTextures)
+    ::renddx9abi::HostNonlinearStream* stream, bool arg4, bool skipTextures, bool tangents)
 {
     (void)effect; // The retail first argument is never read.
     BundledMeshState temp;
@@ -201,6 +202,7 @@ BundledMeshState* BundledMeshStateManager::read(void* effect, const std::string&
     temp.m_name = raw;
     ::renddx9abi::engineFree(raw);
 
+    std::string colourMap;                                                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.modelNormals
     int mapCount;
     stream->read(&mapCount, 4);
     temp.m_textures.resize(static_cast<unsigned int>(mapCount), 0);   // 0x101930AB -> 0x100EBAD0
@@ -234,6 +236,7 @@ BundledMeshState* BundledMeshStateManager::read(void* effect, const std::string&
             {
                 std::string full(prefix);
                 full += mapName;
+                if (i == 0) colourMap = full;
                 temp.m_textures[i] =
                     static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(full));
                 const std::string original(raw);
@@ -253,6 +256,17 @@ BundledMeshState* BundledMeshStateManager::read(void* effect, const std::string&
             full += "default";
             temp.m_textures[i] =
                 static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(full));
+        }
+    }
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.modelNormals: a normal map from the game files that the model does not name. It goes where a named one would be, in the second place.
+    if (tangents && !temp.m_normalMap && !colourMap.empty() && dx9rend::rendererRaPath() == 0)
+    {
+        std::string normalMap;
+        if (enhancedModelNormalMap(colourMap, normalMap))
+        {
+            temp.m_textures.insert(temp.m_textures.begin() + 1, static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(normalMap)));
+            temp.m_normalMap = 1;
+            ++mapCount;
         }
     }
     temp.deriveFeatures();

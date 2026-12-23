@@ -63,7 +63,8 @@ public:
     // Wrapper 0x101935E0 -> body 0x10192FF0. The effect argument is never read.
     BundledMeshState* read(void* effect, const std::string& templatePath,
                           ::renddx9abi::HostNonlinearStream* stream,
-                          bool arg4, bool skipTextures);
+                          bool arg4, bool skipTextures,
+                          bool tangents = false);   // [CHOSEN, not recovered] the model has tangents (EnhancedModelNormals.h)
     BundledMeshState* find(const BundledMeshState& state) const;
     void remove(const BundledMeshState* state);
 
