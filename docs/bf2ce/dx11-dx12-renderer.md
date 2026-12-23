@@ -26,7 +26,7 @@ Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device c
 - Known faults:
   - Drawing contexts (`openbf2.mt.drawContexts` with `BF2_DX_CTXEFFECT=1`) lose the Direct3D 12 device about a second after the camera is ready. Cause not found. Direct3D 11 with contexts is not tested.
   - Shadow edges, water and particles are not compared with Direct3D 9 in pictures.
-  - Flicker of overlapping meshes at a distance (depth fighting) is stronger than on Direct3D 9; `BF2_DX_REVDEPTH` and `BF2_DX_OBJSTEP` address it and are not built.
+  - Flicker of overlapping meshes at a distance (depth fighting) is the same kind as on Direct3D 9 (same depth format by default). `BF2_DX_REVDEPTH` and `BF2_DX_OBJSTEP` try to reduce it and are not built.
 - Test code marked `[TEMP]` is still in this snapshot (extra variables starting with `BF2_DX_`, for debugging). It will be removed.
 - Not covered: x86 client, server, Linux, MSAA with depth textures, other graphics cards.
 
