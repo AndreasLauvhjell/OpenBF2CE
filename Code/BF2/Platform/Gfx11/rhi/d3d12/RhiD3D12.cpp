@@ -190,6 +190,13 @@ struct D3D12Buffer : Buffer {
         for (const Upload& u : retired) graveyard->bury(u.resource.Get());
     }
 };
+// BF2_DX12_CTXRECORD: the new contents a list recorded ahead gave to a dynamic buffer with discard. The upload memory is the worker's own (a retired one or a fresh one); the submit thread makes it
+// the buffer's current memory when it sends the list.
+struct AheadUpload { D3D12Buffer* buffer; Upload next; };
+struct AheadUploads {
+    std::vector<AheadUpload> list;
+    std::unordered_map<Buffer*, size_t> latest;   // buffer -> its last entry in `list`
+};
 struct D3D12Texture : Texture {
     ComPtr<ID3D12Resource> resource;
     D3D12_RESOURCE_STATES rest = kShaderRead;
@@ -343,6 +350,7 @@ private:
     ID3D12DescriptorHeap* currentViewHeapShared();
     ID3D12DescriptorHeap* samplerHeapShared();
     bool updateDynamic(D3D12Buffer& b, uint32_t offset, const void* data, uint32_t size, bool discard);
+    Upload takeDynamicUpload(D3D12Buffer& b);   // BF2_DX12_CTXRECORD: memory for a discard that a recording thread does (a retired one the GPU is done with, or a new one)
     void recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart);
     bool ensureRecorders(size_t count);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable(Sampler* const* samplers);
@@ -394,6 +402,7 @@ private:
         Recorder* recorder = nullptr;
         std::vector<std::shared_ptr<Object>> objects;
         uint32_t draws = 0;
+        AheadUploads uploads;   // dynamic buffers this list renamed: published when it is sent
         ~AheadList() override { if (device && recorder) device->releaseAhead(recorder); }
     };
     Recorder* acquireAhead();
@@ -1444,6 +1453,8 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTableShared(Sampler* const* samp
 // got a new address. Used by the serial replay and by the pre-pass of a parallel batch (same code, so the same result).
 bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* data, uint32_t size, bool discard)
 {
+    std::unique_lock<std::mutex> shared(resourceLock_, std::defer_lock);   // BF2_DX12_CTXRECORD: a recording thread takes from the same retired list
+    if (aheadOn_) shared.lock();
     bool renamed = false;
     if (discard) {
         const uint64_t done = fence_->GetCompletedValue();
@@ -1470,6 +1481,26 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
     }
     std::memcpy(b.current.map + offset, data, size);
     return renamed;
+}
+
+Upload D3D12Device::takeDynamicUpload(D3D12Buffer& b)
+{
+    {
+        std::lock_guard<std::mutex> shared(resourceLock_);
+        const uint64_t done = fence_->GetCompletedValue();
+        for (size_t i = 0; i < b.retired.size(); ++i) {
+            if (b.retired[i].fence > done) continue;
+            Upload taken = b.retired[i];
+            b.retired.erase(b.retired.begin() + i);
+            return taken;
+        }
+    }
+    Upload fresh = uploadBuffer(b.size);   // created outside the lock
+    if (fresh.map) {
+        std::lock_guard<std::mutex> shared(resourceLock_);
+        workingSlot().uploaded += b.size;   // counts like an allocation, as in updateDynamic
+    }
+    return fresh;
 }
 
 bool D3D12Device::ensureRecorders(size_t count)
@@ -1540,18 +1571,31 @@ struct QueryScan final : CommandSink {
 };
 
 // [CHOSEN, not recovered] BF2_DX12_CTXRECORD: a list another thread may record before the submit thread reaches it has to be independent of everything that earlier lists change. That is
-// every list without queries, without a dynamic buffer (its address depends on the renames of the lists before it, which only the serial pre-pass knows), without buffer or texture writes
-// (they need upload memory and the buffer states in list order) and without texture copies (their states belong to the lists before them). Draws, state, constants, texture and sampler
+// every list without queries, without buffer or texture uploads (they need upload memory and the buffer states in list order), without texture copies, and without a swap chain texture (its
+// buffer changes at every present). A dynamic buffer is allowed when the list gives it new contents with discard before the first draw that uses it: the address then depends on nothing before
+// the list (the worker takes its own upload memory, the submit thread publishes it as the buffer's current one when it sends the list). Draws, state, constants, texture and sampler
 // bindings, clears and passes remain: a pass starts from the rest state of its targets and ends there, a buffer starts and ends in COMMON (finish()).
 struct AheadScan final : CommandSink {
-    bool reject = false;
+    enum Why : uint8_t { WhyNone, WhyDynamic, WhyUpload, WhyCopy, WhyQuery, WhySwap, WhyNoDraw, WhyCount };
+    Why why = WhyNone;
     uint32_t draws = 0;
+    Buffer* streamBound[MaxStreams + 1] = {};
+    Buffer* indexBound = nullptr;
+    std::vector<Buffer*> discarded;   // dynamic buffers that got new contents with discard so far
+    void fail(Why w) { if (why == WhyNone) why = w; }
+    static bool dynamicBuffer(Buffer* buffer) { const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer); return b && b->dynamic; }
+    bool has(Buffer* buffer) const { return std::find(discarded.begin(), discarded.end(), buffer) != discarded.end(); }
+    void checkDraw()
+    {
+        for (Buffer* b : streamBound) if (dynamicBuffer(b) && !has(b)) fail(WhyDynamic);
+        if (dynamicBuffer(indexBound) && !has(indexBound)) fail(WhyDynamic);
+    }
     // The swap chain texture changes its buffer at every present: a list for the next frame would name the wrong one.
     static bool swapChain(Texture* texture) { const D3D12Texture* t = static_cast<const D3D12Texture*>(texture); return t && t->swap; }
     void beginPass(const PassTargets& p) override
     {
-        for (uint32_t i = 0; i < p.colorCount; ++i) if (swapChain(p.color[i].texture)) reject = true;
-        if (swapChain(p.depth)) reject = true;
+        for (uint32_t i = 0; i < p.colorCount; ++i) if (swapChain(p.color[i].texture)) fail(WhySwap);
+        if (swapChain(p.depth)) fail(WhySwap);
     }
     void endPass() override {}
     void viewport(const Viewport&) override {}
@@ -1560,18 +1604,25 @@ struct AheadScan final : CommandSink {
     void pipeline(Pipeline*) override {}
     void stencilReference(uint8_t) override {}
     void blendFactor(const float[4]) override {}
-    void vertexBuffer(uint32_t, Buffer* buffer, uint32_t, uint32_t) override { const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer); if (b && b->dynamic) reject = true; }
-    void indexBuffer(Buffer* buffer, bool, uint32_t) override { const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer); if (b && b->dynamic) reject = true; }
+    void vertexBuffer(uint32_t stream, Buffer* buffer, uint32_t, uint32_t) override { if (stream <= MaxStreams) streamBound[stream] = buffer; }
+    void indexBuffer(Buffer* buffer, bool, uint32_t) override { indexBound = buffer; }
     void constants(Stage, uint32_t, const void*, uint32_t) override {}
-    void texture(Stage, uint32_t, Texture* t) override { if (swapChain(t)) reject = true; }
+    void texture(Stage, uint32_t, Texture* t) override { if (swapChain(t)) fail(WhySwap); }
     void sampler(Stage, uint32_t, Sampler*) override {}
-    void draw(uint32_t, uint32_t) override { ++draws; }
-    void drawIndexed(uint32_t, uint32_t, int32_t) override { ++draws; }
-    void updateBuffer(Buffer*, uint32_t, const void*, uint32_t, bool) override { reject = true; }
-    void updateTexture(Texture*, const Region&, const void*, uint32_t, uint32_t) override { reject = true; }
-    void copyTexture(Texture*, const Region&, Texture*, const Region&) override { reject = true; }
-    void beginQuery(Query*) override { reject = true; }
-    void endQuery(Query*) override { reject = true; }
+    void draw(uint32_t, uint32_t) override { ++draws; checkDraw(); }
+    void drawIndexed(uint32_t, uint32_t, int32_t) override { ++draws; checkDraw(); }
+    void updateBuffer(Buffer* buffer, uint32_t offset, const void*, uint32_t size, bool discard) override
+    {
+        const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer);
+        if (!b || !size || offset + size > b->size) return;   // the replay ignores it too
+        if (!b->dynamic) { fail(WhyUpload); return; }
+        if (discard) { if (!has(buffer)) discarded.push_back(buffer); }
+        else if (!has(buffer)) fail(WhyDynamic);   // new data without a discard in front: the address is the one the lists before it left
+    }
+    void updateTexture(Texture*, const Region&, const void*, uint32_t, uint32_t) override { fail(WhyUpload); }
+    void copyTexture(Texture*, const Region&, Texture*, const Region&) override { fail(WhyCopy); }
+    void beginQuery(Query*) override { fail(WhyQuery); }
+    void endQuery(Query*) override { fail(WhyQuery); }
 };
 
 // The serial pre-pass: runs the commands that change shared state (buffer renames, upload memory) in list order and
@@ -1671,6 +1722,7 @@ struct Replayer final : CommandSink {
 
     // Parallel recording (plan set): the shared state is not read or changed here; the pre-pass found out what this list needs.
     ListPlan* plan = nullptr;
+    AheadUploads* ahead = nullptr;   // BF2_DX12_CTXRECORD: dynamic buffers are renamed here (the scan allowed them), not taken from the plan
     size_t addressAt = 0, stagedAt = 0;
     std::unordered_map<Buffer*, uint64_t> dynamicAddress;     // dynamic buffers: the address as of this point of the list
     std::map<ID3D12Resource*, D3D12_RESOURCE_STATES> localStates;
@@ -1885,7 +1937,7 @@ struct Replayer final : CommandSink {
     {
         if (stream > MaxStreams) return;
         streams[stream] = { buffer, offset, stride };
-        if (plan && buffer && static_cast<D3D12Buffer*>(buffer)->dynamic) dynamicAddress[buffer] = plan->addresses[addressAt++];
+        if (plan && !ahead && buffer && static_cast<D3D12Buffer*>(buffer)->dynamic) dynamicAddress[buffer] = plan->addresses[addressAt++];
         buffersDirty = true;
     }
     void indexBuffer(Buffer* buffer, bool is32, uint32_t offset) override
@@ -1893,7 +1945,7 @@ struct Replayer final : CommandSink {
         indices = buffer;
         wide = is32;
         indexOffset = offset;
-        if (plan && buffer && static_cast<D3D12Buffer*>(buffer)->dynamic) dynamicAddress[buffer] = plan->addresses[addressAt++];
+        if (plan && !ahead && buffer && static_cast<D3D12Buffer*>(buffer)->dynamic) dynamicAddress[buffer] = plan->addresses[addressAt++];
         buffersDirty = true;
     }
     void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) override
@@ -2153,6 +2205,20 @@ struct Replayer final : CommandSink {
         D3D12Buffer* b = static_cast<D3D12Buffer*>(buffer);
         if (!b || !size || offset + size > b->size) return;
         if (b->dynamic) {
+            if (ahead) {   // BF2_DX12_CTXRECORD: a discard takes new memory of this thread; an update without discard goes into the memory the last discard took (the scan guarantees there was one)
+                auto at = ahead->latest.find(buffer);
+                if (discard || at == ahead->latest.end()) {
+                    Upload next = device.takeDynamicUpload(*b);
+                    if (!next.map) return;
+                    ahead->list.push_back({ b, next });
+                    ahead->latest[buffer] = ahead->list.size() - 1;
+                    dynamicAddress[buffer] = next.resource->GetGPUVirtualAddress();
+                    buffersDirty = true;
+                    at = ahead->latest.find(buffer);
+                }
+                std::memcpy(ahead->list[at->second].next.map + offset, data, size);
+                return;
+            }
             if (plan) {   // the pre-pass renamed the buffer and copied the data
                 const uint64_t at = plan->addresses[addressAt++];
                 if (at != ListPlan::kNone) {
@@ -2510,17 +2576,21 @@ void D3D12Device::releaseAhead(Recorder* recorder)
 // the frame's shared pages under resourceLock_, buffer states are local and end in COMMON, textures follow their rest state.
 std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, uint64_t frame)
 {
-    static std::atomic<unsigned long long> recorded{ 0 }, wrongFrame{ 0 }, serialList{ 0 };   // [TEMP] counted for the log line below. RETIRE-WHEN the switch is settled
+    static std::atomic<unsigned long long> recorded{ 0 }, wrongFrame{ 0 }, serialList{ 0 }, dynamicLists{ 0 };   // [TEMP] counted for the log line below. RETIRE-WHEN the switch is settled
+    static std::atomic<unsigned long long> why[AheadScan::WhyCount];
     auto note = [&] {
         const unsigned long long total = recorded + wrongFrame + serialList;
         if (total == 1 || total % 2000 == 0)
-            std::fprintf(stderr, "[ctx] CTXRECORD: %llu lists recorded ahead, %llu refused (the submit thread was in another frame), %llu serial (dynamic buffer, upload, copy, query or no draw)\n",
-                         recorded.load(), wrongFrame.load(), serialList.load());
+            std::fprintf(stderr, "[ctx] CTXRECORD: %llu lists recorded ahead (%llu of them renamed a dynamic buffer), %llu refused (the submit thread was in another frame), %llu serial: %llu dynamic buffer used without a discard in front, %llu upload, %llu texture copy, %llu query, %llu swap chain, %llu no draw\n",
+                         recorded.load(), dynamicLists.load(), wrongFrame.load(), serialList.load(), why[AheadScan::WhyDynamic].load(), why[AheadScan::WhyUpload].load(), why[AheadScan::WhyCopy].load(),
+                         why[AheadScan::WhyQuery].load(), why[AheadScan::WhySwap].load(), why[AheadScan::WhyNoDraw].load());
     };
     if (!aheadOn_ || list.empty()) return nullptr;
     if (!frameSlotReady(frame)) { ++wrongFrame; note(); return nullptr; }
     AheadScan scan;
-    if (!replay(list, scan) || scan.reject || !scan.draws) { ++serialList; note(); return nullptr; }
+    const bool scanned = replay(list, scan);
+    if (scanned && scan.why == AheadScan::WhyNone && !scan.draws) scan.why = AheadScan::WhyNoDraw;
+    if (!scanned || scan.why != AheadScan::WhyNone) { ++serialList; ++why[scanned ? scan.why : AheadScan::WhyNoDraw]; note(); return nullptr; }
     {   // the same size limits as the serial path; here the list simply stays serial
         std::lock_guard<std::mutex> shared(resourceLock_);
         const Frame& f = frames_[frame % FramesInFlight];
@@ -2537,6 +2607,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     ListPlan plan;
     Replayer rep(*this, recorder->list.Get());
     rep.plan = &plan;
+    rep.ahead = &out->uploads;
     rep.source = &list;
     const bool replayed = replay(list, rep);
     if (replayed) rep.finish();
@@ -2546,6 +2617,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     out->objects = list.objects();
     out->draws = rep.draws;
     ++recorded;
+    if (!out->uploads.list.empty()) ++dynamicLists;
     note();
     return out;
 }
@@ -2591,6 +2663,18 @@ bool D3D12Device::submitRecorded(RecordedList& recorded, uint64_t frame)
                 current->retained.push_back(p.first);
             }
             execute();
+        }
+    }
+    if (!a.uploads.list.empty()) {   // the dynamic buffers this list renamed: their new memory is the current one from here on, the old one is retired as a serial discard does it
+        std::lock_guard<std::mutex> shared(resourceLock_);
+        const uint64_t done = fence_->GetCompletedValue();
+        for (AheadUpload& u : a.uploads.list) {
+            D3D12Buffer& b = *u.buffer;
+            for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
+                if (b.retired[i].fence <= done) b.retired.erase(b.retired.begin() + i); else ++i;
+            b.current.fence = signalled_ + 1;   // this list (and the ones sent before it) may still read it: it is free after the signal that follows this list
+            b.retired.push_back(b.current);
+            b.current = u.next;
         }
     }
     ID3D12CommandList* lists[] = { a.recorder->list.Get() };
