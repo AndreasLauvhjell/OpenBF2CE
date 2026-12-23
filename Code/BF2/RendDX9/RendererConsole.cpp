@@ -1334,6 +1334,10 @@ bool getGfx_effectLights() { return ::bf2gfx11::enhanced::get().effectLights.loa
 void setGfx_effectLights(bool v) { ::bf2gfx11::enhanced::get().effectLights.store(v ? 1 : 0); }
 bool getGfx_lightFalloff() { return ::bf2gfx11::enhanced::get().lightFalloff.load() != 0; }
 void setGfx_lightFalloff(bool v) { ::bf2gfx11::enhanced::get().lightFalloff.store(v ? 1 : 0); }
+int getGfx_weaponLights() { return ::bf2gfx11::enhanced::get().weaponLights.load(); }
+void setGfx_weaponLights(int v) { ::bf2gfx11::enhanced::get().weaponLights.store(v < 0 ? 0 : (v > 32 ? 32 : v)); }
+int getGfx_tracerLights() { return ::bf2gfx11::enhanced::get().tracerLights.load(); }
+void setGfx_tracerLights(int v) { ::bf2gfx11::enhanced::get().tracerLights.store(v < 0 ? 0 : (v > 32 ? 32 : v)); }
 int getGfx_lightLimit() { return ::bf2gfx11::enhanced::get().lightLimit.load(); }
 void setGfx_lightLimit(int v) { ::bf2gfx11::enhanced::get().lightLimit.store(v < 1 ? 1 : (v > 256 ? 256 : v)); }
 int getGfx_lightFadeMeters() { return ::bf2gfx11::enhanced::get().lightFadeMeters.load(); }
@@ -1465,6 +1469,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.postPolish", bool, true, getGfx_post
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLights", bool, true, getGfx_effectLights(), setGfx_effectLights, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightFalloff", bool, true, getGfx_lightFalloff(), setGfx_lightFalloff, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLightGlow", bool, true, getGfx_effectLightGlow(), setGfx_effectLightGlow, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.weaponLights", int, true, getGfx_weaponLights(), setGfx_weaponLights, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.tracerLights", int, true, getGfx_tracerLights(), setGfx_tracerLights, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightLimit", int, true, getGfx_lightLimit(), setGfx_lightLimit, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightFadeMeters", int, true, getGfx_lightFadeMeters(), setGfx_lightFadeMeters, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bloom", bool, true, getGfx_bloom(), setGfx_bloom, kRendererConsoleTag)

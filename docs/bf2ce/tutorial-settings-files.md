@@ -36,6 +36,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | --- | --- | --- |
 | `openbf2.gfx.enhanced.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
 | `openbf2.gfx.enhanced.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.weaponLights <0-32>` | 0 | Shots of ordinary weapons give light. The number is the largest number at one time, nearest first. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.tracerLights <0-32>` | 0 | A weak light flies with tracers. Same meaning of the number. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lightLimit <1-256>` | 256 | Most lights in one picture. 256 = no limit. |
 | `openbf2.gfx.enhanced.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |

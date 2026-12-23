@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "ManyLightsFeed.h"
 #include "EffectFlashLights.h"
+#include "WeaponLights.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
@@ -76,6 +77,7 @@ void manyLightsFrame()
     items.clear();
     items.reserve(visible.size());
     const float dynamicScale = g_LightManager->getDynamicLightRangeScale();
+    const bool ownFlashes = weaponLightsWanted();
     for (world::LightSource* const src : visible)
     {
         if (!src) continue;
@@ -83,6 +85,7 @@ void manyLightsFrame()
         const world::LightSourceTemplate* const templ = static_cast<const world::LightSourceTemplate*>(src->getTemplate());
         if (templ && templ->getIsDynamic()) range *= dynamicScale;
         if (!(range > 0.01f)) continue;
+        if (ownFlashes && templ && weaponLightsReplace(templ->getName())) continue;       // WeaponLights.cpp has a longer one for it
 
         Item it;
         const Vec3& p = src->getAbsolutePosition();
@@ -116,12 +119,6 @@ void manyLightsFrame()
         it.importance = (c.x + c.y + c.z) * intensity * range * range;
         items.push_back(it);
     }
-    {   // flash lights of effects (openbf2.gfx.enhanced.effectLights): same list, same sort
-        static std::vector<FlashItem> flashes;
-        flashes.clear();
-        effectFlashLightsCollect(flashes);
-        for (const FlashItem& f : flashes) { Item it; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = keyOfFlash(f.light); items.push_back(it); }
-    }
     L::Frame frame;
     // View for the tile binning. [INFERRED] The engine's Mat4 is row-vector (the code reads a transform's "translation row"), so
     // transpose into the column-vector form D9LightList expects. The view is the one LightManager::update just culled with: the main view in
@@ -134,6 +131,15 @@ void manyLightsFrame()
                     frame.viewProj[r * 4 + c] = vp->m[c * 4 + r];
         if (const float* const port = view->getViewport()) { frame.viewWidth = static_cast<unsigned>(port[2]); frame.viewHeight = static_cast<unsigned>(port[3]); }
         frame.nearPlane = view->getNearPlane();
+    }
+    float cam[3] = { 0, 0, 0 };
+    const bool haveCam = cameraFromViewProj(frame.viewProj, cam);
+    {   // flash lights of effects (openbf2.gfx.enhanced.effectLights), of weapons and of tracers: same list, same sort
+        static std::vector<FlashItem> flashes;
+        flashes.clear();
+        effectFlashLightsCollect(flashes);
+        weaponLightsCollect(haveCam ? cam : 0, flashes);
+        for (const FlashItem& f : flashes) { Item it; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = keyOfFlash(f.light); items.push_back(it); }
     }
     static uint64_t counter = 0;
     frame.number = ++counter;
@@ -150,8 +156,6 @@ void manyLightsFrame()
     {
         // Limited list (tier 2015/2020/2026 values, see note 12). Strength on screen = importance / distance^2. Lights chosen last frame get a 25 % bonus so the choice does
         // not flip between two similar lights; the distance fade reaches 0 at the fade distance, so a light leaves smoothly; the rank fade does the same at the limit.
-        float cam[3] = { 0, 0, 0 };
-        const bool haveCam = cameraFromViewProj(frame.viewProj, cam);
         struct Ranked { size_t index; float score; };
         static std::vector<Ranked> ranked;
         ranked.clear();

@@ -35,7 +35,12 @@ struct Ring
     struct Move { unsigned long long key; float pos[3]; };
     Move moves[16];
     unsigned moveCount = 0;
-    Ring() : wanted(0), dropped(0) {}
+    // Where the tracers are after the newest step of the simulation: one slot per tracer, as above. The renderer asks for them by itself (tracersWanted).
+    struct Tracer { unsigned long long key; float pos[3]; char mesh[20]; };
+    Tracer tracers[64];
+    unsigned tracerCount = 0;
+    std::atomic<int> tracersWanted;
+    Ring() : wanted(0), dropped(0), tracersWanted(0) {}
 };
 
 inline Ring& ring()
@@ -45,7 +50,7 @@ inline Ring& ring()
     if (!shared)
     {
         char value[48] = { 0 };
-        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING", value, sizeof(value));
+        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING2", value, sizeof(value));
         void* p = 0;
         unsigned long owner = 0;
         if (n > 0 && n < sizeof(value) && std::sscanf(value, "%lu %p", &owner, &p) == 2 && owner == GetCurrentProcessId() && p)
@@ -54,7 +59,7 @@ inline Ring& ring()
         {
             static Ring own;
             std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
-            SetEnvironmentVariableA("BF2_ENHANCED_FXRING", value);
+            SetEnvironmentVariableA("BF2_ENHANCED_FXRING2", value);
             shared = &own;
         }
     }
@@ -121,6 +126,39 @@ inline void pushMove(const char* name, float x, float y, float z, unsigned long 
     if (i == r.moveCount && r.moveCount < 16) ++r.moveCount;
     if (i < r.moveCount) { r.moves[i].key = key; r.moves[i].pos[0] = x; r.moves[i].pos[1] = y; r.moves[i].pos[2] = z; }
     r.lock.clear(std::memory_order_release);
+}
+
+// A tracer moved (GenericProjectile::handleUpdate of its round). mesh = name of the tracer's geometry template. More than 64 tracers between two frames: the newest ones are left out.
+inline bool tracersWanted() { return ring().tracersWanted.load(std::memory_order_relaxed) != 0; }
+inline void wantTracers(bool value) { ring().tracersWanted.store(value ? 1 : 0, std::memory_order_relaxed); }
+inline void pushTracer(unsigned long long key, const char* mesh, float x, float y, float z)
+{
+    Ring& r = ring();
+    if (!r.tracersWanted.load(std::memory_order_relaxed)) return;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    unsigned i = 0;
+    while (i < r.tracerCount && r.tracers[i].key != key) ++i;
+    if (i == r.tracerCount && r.tracerCount < 64) ++r.tracerCount;
+    if (i < r.tracerCount)
+    {
+        Ring::Tracer& t = r.tracers[i];
+        t.key = key; t.pos[0] = x; t.pos[1] = y; t.pos[2] = z;
+        std::strncpy(t.mesh, mesh, sizeof(t.mesh) - 1);
+        t.mesh[sizeof(t.mesh) - 1] = 0;
+    }
+    r.lock.clear(std::memory_order_release);
+}
+template <class F> inline void drainTracers(F f)
+{
+    Ring& r = ring();
+    Ring::Tracer local[64];
+    unsigned n;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    n = r.tracerCount;
+    for (unsigned i = 0; i < n; ++i) local[i] = r.tracers[i];
+    r.tracerCount = 0;
+    r.lock.clear(std::memory_order_release);
+    for (unsigned i = 0; i < n; ++i) f(local[i].key, local[i].mesh, local[i].pos[0], local[i].pos[1], local[i].pos[2]);
 }
 
 // Renderer side: takes every pending position (the table is emptied).

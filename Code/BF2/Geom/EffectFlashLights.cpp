@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EffectFlashLights.h"
 #include "HeatHazeSources.h"
+#include "WeaponLights.h"
 #include "../Core/EnhancedFxEvents.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
@@ -47,7 +48,7 @@ const FlashKind kKinds[] = {
     { "e_exp_flashbang",8.0f, 30.0f, 0.08f, 0.35f, {0.85f, 0.92f, 1.00f}, {0.60f, 0.70f, 1.00f}, 0.0f, 0.0f, 0.0f },
     // vehicle explosions
     { "e_vexp_*",       7.0f, 30.0f, 0.22f, 1.1f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.36f, 0.09f},  8.0f, 0.7f, 2.5f },
-    // heavy muzzle flashes (small arms are left out on purpose: dozens per second, little gain)
+    // heavy muzzle flashes (the other weapons are in WeaponLights.cpp)
     { "e_muzz_tank",    5.0f, 16.0f, 0.04f, 0.15f, {1.00f, 0.86f, 0.62f}, {1.00f, 0.50f, 0.20f}, 0.0f, 0.0f, 0.0f },
     { "e_muzz_artillery",6.0f,20.0f, 0.05f, 0.2f, {1.00f, 0.86f, 0.62f}, {1.00f, 0.50f, 0.20f},  0.0f, 0.0f, 0.0f },
     { "e_muzz_rocketpod",4.0f,14.0f, 0.04f, 0.15f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.45f, 0.15f}, 0.0f, 0.0f, 0.0f },
@@ -148,6 +149,7 @@ void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long lo
         g_drafts.push_back(d);
         return;
     }
+    if (weaponLightsStart(name, key, x, y, z)) return;
     if (!isFireName(name))
     {
         effectFlashLightsStart(effectName, x, y, z);   // one-shot flashes and haze: its own switch checks
@@ -187,8 +189,15 @@ void effectFlashLightsPumpEvents()
     namespace P = ::dice::hfe::enhancedfx;
     const auto& sw = ::bf2gfx11::enhanced::get();
     const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed)
-        || sw.wind.load(std::memory_order_relaxed);
+        || sw.wind.load(std::memory_order_relaxed) || weaponLightsWanted();
     P::want(wanted);
+    static bool tracersWanted = false;
+    if (tracersWanted || tracerLightsWanted())          // the first frame after "off" still empties the table
+    {
+        tracersWanted = tracerLightsWanted();
+        P::wantTracers(tracersWanted);
+        P::drainTracers([](unsigned long long key, const char* mesh, float x, float y, float z) { tracerLightsMove(key, mesh, x, y, z); });
+    }
     static bool wasWanted = false;
     if (!wanted && !wasWanted) return;      // nothing was pushed: no lock while every switch is off
     wasWanted = wanted;                     // the first frame after "off" still empties the ring

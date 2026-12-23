@@ -39,6 +39,7 @@
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"                     // getStickTransformation's retail error arm
 #include "../../../Core/Random.h"                    // Rand - retail distribution sampler
+#include "../../../Core/EnhancedFxEvents.h"          // dx12-enhanced
 #include "../../../Core/System.h"                    // launch clocks / ticks
 #include "../../../Core/WeakPtr.h"                   // the +0x174 ctrl read - PCO's idiom
 #include "../../../Geom/IGeometryTemplate.h"
@@ -858,6 +859,14 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
                 tracerObject->setAbsoluteTransformation(frame);
             }
         }
+#if !DEDICATED
+        if (::dice::hfe::enhancedfx::tracersWanted())
+        {   // [CHOSEN, not recovered] dx12-enhanced: where the tracer is now, for its light (openbf2.gfx.enhanced.tracerLights). It has its new place. Only reads it.
+            const Vec3& at = tracerObject->getAbsolutePosition();
+            ::dice::hfe::enhancedfx::pushTracer(static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(tracerObject)),
+                m_template->getTracerTemplateName().c_str(), at.x, at.y, at.z);
+        }
+#endif
     }
 
     // authored acceleration with A speed CAP. A template with a non-zero m_field1EC pushes the

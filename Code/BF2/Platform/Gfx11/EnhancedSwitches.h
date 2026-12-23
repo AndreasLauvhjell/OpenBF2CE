@@ -31,6 +31,8 @@ struct Switches {
     std::atomic<int> heatHazeScreen{0};    // ... screen-wide desert haze (needs depth as texture: WAITING)
     std::atomic<int> postPolish{0};        // final polish pass over a scene copy: mild sharpen + dither (no depth, no float target needed)
     std::atomic<int> effectLights{0};      // flash lights for explosions (many-lights path)
+    std::atomic<int> weaponLights{0};      // light from the shots of ordinary weapons: the largest number at one time, nearest first, 0 = off (many-lights path)
+    std::atomic<int> tracerLights{0};      // ... and from tracers
     std::atomic<int> lightFalloff{0};      // smooth inverse-square falloff in the many-lights shader
     std::atomic<int> effectLightGlow{0};   // glow sprite at flash lights (WAITING)
     std::atomic<int> lightLimit{256};      // many lights: most lights the feed publishes (tier: 2015 = 16, 2020 = 32, 2026 = 64 or more; 256 = no limit, old order)
@@ -120,6 +122,8 @@ inline Switches::Switches() {
     heatHazeScreen = envFlag("BF2_GFX_ENHANCED_HEATHAZESCREEN");
     postPolish = envFlag("BF2_GFX_ENHANCED_POSTPOLISH");
     effectLights = envFlag("BF2_GFX_ENHANCED_EFFECTLIGHTS");
+    weaponLights = envInt("BF2_GFX_ENHANCED_WEAPONLIGHTS", 0);
+    tracerLights = envInt("BF2_GFX_ENHANCED_TRACERLIGHTS", 0);
     lightFalloff = envFlag("BF2_GFX_ENHANCED_LIGHTFALLOFF");
     effectLightGlow = envFlag("BF2_GFX_ENHANCED_EFFECTLIGHTGLOW");
     lightLimit = envInt("BF2_GFX_ENHANCED_LIGHTLIMIT", 256);
