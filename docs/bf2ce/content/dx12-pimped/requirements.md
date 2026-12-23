@@ -11,4 +11,4 @@
 - Mount ONE zip, as the first line of `mods/<your mod>/ClientArchives.con`: `fileManager.mountArchive <zip name> Shaders`
 - The zips are made from `tools/gfx11/enhanced-shaders`. Do not edit them. How to make and check them: [folder README](../../../../tools/gfx11/enhanced-shaders/README.md).
 - Origin of the shaders and licences: [ORIGIN.md](../../../../tools/gfx11/enhanced-shaders/ORIGIN.md).
-- Status 2026-12-23: made from the present sources. The two 2026 zips are NOT shader-checked and NOT run in the game: a shader in them may fail to compile. The zip files that ran on four maps are in the commit that the README names at its top.
+- Status 2026-12-23: made from the present sources. All shaders in them compile outside the game. NOT run in the game yet. The zip files that ran on four maps are in the commit that the README names at its top.
