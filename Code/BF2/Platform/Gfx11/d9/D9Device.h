@@ -530,6 +530,7 @@ private:
         bf2rhi::Rect scissorValue;
         std::vector<uint8_t> constants[2][bf2rhi::MaxConstantSlots];
         bool constantsSet[2][bf2rhi::MaxConstantSlots] = {};
+        uint32_t constAt[2][bf2rhi::MaxConstantSlots] = {}, constSize[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CONSTREF: where the last constants of a slot stand in the emit list (an offset: the list memory moves when it grows)
         bf2rhi::TextureRef textures[2][bf2rhi::MaxTextures];
         bool texturesSet[2][bf2rhi::MaxTextures] = {};
         bf2rhi::SamplerRef samplers[2][bf2rhi::MaxTextures];

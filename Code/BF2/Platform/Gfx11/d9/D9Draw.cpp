@@ -673,6 +673,27 @@ void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data,
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
     if (slot >= bf2rhi::MaxConstantSlots) { el().setConstants(stage, slot, data, size); return; }
+    // [CHOSEN, not recovered] BF2_DX_CONSTREF=1|2 (off by default; 2 = also compares with the old copy): the bytes of the constants already stand in the list (setConstants copied them there),
+    // so the emitted state remembers where (offset, size) and compares against the list instead of keeping a copy of its own: one copy less per changed block. The memory is valid while
+    // the emit list is the same and the emitted state was not reset (resetEmitted does that whenever the list is new or emptied); the bounds check keeps a stale entry from reading outside.
+    static const int constRef = [] { const char* e = std::getenv("BF2_DX_CONSTREF"); return e ? std::atoi(e) : 0; }();
+    if (constRef) {
+        bf2rhi::CommandList& list = el();
+        const std::vector<uint8_t>& bytes = list.data();
+        const bool same = elide_ && em().constantsSet[s][slot] && em().constSize[s][slot] == size && size_t(em().constAt[s][slot]) + size <= bytes.size() && !std::memcmp(bytes.data() + em().constAt[s][slot], data, size);
+        if (constRef == 2) {
+            std::vector<uint8_t>& old = em().constants[s][slot];
+            const bool oldSame = elide_ && em().constantsSet[s][slot] && old.size() == size && !std::memcmp(old.data(), data, size);
+            if (oldSame != same) { static std::atomic<unsigned> shown{ 0 }; if (shown.fetch_add(1) < 8) log("[CONSTREF check] slot %d/%u size %u: old answer %d, new answer %d", s, slot, size, oldSame ? 1 : 0, same ? 1 : 0); }
+            old.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        }
+        if (same) return;
+        list.setConstants(stage, slot, data, size);
+        em().constAt[s][slot] = static_cast<uint32_t>(list.data().size() - size);
+        em().constSize[s][slot] = size;
+        em().constantsSet[s][slot] = true;
+        return;
+    }
     std::vector<uint8_t>& last = em().constants[s][slot];
     if (elide_ && em().constantsSet[s][slot] && last.size() == size && !std::memcmp(last.data(), data, size)) return;
     el().setConstants(stage, slot, data, size);
