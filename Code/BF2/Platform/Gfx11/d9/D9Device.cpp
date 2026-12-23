@@ -1589,7 +1589,7 @@ void Device::flush(const char* reason)
     if (t_context_) { refuseInContext("flush"); return; }   // a recorded list never sends itself
     if (activeChildren_.load(std::memory_order_acquire)) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush (%s) with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes %s", reason ? reason : "?", ordered_ ? "behind the places of the open contexts" : "first"); }
     D9_DEVICE_LOCK();
-    if (list_.empty()) return;
+    if (list_.empty() && items_.empty()) return;   // items: recorded draws that no command follows yet
     const unsigned long long started = perfNow();
     if (async_) {
         enqueue(false, 0);

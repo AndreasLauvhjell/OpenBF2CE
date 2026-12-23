@@ -39,7 +39,7 @@ public:
     virtual bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) = 0;
     // Memory that lives as long as the packet (the job arena).
     virtual unsigned char* runMemory(unsigned bytes) = 0;
-    // Records one draw. False: nothing was recorded, take the normal path (the run is full, a vertex buffer needs a conversion first, another primitive type ...).
+    // Records one draw. False: nothing was recorded, take the normal path (the run is full, a vertex buffer needs a conversion first, another primitive type, a buffer or texture was written since the first draw ...).
     virtual bool runDraw(const Draw& draw) = 0;
     // check only: the normal path has drawn the same draw; compares its packet with what the records say.
     virtual void runCompare() = 0;
