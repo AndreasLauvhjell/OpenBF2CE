@@ -14,16 +14,12 @@ int OBF2_Active_bf2_SkyDome = OBF2_TIER;   // proof marker, read by the renderer
 // directions: the view ray is rebuilt from the screen position. OBF2ManyLightsParams.x is 0 while many lights are off; then the matrix is not set and there is no halo.
 float4 OBF2SunDirection;       // from the sun to the scene, world space
 float4 OBF2ManyLightsParams;
-#if OBF2_REALISM
 float4 OBF2SwitchState;        // y = 1: the volumetric fog draws the glow round the sun
-#endif
 float4 OBF2ClipToWorld[3];     // row i: xyz . (clip.x, clip.y, clip.w) = (world - camera)[i]
 float3 obf2SunHalo(float4 clip)
 {
 	if (OBF2ManyLightsParams.x < 0.5) return float3(0, 0, 0);
-#if OBF2_REALISM
 	if (OBF2SwitchState.y > 0.5) return float3(0, 0, 0);        // not the same light twice
-#endif
 	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));   // from the camera
 	float toSun = saturate(dot(normalize(ray), -normalize(OBF2SunDirection.xyz)));
 	return float3(1.0, 0.93, 0.80) * (OBF2_SKY_HALO * (0.35 * pow(toSun, 8.0) + 0.65 * pow(toSun, 64.0)));

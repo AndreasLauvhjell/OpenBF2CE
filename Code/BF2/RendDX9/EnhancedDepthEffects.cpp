@@ -658,7 +658,7 @@ bool enhancedSceneDepthReady()
     return g_texture != 0;
 }
 
-bool enhancedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::enhanced::get().volumetricFog) && geom::enhancedTierRealism() != 0; }
+bool enhancedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::enhanced::get().volumetricFog); }
 bool enhancedGlareDrawsView()
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
@@ -673,12 +673,12 @@ bool enhancedGlareDrawsView()
 bool enhancedFogDrawsView()
 {
     ViewValues view;
-    return enhancedFogOwnsGlow() && rendererGetRenderView() && readView(view);
+    return enhancedFogOwnsGlow() && geom::enhancedTierRealism() != 0 && rendererGetRenderView() && readView(view);
 }
 bool enhancedContactOwnsCorners()
 {
     float light[geom::kRealSurfaceFloats];
-    return g_texture && geom::enhancedTierRealism() != 0 && (switchedOn(::bf2gfx11::enhanced::get().ssao) || bounceWanted(light));
+    return g_texture && (switchedOn(::bf2gfx11::enhanced::get().ssao) || bounceWanted(light));
 }
 
 IDirect3DBaseTexture9* enhancedSceneDepthSource(float params[4])

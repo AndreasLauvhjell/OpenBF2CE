@@ -50,13 +50,13 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_SunMap.hlsli"
 #endif
+float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/EnhancedTextures.cpp)
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
 #define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #include "shaders/OpenBF2_SkyShine.hlsli"
-float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/EnhancedTextures.cpp)
 static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif
 #endif
@@ -468,6 +468,8 @@ getLightmap(VS_OUT indata)
 		vec3 obf2Lm = tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
 	#if OBF2_REALISM
 		if (OBF2RealLight[0].w <= 0.0 && OBF2SwitchState.x < 0.5)      // OBF2_RealWall reads the light map as it is, and the contact shadow draws the corners itself
+	#else
+		if (OBF2SwitchState.x < 0.5)
 	#endif
 		obf2Lm.b *= 1.0 + OBF2_WALL_SKY_DEPTH * (obf2Lm.b - OBF2_WALL_SKY_CENTRE);
 		return obf2Lm;
@@ -575,7 +577,7 @@ getSpecularPixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVe
 	#if OBF2_TIER >= 2020 && OBF2_SM5
 		obf2F2 *= sqrt(saturate(1.0 - obf2Surf.metal));   // metal is strong from the front already
 	#endif
-	#if OBF2_REALISM && OBF2_SM5
+	#if OBF2_TIER >= 2020 && OBF2_SM5
 		if (obf2Surf.a2 <= 0.0)      // with known roughness the shape is right already
 	#endif
 		specular *= OBF2_WALL_GLOSS * (1.0 + OBF2_WALL_GRAZING * obf2F2 * obf2F2);
@@ -733,7 +735,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 	#endif
 		scalar obf2Slope = length(compNormals.xy);
 		scalar obf2Bumps = 1.0;
-	#if OBF2_PARALLAX && OBF2_REALISM
+	#if OBF2_PARALLAX
 		if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) obf2Bumps = 0.0;      // the height map gives the depth: no stronger bumps and no dark slopes on top
 	#endif
 	#if _DETAIL_ || _PARALLAXDETAIL_

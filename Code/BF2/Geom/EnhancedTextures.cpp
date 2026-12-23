@@ -404,7 +404,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     if (fogPass && enhancedRealFog(v.fogLight))                // water, smoke and debris: only when the fog pass draws too, or they and the land get different fog
         viewRows(v);                                         // the direction of a place (OpenBF2_LateFog.hlsli)
     v.switches[0] = dx9rend::enhancedContactOwnsCorners() ? 1.0f : 0.0f;
-    v.switches[1] = fogPass ? 1.0f : 0.0f;
+    v.switches[1] = fogPass || (enhancedTierRealism() == 0 && dx9rend::enhancedFogOwnsGlow()) ? 1.0f : 0.0f;
     v.switches[2] = dx9rend::enhancedGlareDrawsView() ? 1.0f : 0.0f;
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: EnhancedHeightMaps.cpp.
     if (::bf2gfx11::enhanced::get().parallax.load(std::memory_order_relaxed))

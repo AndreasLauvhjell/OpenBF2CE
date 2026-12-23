@@ -68,11 +68,12 @@ float OBF2_ParallaxSun(sampler2D heights, float2 uv, float2 dx, float2 dy, float
 	[branch] if (fade <= 0.0) return 1.0;
 	float2 way = sun.xy * float2(1.0, -1.0) / max(sun.z, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;       // of the ray, from the bottom of the relief to its top
 	float start = tex2Dgrad(heights, uv, dx, dy).a, shade = 0.0;
-	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
+	[loop] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
 		float up = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;                               // height over the point
 		float over = tex2Dgrad(heights, uv + way * up, dx, dy).a - start - up;                                // how far the relief stands over the ray
 		shade = max(shade, over - 0.02);
+		if (shade * OBF2_PARALLAX_SUN_EDGE >= 1.0) break;                         // full shade already
 	}
 	return 1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y;
 }
@@ -195,10 +196,11 @@ float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float
 		sky = lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
 	}
 	[branch] if (up <= 0.0 || sunHere <= 0.004) return float2(1.0, sky);
-	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
+	[loop] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
 		float rise = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;
 		shade = max(shade, obf2GroundHeight(uv + way * rise, dx, dy, w, o1, o2, o3) - start - rise - 0.02);
+		if (shade * OBF2_PARALLAX_SUN_EDGE >= 1.0) break;                         // full shade already
 	}
 	return float2(1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y, sky);
 }

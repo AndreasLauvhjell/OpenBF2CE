@@ -147,7 +147,7 @@ float4 lightPS(VS_OUT i) : COLOR
 	const float2 fade = OBF2_BOUNCE_FADE;
 	if (z >= fade.y) return float4(0.0, 0.0, 0.0, 1.0);                                    // far away and sky: nothing changes
 	float3 p = viewRay(uv) * z, v = normalize(-p);
-	float reach = BounceKnown.x > 0.5 ? min(OBF2_BOUNCE_REACH, 2.0) : OBF2_BOUNCE_REACH;
+	float reach = min(OBF2_BOUNCE_REACH, 2.0);                                                 // light from farther away is in the .bounce file of the level, or in the table of the map (OBF2_RealWall, OBF2_GroundBounce)
 	float3 n = normalize(tex2Dlod(NormalSampler, float4((own + 0.5) * FogvSize.zw, 0, 0)).xyz * 2.0 - 1.0);
 	float wide = sqrt(dot(HazeRight.xyz, HazeRight.xyz)), tall = sqrt(dot(HazeUp.xyz, HazeUp.xyz));
 	float3 right = HazeRight.xyz / wide, up = HazeUp.xyz / tall;
@@ -196,9 +196,10 @@ float4 lightPS(VS_OUT i) : COLOR
 			share *= saturate(lift) * sqrt(saturate(1.0 - along * along));                 // the usual weight for light on a surface, and the wedge shape of a slice
 			if (share <= 0.0) continue;
 			shade += share * saturate((lift - OBF2_BOUNCE_LIFT) / OBF2_BOUNCE_LIFT) * saturate((OBF2_BOUNCE_SHADE - far) / (0.6 * OBF2_BOUNCE_SHADE));
+			float front = saturate(dot(normalAt(at), -l) * 6.0) * saturate((reach - far) / (0.4 * reach));      // a thing that shows its back throws nothing here
+			if (front <= 0.0) continue;
 			float3 colour = withoutFog(min(tex2Dlod(SoftSampler, float4(at + 0.5 * FogvSize.xy, 0, 0)).rgb, 2.0), clearAt(z));      // between four pixels: their mean. At most 2: the edge of a wall in front of the sun must not shine like the sun
-			float front = saturate(dot(normalAt(at), -l) * 6.0);                           // a thing that shows its back throws nothing here
-			light += pow(colour, 2.2) * (share * front * saturate((reach - far) / (0.4 * reach)));
+			light += pow(colour, 2.2) * (share * front);
 		}
 	}
 	light /= open;

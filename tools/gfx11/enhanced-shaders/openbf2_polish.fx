@@ -100,9 +100,7 @@ float4 polishPS(VS_OUT i) : COLOR
 	col = max(lerp(c, obf2SmoothEdge(i.Tex, px, c), PolishParams.w > 0.5 ? OBF2_TAA_EDGE : 1.0) + (col - c), 0.0);                 // the sharpening is added to the smooth picture
 	{
 		float own = max(dot(c, float3(0.299, 0.587, 0.114)), 0.02);
-#if OBF2_REALISM
 		[branch] if (PolishParams.z < 0.5)
-#endif
 		col *= 1.0 + obf2Clarity(i.Tex, px, c) / own;                     // scales the colour, so hue and saturation stay
 	}
 #endif

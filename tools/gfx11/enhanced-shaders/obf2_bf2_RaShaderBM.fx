@@ -432,6 +432,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	// The extra relief ends where one pixel covers four texels of a 1024 normal map: farther away it would only be grain.
 	vec2 obf2BumpUv = input.TexDiffuse * 1024.0;
 	scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
+	#if OBF2_THINGRELIEF
+		if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) obf2Close = 0.0;      // the height map gives the depth
+	#endif
 	vec4 dot3Light = saturate(dot(lightVec, vec3(normal.xy * (1.0 + (OBF2_METAL_BUMP - 1.0) * obf2Close * saturate(1.0 - 2.0 * length(normal.xy))), normal.z)));
 #else
 	vec4 dot3Light = saturate(dot(lightVec, normal));
@@ -464,7 +467,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 	specular *= gloss;
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !_POINTLIGHT_
-	specular *= OBF2_METAL_GLOSS;
+	if (obf2Surf.a2 <= 0.0) specular *= OBF2_METAL_GLOSS;      // with known roughness the shape is right already
 #endif
 
 	#ifdef SHADOW_CHANNEL
