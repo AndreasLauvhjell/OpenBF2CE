@@ -414,6 +414,10 @@ private:
     uint64_t gpuPrevEnd_ = 0, gpuFrequency_ = 0;
     double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
     double gpuDelay_ = 0, gpuDelayMax_ = 0;   // ms from the submit of a list to the end of its GPU work (queue wait + work)
+    // [TEMP] BF2_GFX_DX12_DRED: the serial command list gets a name (sequence, frame) and the last 32 executed lists are remembered, so the device-removed report names the list that hung.
+    struct ListInfo { uint64_t seq = 0, frame = 0; uint32_t draws = 0; };
+    ListInfo listInfo_[32];
+    uint64_t listSeq_ = 0;
     std::atomic<uint64_t> statBarriers_{ 0 }, statPasses_{ 0 }, statCbBytes_{ 0 }, statCopies_{ 0 }, statUploads_{ 0 }, statDraws_{ 0 };   // [TEMP] BF2_DX_GPUTIME: what the replay asks of the GPU, per frame
     uint64_t gpuLists_ = 0, gpuReports_ = 0;
     static constexpr uint32_t GpuTimeSlots = 512;
@@ -459,7 +463,7 @@ bool D3D12Device::check(HRESULT hr, const char* what)
                 for (const D3D12_AUTO_BREADCRUMB_NODE* n = crumbs.pHeadAutoBreadcrumbNode; n; n = n->pNext) {
                     const UINT done = n->pLastBreadcrumbValue ? *n->pLastBreadcrumbValue : 0;
                     if (done < n->BreadcrumbCount)
-                        std::fprintf(stderr, "[TEMP dx dred] list stopped at command %u of %u (op %d), last done op %d\n", done,
+                        std::fprintf(stderr, "[TEMP dx dred] list '%ls' stopped at command %u of %u (op %d), last done op %d\n", n->pCommandListDebugNameW ? n->pCommandListDebugNameW : L"(unnamed)", done,
                                      n->BreadcrumbCount, done < n->BreadcrumbCount ? int(n->pCommandHistory[done]) : -1,
                                      done ? int(n->pCommandHistory[done - 1]) : -1);
                 }
@@ -467,6 +471,16 @@ bool D3D12Device::check(HRESULT hr, const char* what)
             D3D12_DRED_PAGE_FAULT_OUTPUT fault = {};
             if (SUCCEEDED(data->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA)
                 std::fprintf(stderr, "[TEMP dx dred] page fault at GPU address 0x%llx\n", static_cast<unsigned long long>(fault.PageFaultVA));
+            // what lives at, or was just freed at, the faulting address (resources are named in committed(): what, size, heap)
+            for (int pass = 0; pass < 2; ++pass) {
+                const D3D12_DRED_ALLOCATION_NODE* a = pass ? fault.pHeadRecentFreedAllocationNode : fault.pHeadExistingAllocationNode;
+                for (int i = 0; a && i < 8; ++i, a = a->pNext)
+                    std::fprintf(stderr, "[TEMP dx dred] %s allocation: type %d name '%ls'\n", pass ? "RECENTLY FREED" : "existing", static_cast<int>(a->AllocationType), a->ObjectNameW ? a->ObjectNameW : L"(unnamed)");
+            }
+            for (uint64_t k = 0, last = listSeq_; k < 8 && k < last; ++k) {
+                const ListInfo& li = listInfo_[(last - k) % 32];
+                std::fprintf(stderr, "[TEMP dx dred] executed list %llu frame %llu draws %u\n", static_cast<unsigned long long>(li.seq), static_cast<unsigned long long>(li.frame), li.draws);
+            }
         }
     }
     std::snprintf(text, sizeof text, "%s failed (0x%08lx, device removed reason 0x%08lx)", what,
@@ -790,6 +804,12 @@ void D3D12Device::open()
     open_ = true;
     draws_ = 0;
     heapsChanged_ = true;
+    static const bool dredNames = std::getenv("BF2_GFX_DX12_DRED") != nullptr;
+    if (dredNames) {
+        wchar_t name[64];
+        std::swprintf(name, 64, L"serial list %llu frame %llu", static_cast<unsigned long long>(++listSeq_), static_cast<unsigned long long>(frameNumber_));
+        list_->SetName(name);
+    }
     if (gpuTime_) list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_);
     for (const auto& q : running_) beginSegment(static_cast<D3D12Query&>(*q));
 }
@@ -807,6 +827,7 @@ void D3D12Device::execute()
         { LARGE_INTEGER now; QueryPerformanceCounter(&now); frames_[frameNumber_ % FramesInFlight].gpuSubmitted.push_back(static_cast<uint64_t>(now.QuadPart)); }
         gpuTimeNext_ = (gpuTimeNext_ + 2) % GpuTimeSlots;
     }
+    { ListInfo& li = listInfo_[listSeq_ % 32]; li.seq = listSeq_; li.frame = frameNumber_; li.draws = draws_; }
     if (!check(list_->Close(), "command list Close")) return;
     ID3D12CommandList* lists[] = { list_.Get() };
     queue_->ExecuteCommandLists(1, lists);

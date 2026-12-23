@@ -23,7 +23,13 @@ private:
     static void build(std::string& key, const PipelineDesc& desc);
     mutable std::mutex lock_;
     std::atomic<uint64_t> generation_{ fresh() }; // bumped by clear(): a per-thread last-hit entry from before it is stale
-    std::unordered_map<std::string, PipelineRef> pipelines_;
+    // [CHOSEN, not recovered] The key names the shaders by id, an id is never used again: when a shader is gone (an effect of the last map), its pipelines can never be asked for
+    // again. Each entry therefore also watches its shaders; sweep() drops the dead ones whenever the cache has doubled since the last sweep (before: nothing was ever dropped, the
+    // cache grew with every map change).
+    struct Entry { PipelineRef ref; std::weak_ptr<Shader> vertex, pixel; bool hasVertex = false, hasPixel = false; };
+    void sweep();   // lock_ held
+    size_t nextSweep_ = 512;
+    std::unordered_map<std::string, Entry> pipelines_;
 };
 
 } // namespace bf2rhi

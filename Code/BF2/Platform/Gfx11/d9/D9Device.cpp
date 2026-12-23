@@ -447,49 +447,56 @@ void samplerMain()
         for (DWORD id : threads) {
             HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, id);
             if (!h) continue;
+            // [TEMP] While the thread is suspended this code uses ONLY kernel calls and fixed memory: the thread can hold the heap lock, the loader lock or the stdio lock, and
+            // any allocation, GetModuleHandleEx, GetModuleFileName or fprintf here would wait for a lock that nobody can release (the loading hang of 2026-12-23: no Present for 230 s).
+            // The raw words are copied out first; they are looked up after ResumeThread.
+            unsigned long long rawIp = 0, rawStack[192];
+            SIZE_T rawGot = 0;
+            bool have = false;
             if (SuspendThread(h) != static_cast<DWORD>(-1)) {
                 CONTEXT c = {};
                 c.ContextFlags = CONTEXT_CONTROL;
                 if (GetThreadContext(h, &c)) {
 #if defined(_WIN64)
-                    const void* ip = reinterpret_cast<void*>(c.Rip);
+                    rawIp = c.Rip;
+                    const void* sp = reinterpret_cast<void*>(c.Rsp);
 #else
-                    const void* ip = reinterpret_cast<void*>(c.Eip);
+                    rawIp = c.Eip;
+                    const void* sp = reinterpret_cast<void*>(c.Esp);
 #endif
-                    HMODULE module = nullptr;
-                    char name[MAX_PATH] = "?";
-                    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                           static_cast<LPCSTR>(ip), &module)) {
-                        GetModuleFileNameA(module, name, sizeof name);
-                        const char* base = std::strrchr(name, '\\');
-                        std::string key = std::to_string(id) + ":" + (base ? base + 1 : name);
-                        ++counts[{ key, (reinterpret_cast<unsigned long long>(ip) - reinterpret_cast<unsigned long long>(module)) & ~15ull }];
-                    }
-                    {   // inclusive profile: every stack word that points into RendDX9.dll is a return address candidate
-                        static MODULEINFO info = [] { MODULEINFO m = {}; if (HMODULE h = GetModuleHandleA("RendDX9.dll")) GetModuleInformation(GetCurrentProcess(), h, &m, sizeof m); return m; }();
-                        unsigned long long stack[192];
-                        SIZE_T got = 0;
-#if defined(_WIN64)
-                        const void* sp = reinterpret_cast<void*>(c.Rsp);
-#else
-                        const void* sp = reinterpret_cast<void*>(c.Esp);
-#endif
-                        if (info.lpBaseOfDll && ReadProcessMemory(GetCurrentProcess(), sp, stack, sizeof stack, &got)) {
-                            const unsigned long long lo = reinterpret_cast<unsigned long long>(info.lpBaseOfDll), hi = lo + info.SizeOfImage;
-                            std::set<unsigned long long> seen;
-                            for (SIZE_T k = 0; k < got / 8; ++k)
-                                if (stack[k] >= lo && stack[k] < hi && seen.insert((stack[k] - lo) & ~15ull).second)
-                                    ++counts[{ "0:RendDX9I", (stack[k] - lo) & ~15ull }];
-                        }
-                    }
-                    ++perThread[id];
-                    ++total;
+                    if (!ReadProcessMemory(GetCurrentProcess(), sp, rawStack, sizeof rawStack, &rawGot)) rawGot = 0;
+                    have = true;
                 }
                 ResumeThread(h);
             }
             CloseHandle(h);
+            if (have) {
+                const void* ip = reinterpret_cast<void*>(rawIp);
+                HMODULE module = nullptr;
+                char name[MAX_PATH] = "?";
+                if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                       static_cast<LPCSTR>(ip), &module)) {
+                    GetModuleFileNameA(module, name, sizeof name);
+                    const char* base = std::strrchr(name, '\\');
+                    std::string key = std::to_string(id) + ":" + (base ? base + 1 : name);
+                    ++counts[{ key, (rawIp - reinterpret_cast<unsigned long long>(module)) & ~15ull }];
+                }
+                {   // inclusive profile: every stack word that points into RendDX9.dll is a return address candidate
+                    static MODULEINFO info = [] { MODULEINFO m = {}; if (HMODULE hm = GetModuleHandleA("RendDX9.dll")) GetModuleInformation(GetCurrentProcess(), hm, &m, sizeof m); return m; }();
+                    if (info.lpBaseOfDll && rawGot) {
+                        const unsigned long long lo = reinterpret_cast<unsigned long long>(info.lpBaseOfDll), hi = lo + info.SizeOfImage;
+                        std::set<unsigned long long> seen;
+                        for (SIZE_T k = 0; k < rawGot / 8; ++k)
+                            if (rawStack[k] >= lo && rawStack[k] < hi && seen.insert((rawStack[k] - lo) & ~15ull).second)
+                                ++counts[{ "0:RendDX9I", (rawStack[k] - lo) & ~15ull }];
+                    }
+                }
+                ++perThread[id];
+                ++total;
+            }
         }
         Sleep(1);
+
         if (GetTickCount64() >= nextDump) {
             nextDump += 30000;
             std::fprintf(stderr, "[TEMP dx sample] %llu samples; per thread:", total);
