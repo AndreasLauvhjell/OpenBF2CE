@@ -215,6 +215,11 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
     }
     validate_ = desc.debugLayer;
     if (desc.debugLayer) device_.As(&messages_);
+    // [CHOSEN, not recovered] BF2_DX12_LATENCY=1..4 (set by BF2_DX_FRAMES) also limits the DXGI queue of the DX11 device: frames the driver may queue ahead of the present. Unset: the driver default.
+    if (const char* latency = std::getenv("BF2_DX12_LATENCY")) {
+        ComPtr<IDXGIDevice1> dxgi;
+        if (SUCCEEDED(device_.As(&dxgi))) dxgi->SetMaximumFrameLatency(static_cast<UINT>(std::min(4, std::max(1, std::atoi(latency)))));
+    }
     if (std::getenv("BF2_DX_FASTQUERY")) {   // optional: without D3D11.4 queryPoll answers -1 and the old path runs
         ComPtr<ID3D11Device5> device5;
         if (SUCCEEDED(device_.As(&device5)) && SUCCEEDED(context_.As(&context4_)) && SUCCEEDED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)))) {}
@@ -507,7 +512,7 @@ QueryRef D3D11Device::createQuery(QueryKind kind)
 bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, bool flush)
 {
     auto q = std::static_pointer_cast<D3D11Query>(query);
-    if (!q || !q->ended) return false;
+    if (!q || !q->ended || q->unplayed()) return false;
     const UINT flags = flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH;
     uint64_t data[2] = {};
     UINT expected = sizeof(uint64_t);
@@ -523,6 +528,7 @@ int D3D11Device::queryPoll(const QueryRef& query)
 {
     const D3D11Query* q = static_cast<const D3D11Query*>(query.get());
     if (!q || q->kind != QueryKind::Event || !fence_) return -1;
+    if (q->unplayed()) return 0;   // End recorded, not played yet: the number below is the one of the round before
     const uint64_t number = q->fence.load(std::memory_order_acquire);
     if (!number) return -1;   // not replayed yet: the slow path decides
     return fence_->GetCompletedValue() >= number ? 1 : 0;
@@ -825,6 +831,7 @@ struct Replayer final : CommandSink {
         auto* q = static_cast<D3D11Query*>(query);
         if (!q) return;
         q->fence.store(0, std::memory_order_release);   // the draw thread's poll answers "cannot tell" until the signal below
+        q->played.fetch_add(1, std::memory_order_release);   // see Query::unplayed
         c->End(q->query.Get());
         q->ended = true;
         if (q->kind == QueryKind::Event && device.fence_ && device.context4_) {   // BF2_DX_FASTQUERY

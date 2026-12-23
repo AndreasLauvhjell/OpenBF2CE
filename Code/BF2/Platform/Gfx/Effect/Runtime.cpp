@@ -57,7 +57,7 @@ Runtime::Runtime(const Runtime& base,bool):dataOwner_(base.dataOwner_),data_(*da
     copyValuesFrom(base);
 }
 void Runtime::copyValuesFrom(const Runtime& base) {
-    values_=base.values_; versions_=base.versions_; clock_=base.clock_; textures_=base.textures_;
+    values_=base.values_; versions_=base.versions_; clock_=base.clock_; logFloor_=clock_; textures_=base.textures_;
 }
 const Value* Runtime::value(Handle h) const {
     if(h.parameter>=data_.parameters.size()) return nullptr;
@@ -212,7 +212,7 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             const size_t per=size_t(t.rows)*t.columns,count=(last-first)*per;
             if(!count || n>count || (!data && n)) return false;
             if(((size_t(last-1)*t.rows+t.rows-1)*4+t.columns-1)>=values_[h.parameter].size()) return false;
-            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
+            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];noteWrite(h.parameter);
             for(size_t i=0;i<n;++i) {
                 const size_t e=first+i/per,rc=i%per;
                 const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
@@ -222,7 +222,7 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
         }
     }
     auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
-    auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
+    auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];noteWrite(h.parameter);
     for(size_t i=0;i<n;++i) {uint32_t w;std::memcpy(&w,p+i*4,4);dst[indices[i].word]=word(number(w,type),indices[i].type);}return true;
 }
 bool Runtime::getNumeric(Handle h,uint32_t type,void* data,size_t n) const {
@@ -250,7 +250,7 @@ bool Runtime::setFloatsDirect(uint32_t parameter,const float* data,size_t n) {
     const size_t per=size_t(t.rows)*t.columns,count=size_t(elements(t))*per;
     auto& dst=values_[parameter];
     if(!per || n>count || ((size_t(elements(t)-1)*t.rows+t.rows-1)*4+t.columns-1)>=dst.size()) return false;
-    versions_[parameter]=++clock_;
+    noteWrite(parameter);
     for(size_t i=0;i<n;++i) {
         const size_t e=i/per,rc=i%per;
         std::memcpy(&dst[(e*t.rows+rc/t.columns)*4+rc%t.columns],&data[i],4);
@@ -296,7 +296,7 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
     auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
-    versions_[h.parameter]=++clock_;
+    noteWrite(h.parameter);
     for(size_t i=0;i<indices.size();++i) {
         uint32_t w;std::memcpy(&w,static_cast<const uint8_t*>(data)+i*4,4);
         values_[h.parameter][indices[i].word]=indices[i].type==Bool?uint32_t(w!=0):w;

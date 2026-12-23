@@ -124,6 +124,18 @@ public:
     // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
     const Shader* planShader(uint32_t object,bool& dynamic) const;
     uint64_t parameterVersion(uint32_t parameter) const { return versions_[parameter]; }
+    // [CHOSEN, not recovered] BF2_DX_CHANGELOG: the last kLogSize writes by clock value. A reader that remembers the clock of its last check asks
+    // whether any write since then touched one of its parameters (bit set indexed by parameter) in O(writes since) instead of O(its parameters).
+    // Too old a check (more writes than the log holds, or before a twin copy) answers "changed": the caller then takes the full stamp walk.
+    uint64_t writeClock() const { return clock_; }
+    bool changedSince(uint64_t since, const std::vector<uint64_t>& bits) const {
+        if (since < logFloor_ || clock_ - since >= kLogSize) return true;
+        for (uint64_t c = since + 1; c <= clock_; ++c) {
+            const uint32_t p = log_[c & (kLogSize - 1)];
+            if ((p >> 6) < bits.size() && ((bits[p >> 6] >> (p & 63)) & 1)) return true;
+        }
+        return false;
+    }
     const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
     size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
 private:
@@ -148,6 +160,10 @@ private:
     std::vector<Words> values_;
     std::vector<uint64_t> versions_;   // per parameter: the value of clock_ at its last write
     uint64_t clock_ = 1;
+    static constexpr uint64_t kLogSize = 256;   // power of two
+    uint32_t log_[kLogSize] = {};               // log_[c % kLogSize] = the parameter written at clock value c
+    uint64_t logFloor_ = 1;                     // writes at or before this clock value are not in the log
+    void noteWrite(uint32_t parameter) { versions_[parameter] = ++clock_; log_[clock_ & (kLogSize - 1)] = parameter; }
     std::vector<std::vector<std::shared_ptr<void>>> textures_;
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };

@@ -240,6 +240,7 @@ struct DrawPacket {
     uint32_t missing = 0;
     uint8_t x8Mask = 0;                       // bit i: colour target i is an X8R8G8B8 image
     std::vector<bf2rhi::VertexElement> elements;
+    uint64_t elementsFrom = 0;                // BF2_DX_CAPFAST: serial of the ElementPlan that `elements` was copied from (0: unknown)
     DWORD render[256];
     DWORD sampler[kStages][14];
     bf2rhi::TextureRef texture[kStages];      // empty when the stage has no GPU texture
@@ -495,6 +496,7 @@ private:
     uint32_t convertedStride_[kStreams] = {};
     // The vertex input layout of a draw depends only on the vertex shader, the declaration and the stream strides: built once.
     struct ElementPlan {
+        uint64_t serial = nextSerial();           // BF2_DX_CAPFAST: a packet remembers which plan its element list came from (a pointer alone can be reused after elementPlans_.clear())
         std::vector<bf2rhi::VertexElement> elements;
         uint32_t missing = 0;
         uint32_t extra[kStreams] = {};
@@ -549,6 +551,7 @@ private:
         bf2rhi::CommandList list;             // what the draw thread recorded
         bool present = false;
         uint32_t interval = 0;
+        long long inputStamp = 0;             // [TEMP] BF2_DX_INPUTLAT: the engine frame top time stamp of the presented frame
         // deferred draws
         std::vector<DeferredItem> items;
         std::vector<bf2rhi::PassDesc> passes;
@@ -640,6 +643,16 @@ private:
     // sent to the submit thread every <draws> draws, so the replay runs while the draw thread records the rest of the frame.
     // Off by default. A chunk ends at a draw boundary; the next chunk starts with a new pass (usePass sees no open pass).
     uint32_t chunkDraws_ = 0, chunkCount_ = 0;
+    // [CHOSEN, not recovered] Pieces of a frame (all off unless BF2_DX_CHUNK is set). BF2_DX_CHUNK_FIRST=<draws>: size of the first piece of a frame (default a third of
+    // BF2_DX_CHUNK, at least 8), so the translate and submit threads and the GPU start early. BF2_DX_CHUNKUS=<microseconds>: a piece with at least 8 draws is also handed over
+    // when it has been open that long. BF2_DX_SPIN=<microseconds>: the translate and submit threads spin that long for the next piece before they sleep on the condition variable.
+    uint32_t chunkFirst_ = 0;
+    long long chunkTicks_ = 0, chunkOpened_ = 0;   // QueryPerformanceCounter ticks
+    bool firstPiece_ = true;                       // draw thread: no piece of this frame has been handed over yet
+    unsigned spinUs_ = 0;
+    std::atomic<unsigned long long> translateWaitTicks_{ 0 }, submitWaitTicks_{ 0 };   // QPC ticks spent waiting for a piece since the last perf line
+    std::atomic<unsigned> translateSleeps_{ 0 }, submitSleeps_{ 0 }, piecesSent_{ 0 };   // sleeps on the condition variable, pieces handed over
+    bool chunkDue();                               // draw thread: counts the draw about to be recorded; true when the open piece is to be handed over first
     // [CHOSEN, not recovered] Run-ahead limit in FRAMES (BF2_DX_FRAMEAHEAD=1..3, default 1): the draw thread may hand over the end of frame N
     // only when at most (limit - 1) earlier frames are still queued, so it is at most `limit` frames ahead of the submit thread (input delay).
     uint32_t frameAhead_ = 1;

@@ -285,6 +285,14 @@ public:
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
+    uint32_t framesNotFinished() override
+    {
+        const uint64_t done = fence_->GetCompletedValue();
+        uint32_t n = 0;
+        const Frame* const current = &frames_[frameNumber_ % FramesInFlight];   // the frame being recorded is counted as queued by the caller
+        for (const Frame& f : frames_) if (&f != current && f.fence > done) ++n;
+        return n;
+    }
     void queryWait(const QueryRef& query, uint32_t milliseconds) override;
     bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) override;
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
@@ -2051,6 +2059,7 @@ struct Replayer final : CommandSink {
         if (!q) return;
         q->fence = 0;
         q->ended = true;
+        q->played.fetch_add(1, std::memory_order_release);   // see Query::unplayed
         if (q->kind == QueryKind::Occlusion) {
             device.endSegment(*q);
             auto& running = device.running_;
@@ -2094,7 +2103,10 @@ void D3D12Device::submit(const CommandList& list)
     }
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
     frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
-    if (draws_ >= DrawsPerExecute) execute();
+    // [CHOSEN, not recovered] BF2_DX12_EXECUTE=<draws> (default DrawsPerExecute): the open list goes to the GPU once it holds that many draws. With BF2_DX_CHUNK a value of 1 sends every piece of a
+    // frame at once (one ExecuteCommandLists per piece), so the GPU starts while the draw thread still records the rest of the frame.
+    static const uint32_t executeDraws = [] { const char* e = std::getenv("BF2_DX12_EXECUTE"); return e ? static_cast<uint32_t>(std::max(1, std::atoi(e))) : static_cast<uint32_t>(DrawsPerExecute); }();
+    if (draws_ >= executeDraws) execute();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
         if (sync) {
@@ -2232,6 +2244,7 @@ int D3D12Device::queryPoll(const QueryRef& query)
 {
     const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
     if (!q || q->kind != QueryKind::Event) return -1;
+    if (q->unplayed()) return 0;                                 // End recorded, not played yet: the number below is the one of the round before
     if (!q->ended.load(std::memory_order_acquire)) return -1;      // not recorded yet: the slow path decides
     const uint64_t number = q->fence.load(std::memory_order_acquire);
     if (!number) return -1;                                      // in the open list: only queryData may send it
@@ -2252,7 +2265,7 @@ void D3D12Device::queryWait(const QueryRef& query, uint32_t milliseconds)
 bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, bool)
 {
     auto q = std::static_pointer_cast<D3D12Query>(query);
-    if (!q || !q->ended) return false;
+    if (!q || !q->ended || q->unplayed()) return false;
     // a query still in the open list would never finish, so it is sent even without the flush request
     if (!q->fence) execute();
     if (!q->fence || fence_->GetCompletedValue() < q->fence) return false;

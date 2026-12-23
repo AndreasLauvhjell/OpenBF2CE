@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/HfeAbi.h"
+#include "../Platform/Gfx11/InputLatency.h"   // [TEMP dx inputlat]
 #include "../Core/StringUtil.h"         // formatString (sub_10074AB0)
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -311,7 +312,15 @@ bool rendererPresent(unsigned int mode)
 #if defined(BF2_LINUX_CLIENT)
     bf2LinuxCaptureBeforePresent(chain);
 #endif
+    // [TEMP dx inputlat] BF2_DX_INPUTLAT=1: frame top to the Present call, and to its return (all renderers), RETIRE-WHEN the DX frame work is done
+#if defined(_WIN32)
+    const long long inputStamp = bf2inputlat::enabled() ? bf2inputlat::frameStamp() : 0;
+    if (inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to Present call", bf2inputlat::toMs(bf2inputlat::qpcNow() - inputStamp)); }
+#endif
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
+#if defined(_WIN32)
+    if (inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to Present returned", bf2inputlat::toMs(bf2inputlat::qpcNow() - inputStamp)); }
+#endif
     while (hr)
     {
         if (hr == static_cast<HRESULT>(0x88760868))            // D3DERR_DEVICELOST

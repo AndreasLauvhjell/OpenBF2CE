@@ -145,6 +145,10 @@ void CommandList::copyTexture(const TextureRef& destination, const Region& to, c
 }
 
 void CommandList::beginQuery(const QueryRef& query) { put(OpBeginQuery, Bind{ keep(query) }); }
-void CommandList::endQuery(const QueryRef& query) { put(OpEndQuery, Bind{ keep(query) }); }
+void CommandList::endQuery(const QueryRef& query)
+{
+    if (query) { query->issuedAt.store(Query::now(), std::memory_order_relaxed); query->issued.fetch_add(1, std::memory_order_release); }   // see Query::unplayed
+    put(OpEndQuery, Bind{ keep(query) });
+}
 
 } // namespace bf2rhi

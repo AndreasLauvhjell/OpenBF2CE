@@ -1,5 +1,6 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../Platform/NumericPolicyCheck.h"
+#include "../Platform/Gfx11/InputLatency.h"   // [TEMP dx inputlat]
 #endif
 
 // Path: attested by RendDX9.dll __FILE__ at 0x101E00A0 (initialize, line 437).
@@ -4018,13 +4019,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
             OverlapCall& oc = calls[nextCall++ & 1u];
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false; oc.values.ownRest = false;
+            oc.inputStamp = bf2inputlat::enabled() ? bf2inputlat::stamp() : 0;   // [TEMP dx inputlat] the stamp of THIS frame travels with its draw
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
             if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
@@ -4108,6 +4110,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     OverlapCall* c = static_cast<OverlapCall*>(p);
                     ::dice::hfe::mt::setDrawThread();
+                    bf2inputlat::drawStamp() = c->inputStamp;   // [TEMP dx inputlat]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
                     g_drawHudList = c->hudList;

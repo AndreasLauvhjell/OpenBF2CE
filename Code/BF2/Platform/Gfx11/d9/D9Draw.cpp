@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "../InputLatency.h"   // bf2inputlat::qpcNow (chunk timing)
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
@@ -468,6 +469,16 @@ PerfStats& perfStats()
     return stats;
 }
 
+bool Device::chunkDue()
+{
+    if (!chunkDraws_) return false;
+    if (chunkCount_ == 0 && chunkTicks_) chunkOpened_ = bf2inputlat::qpcNow();
+    ++chunkCount_;
+    bool due = chunkCount_ >= (firstPiece_ ? chunkFirst_ : chunkDraws_);
+    if (!due && chunkTicks_ && chunkCount_ >= 8 && bf2inputlat::qpcNow() - chunkOpened_ >= chunkTicks_) due = true;
+    return due && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed);
+}
+
 unsigned long long perfNow()
 {
     // [CHOSEN, not recovered] 2026-12-23: the counters are OFF by default (about 11 000 clock reads per frame cost 0.4 ms on the draw thread, 20 % of it). BF2_DX_PERF=1 turns the
@@ -764,7 +775,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (!linked) { ++perf.dropLink; return false; }
 
     // targets
-    if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed)) enqueue(false, 0);   // see chunkDraws_
+    if (chunkDue()) enqueue(false, 0);   // see chunkDraws_
     const bf2rhi::PassDesc pass = drawPass();
     const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);
@@ -1200,7 +1211,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         converted_[s] = plan.converted[s];
         convertedStride_[s] = state.streamStride[s] + plan.extra[s];
     }
-    if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed)) enqueue(false, 0);   // see chunkDraws_
+    if (chunkDue()) enqueue(false, 0);   // see chunkDraws_
     if (packetCount_ == packets_.size()) packets_.emplace_back();
     DrawPacket& k = packets_[packetCount_];
     for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; }
@@ -1214,14 +1225,30 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     k.type = type;
     k.post = post;
     k.missing = plan.missing;
-    k.elements.assign(plan.elements.begin(), plan.elements.end());
+    // [CHOSEN, not recovered] BF2_DX_CAPFAST=1|2 (off by default; 2 = also checks every skipped copy): a recycled packet that already holds the same plan's element list, the same textures
+    // keeps them: draw N of a frame usually repeats draw N of the frame before. Each skip saves a vector copy or a pair of atomic reference-count operations.
+    static const int capFast = [] { const char* e = std::getenv("BF2_DX_CAPFAST"); return e ? std::atoi(e) : 0; }();
+    if (capFast && k.elementsFrom == plan.serial) {
+        if (capFast == 2 && (k.elements.size() != plan.elements.size() || (!plan.elements.empty() && std::memcmp(k.elements.data(), plan.elements.data(), plan.elements.size() * sizeof plan.elements[0])))) {
+            std::fprintf(stderr, "[CAPFAST check] the element list of a recycled packet differs from plan %llu\n", static_cast<unsigned long long>(plan.serial));
+            k.elements.assign(plan.elements.begin(), plan.elements.end());
+        }
+    } else {
+        k.elements.assign(plan.elements.begin(), plan.elements.end());
+        k.elementsFrom = plan.serial;
+    }
     std::memcpy(k.render, state.render, sizeof k.render);
     std::memcpy(k.sampler, state.sampler, sizeof k.sampler);
     k.viewport = state.viewport;
     k.scissor = state.scissor;
     for (uint32_t s = 0; s < kStages; ++s) {
         BaseTexture* t = fromInterface(state.textures[s]);
-        if (t && t->image->texture) k.texture[s] = t->image->texture;
+        const bf2rhi::TextureRef* const want = (t && t->image->texture) ? &t->image->texture : nullptr;
+        if (capFast) {
+            if (want ? k.texture[s].get() != want->get() : k.texture[s] != nullptr) {
+                if (want) k.texture[s] = *want; else k.texture[s].reset();
+            }
+        } else if (want) k.texture[s] = *want;
         else k.texture[s].reset();
     }
     for (uint32_t i = 0; i < 4; ++i) k.vertexStageBound[i] = state.textures[kVertexStage0 + i] != nullptr;
@@ -1256,9 +1283,9 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (psBlock) k.pixelEffect.assign(psBlock->begin(), psBlock->end());
     {
         const uint8_t* regs = reinterpret_cast<const uint8_t*>(state.pixelF);
-        size_t bytes = psBlock ? size_t(8 * 16) : sizeof state.pixelF;
+        size_t bytes = (psBlock || (capFast && psFrame)) ? size_t(8 * 16) : sizeof state.pixelF;   // BF2_DX_CAPFAST: a frame-memory block is an effect block too, 8 registers are what the linked shader reads from the device
         static const bool fullRegisters = std::getenv("BF2_DX_FULLREGS") != nullptr;   // old path: always the whole register file
-        if (!psBlock && !fullRegisters) {
+        if (!psBlock && !(capFast && psFrame) && !fullRegisters) {
             // [CHOSEN, not recovered] Only the registers the linked shader's constant buffer holds (0 until the first link: then the whole file).
             const size_t known = ps->linkedConstantMax.load(std::memory_order_relaxed);
             if (known) bytes = std::min(bytes, std::max<size_t>(8 * 16, (known + 15) & ~size_t(15)));

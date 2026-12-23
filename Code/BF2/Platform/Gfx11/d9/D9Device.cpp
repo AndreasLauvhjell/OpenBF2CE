@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: factory, resource creation and fixed state of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "../InputLatency.h"   // [TEMP] BF2_DX_INPUTLAT
 #include <intrin.h>   // _mm_pause (BF2_DX_FASTQUERY)
 #include "D9.h"
 #include "../Switch.h"
@@ -160,13 +161,34 @@ unsigned stubCount() { return g_stubCalls; }
 // (dx12 SPLIT, dragon_valley: about 430 fps default, about 620-650 fps with this set). Every single switch still wins: a variable that is
 // already set is left alone, so BF2_DX_FAST=1 plus BF2_DX_FRAMEAHEAD=2 keeps frames-ahead at 2. The set trades input delay for speed:
 // up to 3 frames wait in the chain (about 5 ms at 600 fps). Must run before the device reads any of the switches.
+// [CHOSEN, not recovered] BF2_DX_FRAMES=1..4: ONE switch for the number of frames in flight. It sets, for every variable still unset: the engine's fence
+// ring (BF2_DX_FENCERING = N: after the frame's work the engine waits for the GPU fence of the frame N ago; N = 1: the CPU waits for the same frame (serial); N = 2: the frame before, the engine and D3D9 default), the run-ahead limit of the submit thread (BF2_DX_FRAMEAHEAD = N), the DX12
+// swap chain latency (BF2_DX12_LATENCY = N) and its buffers (BF2_DX12_BUFFERS = max(2, N + 1), at most 4: a swap chain keeps two buffers at least and
+// that is not a frame in flight). A variable that is already set wins. BF2_DX_FAST=1 does NOT set these frame numbers any more. Default (no variable) = 2.
+// ring 2 is the engine default, so FRAMES=2 only raises run-ahead to 2 and the swap chain to 3 buffers.
+static void applyFrames()
+{
+    // Default 2 = the engine's own ring (D3D9 uses 2). BF2_DX_FRAMES=0 leaves every old default (ring 2, run-ahead 1, latency FramesInFlight, 2 buffers) untouched.
+    const char* frames = std::getenv("BF2_DX_FRAMES");
+    const int requested = (frames && frames[0]) ? std::atoi(frames) : 2;
+    if (requested < 1) return;
+    const int n = std::min(4, requested);
+    char text[8];
+    const char* const names[3] = { "BF2_DX_FENCERING", "BF2_DX_FRAMEAHEAD", "BF2_DX12_LATENCY" };
+    std::snprintf(text, sizeof text, "%d", n);
+    for (const char* name : names)
+        if (!std::getenv(name)) _putenv_s(name, text);
+    std::snprintf(text, sizeof text, "%d", std::min(4, std::max(2, n + 1)));
+    if (!std::getenv("BF2_DX12_BUFFERS")) _putenv_s("BF2_DX12_BUFFERS", text);
+}
+
 static void applyFastSet()
 {
     const char* fast = std::getenv("BF2_DX_FAST");
     if (!fast || fast[0] == '0') return;
     static const char* const set[][2] = {
         { "BF2_DX_SPLIT", "1" }, { "BF2_DX_PASSPLAN", "1" }, { "BF2_DX_FASTQUERY", "1" }, { "BF2_DX_FRAMEMEM", "1" },
-        { "BF2_DX_FENCERING", "4" }, { "BF2_DX_FRAMEAHEAD", "3" }, { "BF2_DX12_LATENCY", "3" }, { "BF2_DX12_BUFFERS", "4" },
+        // the frame numbers come from BF2_DX_FRAMES (applyFrames), not from here
     };
     for (const auto& e : set)
         if (!std::getenv(e[0])) _putenv_s(e[0], e[1]);
@@ -175,6 +197,7 @@ static void applyFastSet()
 IDirect3D9* createDirect3D9(bool debugLayer, bool d3d12, bool gpuValidation)
 {
     applyFastSet();
+    applyFrames();
     Direct3D* d3d = new Direct3D;
     d3d->debugLayer = debugLayer;
     d3d->d3d12 = d3d12;
@@ -480,8 +503,15 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     bf2fx::setVertexColorClamp(std::getenv("BF2_DX_NOCOLORCLAMP") == nullptr || std::getenv("BF2_DX_VSCOLORCLAMP") != nullptr);
     bf2fx::setVertexFogClamp(std::getenv("BF2_DX_NOFOGCLAMP") == nullptr);   // D3D9 clamps oFog to 0..1 before interpolation
     elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
-    if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
+    if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(4, std::max(1, std::atoi(ahead))));
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
+    if (chunkDraws_) chunkFirst_ = std::max(8u, chunkDraws_ / 3);
+    if (const char* first = std::getenv("BF2_DX_CHUNK_FIRST")) chunkFirst_ = static_cast<uint32_t>(std::max(1, std::atoi(first)));
+    if (const char* us = std::getenv("BF2_DX_CHUNKUS")) {
+        LARGE_INTEGER hz; QueryPerformanceFrequency(&hz);
+        chunkTicks_ = static_cast<long long>(std::max(0, std::atoi(us))) * hz.QuadPart / 1000000;
+    }
+    if (const char* spin = std::getenv("BF2_DX_SPIN")) spinUs_ = static_cast<unsigned>(std::max(0, std::atoi(spin)));
     // [CHOSEN, not recovered] BF2_DX_DEFER=1: the draw thread records draw packets and the submit thread translates them (DrawPacket). Needs the submit thread.
     split_ = std::getenv("BF2_DX_SPLIT") != nullptr;
     deferred_ = split_ || std::getenv("BF2_DX_DEFER") != nullptr;
@@ -759,6 +789,18 @@ void watchedWait(std::condition_variable& cv, std::unique_lock<std::mutex>& lock
             static_cast<unsigned long>(GetCurrentThreadId()));
     cv.wait(lock, pred);
 }
+// [CHOSEN, not recovered] BF2_DX_SPIN: poll the queue for up to `us` microseconds before the caller sleeps on the condition variable (a sleep and wake costs 20-60 us,
+// more than a piece takes to translate). Returns true when the predicate held. The caller still takes the normal wait afterwards.
+template <class Pred>
+bool spinFor(std::mutex& mutex, unsigned us, Pred pred)
+{
+    const long long limit = bf2inputlat::qpcNow() + static_cast<long long>(us) * 1000 / bf2inputlat::tickNs();
+    for (;;) {
+        { std::lock_guard<std::mutex> lock(mutex); if (pred()) return true; }
+        if (bf2inputlat::qpcNow() >= limit) return false;
+        _mm_pause();
+    }
+}
 } // namespace
 
 // Called with queueMutex_ held.
@@ -779,10 +821,14 @@ void Device::submitMain()
     for (;;) {
         std::vector<std::unique_ptr<Job>> batch;
         {
-            std::unique_lock<std::mutex> lock(queueMutex_);
+            const long long waitStart = bf2inputlat::qpcNow();
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
-            watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread",
-                        [this, &source] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)); }, [this] { return queueState(); });
+            auto ready = [this, &source] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)); };
+            if (spinUs_) spinFor(queueMutex_, spinUs_, ready);
+            std::unique_lock<std::mutex> lock(queueMutex_);
+            if (!ready()) ++submitSleeps_;
+            watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread", ready, [this] { return queueState(); });
+            submitWaitTicks_ += static_cast<unsigned long long>(bf2inputlat::qpcNow() - waitStart);
             if (source.empty() || source.front()->pending) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
@@ -810,6 +856,7 @@ void Device::submitMain()
             else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
+            if (last.present && last.inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to present returned on the submit thread", bf2inputlat::toMs(bf2inputlat::qpcNow() - last.inputStamp)); }   // [TEMP] BF2_DX_INPUTLAT
             consumerTicks_ += perfNow() - busyStart;
         }
         unsigned presents = 0;
@@ -836,9 +883,13 @@ void Device::translateMain()
     for (;;) {
         std::unique_ptr<Job> job;
         {
+            const long long waitStart = bf2inputlat::qpcNow();
+            auto ready = [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && !queue_.front()->pending && ready_.size() < 2); };
+            if (spinUs_) spinFor(queueMutex_, spinUs_, ready);
             std::unique_lock<std::mutex> lock(queueMutex_);
-            watchedWait(queueCv_, lock, "translate thread", "a job or room in ready_",
-                        [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && !queue_.front()->pending && ready_.size() < 2); }, [this] { return queueState(); });
+            if (!ready()) ++translateSleeps_;
+            watchedWait(queueCv_, lock, "translate thread", "a job or room in ready_", ready, [this] { return queueState(); });
+            translateWaitTicks_ += static_cast<unsigned long long>(bf2inputlat::qpcNow() - waitStart);
             if (queue_.empty()) { translateDone_ = true; queueCv_.notify_all(); return; }
             job = std::move(queue_.front());
             queue_.pop_front();
@@ -889,7 +940,7 @@ void Device::enqueue(bool present, uint32_t interval)
             ++framesQueued_;
         }
         watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
-                    [this] { return queue_.size() - pendingJobs_ < (chunkDraws_ ? 8u : 2u); }, [this] { return queueState(); });
+                    [this] { return queue_.size() - pendingJobs_ < std::max<size_t>(chunkDraws_ ? 8u : 2u, size_t(frameAhead_) + 1); }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
@@ -921,8 +972,11 @@ void Device::enqueue(bool present, uint32_t interval)
     list_.reset();
     if (!deferred_) resetEmitted();
     chunkCount_ = 0;
+    firstPiece_ = present;   // the next piece is the first of a frame when this one ended the frame
+    ++piecesSent_;
     job->present = present;
     job->interval = interval;
+    job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
     queueCv_.notify_all();
 }
@@ -1865,6 +1919,17 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     const unsigned long long now = perfNow();
     perf.present += now - started;
     if (drawStatsOn()) drawStatsFrame();   // [TEMP] BF2_DX_DRAWSTATS
+    if (bf2inputlat::enabled()) {   // [TEMP] BF2_DX_INPUTLAT: frames in flight = handed over and not presented by the submit thread + given to the GPU and not finished
+        static unsigned long long sum = 0; static unsigned n = 0, worst = 0;
+        unsigned queued;
+        { std::lock_guard<std::mutex> lock(queueMutex_); queued = framesQueued_; }
+        const unsigned inFlight = queued + gpuRef_->framesNotFinished();
+        sum += inFlight; worst = std::max(worst, inFlight);
+        if (++n >= 600) {
+            std::fprintf(stderr, "[TEMP inputlat] frames in flight at Present (queued + not finished on the GPU): mean %.2f, most %u over %u frames\n", double(sum) / n, worst, n);
+            sum = 0; n = 0; worst = 0;
+        }
+    }
     if (++perf.frames >= PerfStats::PerfFrames) {
         if (drawStatsOn()) drawStatsReport(perf.frames);   // [TEMP] BF2_DX_DRAWSTATS
         if (lockStatsOn()) lockStatsReport(perf.frames);   // [TEMP] BF2_DX_LOCKSTATS
@@ -1923,6 +1988,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws, %u parallel recorders; the draw thread's own submit above is then only the hand-off)",
                         consumerTicks_.exchange(0) * ms, chunkDraws_, gpuRef_->parallelWorkers());
         if (split_) log("perf: translate thread busy %.2f ms/frame (stage 1 of BF2_DX_SPLIT)", translateTicks_.exchange(0) * ms);
+        if (chunkDraws_ || spinUs_) log("[TEMP chunk] per frame: %.1f pieces (first %u draws, then %u draws, time trigger %lld ticks, spin %u us); translate thread waited %.3f ms (%.1f sleeps), submit thread waited %.3f ms (%.1f sleeps)",
+                                        double(piecesSent_.exchange(0)) / perf.frames, chunkFirst_, chunkDraws_, chunkTicks_, spinUs_, translateWaitTicks_.exchange(0) * ms, double(translateSleeps_.exchange(0)) / perf.frames,
+                                        submitWaitTicks_.exchange(0) * ms, double(submitSleeps_.exchange(0)) / perf.frames);
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }

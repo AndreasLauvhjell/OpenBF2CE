@@ -43,6 +43,8 @@
         std::vector<DirectRun> runs;
         std::uint64_t stamp = 0;            // the stamp of the bytes last written
         std::uint64_t seenGeneration = 0;   // the effect generation at which the bytes were last known current: equal again = nothing was written (one compare)
+        std::vector<std::uint64_t> paramBits;  // BF2_DX_CHANGELOG: bit p set when parameter p is in `params`
+        std::uint64_t checkedClock = 0;        // BF2_DX_CHANGELOG: Runtime::writeClock() when `stamp` was last known current
         std::thread::id thread;             // the thread that wrote the memory above: another thread (a draw-list context) never trusts it, the bytes are repacked
         const void* object = nullptr;       // device shader they were written to
         IUnknown* deviceObject = nullptr;
@@ -305,9 +307,27 @@
             if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held && (cm ? slot->fsize != 0 : fm ? fm->frameBlockFresh(frameBlock) : (slot ? true : !frameBlock.size))) {
                 if (ps.seenGeneration == live().generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
-                    stamp = 1;
-                    for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p));
-                    if (ps.stamp == stamp) { upToDate = true; ps.seenGeneration = live().generation; ++bf2d9::perfStats().effectPackSkips; }
+                    // [CHOSEN, not recovered] BF2_DX_CHANGELOG=1|2 (off by default; 2 = also runs the stamp walk and logs a disagreement): ask the write log instead of walking every parameter.
+                    static const int changeLog = [] { const char* e = std::getenv("BF2_DX_CHANGELOG"); return e ? std::atoi(e) : 0; }();
+                    bool logSaysCurrent = false;
+                    if (changeLog) {
+                        if (ps.paramBits.empty()) {
+                            std::uint32_t top = 0;
+                            for (const std::uint32_t p : ps.params) top = std::max(top, p);
+                            ps.paramBits.assign(std::size_t(top / 64 + 1), 0);
+                            for (const std::uint32_t p : ps.params) ps.paramBits[p / 64] |= std::uint64_t(1) << (p % 64);
+                        }
+                        logSaysCurrent = ps.checkedClock && !live().runtime.changedSince(ps.checkedClock, ps.paramBits);
+                    }
+                    if (changeLog == 1 && logSaysCurrent) {
+                        upToDate = true; ps.seenGeneration = live().generation; ps.checkedClock = live().runtime.writeClock(); ++bf2d9::perfStats().effectPackSkips;
+                    } else {
+                        stamp = 1;
+                        for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p));
+                        if (changeLog == 2 && logSaysCurrent && ps.stamp != stamp)
+                            std::fprintf(stderr, "[CHANGELOG check] the write log says shader parameters are unchanged but the stamp walk found a newer write (stamp %llu -> %llu)\n", static_cast<unsigned long long>(ps.stamp), static_cast<unsigned long long>(stamp));
+                        if (ps.stamp == stamp) { upToDate = true; ps.seenGeneration = live().generation; ps.checkedClock = live().runtime.writeClock(); ++bf2d9::perfStats().effectPackSkips; }
+                    }
                 }
             }
             const unsigned long long directStart = bf2d9::perfNow();
@@ -344,6 +364,7 @@
                 held = true;
                 if (slot) { slot->stamp = stamp; slot->stampObject = static_cast<const void*>(ps.deviceObject); }
                 ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = live().generation; ps.object = static_cast<const void*>(ps.deviceObject);
+                ps.checkedClock = live().runtime.writeClock();
                 ++bf2d9::perfStats().effectPlanPacks;
                 bf2d9::perfStats().effectDirect += bf2d9::perfNow() - directStart;
                 ++bf2d9::perfStats().effectDirects;
