@@ -23,18 +23,6 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
 // BF2_DX12_COMPUTE: a cs_5_0 compute shader (no compatibility mode, no cache). Returns false with the compiler log.
 bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error);
 
-// [CHOSEN, not recovered] BF2_DX_INSTANCE: a vertex shader variant for instanced draws. The effect source of the vertex shader is compiled again with a second entry "bf2_vs_inst"
-// (same parameters plus SV_InstanceID) that assigns the global uniforms which differ between the draws of a group from a constant array (cbuffer OBF2Inst : register(b3), float4
-// bf2_inst[]), then calls the original entry. `diffRows` = rows (16 bytes) of $Globals whose bytes differ between the draws. Only float scalars, vectors and plain matrices can be
-// assigned; anything else (struct, array, int, bool) makes it fail with a reason, and the draws stay plain. `rows` = the rows stored per instance (whole rows of every affected
-// variable), in the order of the array; maxInstances = how many instances fit one draw (array size / rows.size()).
-struct InstanceVariant {
-    bf2fx::Bytes code;
-    std::vector<uint32_t> rows;
-    uint32_t maxInstances = 0;
-};
-bool buildInstancedVertex(const PixelSource& source, const bf2fx::Bytes& original, const std::vector<uint32_t>& diffRows, InstanceVariant& out, std::string& error);
-
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
 // the buffer, count = bytes, constant = first register in Registers::f.
@@ -53,6 +41,18 @@ struct PixelSource {
 };
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
                      bf2fx::Bytes& linked, std::string& error);
+
+// [CHOSEN, not recovered] BF2_DX_INSTANCE: a vertex shader variant for instanced draws. The effect source of the vertex shader is compiled again with a second entry "bf2_vs_inst"
+// (same parameters plus SV_InstanceID) that assigns the global uniforms which differ between the draws of a group from a constant array (cbuffer OBF2Inst : register(b3), float4
+// bf2_inst[]), then calls the original entry. `diffRows` = rows (16 bytes) of $Globals whose bytes differ between the draws. Only float scalars, vectors and plain matrices can be
+// assigned; anything else (struct, array, int, bool) makes it fail with a reason, and the draws stay plain. `rows` = the rows stored per instance (whole rows of every affected
+// variable), in the order of the array; maxInstances = how many instances fit one draw (array size / rows.size()).
+struct InstanceVariant {
+    bf2fx::Bytes code;
+    std::vector<uint32_t> rows;
+    uint32_t maxInstances = 0;
+};
+bool buildInstancedVertex(const PixelSource& source, const bf2fx::Bytes& original, const std::vector<uint32_t>& diffRows, InstanceVariant& out, std::string& error);
 
 // ShaderBackend for bf2fx::build. asm vertex shaders are not translated yet and report an error.
 class Sm5Backend : public bf2fx::ShaderBackend {

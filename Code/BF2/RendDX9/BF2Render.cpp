@@ -1251,6 +1251,7 @@ inline EngineTexture*& pathTarget(Renderer* renderer, unsigned int retailOffset)
 
 void releaseRendererPathResources(Renderer* renderer)
 {
+    ::renddx9abi::logf("[TEMP hemi] path resources released on thread %lu (render thread idle: %d)", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()), static_cast<int>(!::dice::hfe::mt::RenderThread::instance().pending()));   // [TEMP] find who nulls the hemi scratch texture
     IDirect3DSurface9*& backBuffer = renderer->m_backBuffer;      // +0x76C
     IDirect3DSurface9*& depth      = renderer->m_depthStencil;    // +0x770
     if (backBuffer) backBuffer->Release();
@@ -1286,6 +1287,7 @@ inline int scaledViewportExtent(float extent, float scale)
 // (quarter sizes are signed divisions by four); the other arm uses fixed 512x512, 512x128 and 128x128.
 void createRendererPathResources(Renderer* renderer)
 {
+    ::renddx9abi::logf("[TEMP hemi] path resources created on thread %lu", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()));   // [TEMP]
     const int oldManaged = dx9rend::textureManagerSwapManaged(0);
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(
         reinterpret_cast<RendDX9Base*>(renderer)->renderView);
@@ -2912,6 +2914,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // size. Both are copied into the constants block on every world pass. The scale
                 // has a guard bit in retail because its type has a constructor; here it is a
                 // constant aggregate, and nothing can observe the difference.
+                if (!static_cast<Renderer*>(g_Renderer)->getHemiScratchTexture())
+                    ::renddx9abi::logf("[TEMP hemi] world pass without a hemi scratch texture on thread %lu", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()));   // [TEMP]
                 raShaderConstantsSetAccumulationMap(
                     static_cast<Renderer*>(g_Renderer)->getHemiScratchTexture());
                 const Math::Vec2 halfTexel = geom::textureHalfTexelSize(

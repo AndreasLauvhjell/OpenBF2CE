@@ -3151,11 +3151,12 @@ bool D3D12Device::readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out)
         return true;
     }
     D3D12_RESOURCE_DESC d = b->resource->GetDesc();
+    d.Flags = D3D12_RESOURCE_FLAG_NONE;   // a Storage buffer has ALLOW_UNORDERED_ACCESS; a readback heap refuses it
     ComPtr<ID3D12Resource> staging = committed(D3D12_HEAP_TYPE_READBACK, d, D3D12_RESOURCE_STATE_COPY_DEST, "readback");
     if (!staging) return false;
     open();
     auto state = bufferStates_.find(b->resource.Get());
-    if (state != bufferStates_.end()) barrier(b->resource.Get(), state->second, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    if (state != bufferStates_.end()) { barrier(b->resource.Get(), state->second, D3D12_RESOURCE_STATE_COPY_SOURCE); state->second = D3D12_RESOURCE_STATE_COPY_SOURCE; }
     list_->CopyBufferRegion(staging.Get(), 0, b->resource.Get(), 0, b->size);
     waitIdle();
     uint8_t* map = nullptr;

@@ -2237,7 +2237,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     } resetGuard(this);
     joinPending();      // audit G: a reset waits for every recording context first
     D9_DEVICE_LOCK();
-    if (!p) return D3DERR_INVALIDCALL;
+    if (!p) { log("[TEMP reset] Reset without parameters"); return D3DERR_INVALIDCALL; }
     flush("debug read-back");
     syncGpu();
     for (auto& c : contexts_) if (c) c->releaseForReset();   // audit G: idle contexts let go of the old back buffer and bound objects
@@ -2288,11 +2288,11 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     backBuffer_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->BackBufferFormat,
                                     D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
-    if (!backBuffer_) { creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
+    if (!backBuffer_) { log("[TEMP reset] back buffer %ux%u not created", p->BackBufferWidth, p->BackBufferHeight); creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
     if (p->EnableAutoDepthStencil) {
         autoDepth_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->AutoDepthStencilFormat,
                                        D3DUSAGE_DEPTHSTENCIL, D3DPOOL_DEFAULT);
-        if (!autoDepth_) { creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
+        if (!autoDepth_) { log("[TEMP reset] depth buffer not created"); creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
     }
     creatingSamples_ = 1;
     if (window_) {

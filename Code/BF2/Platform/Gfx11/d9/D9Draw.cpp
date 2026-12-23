@@ -1809,7 +1809,7 @@ int instanceMode()
 enum InstWhy { IwNoSource, IwNotIndexed, IwBlend, IwNoDepth, IwSlot3, IwBlockSize, IwNever, IwAlone, IwNoVariant, IwTooManyRows, IwCount };
 const char* const kInstWhy[IwCount] = { "no vertex source", "not indexed", "blending", "no depth write", "vs uses b3", "constant block size", "variant failed", "no equal neighbour", "variant building", "rows do not fit" };
 struct InstStats {
-    std::atomic<uint64_t> draws{ 0 }, groups{ 0 }, joined{ 0 }, instances{ 0 }, resortable{ 0 }, built{ 0 }, failed{ 0 }, why[IwCount];
+    std::atomic<uint64_t> draws{ 0 }, groups{ 0 }, joined{ 0 }, instances{ 0 }, resortable{ 0 }, built{ 0 }, failed{ 0 }, ignoredRows{ 0 }, why[IwCount];
 };
 InstStats& instStats() { static InstStats s; return s; }
 void instReport()
@@ -1823,10 +1823,10 @@ void instReport()
         lastDraws = d;
         std::string refused;
         for (int i = 0; i < IwCount; ++i) refused += std::string(i ? ", " : "") + kInstWhy[i] + " " + std::to_string(s.why[i].load());
-        std::fprintf(stderr, "[INSTANCE] draws seen %llu, groups %llu, draws joined %llu (= instances %llu, saved %llu draws), resortable %llu, variants built %llu failed %llu; refused: %s\n",
+        std::fprintf(stderr, "[INSTANCE] draws seen %llu, groups %llu, draws joined %llu (= instances %llu, saved %llu draws), resortable %llu, variants built %llu failed %llu, rows ignored (unused constants) %llu; refused: %s\n",
                      static_cast<unsigned long long>(d), static_cast<unsigned long long>(s.groups.load()), static_cast<unsigned long long>(s.joined.load()), static_cast<unsigned long long>(s.instances.load()),
                      static_cast<unsigned long long>(s.instances.load() - s.groups.load()), static_cast<unsigned long long>(s.resortable.load()), static_cast<unsigned long long>(s.built.load()),
-                     static_cast<unsigned long long>(s.failed.load()), refused.c_str());
+                     static_cast<unsigned long long>(s.failed.load()), static_cast<unsigned long long>(s.ignoredRows.load()), refused.c_str());
     }
 }
 struct Span { const uint8_t* data; uint32_t size; };
@@ -1970,6 +1970,7 @@ size_t Device::instanceRun(Job& job, size_t first, size_t itemCount, bf2rhi::Com
             for (uint32_t r = 0; r < blockRows; ++r) {
                 const auto at = std::lower_bound(stored.begin(), stored.end(), r);
                 if (at != stored.end() && *at == r) check.note(std::memcmp(rows.data() + (m * K + static_cast<size_t>(at - stored.begin())) * 16, b.data + r * 16, 16) != 0);   // stored rows equal the block
+                else if (std::find(diff.begin(), diff.end(), r) != diff.end()) st.ignoredRows.fetch_add(1, std::memory_order_relaxed);   // differs, but no used variable lives there: counted apart, not a difference
                 else check.note(std::memcmp(b.data + r * 16, blockA.data + r * 16, 16) != 0);   // every other row equals the first draw's
             }
         }
