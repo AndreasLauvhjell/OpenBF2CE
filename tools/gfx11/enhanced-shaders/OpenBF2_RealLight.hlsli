@@ -9,15 +9,16 @@
 // OBF2RealLight (Geom/PimpedTextures.cpp, once per view):
 //   [0] rgb = sun, on a surface that looks at it      w = share of this light, 0 = the light of the original game
 //   [1] rgb = sky, on open flat ground                w = height of the sun (sine)
-//   [2] x   = what the baked light maps of this level hold in blue where no sky is seen
+//   [2] x   = what the baked light maps of this level hold in blue where no sky is seen (objects), see [5]
 //       y   = contrast / 2.2 (realLightContrast)      z = part of the sunlight that the ground throws back
 //       w   = part of the light of the sky that comes from close to the sun (skyDirection, 0 = off)
 //   [3] rgb = sky for a face that looks to the side   w = 1 when skyDirection is on
 //   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)      y, z see OpenBF2_Crown.hlsli      w = strength of skyShine
+//   [5] x   = blue of the light maps on an open roof      y, z = blue on the ground where no sky is seen, and in the open      w free
 #ifndef OBF2_REALLIGHT_HLSLI
 #define OBF2_REALLIGHT_HLSLI
 
-float4 OBF2RealLight[5];
+float4 OBF2RealLight[6];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
@@ -32,6 +33,11 @@ static float obf2FlatStock = 1.0;
 static float obf2Upright = 0.0;                             // 0 = looks up, 1 = looks to the side or down: which part of the sky it sees (skyDirection)
 
 float obf2Inside() { return lerp(OBF2_REAL_INSIDE, OBF2_REAL_INSIDE_EYE, OBF2RealLight[4].x); }     // smallest part of the sky light in a house
+
+// Blue of a light map to a number from 0 (the map saw no sky here) to 1 (open). The compressed picture has steps of 0.03 in blue. So about one step at each end counts as the end: else dark floors
+// and open ground get blotches.
+float obf2BakedOpen(float blue, float lift, float top) { return saturate((blue - lift - 0.02) / max(top - lift - 0.055, 0.05)); }
+float obf2BakedOpenWall(float blue) { return obf2BakedOpen(blue, OBF2RealLight[2].x, OBF2RealLight[5].x); }
 
 float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
@@ -83,7 +89,11 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	float3 part = skyColour > 0.04 ? accum / max(skyColour, 0.04) : float3(1.0, 1.0, 1.0);         // a colour that the sky hardly has says nothing
 	float sky = min(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), min(part.r, min(part.g, part.b)) + 0.03);        // 0.03: the target has 8 bits
 	float3 lamps = max(accum - sky * skyColour, 0.0);
-	return OBF2_RealLight(stock - lamps, sun, sky, 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
+	// The light maps lift the ground too: a floor of soil in a shed had half of the light of the sky. Traced under and around 13 buildings (study of light in buildings); on open ground it stays 1.
+	float x = obf2BakedOpen(sky, OBF2RealLight[5].y, OBF2RealLight[5].z);
+	float real = 0.132 + 0.575 * pow(max(x, 1e-4), 0.6) + 0.293 * pow(max(x, 1e-4), 8.0);
+	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.026 * OBF2RealLight[1].w * saturate(4.0 - 4.0 * x) * (1.0 - obf2Around.w));
+	return OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
 }
 
 // Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
@@ -113,18 +123,16 @@ float3 OBF2_FlatNormal(float4 clip)
 	return dot(n, fromCam) > 0.0 ? -n : n;
 }
 
-// Houses. blue = the light map as it is. The light maps lift blue by a fixed amount: a place that sees no sky still has 0.35 to 0.40, in reality 1 to 6 %. The curves were fitted to two path
-// traced houses (Mashtuur City and Dragon Valley); points lie within a factor of 2. They hold the direction of the wall already.
+// Houses. open = obf2BakedOpenWall of the blue of the light map. The light maps lift blue by a fixed amount: a place that sees no sky still has 0.30 to 0.50, in reality 1 to 8 %. The curves are the
+// medians of 17 600 traced points in 13 buildings on 4 maps (study of light in buildings, curve.hlsl; the last part of it is softer here, because of the steps in the light maps); half of the points lie within a factor of 1.8 of them. They hold the direction of the wall already.
 // face = N.L of the flat wall without any shadow. A wall that looks away from the sun has its own shadow on the ground before it, so the light from below is blue light of the sky and not yellow light of the
 // sun. Without this the shade side of a house was brown.
-float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open, float face)
+float3 OBF2_RealWall(float3 stock, float sun, float seen, float3 n, float3 open, float face)
 {
-	float lift = OBF2RealLight[2].x;
-	float x = max(saturate((blue - lift) / (1.0 - lift)), 1e-4);
-	float up = saturate(n.y), down = saturate(-n.y);
+	float x = max(seen, 1e-4), up = saturate(n.y), down = saturate(-n.y), side = 1.0 - up - down;
 	obf2Upright = 1.0 - up;
-	float sky = lerp(0.30 * pow(x, 1.8), 0.40 * x * x + 0.55 * pow(x, 16.0), up) * (1.0 - down) + lerp(0.04 + 0.07 * x, 0.02 + 0.04 * x, up);
-	float bounce = lerp(0.015 + 0.07 * x, 0.010 + 0.01 * x, up);                                // light of the sun that comes from the ground and the walls around
+	float sky = up * (0.017 + 0.698 * pow(x, 1.07) + 0.285 * pow(x, 12.0)) + side * (0.035 + 0.474 * pow(x, 0.85)) + down * 0.078;
+	float bounce = up * (0.009 + 0.019 * pow(x, 0.6)) + side * (0.019 + 0.094 * pow(x, 0.6)) + down * 0.060;       // light of the sun that comes from the ground and the walls around
 	float3 fromSun = OBF2RealLight[0].rgb * OBF2_REAL_GROUND;
 	float3 fromSky = OBF2RealLight[1].rgb * (obf2Lum(fromSun) / max(obf2Lum(OBF2RealLight[1].rgb), 1e-3));       // as bright, other colour
 	float own = OBF2_REAL_OWN_SHADE * (1.0 - abs(n.y)) * saturate(1.0 - 4.0 * face);

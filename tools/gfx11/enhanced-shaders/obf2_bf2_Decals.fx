@@ -143,8 +143,8 @@ float3 obf2DecalLight(OUT_vsDecal i, float3 stock)
 
 	float3 toCam = float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) - place;
 	obf2Around = OBF2_BounceMap(place, n, toCam * rsqrt(max(dot(toCam, toCam), 1e-6)));
-	float face = saturate(dot(n, -sunDirection.xyz)), lift = OBF2RealLight[2].x;
-	return OBF2_RealWall(stock, face * share * i.OBF2Place.w, lift + (1.0 - lift) * open, n, ambientColor.rgb + sunColor.rgb * OBF2RealLight[1].w, face);
+	float face = saturate(dot(n, -sunDirection.xyz));
+	return OBF2_RealWall(stock, face * share * i.OBF2Place.w, open, n, ambientColor.rgb + sunColor.rgb * OBF2RealLight[1].w, face);
 }
 #endif
 

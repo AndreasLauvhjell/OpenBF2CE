@@ -13,7 +13,7 @@
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
 // Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
-constexpr int kRealSurfaceFloats = 20;      // OBF2RealLight in OpenBF2_RealLight.hlsli
+constexpr int kRealSurfaceFloats = 24;      // OBF2RealLight in OpenBF2_RealLight.hlsli
 bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats]);
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.
 void pimpedGroundSky(float out[4]);

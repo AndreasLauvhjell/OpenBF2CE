@@ -485,7 +485,7 @@ vec3 obf2RealLight(vec3 stock, scalar sun, scalar blue, float4 clip, scalar face
 	vec3 skyColour = CEXP(StaticSkyColor);
 	float3 flat = OBF2_FlatNormal(clip);
 	OBF2_UseBounceMap(clip, flat);
-	return OBF2_RealWall(stock, sun, blue, flat, sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour, face);
+	return OBF2_RealWall(stock, sun, obf2BakedOpenWall(blue), flat, sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour, face);
 }
 #endif
 

@@ -35,7 +35,7 @@ void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, flo
 	{
 		float3 ray = obf2ShineRay(clip);
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SHINE_ROUGH;
-		float open = saturate((blue - OBF2RealLight[2].x) / (1.0 - OBF2RealLight[2].x));
+		float open = obf2BakedOpenWall(blue);
 		obf2ShineOn = shown;
 		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open) * (1.0 - 0.6 * surf.metal);       // metal is strong from the front already, and that is in its texture
 	}
@@ -66,7 +66,7 @@ void OBF2_RoadShine(float4 clip, float3 accum, float3 skyColour, float3 shown)
 		float most = max(shown.r, max(shown.g, shown.b)), least = min(shown.r, min(shown.g, shown.b));
 		float rough = lerp(OBF2_SHINE_ASPHALT, 1.0, smoothstep(0.12, 0.35, (most - least) / max(most, 0.01)));
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(-ray.y, 1.0, -ray.y, rough, saturate(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004)));
+		obf2Shine = obf2SkyShine(-ray.y, 1.0, -ray.y, rough, obf2BakedOpen(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), OBF2RealLight[5].y, OBF2RealLight[5].z));
 	}
 }
 #endif

@@ -48,6 +48,12 @@ struct MapLight
 const MapLight kMaps[] = {
 #include "PimpedRealMaps.inl"
 };
+// Blue in the light maps of a level: [0] no sky, [1] an open roof, [2] and [3] the same for the ground.
+struct MapLift { const char* map; float v[4]; };
+const MapLift kLifts[] = {
+#include "PimpedLightMapLift.inl"
+};
+const float kOtherLift[4] = { 0.37f, 1.0f, 0.5f, 0.86f };                           // for maps that the study does not know: the middle of the others
 const char* const kNight[] = { "devils_perch", "leviathan", "night_flight" };       // the numbers are for a sun: at night everything stays as it is
 const char kOther[] = "gulf_of_oman";   // for maps that the study does not know: a clear day
 
@@ -57,7 +63,7 @@ struct Level
     unsigned counter = 0;
     std::string name;
     const MapLight* light = 0;          // 0 = night, or no level
-    float lift = 0.37f;
+    const float* lift = kOtherLift;     // [4]
 } g_level;                              // draw thread only
 
 const MapLight* find(const std::string& name)
@@ -93,8 +99,8 @@ bool level(Vec3& toGround)
             g_level.name = name;
             const MapLight* light = find(name);
             if (!light) light = find(kOther);
-            // [CHOSEN] What the light maps hold in blue where no sky is seen. Measured on two maps.
-            g_level.lift = name == "mashtuur_city" ? 0.395f : name == "dragon_valley" ? 0.345f : 0.37f;
+            g_level.lift = kOtherLift;
+            for (const MapLift& m : kLifts) if (name == m.map) g_level.lift = m.v;
             for (const char* const night : kNight) if (name == night) light = 0;
             g_level.light = light;
             ::renddx9abi::logf("[pimped light] map %s: %s", name.c_str(), !light ? "night, the light stays as it is" : find(name) ? "own values" : "not in the table, a clear day");
@@ -191,7 +197,7 @@ bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
     for (int i = 0; i < 3; ++i) { out[i] = v[i] * gain[i]; out[4 + i] = v[3 + i] * gain[i]; }
     out[3] = (std::min)((std::max)(on.realLightStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
     out[7] = (std::max)(-direction.y, 0.05f);
-    out[8] = g_level.lift;
+    out[8] = g_level.lift[0];
     out[9] = (std::min)((std::max)(on.realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f) / 2.2f;
     out[10] = 0.25f;                  // [CHOSEN] what the ground throws back of the sunlight: soil and grass 0.15 to 0.30
     std::fill(out + 11, out + kRealSurfaceFloats, 0.0f);
@@ -202,6 +208,7 @@ bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
     out[17] = (std::min)((std::max)(on.crownShade.load(std::memory_order_relaxed), 0.0f), 1.0f);
     out[18] = pimpedCrownPacked() ? 1.0f : 0.0f;
     out[19] = (std::min)((std::max)(on.skyShine.load(std::memory_order_relaxed), 0.0f), 2.0f);      // OpenBF2_SkyShine.hlsli
+    out[20] = g_level.lift[1]; out[21] = g_level.lift[2]; out[22] = g_level.lift[3];
     return out[3] > 0.0f;
 }
 
