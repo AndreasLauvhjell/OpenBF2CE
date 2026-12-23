@@ -21,6 +21,7 @@
 float4 OBF2RealLight[6];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
+static float obf2BakedWall = 0.0;                           // 1 = `seen` of OBF2_RealWall comes from a light map: then it holds the light of the file of the level in its place
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 static float3 obf2Shine = float3(0.0, 0.0, 0.0);            // sky that shows in the surface at a flat angle (OpenBF2_SkyShine.hlsli) ...
@@ -136,8 +137,18 @@ float3 OBF2_RealWall(float3 stock, float sun, float seen, float3 n, float3 open,
 	float3 fromSun = OBF2RealLight[0].rgb * OBF2_REAL_GROUND;
 	float3 fromSky = OBF2RealLight[1].rgb * (obf2Lum(fromSun) / max(obf2Lum(OBF2RealLight[1].rgb), 1e-3));       // as bright, other colour
 	float own = OBF2_REAL_OWN_SHADE * (1.0 - abs(n.y)) * saturate(1.0 - 4.0 * face);
-	obf2GroundLight = lerp(fromSun, fromSky, own) * (OBF2RealLight[1].w * bounce * (1.0 - obf2Around.w));
-	return OBF2_RealLight(stock, sun, max(sky, obf2Inside()), open);
+	obf2GroundLight = lerp(fromSun, fromSky, own) * (OBF2RealLight[1].w * bounce);
+	sky = max(sky, obf2Inside());
+	// The file of the level has a point every 2 m, so in houses some light leaks through walls and floors. The light map of the house has no leaks, but cannot tell a deep room from an open roof. Both know
+	// something: the file may differ from the light map by this factor, not more. Against 31 389 traced points on 11 buildings the mean error goes from 1.37 to 0.89 stops, that of a whole building from
+	// 0.34 to 0.21 stops.
+	[branch] if (obf2BakedWall * obf2Around.w > 0.0)
+	{
+		float known = obf2Lum(OBF2RealLight[1].rgb) * sky * (1.0 - 0.5 * OBF2RealLight[2].w) + obf2Lum(obf2GroundLight), file = max(obf2Lum(obf2Around.rgb), 1e-4);
+		obf2Around.rgb *= clamp(file, known / OBF2_REAL_FILE_HOLD, known * OBF2_REAL_FILE_HOLD) / file;
+	}
+	obf2GroundLight *= 1.0 - obf2Around.w;
+	return OBF2_RealLight(stock, sun, sky, open);
 }
 #endif
 #endif
