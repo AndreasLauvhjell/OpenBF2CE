@@ -32,13 +32,16 @@ if stock:
 
 bad = 0
 zips = sorted(glob.glob(os.path.join(folder, 'openbf2_shaders_*_client.zip')))
-if len(zips) != 5: print('BAD expected 5 zips, found', len(zips)); bad += 1
+names = {os.path.basename(z) for z in zips}
+for need in ('2005_vanilla', '2026_realistic', '2026_faithful'):
+    if 'openbf2_shaders_%s_client.zip' % need not in names: print('BAD missing zip', need); bad += 1
 for path in zips:
     name = os.path.basename(path); tier = int(name.split('_')[2]); problems = []
     with zipfile.ZipFile(path) as z:
         held = {n.lower(): z.read(n) for n in z.namelist()}
     head = held.pop('openbf2_tier.fxh', b'').decode('latin-1')
     if '// tier %d' % tier not in head or '#define OBF2_TIER %d' % tier not in head: problems.append('wrong or missing tier in OpenBF2_Tier.fxh')
+    if tier == 2026 and '#define OBF2_REALISM %d' % ('_realistic_' in name) not in head: problems.append('wrong or missing OBF2_REALISM in OpenBF2_Tier.fxh')
     want = {n for n in sources if low.get(n, 2026) <= tier}
     problems += ['missing ' + n for n in sorted(want - held.keys())] + ['not wanted ' + n for n in sorted(held.keys() - want)]
     for n in sorted(want & held.keys()):

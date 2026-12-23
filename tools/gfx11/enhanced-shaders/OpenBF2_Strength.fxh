@@ -1,8 +1,11 @@
 // bf2ce-pimped: ALL strengths of the pimped shaders, one line each. This is the only file to change when a picture is too strong or too weak.
 // Included by the generated OpenBF2_Tier.fxh, so every shader that knows the tier knows these names. One column per tier; the 2005 column means "off" (stock look).
 //
-// Rule for every number: the AVERAGE brightness and colour of the scene must stay within a few percent of the stock game. So each effect moves light around (lighter
-// here, darker there) or adds light only in small places (gloss, bloom). A new line needs a sentence that says how its average stays.
+// Two versions of 2026 (OBF2_REALISM, set by the zip in OpenBF2_Tier.fxh):
+//   0 = "2026 faithful":  the AVERAGE brightness and colour of the scene stay within a few percent of the stock game. Each effect moves light around (lighter here, darker there) or adds
+//       light only in small places (gloss, bloom). A new line needs a sentence that says how its average stays. The same rule holds for the tiers 2010 to 2020 (on hold).
+//   1 = "2026 realistic": the main version. Light behaves as in nature, and a place may be darker or lighter than in the stock game. Tier 2005 is the one that matches the stock picture.
+//       OBF2_REAL(a, b) gives the two values of a line. What still holds: the AMOUNT of fog and the alpha of plants follow the stock game, so nobody sees farther than the others.
 // Checked offline on stock textures of dragon_valley (note 15): ground contrast 1.35 + relief 0.020 change the average by less than 0.1 %.
 // Soldiers have no line here on purpose: nobody may become easier or harder to see. Grass changes only its light, never its alpha.
 #ifndef OBF2_STRENGTH_FXH
@@ -20,12 +23,21 @@
 	#define OBF2_PICK(t2005, t2010, t2015, t2020, t2026) t2005
 #endif
 
+#ifndef OBF2_REALISM
+	#define OBF2_REALISM 0
+#endif
+#if OBF2_REALISM
+	#define OBF2_REAL(faithful, realistic) realistic
+#else
+	#define OBF2_REAL(faithful, realistic) faithful
+#endif
+
 // ---- ground (TerrainShader_Hi, RoadCompiled) ----                 2005   2010   2015   2020   2026
 #define OBF2_GROUND_CONTRAST     OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // contrast of the SHAPES in the detail texture (2 pixels up to 17 cm). 1.35 on everything gave black and white grain (seen 2026-12-22)
 #define OBF2_GROUND_RELIEF       OBF2_PICK(  0.0,   0.0,   0.0,   0.009, 0.014 )   // height of the ground detail (in texture widths) for the sun side / shadow side of every stone
 #define OBF2_GROUND_RELIEF_STEP  0.006                                             // distance of the two height samples (3 texels of a 512 texture)
 #define OBF2_GROUND_MICRO        OBF2_PICK(  0.0,   0.0,   0.0,   0.35,  0.50  )   // fine grain within 3 m of the camera
-#define OBF2_GROUND_MACRO        OBF2_PICK(  0.0,   0.40,  0.55,  0.65,  0.80  )   // large light and dark patches that hide the repeating texture
+#define OBF2_GROUND_MACRO        OBF2_PICK(  0.0,   0.35,  0.45,  0.50,  0.55  )   // large light and dark patches that hide the repeating texture (18 % at most: they are a trick, not light)
 #define OBF2_GROUND_SIDES        OBF2_PICK(  0.0,   0.0,   0.0,   1.00,  1.00  )   // steep ground: detail texture from the sides, so stones are not pulled out into stripes. 0 = only from above (stock). Same texture, so the average stays
 #define OBF2_GROUND_SOFT         OBF2_PICK(  0.0,   0.0,   0.0,   2.0,   3.0   )   // near the camera the low-detail map is read 2^this texels wide, so it gives soft patches and not long streaks. A filter keeps the average
 #define OBF2_ROAD_CONTRAST       OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // roads: as OBF2_GROUND_CONTRAST
@@ -84,12 +96,25 @@
 
 // ---- volumetric fog (openbf2_fogvolume, switch volumetricFog) ----  2005   2010   2015   2020   2026
 // All in shares of the light that the fog of the map has. The amount of fog never changes, see the head of openbf2_fogvolume.fx.
-#define OBF2_FOG_TOWARDS         OBF2_PICK(  0.0,   0.0,   0.0,   0.12,  0.18  )   // brighter towards the sun, darker away from it; 0 on average round the horizon
-#define OBF2_FOG_SHADE           OBF2_PICK(  0.0,   0.0,   0.0,   0.20,  0.30  )   // darker where trees and houses keep the sun away
-#define OBF2_FOG_SHADE_USUAL     0.25                                              // share of shaded fog that keeps the average: open fog gets a little lighter, shaded fog darker
-#define OBF2_FOG_BEAMS           OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // beams of light along the rays of the sun; 0 on average
-#define OBF2_FOG_BEAM_SIZE       11.0                                              // metres between two beams, about
-#define OBF2_FOG_MOST            0.60                                              // largest value the half-size target can hold; must be above the sum of the strengths
+#define OBF2_FOG_TOWARDS         OBF2_PICK(  0.0,   0.0,   0.0,   0.12,  0.10  )   // faithful only: brighter towards the sun, darker away from it; 0 on average round the horizon
+#define OBF2_FOG_SHADE           OBF2_PICK(  0.0,   0.0,   0.0,   0.20,  0.40  )   // faithful only: darker where trees and houses keep the sun away
+#define OBF2_FOG_SHADE_USUAL     OBF2_PICK(  0.25,  0.25,  0.25,  0.25,  0.06  )   // faithful only: share of shaded fog that keeps the average: open fog gets a little lighter, shaded fog darker
+#define OBF2_FOG_BEAMS           OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.22  )   // faithful only: beams of light along the rays of the sun; 0 on average
+#define OBF2_FOG_BEAM_SIZE       OBF2_PICK(  11.0,  11.0,  11.0,  11.0,  16.0  )   // metres between two beams, about
+#define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
+
+// "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there. Units: metres, micrometres and shares of the light.
+#define OBF2_FOGR_DROP           12.0                                              // droplet diameter in micrometres, 5 to 50 (Jendersie and d'Eon 2023). Fog on land: 10 to 20. Larger = smaller and brighter glow round the sun
+#define OBF2_FOGR_ONCE           0.40                                              // light that was scattered once: the narrow glow
+#define OBF2_FOGR_TWICE          0.35                                              // ... a few times: a wide glow (g 0.45)
+#define OBF2_FOGR_OFTEN          0.25                                              // ... many times: nearly the same from all sides (g 0.15). The three together are 1
+#define OBF2_FOGR_TWICE_SHADE    0.35                                              // ... part of the second light that still reaches fog in the shade
+#define OBF2_FOGR_OFTEN_SHADE    0.70                                              // ... and of the third
+#define OBF2_FOGR_USUAL          0.75                                              // glow value that has the fog colour of the map. The average round the horizon is about 0.7
+#define OBF2_FOGR_SKY_SHADE      0.15                                              // shaded fog also loses this part of its sky light: a house or a wood hides part of the sky
+#define OBF2_FOGR_MIST           0.30                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
+#define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
+#define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026
 #define OBF2_SKY_HALO            OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // soft bright area around the sun (needs manyLights 1: it uses the same camera values)

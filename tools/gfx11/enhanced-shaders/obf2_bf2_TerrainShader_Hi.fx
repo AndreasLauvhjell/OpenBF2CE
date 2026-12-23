@@ -336,7 +336,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #endif
 
 #if OBF2_TIER >= 2010
-	detailout *= clamp(1.0 + OBF2_GROUND_MACRO * obf2Macro, 0.7, 1.3);
+	detailout *= clamp(1.0 + OBF2_GROUND_MACRO * obf2Macro, 0.82, 1.18);
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	{
