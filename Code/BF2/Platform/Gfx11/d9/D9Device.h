@@ -652,6 +652,7 @@ private:
         std::vector<std::unique_ptr<bf2rhi::CommandList>> parts;   // BF2_DX_PARALLELX: lists that follow `expanded`, replayed in order
         std::shared_ptr<bf2rhi::RecordedList> recorded;   // BF2_DX12_CTXRECORD: `expanded` as a native list that the context worker recorded; the submit thread only sends it (expanded stays for the case it cannot)
         uint64_t recordedFrame = 0;           // the frame (presents queued before the place) that list was recorded for
+        uint64_t frameId = 0;                 // the owner's pieces: presents queued before this job (set by enqueue); the translate thread records ahead for that frame
     };
     // Deferred draw state. The draw thread owns items_/passes_/packets_/held_ until enqueue() hands them to a job. emitted_, xlPass_,
     // pipelines_ and samplers_ belong to whoever translates: the submit thread when deferred_, else the draw thread.

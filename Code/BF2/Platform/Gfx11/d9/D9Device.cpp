@@ -1211,7 +1211,14 @@ void Device::translateMain()
         }
         queueCv_.notify_all();   // room in queue_ for the draw thread
         const unsigned long long started = perfNow();
+        const bool translatedBefore = job->expandedDone;   // a context thread did it (and tried to record it)
         expand(*job);
+        // BF2_DX12_CTXRECORD: the owner's pieces are recorded into a native list here too, on the translate thread, so the submit thread only executes them (D3D12; the same scan keeps lists with
+        // uploads, queries or dynamic buffers without a discard in front on the serial way)
+        if (!translatedBefore && gpuRef_->recordsAhead() && job->parts.empty() && !job->expanded.empty()) {
+            try { job->recorded = gpuRef_->recordAhead(job->expanded, job->frameId); job->recordedFrame = job->frameId; }
+            catch (...) { std::fprintf(stderr, "[ctx] recording ahead threw; the submit thread records this job\n"); job->recorded.reset(); }
+        }
         translateTicks_ += perfNow() - started;
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
@@ -1287,6 +1294,7 @@ void Device::enqueue(bool present, uint32_t interval)
     firstPiece_ = present;   // the next piece is the first of a frame when this one ended the frame
     ++piecesSent_;
     job->present = present;
+    job->frameId = presentsEnqueued_;   // the frame of this piece (the present piece belongs to the frame it ends)
     if (present) ++presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame number of what follows
     job->interval = interval;
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
