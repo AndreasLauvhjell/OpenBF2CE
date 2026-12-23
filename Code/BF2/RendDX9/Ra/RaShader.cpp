@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <atomic>
 #include "../../Core/Mt/MtSwitches.h"
 #if defined(BF2_GFX_DX11)
 #include "../../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
@@ -1251,6 +1252,7 @@ bool RaShader::selectTechnique(unsigned int key)
 namespace {
 std::recursive_mutex g_shaderUseLocks[64];
 thread_local std::vector<std::recursive_mutex*> t_shaderUseHeld;
+inline bool builtAcquire(const unsigned char& flag) { const bool on = *static_cast<const volatile unsigned char*>(&flag) != 0; std::atomic_thread_fence(std::memory_order_acquire); return on; }
 bool shaderUseLocksOn() { return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2; }   // read at every begin: the switch can change at run time (end() only looks at the held list)
 void shaderUseReleaseLast()
 {
@@ -1266,7 +1268,7 @@ void raShaderUseReleaseAll() { while (!t_shaderUseHeld.empty()) shaderUseRelease
 // +0x08, sub_1004B410 (0xC9 B).
 unsigned int RaShader::begin(RenderQueueEntry* entry)
 {
-    if (!m_built)
+    if (!builtAcquire(m_built))                                   // open point N6: acquire read of the flag the build writes last
     {
         const RaShaderTableLock tableLock;                         // openbf2.mt.shaderTableLock: one build at a time
         if (!m_built && !slot04())                                // the +0x04 build, by vtable
@@ -1691,6 +1693,7 @@ bool RaShader::build()
     }
 
     // Publish the built flag and serial before the local vector is destroyed on return.
+    std::atomic_thread_fence(std::memory_order_release);   // open point N6: every member the build wrote is visible before the flag
     m_built       = 1;                                                   // +0x170
     m_buildSerial = static_cast<int>(g_raShaderBuildSerial++);           // dword_1023F078
 

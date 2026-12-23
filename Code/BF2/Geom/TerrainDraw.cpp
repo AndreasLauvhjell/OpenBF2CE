@@ -41,6 +41,9 @@
 #include <cstring>
 #include <new>
 #include <cstdint>
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"   // contextDevice (open point N4)
+#endif
 #include "../GeomMisc/FSQuadDrawer.h"   // textureHalfTexelSize, PE 0x100846A0
 
 namespace dice {
@@ -931,7 +934,11 @@ static void terrainCopyBackBuffer()
     IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
         dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
     IDirect3DSurface9* const backBuffer = dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
-    dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
+    IDirect3DDevice9* device = dx9rend::Ra::raRendererDevice();
+#if defined(BF2_GFX_DX11)
+    device = ::bf2gfx11::contextDevice(device);   // open point N4: a worker that plays this call records into its own context, not into the owner device
+#endif
+    device->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
     surface->Release();
 }
 

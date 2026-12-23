@@ -2082,6 +2082,18 @@ void RenderQueue::drawWalkNear()
                 items[j] = 0;
                 if (!applied)
                 {
+#if defined(BF2_GFX_DX11)
+                    // [CHOSEN, not recovered] open point R10 (openbf2.mt.drawContexts): the fallback adds the entry to the shared g_filledQueues / the "default" queue, which the draw thread
+                    // sweeps and flushes. A worker that plays a list must not touch them; the entry (a draw with starving streams: content error) is dropped there, once logged.
+                    if (::bf2gfx11::onContextThread())
+                    {
+                        static std::atomic<bool> s_logged(false);
+                        if (!s_logged.exchange(true))
+                            ::renddx9abi::logf("[ctx] a draw with starving streams was dropped in a context worker (the fallback queue belongs to the draw thread)");
+                        items = &entriesNow()[0];
+                        continue;
+                    }
+#endif
                     Ra::RaShader* const fallback = Ra::getShader(
                         static_cast<Ra::RaShaderTable*>(g_renderQueues),
                         std::string("default"), false);

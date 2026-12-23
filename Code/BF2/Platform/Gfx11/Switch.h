@@ -37,6 +37,8 @@ void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool o
 void contextBind(void* handle, void* effectStateManager, void* sharedManager = nullptr);
 unsigned contextClose(void* handle);   // returns the number of draw packets the context recorded
 IDirect3DDevice9* contextDeviceOf(void* handle);
+// True on a thread that is bound to a recording context (contextBind .. contextClose): a worker that plays a list.
+bool onContextThread();
 // Owner thread, outside every lock: waits for the open contexts and queues their jobs ahead of the owner's next ones. Present and Reset do it too.
 void contextJoin(IDirect3DDevice9* owner);
 

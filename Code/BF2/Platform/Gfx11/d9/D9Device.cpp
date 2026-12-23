@@ -2808,6 +2808,8 @@ void contextBind(void* handle, void* effectStateManager, void* sharedManager)
     bf2d9::t_sharedManager = sharedManager;
 }
 
+bool onContextThread() { return bf2d9::t_effectManager != nullptr; }
+
 unsigned contextClose(void* handle)
 {
     bf2d9::Device* const c = static_cast<bf2d9::Device*>(handle);
