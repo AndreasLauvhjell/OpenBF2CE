@@ -3,7 +3,7 @@
 // For each small square across the light of the sun this writes how far the light gets, as a share of the whole way of 2000 m. 1 = it meets nothing.
 // The finest version of each mesh is drawn, all sides of it: walls of BF2 houses often have one side only.
 // Inputs by SEMANTIC (Geom/PimpedSunMap.cpp):
-//   SUNMAPPLACE   as OBF2SunMap in OpenBF2_SunMap.hlsli     SUNMAPWORLD  the object in the world (the row vector is on the left)
+//   SUNMAPPLACE   as OBF2SunMap [0] to [3] in OpenBF2_SunMap.hlsli     SUNMAPWORLD  the object in the world (the row vector is on the left)
 //   SUNMAPUNPACK  xyz = size of the packed positions, w = size of the packed texture coordinates
 //   TEXLAYER0     texture whose alpha has the holes (second pass only)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)

@@ -42,7 +42,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.pimped.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
 | `openbf2.gfx.pimped.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
 | `openbf2.gfx.pimped.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
-| `openbf2.gfx.pimped.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and palms on everything within 60 m. Tier 2026 realistic. |
+| `openbf2.gfx.pimped.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and palms on everything within 280 m. Tier 2026 realistic. |
 | `openbf2.gfx.pimped.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
 | `openbf2.gfx.pimped.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
 | `openbf2.gfx.pimped.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |

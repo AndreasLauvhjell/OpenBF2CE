@@ -19,6 +19,7 @@
 #include "../RendDX9/Texture.h"
 #include "../RendMisc/IRenderView.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -46,10 +47,15 @@ void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTextu
 namespace {
 
 constexpr unsigned int kStaticMeshClass = 0x870CA653u;     // StaticMeshTemplate::getClassId
-constexpr double kHalf = 96.0;                     // metres from the middle of the picture to its edge
-constexpr double kStep = 24.0;                     // the camera moves this far before a new picture is made. OpenBF2_SunMap.hlsli ends the shadows at kHalf - kStep - 4
+struct Range
+{
+    double half;                                   // metres from the middle of the picture to its edge
+    double step;                                   // the camera moves this far before a new picture is made. OBF2_SUNMAP_FADE in OpenBF2_SunMap.hlsli must end before half - step
+    double again;                                  // seconds between two pictures from the same place
+};
+constexpr unsigned int kRanges = 2;
+constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
 constexpr double kReach = 1000.0;                  // metres before and behind the middle, along the light. A low sun throws long shadows
-constexpr double kAgain = 5.0;                     // seconds between two pictures from the same place
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
 constexpr std::size_t kDraws = 64;                 // draws that are given away in one frame
 constexpr std::size_t kWaiting = 4;                // slices that nobody has drawn: the draw does not run, start again later
@@ -76,6 +82,7 @@ struct Draw                                        // one material of one object
 struct Slice                                       // the work of one frame
 {
     unsigned int      picture = 0;
+    unsigned int      range = 0;                   // index in kRange
     unsigned int      size = 0;                    // texels on a side
     bool              first = false, last = false;
     Place             place;
@@ -85,17 +92,16 @@ struct Slice                                       // the work of one frame
 std::mutex         g_mutex;                        // guards the next two
 std::vector<Slice> g_slices;                       // from the game thread to the draw thread
 bool               g_wanted = false;
+std::atomic<bool>  g_busy{false};                  // from the start of a picture until the shaders can read it, or until it was dropped. One picture at a time
 
 typedef std::chrono::steady_clock Clock;
 
 struct Walk                                        // game thread only
 {
+    struct Made { bool on = false; unsigned int size = 0; Place place; Clock::time_point started; } made[kRanges];      // the last picture of each range, finished or running
     bool              on = false;                  // a picture is being made
-    bool              made = false;                // `place` belongs to a finished or running picture
     unsigned int      picture = 0;
-    unsigned int      size = 0;
-    Place             place;
-    Clock::time_point started;
+    unsigned int      range = 0;
     std::string       name;                        // template that is looked at now, empty = the first one
     const StaticMesh* mesh = 0;                    // the last object of it that was looked at. Only its address is used, to go on behind it: the object may be gone
     bool              first = true;
@@ -103,9 +109,16 @@ struct Walk                                        // game thread only
 
 double dot(const double* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
+void forgetPictures()
+{
+    g_walk.on = false;
+    for (Walk::Made& m : g_walk.made) m.on = false;
+    g_busy.store(false, std::memory_order_relaxed);
+}
+
 void stop()
 {
-    g_walk.on = g_walk.made = false;
+    forgetPictures();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.clear();
     g_wanted = false;
@@ -118,7 +131,7 @@ unsigned int wantedSize()
 }
 
 // The axes for this sun and the middle for this camera. The middle moves in whole texels, so the edges of the shadows do not move when a new picture takes over.
-Place placeFor(const Vec3& sun, const float* camera, unsigned int size)
+Place placeFor(const Vec3& sun, const float* camera, const Range& range, unsigned int size)
 {
     Place p;
     const double length = std::sqrt(static_cast<double>(sun.x) * sun.x + static_cast<double>(sun.y) * sun.y + static_cast<double>(sun.z) * sun.z);
@@ -128,7 +141,7 @@ Place placeFor(const Vec3& sun, const float* camera, unsigned int size)
     p.up[0] = p.down[1] * p.right[2] - p.down[2] * p.right[1];
     p.up[1] = p.down[2] * p.right[0] - p.down[0] * p.right[2];
     p.up[2] = p.down[0] * p.right[1] - p.down[1] * p.right[0];
-    const double texel = 2.0 * kHalf / size;
+    const double texel = 2.0 * range.half / size;
     p.u = std::floor(dot(p.right, camera) / texel) * texel;
     p.v = std::floor(dot(p.up, camera) / texel) * texel;
     p.w = std::floor(dot(p.down, camera));
@@ -172,7 +185,7 @@ void addMaterials(const StaticMeshTemplate& mesh, const StaticMesh& object, cons
 }
 
 // True when the ball round the object throws a shadow into the picture. The light is parallel, so its height does not matter.
-bool reaches(const MeshBounds& bounds, const Mat4& world, const Place& place)
+bool reaches(const MeshBounds& bounds, const Mat4& world, const Place& place, double half)
 {
     const float* const m = world.m;
     const Vec3& c = bounds.center;
@@ -183,7 +196,7 @@ bool reaches(const MeshBounds& bounds, const Mat4& world, const Place& place)
         middle[i] = c.x * m[i] + c.y * m[4 + i] + c.z * m[8 + i] + m[12 + i];
         stretch = (std::max)(stretch, static_cast<double>(m[4 * i]) * m[4 * i] + static_cast<double>(m[4 * i + 1]) * m[4 * i + 1] + static_cast<double>(m[4 * i + 2]) * m[4 * i + 2]);
     }
-    const double radius = bounds.radius * std::sqrt(stretch) + kHalf;
+    const double radius = bounds.radius * std::sqrt(stretch) + half;
     return std::fabs(dot(place.right, middle) - place.u) < radius && std::fabs(dot(place.up, middle) - place.v) < radius;
 }
 
@@ -193,6 +206,8 @@ bool walkOn(std::vector<Draw>& out)
 {
     GeometryTemplateRegistry* const registry = static_cast<IGeometryTemplateManager*>(g_GeometryTemplateManager)->getTemplateRegistry();
     const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
+    const Place& place = g_walk.made[g_walk.range].place;
+    const double half = kRange[g_walk.range].half;
     unsigned int visits = 0;
     GeometryTemplateRegistry::const_iterator at = g_walk.name.empty() ? registry->begin() : registry->lower_bound(g_walk.name);
     for (; at != registry->end(); ++at)
@@ -208,7 +223,7 @@ bool walkOn(std::vector<Draw>& out)
         {
             if (++visits > kVisits || out.size() >= kDraws) return false;
             g_walk.mesh = *object;
-            if ((*object)->m_transform && reaches(mesh.m_bounds, *(*object)->m_transform, g_walk.place)) addMaterials(mesh, **object, renderer, out);
+            if ((*object)->m_transform && reaches(mesh.m_bounds, *(*object)->m_transform, place, half)) addMaterials(mesh, **object, renderer, out);
         }
     }
     return true;
@@ -224,7 +239,7 @@ void pimpedSunMapFrame()
     if (!on.sunMap.load(std::memory_order_relaxed) || !::bf2gfx11::active() || !pimpedTierRealism() || !sky || !view || !g_GeometryTemplateManager || !g_StaticMeshRenderer
         || dx9rend::rendererIsExpansionPack() || sky->getDirection().y > -0.05f)                     // night maps, and a sun on the horizon: no picture
     {
-        if (g_walk.made) stop();
+        if (g_walk.made[0].on || g_walk.made[1].on) stop();
         return;
     }
     {
@@ -232,27 +247,35 @@ void pimpedSunMapFrame()
         if (g_slices.size() >= kWaiting)                                      // no frame was drawn: the pointers must not grow old
         {
             g_slices.clear();
-            g_walk.on = g_walk.made = false;
+            forgetPictures();
             return;
         }
         g_wanted = true;
     }
     if (!g_walk.on)
     {
+        if (g_busy.load(std::memory_order_acquire)) return;                    // the last one waits for the shaders
         const unsigned int size = wantedSize();
-        const Place place = placeFor(sky->getDirection(), &view->getViewMatrixPtr()->m[12], size);
         const Clock::time_point now = Clock::now();
-        const Place& old = g_walk.place;
-        const bool sameSun = place.down[0] * old.down[0] + place.down[1] * old.down[1] + place.down[2] * old.down[2] > 0.999999;
-        if (g_walk.made && sameSun && size == g_walk.size && std::fabs(place.u - old.u) < kStep && std::fabs(place.v - old.v) < kStep
-            && std::chrono::duration<double>(now - g_walk.started).count() < kAgain) return;
-        g_walk.on = g_walk.made = g_walk.first = true;
-        ++g_walk.picture;
-        g_walk.size = size;
-        g_walk.place = place;
-        g_walk.started = now;
-        g_walk.name.clear();
-        g_walk.mesh = 0;
+        for (unsigned int i = 0; i < kRanges && !g_walk.on; ++i)
+        {
+            Walk::Made& made = g_walk.made[i];
+            const Place place = placeFor(sky->getDirection(), &view->getViewMatrixPtr()->m[12], kRange[i], size);
+            const Place& old = made.place;
+            const bool sameSun = place.down[0] * old.down[0] + place.down[1] * old.down[1] + place.down[2] * old.down[2] > 0.999999;
+            if (made.on && sameSun && size == made.size && std::fabs(place.u - old.u) < kRange[i].step && std::fabs(place.v - old.v) < kRange[i].step
+                && std::chrono::duration<double>(now - made.started).count() < kRange[i].again) continue;
+            made.on = g_walk.on = g_walk.first = true;
+            made.size = size;
+            made.place = place;
+            made.started = now;
+            ++g_walk.picture;
+            g_walk.range = i;
+            g_walk.name.clear();
+            g_walk.mesh = 0;
+        }
+        if (!g_walk.on) return;
+        g_busy.store(true, std::memory_order_relaxed);
     }
     Slice slice;
     slice.draws.reserve(kDraws + 16);
@@ -260,9 +283,10 @@ void pimpedSunMapFrame()
     if (slice.last) g_walk.on = false;
     if (slice.draws.empty() && !slice.last && !g_walk.first) return;
     slice.picture = g_walk.picture;
-    slice.size = g_walk.size;
+    slice.range = g_walk.range;
+    slice.size = g_walk.made[g_walk.range].size;
     slice.first = g_walk.first;
-    slice.place = g_walk.place;
+    slice.place = g_walk.made[g_walk.range].place;
     g_walk.first = false;
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.push_back(std::move(slice));
@@ -272,15 +296,19 @@ namespace {
 
 struct Picture                                     // draw thread only
 {
-    dx9rend::EngineTexture* map[2] = { 0, 0 };     // [0] is read by the shaders, [1] is being made
+    dx9rend::EngineTexture* map = 0;               // read by the shaders: the picture of the near range in the left half, the wide one in the right half
+    dx9rend::EngineTexture* target = 0;            // one picture that is being made
     IDirect3DSurface9*      depth = 0;
     unsigned int            size = 0;
     unsigned int            failedSize = 0;
-    unsigned int            drawing = 0;           // number of the picture in map[1], 0 = none
+    unsigned int            drawing = 0;           // number of the picture in `target`, 0 = none
     unsigned int            draws = 0;
-    bool                    ready = false;
-    bool                    drop = false;          // the textures go when the next view begins: the effects of this frame still get map[0]
-    Place                   place;                 // of map[0]
+    bool                    complete = false;      // `target` goes into `map` when the next view begins: the shaders of this frame have the places of the old pictures
+    bool                    drop = false;          // the textures go then too: the effects of this frame still get `map`
+    unsigned int            range = 0;             // of `target`
+    Place                   targetPlace;
+    bool                    ready[kRanges] = { false, false };
+    Place                   place[kRanges];
     unsigned int            made = 0;
 } g_picture;
 
@@ -292,12 +320,13 @@ bool makeTextures(unsigned int size)
     pimpedSunMapRelease();
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     const int managed = dx9rend::textureManagerSwapManaged(0);
-    for (dx9rend::EngineTexture*& map : g_picture.map)
-        map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    g_picture.target = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
     dx9rend::textureManagerSwapManaged(managed);
-    const bool good = g_picture.map[0] && g_picture.map[1] && device
+    const bool good = g_picture.map && g_picture.target && device
         && SUCCEEDED(device->CreateDepthStencilSurface(size, size, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &g_picture.depth, 0));
-    ::renddx9abi::logf("[pimped light] sun map %ux%u, %.3f m for each texel: %s", size, size, 2.0 * kHalf / size, good ? "made" : "FAILED, no sharp sun shadows");
+    ::renddx9abi::logf("[pimped light] sun map %ux%u, %.3f m for each texel near the camera, %.3f m farther away: %s", size, size, 2.0 * kRange[0].half / size, 2.0 * kRange[1].half / size,
+        good ? "made" : "FAILED, no sharp sun shadows");
     if (good) g_picture.size = size;
     else { pimpedSunMapRelease(); g_picture.failedSize = size; }
     return good;
@@ -316,9 +345,9 @@ dx9rend::Effect* sunMapEffect()
     return effect;
 }
 
-void fillValues(const Place& p, unsigned int size, float (&out)[kSunMapFloats])
+void fillValues(const Place& p, const Range& range, unsigned int size, float* out)      // 16 numbers
 {
-    const double whole = 2.0 * kHalf;
+    const double whole = 2.0 * range.half;
     for (int i = 0; i < 3; ++i)
     {
         out[i] = static_cast<float>(p.right[i] / whole);
@@ -337,14 +366,14 @@ void fillValues(const Place& p, unsigned int size, float (&out)[kSunMapFloats])
 void drawSlice(const Slice& slice, dx9rend::Effect* effect)
 {
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
-    lightManagerSetRenderTargetTexture(0, g_picture.map[1]);
+    lightManagerSetRenderTargetTexture(0, g_picture.target);
     dx9rend::stateManagerSetDepthStencilSurface(g_picture.depth);
     dx9rend::flushRenderTargetsSeam();                                         // sets the viewport to the whole picture
     if (slice.first) device->Clear(0, 0, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0);        // 1 = the light gets through to the end
     if (slice.draws.empty()) return;
 
-    float place[kSunMapFloats];
-    fillValues(slice.place, slice.size, place);
+    float place[16];
+    fillValues(slice.place, kRange[slice.range], slice.size, place);
     dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2SunMap"));
     dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPPLACE"))->setValue(place, 0);
     dx9rend::ShaderParameter* const world = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPWORLD"));
@@ -393,7 +422,12 @@ void pimpedSunMapDraw()
     }
     if (mine.empty()) return;
     dx9rend::Effect* const effect = sunMapEffect();
-    if (!effect || !makeTextures(mine.back().size)) { mine.clear(); return; }
+    if (!effect || !makeTextures(mine.back().size))
+    {
+        if (mine.back().last) g_busy.store(false, std::memory_order_release);
+        mine.clear();
+        return;
+    }
 
     const dx9rend::PimpedTimed timed(dx9rend::PassSunMap);
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
@@ -403,21 +437,23 @@ void pimpedSunMapDraw()
     IDirect3DSurface9* const target = dx9rend::stateManagerGetRenderTarget(0);
     if (target) target->AddRef();
     dx9rend::stateManagerPush();
-    bool swapped = false;                                                      // the shaders of this frame still read the old picture: it must not be drawn over now. The next one is skipped then
     for (const Slice& slice : mine)
     {
-        if (swapped || slice.size != g_picture.size) continue;
-        if (slice.first) { g_picture.drawing = slice.picture; g_picture.draws = 0; }
-        if (slice.picture != g_picture.drawing) continue;                      // its first part was dropped
+        const bool fits = slice.size == g_picture.size && !g_picture.complete;
+        if (slice.first && fits) { g_picture.drawing = slice.picture; g_picture.draws = 0; }
+        if (!fits || slice.picture != g_picture.drawing)                       // its first part was dropped
+        {
+            if (slice.last) g_busy.store(false, std::memory_order_release);
+            continue;
+        }
         drawSlice(slice, effect);
         g_picture.draws += static_cast<unsigned int>(slice.draws.size());
         if (!slice.last) continue;
-        std::swap(g_picture.map[0], g_picture.map[1]);
-        g_picture.place = slice.place;
-        g_picture.ready = true;
+        g_picture.range = slice.range;
+        g_picture.targetPlace = slice.place;
+        g_picture.complete = true;
         g_picture.drawing = 0;
-        swapped = true;
-        if (g_picture.made++ == 0) ::renddx9abi::logf("[pimped light] sun map: the first picture is ready, %u draws", g_picture.draws);
+        if (g_picture.made++ < kRanges) ::renddx9abi::logf("[pimped light] sun map: the first picture of %.0f m is ready, %u draws", 2.0 * kRange[slice.range].half, g_picture.draws);
     }
     dx9rend::stateManagerPop();
     dx9rend::stateManagerSetRenderTarget(0, target);
@@ -428,18 +464,45 @@ void pimpedSunMapDraw()
     mine.clear();
 }
 
+namespace {
+
+// The finished picture goes into its half of the map.
+bool takeOver()
+{
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+    IDirect3DSurface9* from = 0;
+    IDirect3DSurface9* to = 0;
+    const LONG size = static_cast<LONG>(g_picture.size), left = size * static_cast<LONG>(g_picture.range);
+    const RECT half = { left, 0, left + size, size };
+    const bool good = device && SUCCEEDED(static_cast<IDirect3DTexture9*>(g_picture.target->baseTexture)->GetSurfaceLevel(0, &from))
+        && SUCCEEDED(static_cast<IDirect3DTexture9*>(g_picture.map->baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, 0, to, &half, D3DTEXF_NONE));
+    if (from) from->Release();
+    if (to) to->Release();
+    return good;
+}
+
+} // namespace
+
 const dx9rend::EngineTexture* pimpedSunMap(float (&values)[kSunMapFloats])
 {
     if (g_picture.drop) pimpedSunMapRelease();
-    if (!g_picture.ready || !::bf2gfx11::pimped::get().sunMap.load(std::memory_order_relaxed)) return 0;
-    fillValues(g_picture.place, g_picture.size, values);
-    return g_picture.map[0];
+    if (g_picture.complete)
+    {
+        g_picture.complete = false;
+        g_picture.ready[g_picture.range] = takeOver();
+        g_picture.place[g_picture.range] = g_picture.targetPlace;
+        g_busy.store(false, std::memory_order_release);
+    }
+    if (!(g_picture.ready[0] || g_picture.ready[1]) || !::bf2gfx11::pimped::get().sunMap.load(std::memory_order_relaxed)) return 0;
+    for (unsigned int i = 0; i < kRanges; ++i)
+        if (g_picture.ready[i]) fillValues(g_picture.place[i], kRange[i], g_picture.size, values + 16 * i);
+    return g_picture.map;
 }
 
 void pimpedSunMapRelease()
 {
-    for (dx9rend::EngineTexture*& map : g_picture.map)
-        if (map) dx9rend::textureReleaseRef(map);                              // nulls the slot
+    if (g_picture.map) dx9rend::textureReleaseRef(g_picture.map);              // nulls the slot
+    if (g_picture.target) dx9rend::textureReleaseRef(g_picture.target);
     if (g_picture.depth) g_picture.depth->Release();
     g_picture = Picture();
 }
