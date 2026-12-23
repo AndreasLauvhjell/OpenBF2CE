@@ -351,7 +351,7 @@ vsStaticMesh(VS_IN indata, uniform int pointSun = 0)
 
 	Out.Pos	= mul(unpackedPos, WorldViewProjection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, ObjectSpaceCamPos.w);    // OpenBF2_DepthLift.hlsli
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, 1.0);    // OpenBF2_DepthLift.hlsli. ObjectSpaceCamPos has three values here, and no steps are looked for on these maps
 #endif
 	  
 	#if _POINTLIGHT_
@@ -430,7 +430,7 @@ vsStaticMesh_AccumBuffer(VS_IN indata, uniform int pointSun)
 
 	Out.Pos	= mul(unpackedPos, WorldViewProjection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, ObjectSpaceCamPos.w);    // OpenBF2_DepthLift.hlsli
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, 1.0);    // OpenBF2_DepthLift.hlsli. ObjectSpaceCamPos has three values here, and no steps are looked for on these maps
 #endif
 	  
 	#if _POINTLIGHT_
