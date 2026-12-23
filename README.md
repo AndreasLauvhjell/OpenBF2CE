@@ -27,6 +27,10 @@ Work in progress. State on 2026-12-23:
 - `volumetricFog` made the picture 3 to 8 % brighter. Hills at 50 to 150 m looked blurred in tier 2020 and 2026. Leaves towards the sun got nearly white.
 - Dark corners inside buildings were too dark, dark patches on the ground too strong, `wind` too weak to be seen, grass near an explosion too bright for a moment.
 
+**Newest: NOT shader-checked, NOT built, NOT run**
+- 2026 realistic, `realLight` and `volumetricFog`: sun, sky and fog from the real weather of each map (27 maps), dark insides of houses, and no light or shadow counted twice when several switches are on. The shaders of this step have not been translated yet, so a fault in them is possible.
+- The zip files of the three versions are not in this copy yet. They follow after the check; `pack-pimped-shaders.ps1` makes them.
+
 **New, not built and not run**
 - `parallax` (depth in walls and ground from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
 
