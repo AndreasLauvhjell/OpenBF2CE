@@ -221,7 +221,7 @@ in OPENBF2_VS_OUT VsData
 vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 {
 	vec3 fog = FogColor.rgb;
-	scalar f = calcFog(OBF2_FogWay(float4(In.Far.xy, 0.0, In.Far.z)));
+	scalar f = saturate(calcFog(OBF2_FogWay(float4(In.Far.xy, 0.0, In.Far.z))));      // calcFog goes far below 0 behind the end of the fog: without the limit the sea had a white line at the horizon
 	vec3 toWater = In.Base.Position - WorldSpaceCamPos.xyz;
 #ifdef OBF2_WATER_DEPTHCOLOR
 	OBF2_WaterDepthPrepare(toWater, In.Far);
