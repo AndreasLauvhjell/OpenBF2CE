@@ -5,7 +5,7 @@
 
 namespace dice { namespace hfe { namespace dx9rend {
 
-enum PimpedPass { PassContactShadow, PassBounceLight, PassSunHaze, PassFog, PassCopy, PassWaterSource, PassTemporal, PassDepthOfField, PassHeatHaze, PassShockwave, PassExposure, PassBloom, PassPolish, PassCount };
+enum PimpedPass { PassContactShadow, PassBounceLight, PassSunHaze, PassFog, PassWaterSource, PassTemporal, PassDepthOfField, PassHeatHaze, PassShockwave, PassExposure, PassBloom, PassPolish, PassCount };
 
 /// Start of the draw stage: reads the answers of older frames and sets the first stamp. Draw thread.
 void pimpedTimingBeginFrame();

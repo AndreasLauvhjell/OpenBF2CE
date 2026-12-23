@@ -31,7 +31,7 @@ float4 TaaY        : TAAY;
 float4 TaaZ        : TAAZ;
 float4 TaaView     : TAAVIEW;
 float4 TaaSize     : TAASIZE;
-float4 TaaOut      : TAAOUT;
+float4 TaaOutGiven : TAAOUT;
 float4 TaaUse      : TAAUSE;
 float4 TaaTiles    : TAATILES;
 float4 TaaFog      : HAZEFOG;
@@ -41,6 +41,7 @@ texture SceneTex : TEXLAYER1;
 texture OldTex   : TEXLAYER2;
 texture MotionTex : TEXLAYER3;
 texture WorldTex : TEXLAYER4;
+#define TaaOut (TaaOutGiven.z > 0.5 ? TaaOutGiven : TaaSize)      // a renderer from before temporalScale does not send TAAOUT: its scene has the size of the finished picture
 sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler WorldSampler = sampler_state { Texture = (WorldTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };

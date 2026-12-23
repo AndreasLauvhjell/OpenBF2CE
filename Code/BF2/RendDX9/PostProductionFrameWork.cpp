@@ -1685,7 +1685,7 @@ void drawGasMask(PostProductionOwner* o)
 // [CHOSEN, not recovered] dx12-pimped: draw one of our full-screen passes over the scene target, then give the caller its target back. Two reasons:
 //   * the copy pass restores the target of the caller. With multisampling on that is the back buffer, and postProductionFinish then draws the scene target over it;
 //   * with multisampling on the renderer's depth buffer has more samples than the scene target. D3D11 and D3D12 refuse that pair, so the depth buffer is taken
-//     away for the pass, as FSQuadDrawer::drawTexturePass does. postProductionPassSelect takes it away always.
+//     away for the pass, as FSQuadDrawer::drawTexturePass does.
 void pimpedSelectScene(EngineTexture* scene)
 {
     geom::lightManagerSetRenderTargetTexture(0, scene);
@@ -1696,25 +1696,25 @@ void pimpedSelectScene(EngineTexture* scene)
 void pimpedRestoreTarget(IDirect3DSurface9* saved)
 {
     stateManagerSetRenderTarget(0, saved);
-    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+    if (rendererPostMultisampleActive())
+        stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
     if (saved)
         saved->Release();
 }
 
-// [CHOSEN, not recovered] dx12-pimped: a FULL-SIZE copy of the scene target for the pimped passes.
+// [CHOSEN, not recovered] dx12-pimped: a FULL-SIZE copy of the scene target for the four pimped post passes (bloom, polish, heat haze, shockwave).
 // The retail copy target +0x7B8 is a quarter-size target (RendDX9/BF2Render.cpp createRendererPathResources: +0x7A4..+0x7C8 are width/4 x height/4), so sampling
 // it with screen UVs blurred the whole picture. This texture has the size of +0x788 (viewport), is created on the draw thread on first use (only when one of
-// the effects is on), and is released and created again when the scene target or its size changes (resolution change, render path recreated).
+// the four effects is on), and is released and created again when the scene target or its size changes (resolution change, render path recreated).
 // The DX layer has no automatic mip generation: the texture has one level. Falls back to the retail +0x7B8 when the full-size creation is not possible.
 // The full-size copy uses FSQuadDrawer pass 0 (point sampled, 1:1, as in the last blit to the back buffer). Pass 9 is the 4x4 scale-down filter and is right
-// only for the quarter-size fallback.
-// pimpedCopyTexture makes the texture only; 0 = not possible. pimpedSceneCopy fills it and returns it with the scene target selected (pimpedSelectScene); the caller ends
-// with pimpedRestoreTarget.
-EngineTexture* pimpedCopyTexture(EngineTexture* scene)
+// only for the quarter-size fallback. Returns the copy with the scene target selected (pimpedSelectScene); the caller ends with pimpedRestoreTarget.
+EngineTexture* pimpedSceneCopy()
 {
     // Two copies: with openbf2.gfx.pimped.temporalScale the scene is smaller until pimpedDrawTemporal and full size after it, in the same frame.
     struct Copy { EngineTexture* texture = 0; EngineTexture* source = 0; int width = 0, height = 0; };
     static Copy copies[2];
+    EngineTexture* const scene = target<0x788>();
     const bool smaller = scene && scene == pimpedSmallScene();
     Copy& kept = copies[smaller ? 1 : 0];
     EngineTexture*& copy = kept.texture;
@@ -1722,11 +1722,14 @@ EngineTexture* pimpedCopyTexture(EngineTexture* scene)
     const int width = smaller ? static_cast<int>(scene->width) : static_cast<int>(viewport[2]);
     const int height = smaller ? static_cast<int>(scene->height) : static_cast<int>(viewport[3]);
     if (!scene || width < 16 || height < 16)
-        return 0;
-    const bool changed = scene != kept.source || width != kept.width || height != kept.height;
-    if (copy && changed)
+    {
+        geom::fsQuadDrawerTexturePass(9, target<0x788>(), target<0x7B8>(), false, 0);
+        pimpedSelectScene(scene);
+        return target<0x7B8>();
+    }
+    if (copy && (scene != kept.source || width != kept.width || height != kept.height))
         textureReleaseRef(copy);   // nulls the slot
-    if (!copy && changed)          // after a failure not again before something changes
+    if (!copy)
     {
         const int oldManaged = textureManagerSwapManaged(0);
         copy = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height),
@@ -1735,36 +1738,20 @@ EngineTexture* pimpedCopyTexture(EngineTexture* scene)
         kept.source = scene; kept.width = width; kept.height = height;
         ::renddx9abi::logf("[pimped post] scene copy %dx%d %s", width, height, copy ? "created" : "FAILED, using the retail quarter-size copy");
     }
-    return copy;
-}
-
-EngineTexture* pimpedSceneCopy()
-{
-    EngineTexture* const scene = target<0x788>();
-    EngineTexture* copy = pimpedCopyTexture(scene);
-    const unsigned int pass = copy ? 0u : 9u;
     if (!copy)
-        copy = target<0x7B8>();
-    geom::fsQuadDrawerTexturePass(pass, scene, copy, false, 0);
+    {
+        geom::fsQuadDrawerTexturePass(9, target<0x788>(), target<0x7B8>(), false, 0);
+        pimpedSelectScene(scene);
+        return target<0x7B8>();
+    }
+    geom::fsQuadDrawerTexturePass(0, scene, copy, false, 0);
     pimpedSelectScene(scene);
     return copy;
 }
 
-// [CHOSEN, not recovered] dx12-pimped: full-screen passes that follow each other take turns between the scene target and its copy: each one reads the picture where the one
-// before has drawn it, so nothing is copied in between. Between two groups of such passes the picture must be in the scene target (postProductionPictureSettle).
-// Only for a pass that writes every pixel with all four channels.
-EngineTexture* g_pictureElsewhere = 0;      // the copy while the newest picture is there, 0 = it is in the scene target
-EngineTexture* g_passTarget = 0;            // where the pass draws that is running now
-
-void pimpedPassDone(Effect* effect)
-{
-    effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(0, 0);      // the effect keeps no reference, so the textures can be freed
-    postProductionPassDone();
-}
-
-// [CHOSEN, not recovered] dx12-pimped: the local heat haze pass (openbf2.gfx.pimped.heatHaze): our own full-screen effect reads the newest picture and
-// draws the next one (postProductionPassSource). The effect's parameters are
-// found by semantic like the retail post effect's (TEXLAYER0 = the picture, HAZESOURCES, HAZEPARAMS). Draw thread only; the source list is a mutexed CPU list.
+// [CHOSEN, not recovered] dx12-pimped: the local heat haze pass (openbf2.gfx.pimped.heatHaze). Same steps as drawGasMask: copy the scene target
+// (pimpedSceneCopy), then draw our own full-screen effect over the scene target with the copy as its source. The effect's parameters are
+// found by semantic like the retail post effect's (TEXLAYER0 = the copy, HAZESOURCES, HAZEPARAMS). Draw thread only; the source list is a mutexed CPU list.
 void drawHeatHaze(PostProductionOwner* o)
 {
     ::dice::hfe::geom::HazeSourceGpu sources[8];
@@ -1792,8 +1779,8 @@ void drawHeatHaze(PostProductionOwner* o)
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
-    EngineTexture* const picture = postProductionPassSource();
-    if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
         pimpedRestoreTarget(saved);
@@ -1801,13 +1788,12 @@ void drawHeatHaze(PostProductionOwner* o)
     }
     effectSetTechniqueByName(hazeEffect, std::string("OpenBF2HeatHaze"));
     effectBegin(hazeEffect);
-    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
+    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
     effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("HAZESOURCES"))->setValue(packed, 0);
     effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("HAZEPARAMS"))->setValue(params, 0);
     effectBeginPass(hazeEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(hazeEffect);
-    pimpedPassDone(hazeEffect);
     stateManagerPop();
     pimpedRestoreTarget(saved);
 }
@@ -1843,8 +1829,8 @@ void drawShockwave(PostProductionOwner*)
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
-    EngineTexture* const picture = postProductionPassSource();
-    if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
         pimpedRestoreTarget(saved);
@@ -1852,14 +1838,13 @@ void drawShockwave(PostProductionOwner*)
     }
     effectSetTechniqueByName(shockEffect, std::string("OpenBF2Shockwave"));
     effectBegin(shockEffect);
-    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
+    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
     effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKRINGS"))->setValue(packed, 0);
     effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKSHAPE"))->setValue(shape, 0);
     effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKPARAMS"))->setValue(params, 0);
     effectBeginPass(shockEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(shockEffect);
-    pimpedPassDone(shockEffect);
     stateManagerPop();
     pimpedRestoreTarget(saved);
 }
@@ -1901,17 +1886,17 @@ void drawExposure(PostProductionOwner* o)
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
-    EngineTexture* const picture = postProductionPassSource();
-    if (!picture)
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // leaves the scene target selected
+    if (!sceneCopy)
     {
         stateManagerPop();
         pimpedRestoreTarget(saved);
         return;
     }
-    const float params[4] = { dark, bright, picture->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, ::bf2gfx11::pimped::get().exposureStrength.load(std::memory_order_relaxed) };
+    const float params[4] = { dark, bright, sceneCopy->format == D3DFMT_A16B16G16R16F ? 1.0f : 0.0f, ::bf2gfx11::pimped::get().exposureStrength.load(std::memory_order_relaxed) };
     ShaderParameter* const value = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
     effectGetShaderParameterBorrowedTyped(effect, std::string("EXPOSUREPARAMS"))->setValue(params, 0);
-    effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(picture, 0);
+    effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
     value->setValue(pixel[newest], 0);
     newest ^= 1;
     stateManagerSetDepthStencilSurface(0);                                              // larger than the one pixel
@@ -1922,20 +1907,21 @@ void drawExposure(PostProductionOwner* o)
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(effect);
     value->setValue(pixel[newest], 0);
-    postProductionPassSelect();
+    pimpedSelectScene(target<0x788>());
     effectSetTechniqueByName(effect, std::string("OpenBF2ExposureApply"));
     effectBegin(effect);
     effectBeginPass(effect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(effect);
     value->setValue(0, 0);
-    pimpedPassDone(effect);
+    effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"))->setValue(0, 0);
     stateManagerPop();
     pimpedRestoreTarget(saved);
+    stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
 }
 
-// [CHOSEN, not recovered] dx12-pimped: soft bloom (openbf2.gfx.pimped.bloom): one pass over the whole picture, same mechanism as drawPolish.
-// Cost on the draw thread: one full-screen draw; no extra render targets, no readback.
+// [CHOSEN, not recovered] dx12-pimped: soft bloom (openbf2.gfx.pimped.bloom): one pass over a copy of the scene target, same mechanism as drawPolish.
+// Cost on the draw thread: one scene copy pass and one full-screen draw (about 10 D3D calls, like the polish pass); no extra render targets, no readback.
 // The effect is optional (tier zip 2015+); missing = no pass. Parameters by semantic: TEXLAYER0, BLOOMPARAMS, BLOOMSHAPE. [CHOSEN] numbers, to tune on pictures.
 void drawBloom(PostProductionOwner*)
 {
@@ -1971,8 +1957,8 @@ void drawBloom(PostProductionOwner*)
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
-    EngineTexture* const picture = postProductionPassSource();
-    if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
         pimpedRestoreTarget(saved);
@@ -1980,19 +1966,18 @@ void drawBloom(PostProductionOwner*)
     }
     effectSetTechniqueByName(bloomEffect, std::string("OpenBF2Bloom"));
     effectBegin(bloomEffect);
-    effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
+    effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
     effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("BLOOMPARAMS"))->setValue(params, 0);
     effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("BLOOMSHAPE"))->setValue(shape, 0);
     effectBeginPass(bloomEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(bloomEffect);
-    pimpedPassDone(bloomEffect);
     stateManagerPop();
     pimpedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-pimped: final polish pass (openbf2.gfx.pimped.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over the
-// whole picture. Same mechanism as drawHeatHaze. Needs neither depth nor a float target. The effect is optional (tier zip 2015+); missing = no pass. Draw thread only.
+// [CHOSEN, not recovered] dx12-pimped: final polish pass (openbf2.gfx.pimped.postPolish): contrast-limited mild sharpen and a +-0.5/255 dither over a copy of the
+// scene target. Same mechanism as drawHeatHaze. Needs neither depth nor a float target. The effect is optional (tier zip 2015+); missing = no pass. Draw thread only.
 void drawPolish(PostProductionOwner*)
 {
     static Effect* polishEffect = 0;
@@ -2010,8 +1995,8 @@ void drawPolish(PostProductionOwner*)
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
-    EngineTexture* const picture = postProductionPassSource();
-    if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
+    EngineTexture* const sceneCopy = pimpedSceneCopy();   // full-size copy of the scene (see pimpedSceneCopy)
+    if (!sceneCopy)             // an unset texture is not black any more (the stage keeps its last texture): draw nothing
     {
         stateManagerPop();
         pimpedRestoreTarget(saved);
@@ -2019,12 +2004,11 @@ void drawPolish(PostProductionOwner*)
     }
     effectSetTechniqueByName(polishEffect, std::string("OpenBF2Polish"));
     effectBegin(polishEffect);
-    effectGetShaderParameterBorrowedTyped(polishEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
+    effectGetShaderParameterBorrowedTyped(polishEffect, std::string("TEXLAYER0"))->setValue(sceneCopy, 0);
     effectGetShaderParameterBorrowedTyped(polishEffect, std::string("POLISHPARAMS"))->setValue(params, 0);
     effectBeginPass(polishEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(polishEffect);
-    pimpedPassDone(polishEffect);
     stateManagerPop();
     pimpedRestoreTarget(saved);
 }
@@ -2262,8 +2246,6 @@ bool drawPostProduction(PostProductionOwner* o)
         const PimpedTimed timed(PassPolish);
         drawPolish(o);
     }
-    if (o->tinnitus.state == 1 || Bt<0x27>(o) || o->noiseTexture)
-        postProductionPictureSettle();                                // dx12-pimped: the passes below read or draw the scene target
     if (o->tinnitus.state == 1)
     {
         if (rendererPostMultisampleActive())
@@ -2306,45 +2288,6 @@ EngineTexture* postProductionPimpedSceneCopy()
     return pimpedSceneCopy();
 }
 
-EngineTexture* postProductionPassSource()
-{
-    EngineTexture* const scene = target<0x788>();
-    EngineTexture* const copy = pimpedCopyTexture(scene);
-    g_passTarget = scene;
-    if (!copy)
-        return pimpedSceneCopy();                                      // the small copy of the original game; the scene target is selected
-    if (g_pictureElsewhere != copy)
-    {
-        g_pictureElsewhere = 0;
-        g_passTarget = copy;
-    }
-    postProductionPassSelect();
-    return g_pictureElsewhere ? copy : scene;
-}
-
-void postProductionPassSelect()
-{
-    geom::lightManagerSetRenderTargetTexture(0, g_passTarget);
-    stateManagerSetDepthStencilSurface(0);
-}
-
-void postProductionPassDone()
-{
-    g_pictureElsewhere = g_passTarget == target<0x788>() ? 0 : g_passTarget;
-}
-
-bool postProductionPictureElsewhere()
-{
-    return g_pictureElsewhere != 0;
-}
-
-void postProductionPictureSettle()
-{
-    if (g_pictureElsewhere)
-        geom::fsQuadDrawerTexturePass(0, g_pictureElsewhere, target<0x788>(), true, 0);
-    g_pictureElsewhere = 0;
-}
-
 // sub_100512C0 - the composite after the first-person queues: with multisampling off for its
 // duration, resolve the back buffer into the scene target (sub_1004F260), run the passes, copy
 // the scene to the back buffer unless a pass already drew there (FSQuadDrawer sub_10085CF0(0,
@@ -2358,8 +2301,7 @@ void postProductionFinish()
         rendererPostResolveScene();
     }
     if (drawPostProduction(o))
-        geom::fsQuadDrawerBlitToBackBuffer(g_pictureElsewhere ? g_pictureElsewhere : rendererPostSceneTexture());      // dx12-pimped: where the last pass has drawn
-    g_pictureElsewhere = 0;
+        geom::fsQuadDrawerBlitToBackBuffer(rendererPostSceneTexture());
     if (rendererPostMultisampleActive())
         stateManagerSetRenderStatePersistent(D3DRS_MULTISAMPLEANTIALIAS, 1);
     rendererPostSetTarget(0);
