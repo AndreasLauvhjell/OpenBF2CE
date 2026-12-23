@@ -286,7 +286,15 @@ public:
     const std::string& name() const { return m_string0C; }
     typedef std::map<std::string, EffectTechnique> TechniqueMap;
     TechniqueMap& techniqueMap() { return m_techniques; }
-    const std::string& currentTechniqueName() const { const Side* s = side(); return s ? s->name : m_string38; }
+    const std::string& currentTechniqueName() const
+    {
+        if (const Side* const s = side())   // a worker: the name of its own technique record (records are stable map nodes; m_string38 is always copied from technique->name)
+        {
+            static const std::string none;
+            return s->technique ? s->technique->name : none;
+        }
+        return m_string38;
+    }
     unsigned int currentTechniquePassCount() const
     {
         const EffectTechnique* const t = currentTechnique();
@@ -311,7 +319,9 @@ private:
     // effectContextStateEnter). Two workers play lists on one wrapper (terrain lists 0 and 1, CTXTERRPAR); the retail fields below are one set for the whole process, so each
     // of them would end the pass of the other and copy the name string at the same time. The side table holds the state outside the class (no layout change). On the owner
     // thread and on every thread that did not enter it, side() is null and the fields below are used as before.
-    struct Side { EffectTechnique* technique; std::string name; unsigned char passOpen; };
+    // Start value of a thread's technique: the shared pointer, read once (one aligned pointer; never the name string, which the owner may be writing). A list selects its technique itself
+    // before it draws (setTechniqueRecord is recorded into it), so the start value only serves a list that never selects one.
+    struct Side { EffectTechnique* technique; unsigned char passOpen; };
     Side* side() const;
     EffectTechnique* currentTechnique() const { const Side* s = side(); return s ? s->technique : m_currentTechnique; }
     void*            m_vptr;          // +0x00
@@ -1007,7 +1017,6 @@ Effect::Side* Effect::side() const
     {
         const std::shared_ptr<Side> fresh = std::make_shared<Side>();
         fresh->technique = m_currentTechnique;
-        fresh->name = m_string38;
         fresh->passOpen = 0;
         slot = fresh;
     }
@@ -1070,7 +1079,6 @@ bool Effect::setTechniqueRecord(unsigned char* record)
     if (Side* const s = side())
     {
         s->technique = technique;
-        s->name = technique->name;
     }
     else
     {
