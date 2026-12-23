@@ -40,6 +40,8 @@ bool pimpedFogOwnsGlow();
 /// ... and the view that begins now is one that the fog pass draws. False for a picture of another size (camera screens): its land keeps the plain fog of the map, so its smoke, water and
 /// sky must do the same. Ask only at the start of a view.
 bool pimpedFogDrawsView();
+/// ... that the glare is drawn over, from a scene that keeps light above white: fire may be brighter than white then.
+bool pimpedGlareDrawsView();
 /// ... true while the contact shadow or the bounce light darkens the corners: the extra contrast of the baked sky light and the local contrast then stay away.
 bool pimpedContactOwnsCorners();
 /// The readable depth of the scene for shaders that draw INTO the scene, 0 when there is none for the current view. No reference is counted.

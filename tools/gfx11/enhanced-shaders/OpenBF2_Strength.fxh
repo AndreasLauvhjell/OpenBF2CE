@@ -165,6 +165,7 @@
 #define OBF2_EXPOSURE_LEAST      0.65                                              // most that the eye closes (needs the float scene)
 #define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
 #define OBF2_GLARE_SHARE         0.0210                                            // part of the light that goes into each of the five rings (Stiles and Holladay, CIE)
+#define OBF2_FIRE_TOP            1.70                                              // brightness (gamma) of the brightest parts of fire with the switch glare: 3.2 times the light of white
 #define OBF2_GLARE_FROM          0.75                                              // brightness (light, not gamma) from which light spreads: 1 = the white of the screen
 // ... each part of the picture for itself (switch localExposure). Stops: 1 = twice the light. Tuned on pictures of the game: a shed with its door open, a shaded meadow before a sunny hill.
 #define OBF2_LOCAL_BRIGHT_FROM   0.80                                              // up to this many stops above an open sunny place nothing changes

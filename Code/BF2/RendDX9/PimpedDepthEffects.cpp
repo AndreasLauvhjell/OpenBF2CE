@@ -652,6 +652,17 @@ bool pimpedSceneDepthReady()
 }
 
 bool pimpedFogOwnsGlow() { return g_texture && switchedOn(::bf2gfx11::pimped::get().volumetricFog) && geom::pimpedTierRealism() != 0; }
+bool pimpedGlareDrawsView()
+{
+    const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
+    const EngineTexture* const scene = rendererPostFullSceneTexture();
+    IRenderView* const view = rendererGetRenderView();
+    if (!switchedOn(on.glare) || !(on.glareStrength.load(std::memory_order_relaxed) > 0.0f) || geom::pimpedTierRealism() == 0 || !scene || scene->format != D3DFMT_A16B16G16R16F || !view)
+        return false;
+    const float* const viewport = view->getViewport();
+    return static_cast<unsigned int>(viewport[2]) == scene->width && static_cast<unsigned int>(viewport[3]) == scene->height;
+}
+
 bool pimpedFogDrawsView()
 {
     ViewValues view;

@@ -71,7 +71,7 @@ struct Values
     float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
     float realLight[kRealSurfaceFloats] = {};                   // all zero = sun and sky as in the original game
     float fogLight[16] = {};                    // all zero = the water has the fog colour of the map
-    float switches[4] = { 0, 0, 0, 0 };         // "2026 realistic": x = 1 the contact shadow draws the corners, y = 1 the volumetric fog draws the glow round the sun
+    float switches[4] = { 0, 0, 0, 0 };         // "2026 realistic": x = 1 the contact shadow draws the corners, y = 1 the volumetric fog draws the glow round the sun, z = 1 fire may be brighter than white
     float water[16] = {};                       // all zero = the water mirrors only the sky map
     IDirect3DBaseTexture9* waterSource = 0;     // borrowed from PimpedDepthEffects.cpp, like the depth
     float groundSky[4] = { 0, 0, 0, 0 };        // light of the sky on open ground in the original game, for the road objects (obf2_bf2_RaShaderRoad*.fx)
@@ -402,6 +402,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
         viewRows(v);                                         // the direction of a place (OpenBF2_LateFog.hlsli)
     v.switches[0] = dx9rend::pimpedContactOwnsCorners() ? 1.0f : 0.0f;
     v.switches[1] = fogPass ? 1.0f : 0.0f;
+    v.switches[2] = dx9rend::pimpedGlareDrawsView() ? 1.0f : 0.0f;
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
     if (::bf2gfx11::pimped::get().parallax.load(std::memory_order_relaxed))
     {

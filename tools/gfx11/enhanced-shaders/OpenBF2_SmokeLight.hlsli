@@ -132,6 +132,16 @@ float4 OBF2_SmokeAxes(float3 centre, float3 toSunView, float3 upView)
 	return float4(dot(toSunView, right), dot(toSunView, cross(along, right)), dot(toSunView, along), dot(upView, along));
 }
 
+// Fire (light factor 0) gives light of its own. The pictures of the game end at white, so with the switch glare nothing of a fire was bright enough to glow. Here its bright parts go up to
+// OBF2_FIRE_TOP, darker ones and smoke stay. around = mean colour of the wide surroundings in the picture of the particle: a fire is orange there, also where its middle is white, and steam is not.
+float4 OBF2SwitchState;        // z = 1: glare with a float scene
+float3 OBF2_FireLight(float3 colour, float3 around)
+{
+	float warm = saturate((around.r - around.b) / max(max(around.r, around.g), 0.02) * 3.0 - 0.9);
+	float top = max(colour.r, max(colour.g, colour.b));
+	return colour * lerp(1.0, max(OBF2_FIRE_TOP / max(top, 0.01), 1.0), warm * smoothstep(0.6, 1.0, top));
+}
+
 // In place of calcParticleLighting. factor = light factor of the particle, 0 for fire and sparks: unchanged.
 float3 OBF2_SmokeLight(float lm, float lmOffset, float factor)
 {

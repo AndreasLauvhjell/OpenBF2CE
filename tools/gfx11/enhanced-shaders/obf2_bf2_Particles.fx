@@ -32,6 +32,8 @@ float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 	// "2026 realistic": the ball is lit by the real sun and sky inside calcParticleLighting (OpenBF2_SmokeLight.hlsli). The term below is for the switch realLight 0.
 	#define OBF2_SUNNY(input, lit) lerp(OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun.xyz, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a), 1.0, OBF2RealLight[0].w)
 	// Not for fire (light factor 0) and not for the empty corners of a picture.
+	#define OBF2_FIRE(input) [branch] if (OBF2SwitchState.z > 0.5 && input.lightFactorAndAlphaBlend.a < 0.05) \
+		color.rgb = OBF2_FireLight(color.rgb, tex2Dlod(diffuseSampler, float4(input.texCoords0, 0, 5)).rgb * input.color.rgb);
 	#define OBF2_SMOKESHAPE(input) [branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002) { \
 		OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, input.OBF2WPos.w, OBF2_SoftSmokeBehind(input.OBF2Clip)); \
 		OBF2_SmokeBall(input.OBF2Ball, input.OBF2ToSun.xyz, input.OBF2ToSun.w); \
@@ -39,11 +41,13 @@ float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 #else
 	#define OBF2_SUNNY(input, lit) OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a)
 	#define OBF2_SMOKESHAPE(input)
+	#define OBF2_FIRE(input)
 #endif
 #else
 	#define OBF2_SOFT(input) 1.0
 	#define OBF2_SUNNY(input, lit) 1.0
 	#define OBF2_SMOKESHAPE(input)
+	#define OBF2_FIRE(input)
 #endif
   
 // UNIFORM INPUTS
@@ -225,6 +229,7 @@ vec4 psParticleLow(VS_PARTICLE_OUTPUT input) : COLOR
 	const float3 obf2Ml = 0;
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
+	OBF2_FIRE(input)
 	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
@@ -249,6 +254,7 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
+	OBF2_FIRE(input)
 	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
@@ -273,6 +279,7 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 	const float3 obf2Ml = 0;
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, tLut.a) + obf2Ml;
+	OBF2_FIRE(input)
 	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
