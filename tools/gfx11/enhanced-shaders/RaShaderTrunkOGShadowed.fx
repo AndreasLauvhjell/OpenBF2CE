@@ -19,6 +19,10 @@
 #define OBF2_CROWN_FAR 1
 #include "shaders/OpenBF2_Crown.hlsli"
 #endif
+#if OBF2_SHARP_SUN
+#include "shaders/OpenBF2_SunMap.hlsli"
+#define OBF2_TRUNK_FAR 1.0        // metres: what is closer than this to a trunk throws no shadow on it
+#endif
 #include "shaders/OpenBF2_Wind.hlsli"
 #endif
 
@@ -32,6 +36,9 @@ struct VS_OUTPUT
 	float4 TexShadow : TEXCOORD1;
 	float4 Color : TEXCOORD2;     // direct sun term
 	float4 Ambient : TEXCOORD3;   // ambient term
+#if OBF2_SHARP_SUN
+	float3 OBF2World : TEXCOORD4; // place in the world (OpenBF2_SunMap.hlsli)
+#endif
 	float Fog	: FOG;
 };
 
@@ -78,6 +85,9 @@ float2 tex0	: TEXCOORD0
 	Out.Fog		= calcFog(Out.Pos.w);
 	Out.Tex0	= tex0 / 32767.0f;
 	Out.TexShadow = calcShadowProjection(float4(inPos.xyz, 1));
+#if OBF2_SHARP_SUN
+	Out.OBF2World = OBF2_SunMapWorld(Out.Pos);
+#endif
 
 	normal = normal * 2.0f - 1.0f;
 
@@ -104,6 +114,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 	float shadow = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
+#if OBF2_SHARP_SUN
+	shadow *= OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR);      // switch sunMap: shade of houses and of the leaves over it
+#endif
 	float3 color = diffuseMap.rgb * saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb);   // saturate as in the stock TrunkOG
 #if OBF2_REALISM && OBF2_SM5
 	if (OBF2RealLight[0].w > 0.0)      // switch realLight

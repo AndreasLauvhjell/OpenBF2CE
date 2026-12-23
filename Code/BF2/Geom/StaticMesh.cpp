@@ -1050,6 +1050,7 @@ StaticMesh::StaticMesh(void* objectTemplate)
     , m_dword324(0), m_dword328(0), m_dword32C(0), m_dword330(0), m_dword334(0)
     , m_byte348(1)
     , m_depthStep(0)
+    , m_ofOverGrowth(0)
     , m_dword34C(0)
     , m_dword350(0)
     , m_byte354(0)
@@ -1093,7 +1094,10 @@ StaticMesh::~StaticMesh()
 
     // 2. Deregister from the template's instance set (+0xEC), the one createInstance inserted
     //    into.
-    static_cast<StaticMeshTemplate*>(m_template)->m_instances.erase(this);
+    {
+        const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());     // [CHOSEN, not recovered]
+        static_cast<StaticMeshTemplate*>(m_template)->m_instances.erase(this);
+    }
 
     // 3. The refcounted vertex-buffer wrapper at +0x300.
     if (m_dword300)

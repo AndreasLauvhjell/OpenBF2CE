@@ -3,6 +3,8 @@
 #include "PimpedSunMap.h"
 #include "GeometryTemplateManager.h"
 #include "IGeometryTemplate.h"
+#include "Overgrowth/OverGrowth.h"
+#include "Overgrowth/OverGrowthCell.h"
 #include "PimpedShaderRedirect.h"                  // pimpedTierYear
 #include "StaticMesh.h"
 #include "StaticMeshRenderer.h"
@@ -31,6 +33,7 @@ namespace dice { namespace hfe {
 
 namespace dx9rend {
 extern void* g_shaderManager;                      // ShaderManager.cpp
+extern void* g_OverGrowth;                         // BF2Render.cpp
 bool rendererIsExpansionPack();                    // BF2Render.cpp
 void vertexBufferBindStream(void* wrapper, unsigned int stream);
 void indexBufferBind(void* wrapper);
@@ -55,6 +58,7 @@ struct Range
 };
 constexpr unsigned int kRanges = 2;
 constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
+constexpr float kSmallPlant = 1.5f;                // metres, half the size of a plant. Smaller ones are not in the wide picture, where one texel is 19 cm
 constexpr double kReach = 1000.0;                  // metres before and behind the middle, along the light. A low sun throws long shadows
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
 constexpr std::size_t kDraws = 64;                 // draws that are given away in one frame
@@ -107,6 +111,8 @@ struct Walk                                        // game thread only
     unsigned int      range = 0;
     std::string       name;                        // template that is looked at now, empty = the first one
     const StaticMesh* mesh = 0;                    // the last object of it that was looked at. Only its address is used, to go on behind it: the object may be gone
+    int               patch = -1;                  // -1 = the objects of the level, then the trees and bushes of the overgrowth, one square of the level after the other
+    std::size_t       plant = 0;                   // the next one in that square
     bool              first = true;
 } g_walk;
 
@@ -153,9 +159,8 @@ Place placeFor(const Vec3& sun, const float* camera, const Range& range, unsigne
     return p;
 }
 
-void addMaterials(const StaticMeshTemplate& mesh, const StaticMesh& object, const StaticMeshRenderer& renderer, std::vector<Draw>& out)
+void addMaterials(const StaticMeshTemplate& mesh, int geom, const Mat4& place, const StaticMeshRenderer& renderer, std::vector<Draw>& out)
 {
-    const int geom = object.getGeomIndex();
     if (geom < 0 || static_cast<std::size_t>(geom) >= mesh.m_materials.size() || mesh.m_materials[geom].empty()) return;
     for (const StaticMeshMaterial& material : mesh.m_materials[geom][0])       // the finest version: a wall must not lie in the shade of a coarser copy of itself
     {
@@ -176,7 +181,7 @@ void addMaterials(const StaticMeshTemplate& mesh, const StaticMesh& object, cons
                 else d.holes = 0;
             }
         }
-        std::memcpy(d.world, object.m_transform->m, sizeof(d.world));
+        std::memcpy(d.world, place.m, sizeof(d.world));
         d.unpack[0] = mesh.m_decompressScale.x; d.unpack[1] = mesh.m_decompressScale.y; d.unpack[2] = mesh.m_decompressScale.z;
         d.unpack[3] = mesh.m_uvDecompress;
         d.primitives = static_cast<unsigned int>(material.getPrimitiveCount());
@@ -189,9 +194,17 @@ void addMaterials(const StaticMeshTemplate& mesh, const StaticMesh& object, cons
     }
 }
 
-// True when the ball round the object throws a shadow into the picture. The light is parallel, so its height does not matter.
-bool reaches(const MeshBounds& bounds, const Mat4& world, const Place& place, double half)
+// True when a ball in the world throws a shadow into the picture. The light is parallel, so its height does not matter.
+bool reaches(const float* middle, double radius, const Place& place, double half)
 {
+    radius += half;
+    return std::fabs(dot(place.right, middle) - place.u) < radius && std::fabs(dot(place.up, middle) - place.v) < radius;
+}
+
+// The same for an object. bounds = of its mesh
+bool reaches(MeshBounds& bounds, const Mat4& world, const Place& place, double half)
+{
+    if (bounds.dirty) meshBoundsFinalize(bounds);
     const float* const m = world.m;
     const Vec3& c = bounds.center;
     float middle[3];
@@ -201,37 +214,94 @@ bool reaches(const MeshBounds& bounds, const Mat4& world, const Place& place, do
         middle[i] = c.x * m[i] + c.y * m[4 + i] + c.z * m[8 + i] + m[12 + i];
         stretch = (std::max)(stretch, static_cast<double>(m[4 * i]) * m[4 * i] + static_cast<double>(m[4 * i + 1]) * m[4 * i + 1] + static_cast<double>(m[4 * i + 2]) * m[4 * i + 2]);
     }
-    const double radius = bounds.radius * std::sqrt(stretch) + half;
-    return std::fabs(dot(place.right, middle) - place.u) < radius && std::fabs(dot(place.up, middle) - place.v) < radius;
+    return reaches(middle, bounds.radius * std::sqrt(stretch), place, half);
 }
 
-// One piece of the way through all still objects. True when it is done. The registry and the sets of objects belong to the game thread; they may change between two frames, so the walk goes on
-// from a name and an address, not from an iterator.
-bool walkOn(std::vector<Draw>& out)
+StaticMeshTemplate* drawable(IGeometryTemplate* geometry)
+{
+    if (!geometry || geometry->getClassId() != kStaticMeshClass) return 0;
+    StaticMeshTemplate* const mesh = static_cast<StaticMeshTemplate*>(geometry);
+    return mesh->m_loaded && mesh->m_vertexStream && mesh->m_indexBuffer && !mesh->m_isWater && !mesh->m_isRoad ? mesh : 0;
+}
+
+// The objects of the level. True when all were looked at. The registry belongs to the game thread, and the sets of objects do not change while the lock is held. Both may change between two
+// frames, so the walk goes on from a name and an address, not from an iterator.
+bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
 {
     GeometryTemplateRegistry* const registry = static_cast<IGeometryTemplateManager*>(g_GeometryTemplateManager)->getTemplateRegistry();
     const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
     const Place& place = g_walk.made[g_walk.range].place;
     const double half = kRange[g_walk.range].half;
-    unsigned int visits = 0;
+    const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
     GeometryTemplateRegistry::const_iterator at = g_walk.name.empty() ? registry->begin() : registry->lower_bound(g_walk.name);
     for (; at != registry->end(); ++at)
     {
         if (at->first != g_walk.name) { g_walk.name = at->first; g_walk.mesh = 0; }
         if (++visits > kVisits) return false;
-        if (!at->second || at->second->getClassId() != kStaticMeshClass) continue;
-        StaticMeshTemplate& mesh = *static_cast<StaticMeshTemplate*>(at->second);
-        if (!mesh.m_loaded || !mesh.m_vertexStream || !mesh.m_indexBuffer || mesh.m_isWater || mesh.m_isRoad) continue;
-        if (mesh.m_bounds.dirty) meshBoundsFinalize(mesh.m_bounds);
+        StaticMeshTemplate* const found = drawable(at->second);
+        if (!found) continue;
+        StaticMeshTemplate& mesh = *found;
         StaticMeshTemplate::InstanceSet::const_iterator object = mesh.m_instances.upper_bound(const_cast<StaticMesh*>(g_walk.mesh));       // 0 lies before all
         for (; object != mesh.m_instances.end(); ++object)
         {
             if (++visits > kVisits || out.size() >= kDraws) return false;
             g_walk.mesh = *object;
-            if ((*object)->m_transform && reaches(mesh.m_bounds, *(*object)->m_transform, place, half)) addMaterials(mesh, **object, renderer, out);
+            const StaticMesh& it = **object;
+            if (it.m_ofOverGrowth) continue;                                   // lent to a tree that the camera sees now. walkPlants takes all trees
+            if (it.m_transform && reaches(mesh.m_bounds, *it.m_transform, place, half)) addMaterials(mesh, it.getGeomIndex(), *it.m_transform, renderer, out);
         }
     }
     return true;
+}
+
+// The trees and bushes of the overgrowth. True when all were looked at. Their list is made when the level loads and does not change after that. Far from the camera the simple mesh is enough: the
+// game draws the same one there.
+bool walkPlants(std::vector<Draw>& out, unsigned int& visits)
+{
+    const OverGrowth* const plants = static_cast<const OverGrowth*>(dx9rend::g_OverGrowth);
+    if (!plants || !plants->m_enabled || !plants->m_loaded || !plants->m_patches) return true;
+    const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
+    const Place& place = g_walk.made[g_walk.range].place;
+    const double half = kRange[g_walk.range].half;
+    const int patches = plants->m_patchCountX * plants->m_patchCountZ;
+    for (; g_walk.patch < patches; ++g_walk.patch, g_walk.plant = 0)
+    {
+        const OverGrowthPatch& patch = plants->m_patches[g_walk.patch];
+        if (patch.instances.empty()) continue;
+        if (++visits > kVisits) return false;
+        const Vec3 &low = patch.bounds.min, &high = patch.bounds.max;
+        const float middle[3] = { 0.5f * (low.x + high.x), 0.5f * (low.y + high.y), 0.5f * (low.z + high.z) };
+        const double x = high.x - low.x, y = high.y - low.y, z = high.z - low.z;
+        if (!reaches(middle, 0.5 * std::sqrt(x * x + y * y + z * z), place, half)) continue;
+        for (; g_walk.plant < patch.instances.size(); ++g_walk.plant)
+        {
+            if (++visits > kVisits || out.size() >= kDraws) return false;
+            const OverGrowthInstance& plant = patch.instances[g_walk.plant];
+            if (plant.geometryIndex < 0 || static_cast<std::size_t>(plant.geometryIndex) >= plants->m_geometries.size()) continue;
+            const OverGrowthGeometryPair& kind = plants->m_geometries[plant.geometryIndex];
+            StaticMeshTemplate* const simple = g_walk.range ? drawable(kind.lod.geometryTemplate) : 0;
+            StaticMeshTemplate* const mesh = simple ? simple : drawable(kind.full.geometryTemplate);
+            if (!mesh || !reaches(mesh->m_bounds, plant.transform, place, half) || (g_walk.range && mesh->m_bounds.radius < kSmallPlant)) continue;
+            addMaterials(*mesh, 0, plant.transform, renderer, out);
+        }
+    }
+    return true;
+}
+
+// The work of one frame. True when the picture has everything.
+bool walkOn(std::vector<Draw>& out)
+{
+    unsigned int visits = 0;
+    if (g_walk.patch < 0)
+    {
+        if (!walkObjects(out, visits)) return false;
+        g_walk.patch = 0;
+        g_walk.plant = 0;
+    }
+    const bool done = walkPlants(out, visits);
+    // Equal trees one after the other: the buffers and the texture stay bound.
+    std::stable_sort(out.begin(), out.end(), [](const Draw& a, const Draw& b) { return a.vertices != b.vertices ? a.vertices < b.vertices : a.material < b.material; });
+    return done;
 }
 
 } // namespace
@@ -283,6 +353,7 @@ void pimpedSunMapFrame()
             g_walk.range = i;
             g_walk.name.clear();
             g_walk.mesh = 0;
+            g_walk.patch = -1;
         }
         if (!g_walk.on) return;
         g_busy.store(true, std::memory_order_relaxed);

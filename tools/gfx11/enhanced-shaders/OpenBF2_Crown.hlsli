@@ -28,6 +28,9 @@ float3 OBF2_CrownFar(float w)
 	float sun = floor(w / 16.0);
 	return float3(baked / 63.0, lerp(1.0, float2(sun / 31.0, (w - sun * 16.0) / 15.0), obf2CrownStrength()));
 }
+
+// Metres of its own leaves that can lie before a leaf, for the reader of the sun map. Many distant trees share one draw, so this is one number for all: a tree of the usual size.
+float OBF2_CrownDepth() { return 4.0; }
 #else
 float4 OBF2CrownCentre;      // place in the tree, w = density for each metre
 float4 OBF2CrownSize;        // 1 / half size, w = thickness, 0 = no crown

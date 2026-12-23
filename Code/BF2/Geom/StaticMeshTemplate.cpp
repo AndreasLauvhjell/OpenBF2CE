@@ -714,6 +714,12 @@ unsigned int StaticMeshTemplate::getClassId() const
 }
 
 
+std::mutex& staticMeshInstancesLock()
+{
+    static std::mutex lock;
+    return lock;
+}
+
 // PE 0x10116E00, 0x1011BEC0: createInstance, with the m_instances insert instantiation
 // (std::set<StaticMesh*>::insert) retail emitted as its own function.
 void* StaticMeshTemplate::createInstance()
@@ -726,7 +732,10 @@ void* StaticMeshTemplate::createInstance()
         instance = staticMeshConstruct(storage, this);
     }
 
-    m_instances.insert(static_cast<StaticMesh*>(instance));       // sub_1011BEC0 into +0xEC
+    {
+        const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());     // [CHOSEN, not recovered]
+        m_instances.insert(static_cast<StaticMesh*>(instance));   // sub_1011BEC0 into +0xEC
+    }
 
     if (!m_loaded && !resourceLoadingDeferred())
         load();                                                   // through the +0x2C slot

@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] A picture of the still world as the sun sees it (openbf2.gfx.pimped.sunMap, off by default, only with the two zips of 2026).
 //
-// For each small square across the light of the sun it holds how far the light gets before it meets a house, a wall, a fence or a palm. A pixel that lies farther away than that is in the
+// For each small square across the light of the sun it holds how far the light gets before it meets a house, a wall, a fence or a tree. A pixel that lies farther away than that is in the
 // shade. Walls, floors, ground, soldiers, vehicles and weapons all read this one picture, so a shadow runs on over all of them, and the sun shines through a window onto the floor.
 // With "2026 faithful" soldiers, vehicles, weapons and the fog do not read it: they keep the light of the original game.
 //
@@ -8,8 +8,11 @@
 // only when the camera has moved 24 m (96 m), and every 5 (30) seconds for things that were blown up or repaired. That work is spread: the game thread walks through the objects a few hundred at
 // a time, and the draw thread draws those into another texture. When a picture is complete it is copied into the one that the shaders read.
 //
-// Not in the picture: hills, trees and bushes that the overgrowth places, things that move. Hills and overgrowth stay in the light maps of the level, which the shaders still read. Soldiers and
-// vehicles throw their shadow with the moving shadow map of the game.
+// The trees and bushes of the overgrowth are in it too, in the sharp one with all their leaves and in the coarse one as the simple trees that the game draws far away. They do not move in the
+// wind there.
+//
+// Not in the picture: hills and things that move. Hills stay in the light maps of the level, which the shaders still read. Soldiers and vehicles throw their shadow with the moving shadow map of
+// the game.
 //
 // Threads: pimpedSunMapFrame on the game thread, all else on the draw thread. The game thread gives away pointers to vertex and index buffers. They are used by the draw of the same frame or
 // dropped, as those of a frame packet; what frees a buffer waits for the draw first and then calls pimpedSunMapBuffersGo.

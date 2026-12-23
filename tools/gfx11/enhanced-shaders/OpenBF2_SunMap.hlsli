@@ -1,10 +1,10 @@
-// OpenBF2: sharp sun shadows of houses, walls, fences and palms on everything (switch openbf2.gfx.pimped.sunMap, both versions of 2026). Own code from the published method (R. Fernando,
+// OpenBF2: sharp sun shadows of houses, walls, fences and trees on everything (switch openbf2.gfx.pimped.sunMap, both versions of 2026). Own code from the published method (R. Fernando,
 // "Percentage-Closer Soft Shadows", 2005). Include after OpenBF2_Tier.fxh, inside `#if OBF2_SHARP_SUN`.
 //
 // The pictures come from openbf2_sunmap.fx and Geom/PimpedSunMap.cpp: the still world round the camera, seen from the sun. A sharp one of 192 m (5 cm for each texel) lies in the left half of the
-// texture, a coarse one of 768 m (19 cm) in the right half. They hold no hills, no trees and bushes that the overgrowth placed, and nothing that moves. Those stay in the light maps of the
-// level. The light maps also hold the shadows of the houses, but smeared: one texel of them is half a metre on the ground. So close to a shadow of these pictures the smeared edge is taken
-// out, and everywhere else the darker one of the two counts.
+// texture, a coarse one of 768 m (19 cm) in the right half. They hold no hills and nothing that moves. Hills stay in the light maps of the level. The light maps also hold the shadows of
+// houses and trees, but smeared: one texel of them is half a metre on the ground. So close to a shadow of these pictures the smeared edge is taken out, and everywhere else the darker one of
+// the two counts.
 //
 //   OBF2SunMapTexture   red = how far the light gets, 0..1 of the whole way
 //   OBF2SunMap          [0], [1] = place in the picture (0..1) of a place in the world      [2] = its metres along the light

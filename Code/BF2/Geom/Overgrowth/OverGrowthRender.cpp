@@ -449,6 +449,16 @@ void resetGeometryPools(OverGrowth* self)
     }
 }
 
+/// [CHOSEN, not recovered] A new object for a pool, marked as one that stands for another tree in each frame. The walk of the sun map (PimpedSunMap.cpp) runs on the game thread while the
+/// plant lists are made; it must not take these objects for things of the level.
+void* newPoolGeometry(OverGrowthGeometryRecord* pool)
+{
+    void* const created = pool->geometryTemplate->createInstance();            // +0x24
+    const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
+    static_cast<StaticMesh*>(static_cast<GeometryInstanceData*>(created))->m_ofOverGrowth = 1;
+    return created;
+}
+
 // PE 0x1015EE40 (98 B), read in full - thiscall on a pool, `retn 4`: hand out the pool's next geometry
 // for this instance. When every geometry the pool owns is already out (`cmp [esi+38h], eax; jnz` - an
 // equality test against the vector's size, `sar 2`) the pool's template creates one more (+0x24,
@@ -462,8 +472,7 @@ void* acquireGeometry(OverGrowthGeometryRecord* pool, OverGrowthInstance* instan
     const unsigned int owned = static_cast<unsigned int>(geometries.size());
     if (pool->poolUsed == owned)
     {
-        void* created = pool->geometryTemplate->createInstance();              // +0x24
-        geometries.push_back(created);
+        geometries.push_back(newPoolGeometry(pool));
     }
     const unsigned int used = pool->poolUsed;
     pool->poolUsed = used + 1;
@@ -737,7 +746,7 @@ void OverGrowth::collectShadowGeometry(const std::vector<LightShadowRecord>* rec
 
                 OverGrowthGeometryRecord* const pool = type->lod.geometry ? &type->lod : &type->full;
                 if (pool->shadowUsed == pool->shadowPool.size())
-                    pool->shadowPool.push_back(pool->geometryTemplate->createInstance());
+                    pool->shadowPool.push_back(newPoolGeometry(pool));
                 void* geometry = pool->shadowPool[pool->shadowUsed++];
                 geometrySetTransformation(geometry, &instance->transform);
                 output.push_back(geometry);                                 // 0x1009A340

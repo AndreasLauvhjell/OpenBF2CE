@@ -105,6 +105,7 @@ void findSteps(StaticMeshTemplate& mesh)
     const float size[3] = { box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z };
     const float radius = 0.5f * std::sqrt(size[0] * size[0] + size[1] * size[1] + size[2] * size[2]);
     std::vector<Piece> pieces;
+    const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
     pieces.reserve(mesh.m_instances.size());
     for (StaticMesh* const object : mesh.m_instances)
     {

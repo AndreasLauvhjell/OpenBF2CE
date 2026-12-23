@@ -17,8 +17,8 @@
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
-// Switch sunMap: shade of houses and walls on the leaves, pixel by pixel. Not for distant trees: the renderer gives each of them one shade value.
-#if OBF2_SHARP_SUN && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
+// Switch sunMap: shade of houses, walls and other trees on the leaves, pixel by pixel. For distant trees too, so a tree does not get brighter where the game changes to the simple one.
+#if OBF2_SHARP_SUN && !defined(_POINTLIGHT_)
 #define OBF2_SUNMAP_LEAF 1
 #else
 #define OBF2_SUNMAP_LEAF 0

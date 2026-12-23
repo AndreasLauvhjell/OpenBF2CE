@@ -9,6 +9,7 @@
 #include "MeshTemplate.h"
 
 #include <map>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -400,6 +401,10 @@ inline StaticMeshMaterial* staticMeshFirstLodMaterial(const StaticMeshTemplate* 
 {
     return staticMeshFirstMaterial(const_cast<StaticMeshTemplate*>(t)) + index;
 }
+
+/// [CHOSEN, not recovered] Guards the m_instances of every template. With openbf2.mt.overgrowthList and openbf2.mt.shadowList the plants make objects beside the game thread, so whoever walks
+/// through a set on the game thread holds this. Do not make or destroy an object while you hold it.
+std::mutex& staticMeshInstancesLock();
 
 // byte_1023982C: the static-mesh technique tables are (re)built on the next material read while
 // this is set. Set by GeometryTemplateManager::slot_0x48, cleared by the initialiser.
