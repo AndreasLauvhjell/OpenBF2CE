@@ -29,8 +29,8 @@ scalar obf2Ggx(scalar nh, scalar power)
 #define OBF2_SKYSHINE 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
-#include "shaders/OpenBF2_SkyShine.hlsli"
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_SkyShine.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
 

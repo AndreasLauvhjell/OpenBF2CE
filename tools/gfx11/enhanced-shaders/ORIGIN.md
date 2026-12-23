@@ -31,6 +31,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | own code; the light of a smoke ball is a formula fitted to our own path tracer |
 | `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | own code from the published method of soft shadows (R. Fernando, "Percentage-Closer Soft Shadows", 2005) |
 | `OpenBF2_GroundShadow.hlsli`, `OpenBF2_ThingShade.hlsli`, `pack-ground-shadow.py` | own code; the filter is the well known Catmull-Rom spline |
+| `OpenBF2_StreetMirror.hlsli` | own code; the common method of reflections from the picture, one direction of the GGX lobe for each pixel, checked against a traced street |
 | `openbf2_handdepth.fx`, `OpenBF2_HandShade.hlsli` | own code; the common method of screen space shadows and corner shade, tuned against a traced model of a rifle |
 | `OpenBF2_SkyShine.hlsli` | own code; text book formulas (GGX, Smith, Schlick), the short curve is fitted to our own sum over them |
 | `OpenBF2_Crown.hlsli` | own code; light through a medium of leaves (Beer-Lambert law), the sky part fitted to our own calculation |

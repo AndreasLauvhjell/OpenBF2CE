@@ -42,12 +42,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26 and 29 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29 and 31 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -83,6 +83,8 @@ struct Values
     IDirect3DBaseTexture9* sunMapTexture = 0;   // borrowed from PimpedSunMap.cpp, which lets it go only in fillValues
     float hand[4] = { 0, 0, 0, 0 };             // all zero = the weapon in your hands throws no shadow on itself (OpenBF2_HandShade.hlsli)
     IDirect3DBaseTexture9* handDepth = 0;       // borrowed from PimpedDepthEffects.cpp, like the depth
+    float street[16] = {};                      // all zero = windows, roads and metal mirror only the sky (OpenBF2_StreetMirror.hlsli)
+    IDirect3DBaseTexture9* streetSource = 0;    // borrowed from PimpedDepthEffects.cpp, like the depth
     unsigned serial = 1;
     unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
 };
@@ -98,7 +100,8 @@ const Field kFields[] = {
     OBF2_FLOATS(SlotSoftShadow, softShadow), OBF2_FLOATS(SlotRealLight, realLight), OBF2_FLOATS(SlotFogLight, fogLight), OBF2_FLOATS(SlotSwitchState, switches), OBF2_FLOATS(SlotWaterMirror, water),
     OBF2_MAP(SlotWaterSource, waterSource), OBF2_FLOATS(SlotGroundSky, groundSky), OBF2_FLOATS(SlotBouncePlace, bounce), OBF2_MAP(SlotBounceAtlas, bounceAtlas),
     OBF2_FLOATS(SlotGroundShadow, groundShadow), OBF2_MAP(SlotGroundShadowMap, groundShadowMap),
-    OBF2_MAP(SlotSunMapTexture, sunMapTexture), OBF2_FLOATS(SlotSunMap, sunMap), OBF2_FLOATS(SlotDepthLift, depthLift), OBF2_MAP(SlotHandDepth, handDepth), OBF2_FLOATS(SlotHandShade, hand) };
+    OBF2_MAP(SlotSunMapTexture, sunMapTexture), OBF2_FLOATS(SlotSunMap, sunMap), OBF2_FLOATS(SlotDepthLift, depthLift), OBF2_MAP(SlotHandDepth, handDepth), OBF2_FLOATS(SlotHandShade, hand),
+    OBF2_MAP(SlotStreetSource, streetSource), OBF2_FLOATS(SlotStreetMirror, street) };
 #undef OBF2_FLOATS
 #undef OBF2_MAP
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
@@ -408,6 +411,11 @@ void fillValues(Values& v, unsigned width, unsigned height)
     {
         if (viewRows(v)) v.handDepth = map;
         else std::memset(v.hand, 0, sizeof(v.hand));         // no direction of the sun in the space of the camera
+    }
+    if (IDirect3DBaseTexture9* const map = dx9rend::pimpedStreetSource(v.street))                                                // OpenBF2_StreetMirror.hlsli
+    {
+        if (viewRows(v)) v.streetSource = map;
+        else std::memset(v.street, 0, sizeof(v.street));
     }
     pimpedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
     if (::bf2gfx11::pimped::get().waterMirror.load(std::memory_order_relaxed)) v.waterSource = dx9rend::pimpedWaterSource(v.water);      // OpenBF2_WaterMirror.hlsli

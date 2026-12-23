@@ -47,7 +47,16 @@ bool               g_noGrassNow = false;       // ... it belongs to the world th
 bool               g_noGrassUsable = false;    // ... our shader files can fill it
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
 EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
-EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
+// What calm water, windows and roads mirror, half size: colour, distance along the view. Two pictures that change places: water is drawn after the world, so it reads the one of this frame. A window is a
+// part of the world, so it reads the one of the frame before, with the camera of that frame.
+struct MirrorPicture
+{
+    EngineTexture* texture = 0;
+    float          rows[12];                   // rows x, y, w of the view-projection it was drawn with, for column vectors
+    unsigned int   stage = 0;                  // the draw stage that filled it (g_stage), 0 = never
+};
+MirrorPicture      g_mirror[2];
+unsigned int       g_mirrorNow = 0;            // the one of this frame
 EngineTexture*     g_hand = 0;                 // distances of the first person weapon, for the next frame
 unsigned int       g_handStage = 0;            // ... the draw stage that filled it (g_stage), 0 = never
 float              g_handView[2] = { 1.0f, 1.0f };     // ... tangent of half its field of view
@@ -363,6 +372,19 @@ void releaseHand()
     g_handStage = 0;
     textureReleaseRef(g_hand);
 }
+void releaseMirror()
+{
+    for (MirrorPicture& picture : g_mirror)
+    {
+        picture.stage = 0;
+        textureReleaseRef(picture.texture);
+    }
+}
+bool streetWanted()                            // the mirror picture replaces a part of the sky that shows in things, so it needs that
+{
+    const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
+    return on.streetMirror.load(std::memory_order_relaxed) > 0.0f && on.skyShine.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.realLight) && geom::pimpedTierRealism() != 0;
+}
 bool handWanted() { return ::bf2gfx11::pimped::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::pimpedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
 unsigned int handStep(unsigned int height) { return height > 1200u ? 2u : 1u; }
@@ -480,12 +502,17 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
-        if (!switchedOn(on.waterMirror))
-            textureReleaseRef(g_water);
+        if (!switchedOn(on.waterMirror) && !streetWanted())
+            releaseMirror();
+        if (streetWanted() && g_mirror[g_mirrorNow].stage)
+        {
+            g_mirrorNow ^= 1u;                 // the picture of the last frame is the old one now, and the other one will be filled
+            g_mirror[g_mirrorNow].stage = 0;
+        }
         if (!handWanted())
             releaseHand();
         if (!switchedOn(on.bounceLight))
@@ -503,7 +530,7 @@ void pimpedSceneDepthBeginFrame()
         releaseFogTargets();
         releaseBounceTargets();
         releaseTemporalTargets();
-        textureReleaseRef(g_water);
+        releaseMirror();
         g_failedWidth = g_failedHeight = 0;
         return;
     }
@@ -538,8 +565,12 @@ void pimpedSceneDepthBeginFrame()
     const unsigned int step = handStep(desc.Height);
     if (g_hand && (g_hand->width != (desc.Width + step - 1u) / step || g_hand->height != (desc.Height + step - 1u) / step))
         releaseHand();
-    if (g_water && (g_water->width != (desc.Width + 1u) / 2u || g_water->height != (desc.Height + 1u) / 2u))
-        textureReleaseRef(g_water);
+    for (const MirrorPicture& picture : g_mirror)
+        if (picture.texture && (picture.texture->width != (desc.Width + 1u) / 2u || picture.texture->height != (desc.Height + 1u) / 2u))
+        {
+            releaseMirror();
+            break;
+        }
     if (g_texture && g_texture->width == desc.Width && g_texture->height == desc.Height)
     {
         selectOurDepth();
@@ -575,7 +606,7 @@ void pimpedSceneDepthRelease()
     releaseFogTargets();
     releaseBounceTargets();
     releaseTemporalTargets();
-    textureReleaseRef(g_water);
+    releaseMirror();
     g_failedWidth = g_failedHeight = 0;
 }
 
@@ -886,28 +917,40 @@ void pimpedDrawWorldEnd()
     postProductionPictureSettle();
 }
 
+namespace {
+void mirrorRows(float out[12])
+{
+    const float* const m = rendererGetRenderView()->getViewProjectionMatrixPtr()->m;       // row vectors: the rows for column vectors are its columns
+    const int rows[3] = { 0, 1, 3 };
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 4; ++c)
+            out[4 * r + c] = m[4 * c + rows[r]];
+}
+}
+
 void pimpedDrawWaterSource()
 {
     static OptionalEffect file;
     static unsigned int failedWidth = 0;
-    if (!g_texture || !switchedOn(::bf2gfx11::pimped::get().waterMirror))
+    if (!g_texture || (!switchedOn(::bf2gfx11::pimped::get().waterMirror) && !streetWanted()))
         return;
+    MirrorPicture& picture = g_mirror[g_mirrorNow];
     Effect* const effect = file.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
     EngineTexture* const scene = rendererPostSceneTexture();
     ViewValues view;
     if (!effect || !readView(view) || !isFullSize(scene, view))
         return;
     const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
-    if (g_water && (g_water->width != width || g_water->height != height))
+    if (picture.texture && (picture.texture->width != width || picture.texture->height != height))
         return;                                // the shaders of this view may hold it: pimpedSceneDepthBeginFrame frees it
-    if (!g_water)
+    if (!picture.texture)
     {
         if (failedWidth == width)
             return;
-        g_water = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
-        failedWidth = g_water ? 0u : width;
-        ::renddx9abi::logf("[pimped depth] water mirror source %ux%u %s", width, height, g_water ? "created" : "FAILED");
-        if (!g_water)
+        picture.texture = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        failedWidth = picture.texture ? 0u : width;
+        ::renddx9abi::logf("[pimped depth] picture for mirrors %ux%u %s", width, height, picture.texture ? "created" : "FAILED");
+        if (!picture.texture)
             return;
     }
     const float size[4] = { view.params[0], view.params[1], view.m22, view.m32 };
@@ -915,30 +958,44 @@ void pimpedDrawWaterSource()
     const PimpedTimed timed(PassWaterSource);
     const SceneBracket bracket;
     stateManagerSetDepthStencilSurface(0);
-    geom::lightManagerSetRenderTargetTexture(0, g_water);
+    geom::lightManagerSetRenderTargetTexture(0, picture.texture);
     setValue(effect, "WATERSIZE", size);
     setValue(effect, "TEXLAYER0", g_texture);
     setValue(effect, "TEXLAYER1", scene);
     drawPass(effect, "OpenBF2WaterSource");
     setValue(effect, "TEXLAYER0", 0);
     setValue(effect, "TEXLAYER1", 0);
+    mirrorRows(picture.rows);
+    picture.stage = g_stage.load(std::memory_order_relaxed);
 }
 
 IDirect3DBaseTexture9* pimpedWaterSource(float values[16])
 {
     ViewValues view;
-    if (!g_texture || !g_water || !readView(view) || g_water->width != (view.width + 1u) / 2u || g_water->height != (view.height + 1u) / 2u)
+    const EngineTexture* const map = g_mirror[g_mirrorNow].texture;
+    if (!g_texture || !map || !switchedOn(::bf2gfx11::pimped::get().waterMirror) || !readView(view) || map->width != (view.width + 1u) / 2u || map->height != (view.height + 1u) / 2u)
         return 0;
-    const float* const m = rendererGetRenderView()->getViewProjectionMatrixPtr()->m;       // row vectors: the rows for column vectors are its columns
-    const int rows[3] = { 0, 1, 3 };
-    for (int r = 0; r < 3; ++r)
-        for (int c = 0; c < 4; ++c)
-            values[4 * r + c] = m[4 * c + rows[r]];
+    mirrorRows(values);
     values[12] = ::bf2gfx11::pimped::get().waterMirrorStrength.load(std::memory_order_relaxed);
-    values[13] = static_cast<float>(g_water->width);
-    values[14] = static_cast<float>(g_water->height);
+    values[13] = static_cast<float>(map->width);
+    values[14] = static_cast<float>(map->height);
     values[15] = 0.0f;
-    return g_water->baseTexture;
+    return map->baseTexture;
+}
+
+IDirect3DBaseTexture9* pimpedStreetSource(float values[16])
+{
+    const MirrorPicture& picture = g_mirror[g_mirrorNow ^ 1u];
+    ViewValues view;
+    // A small picture (camera screen, spawn map) between two frames is normal. After a longer stop the picture is old.
+    if (!g_texture || !picture.texture || !picture.stage || !streetWanted() || g_stage.load(std::memory_order_relaxed) - picture.stage > 4u || !readView(view))
+        return 0;
+    std::copy(picture.rows, picture.rows + 12, values);
+    values[12] = (std::min)(::bf2gfx11::pimped::get().streetMirror.load(std::memory_order_relaxed), 1.0f);
+    values[13] = static_cast<float>(picture.texture->width);
+    values[14] = static_cast<float>(picture.texture->height);
+    values[15] = 0.0f;
+    return picture.texture->baseTexture;
 }
 
 void pimpedNoteOwnView()

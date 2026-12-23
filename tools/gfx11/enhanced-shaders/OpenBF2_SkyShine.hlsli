@@ -1,5 +1,5 @@
 // OpenBF2: the sky shows in roads, metal, windows, walls, vehicles and weapons, most of all at a flat angle (switch openbf2.gfx.pimped.skyShine, "2026 realistic", needs realLight). Own code, text book formulas
-// (GGX, Smith, Schlick). Include after OpenBF2_RealLight.hlsli and OpenBF2_ManyLightsApply.hlsli, inside `#if OBF2_REALISM && OBF2_SM5`.
+// (GGX, Smith, Schlick). Include after OpenBF2_RealLight.hlsli, OpenBF2_ManyLightsApply.hlsli and, for vehicles and weapons, OpenBF2_Surface.hlsli and OpenBF2_ThingShade.hlsli, inside `#if OBF2_REALISM && OBF2_SM5`.
 //
 // Every surface mirrors a part of the light at a flat angle, also a rough one: asphalt far down the road is lighter than at your feet, and the sheet iron of a roof gets a grey sheen. The original
 // game has nothing of this, so all things look like paper. The colour of a texture already holds what a surface mirrors when you look straight at it. So only the part that grows with the angle is added:
@@ -10,20 +10,30 @@
 //   OBF2RealLight[4].w = strength (skyShine), 0 = off
 #ifndef OBF2_SKYSHINE_HLSLI
 #define OBF2_SKYSHINE_HLSLI
+#include "shaders/OpenBF2_StreetMirror.hlsli"
 
 // Direction from the camera to the surface, in the world. clip = the interpolated clip position.
 float3 obf2ShineRay(float4 clip) { return normalize(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw))); }
 
 // up = height of the mirrored direction and ny = height of the normal, both in the world, -1..1. facing = normal . direction to the eye, with the bumps. open = part of the sky that is seen, 0..1.
-float3 obf2SkyShine(float up, float ny, float facing, float rough, float open)
+// n = the normal in the world, for the things of the street that show in it (switch streetMirror).
+float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, float4 clip, float3 n)
 {
 	facing = clamp(facing, 0.03, 1.0);
 	float part = exp(0.628 + rough * (0.253 * rough - 4.296) - facing * (6.346 - 2.385 * rough));
+	float4 street = float4(0.0, 0.0, 0.0, 0.0);
+	float seen = saturate((part - 0.012) * 80.0);                                                       // where a surface mirrors less than one percent, nobody sees what
+	[branch] if (OBF2StreetMirror[3].x > 0.0 && seen > 0.0)
+	{
+		float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+		street = OBF2_Street(view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), normalize(view), n, rough, obf2StreetNoise(clip), 1.0);
+		street.a *= seen;
+	}
 	float high = lerp(smoothstep(-0.7 * rough, 0.7 * rough, up), 1.0, saturate(2.0 * ny - 1.0));         // a rough wall sees sky and ground at the same time, a floor only what is above it
 	float3 sky = OBF2RealLight[1].rgb;
 	sky = lerp(sky, obf2Lum(sky), OBF2_SHINE_PALE * (1.0 - saturate(up)));                               // near the horizon the sky is less blue
 	float3 ground = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.7 * OBF2RealLight[2].z * OBF2RealLight[1].w);
-	return lerp(ground, sky, high) * (part * open * open * OBF2RealLight[4].w);
+	return lerp(lerp(ground, sky, high) * (open * open), street.rgb, street.a) * (part * OBF2RealLight[4].w);
 }
 
 #ifdef OBF2_REALLIGHT_WALL
@@ -37,22 +47,35 @@ void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, flo
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SHINE_ROUGH;
 		float open = obf2BakedOpenWall(blue);
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open) * (1.0 - 0.6 * surf.metal);       // metal is strong from the front already, and that is in its texture
+		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open, clip, n) * (1.0 - 0.6 * surf.metal);       // metal is strong from the front already, and that is in its texture
 	}
 }
 #endif
 
-#ifdef OBF2_SURFACE_HLSLI
+#if defined(OBF2_SURFACE_HLSLI) && defined(OBF2_THINGSHADE_HLSLI)
+// The normal of a vehicle in the world. The shader has it in the space of the texture only, but it has the directions to the sun and to the eye in both spaces, and two directions and their cross product
+// are enough to carry it over. A mirrored texture turns the cross product round: the side of the triangle tells which way is right.
+float3 obf2ThingNormal(float3 normal, float3 toSun, float3 toEye, float3 ray, float3 side)
+{
+	float3 sun = -OBF2SunDirection.xyz, eye = -ray, over = cross(sun, eye);
+	float a = dot(normal, toSun), b = dot(normal, toEye), c = dot(normal, cross(toSun, toEye)), d = dot(sun, eye), room = 1.0 - d * d;
+	float3 flat = sun * (a - b * d) + eye * (b - a * d);
+	float3 world = flat + over * (dot(flat + over * c, side) >= dot(flat - over * c, side) ? c : -c);
+	return room > 0.03 ? normalize(world + side * 1e-3) : side;
+}
+
 // Vehicles, weapons, crates. Not soldiers: nobody gets easier or harder to see. toSun and toHalf = direction to the sun and halfway to the eye, length 1, in the same space as the normal.
 // ny = height of the normal in the world. open = sky that the roof over it leaves.
 void OBF2_ThingShine(float4 clip, float3 normal, float3 toSun, float3 toHalf, float ny, OBF2Surface surf, float gloss, float open, float3 shown)
 {
+	float3 side = obf2SideOf(clip);
 	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0)
 	{
-		float facing = saturate(dot(normal, 2.0 * dot(toSun, toHalf) * toHalf - toSun));
+		float3 ray = obf2ShineRay(clip), toEye = 2.0 * dot(toSun, toHalf) * toHalf - toSun;
+		float facing = saturate(dot(normal, toEye));
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss));      // tyres and canvas have hardly any gloss
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(obf2ShineRay(clip).y + 2.0 * facing * ny, ny, facing, rough, open) * (1.0 - 0.6 * surf.metal);
+		obf2Shine = obf2SkyShine(ray.y + 2.0 * facing * ny, ny, facing, rough, open, clip, obf2ThingNormal(normal, toSun, toEye, ray, side)) * (1.0 - 0.6 * surf.metal);
 	}
 }
 #endif
@@ -66,7 +89,7 @@ void OBF2_RoadShine(float4 clip, float3 accum, float3 skyColour, float3 shown)
 		float most = max(shown.r, max(shown.g, shown.b)), least = min(shown.r, min(shown.g, shown.b));
 		float rough = lerp(OBF2_SHINE_ASPHALT, 1.0, smoothstep(0.12, 0.35, (most - least) / max(most, 0.01)));
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(-ray.y, 1.0, -ray.y, rough, obf2BakedOpen(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), OBF2RealLight[5].y, OBF2RealLight[5].z));
+		obf2Shine = obf2SkyShine(-ray.y, 1.0, -ray.y, rough, obf2BakedOpen(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), OBF2RealLight[5].y, OBF2RealLight[5].z), clip, float3(0.0, 1.0, 0.0));
 	}
 }
 #endif

@@ -1,4 +1,5 @@
 // bf2ce-pimped: the picture that calm water mirrors (openbf2.gfx.pimped.waterMirror, off by default). Own code.
+// Also the picture that windows and roads mirror one frame later (openbf2.gfx.pimped.streetMirror, OpenBF2_StreetMirror.hlsli).
 // One draw just before the water: the solid world and the sky at half size, colour in rgb, distance along the view in metres in a (A16B16G16R16F).
 // OpenBF2_WaterMirror.hlsli reads it. Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
 //   TEXLAYER0   the scene depth (value in .r, 0..1, not linear)      TEXLAYER1  the scene

@@ -10,6 +10,7 @@
 //   openbf2.gfx.pimped.bounceLight   light from one surface to the next, corners, short sun shadows of small things (openbf2_bounce.fx, "2026 realistic" only). Not built yet
 //   openbf2.gfx.pimped.handShade   the weapon throws shadows on itself (openbf2_handdepth.fx and OpenBF2_HandShade.hlsli, "2026 realistic" only). Not built yet
 //   openbf2.gfx.pimped.waterMirror   calm water mirrors its banks (openbf2_watersource.fx and OpenBF2_WaterMirror.hlsli, tier 2020 and 2026). Not built yet
+//   openbf2.gfx.pimped.streetMirror   windows, roads and metal mirror the street (the picture of the water mirror, one frame old, and OpenBF2_StreetMirror.hlsli, "2026 realistic" only). Not built yet
 // Not with D3D9 and not with multisampling: a multisampled depth buffer needs a resolved copy first. All functions: draw thread, or the game thread while no
 // draw is under way (the two release calls).
 #pragma once
@@ -63,6 +64,8 @@ void pimpedDrawWaterSource();
 /// That texture, 0 when there is none for the current view (switch off, first frame). No reference is counted; it is made and freed as the depth is.
 /// values: rows x, y, w of the view-projection for column vectors, then strength, width, height of the texture, 0.
 IDirect3DBaseTexture9* pimpedWaterSource(float values[16]);
+/// The picture of the frame before, for windows, roads and metal (openbf2.gfx.pimped.streetMirror, "2026 realistic"), and the rows of the camera that it was drawn with; the rest as above.
+IDirect3DBaseTexture9* pimpedStreetSource(float values[16]);
 /// Smooth edges over time (openbf2.gfx.pimped.temporalAA, openbf2_taa.fx, tier 2026). Begin: just after the clear of the scene; from there on each draw of the world and of the first
 /// person weapon is shifted by a part of a pixel, another part in each frame. Pause and Resume: round passes in between. End: after the weapon, before nametags and HUD.
 /// Call them always: they do nothing when Begin did nothing.

@@ -68,6 +68,7 @@ struct Switches {
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
     std::atomic<float> skyShine{0.0f};             // the sky shows in roads, metal and walls at a flat angle (only with realLight). 0 = off, 1 = as in nature
+    std::atomic<float> streetMirror{0.0f};         // ... and the houses and things of the street show there too, instead of the sky (needs skyShine). 0 = off, 1 = as in nature
     std::atomic<float> handShade{0.0f};            // the weapon in your hands (or the frame of the cockpit) throws shadows on itself and on the hands (only with the zip "2026 realistic"). 0 = off, 1 = as traced
     std::atomic<float> localExposure{0.0f};        // ... each part of the picture for itself: a dark room and the sunny street outside its door show at the same time. 0 = off, 1 = as tuned
     std::atomic<int> glare{0};             // the sun is a real, very bright disc, and light that is too bright for the screen spreads as in the eye (only with the zip "2026 realistic"; takes the place of bloom)
@@ -151,6 +152,7 @@ inline Switches::Switches() {
     exposure = envFlag("BF2_GFX_PIMPED_EXPOSURE");
     exposureStrength = envFloat("BF2_GFX_PIMPED_EXPOSURESTRENGTH", 1.0f);
     skyShine = envFloat("BF2_GFX_PIMPED_SKYSHINE", 0.0f);
+    streetMirror = envFloat("BF2_GFX_PIMPED_STREETMIRROR", 0.0f);
     handShade = envFloat("BF2_GFX_PIMPED_HANDSHADE", 0.0f);
     localExposure = envFloat("BF2_GFX_PIMPED_LOCALEXPOSURE", 0.0f);
     depthLift = envFlag("BF2_GFX_PIMPED_DEPTHLIFT");

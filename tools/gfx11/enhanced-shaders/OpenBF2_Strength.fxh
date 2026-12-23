@@ -133,6 +133,8 @@
 #define OBF2_SHINE_ROUGH         0.85                                              // roughness of a wall without a known material: plaster and concrete
 #define OBF2_SHINE_ASPHALT       0.72                                              // ... of a grey road
 #define OBF2_SHINE_PAINT         0.50                                              // ... of painted steel: vehicles and weapons without a known material
+#define OBF2_STREET_STEPS        20                                                // houses that show in windows and roads (switch streetMirror): steps of the ray, each longer than the one before
+#define OBF2_STREET_GROW         1.35                                              // ... how much longer. 20 steps reach 70 m
 #define OBF2_SHINE_PALE          0.35                                              // the sky at the horizon: 0 = as blue as the mean of the sky, 1 = grey
 #define OBF2_REAL_OWN_SHADE      0.6                                               // part of the ground before a wall that lies in the shadow of the wall, when it looks away from the sun
 #define OBF2_REAL_GROUND         float3(1.10, 1.00, 0.76)                          // colour of soil and grass for the light that they throw back: less blue. Brightness 1
