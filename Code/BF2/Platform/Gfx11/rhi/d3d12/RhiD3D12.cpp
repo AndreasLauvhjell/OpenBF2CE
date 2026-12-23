@@ -1594,13 +1594,54 @@ struct Replayer final : CommandSink {
         b.Transition.Subresource = subresource;
         b.Transition.StateBefore = before;
         b.Transition.StateAfter = after;
-        c->ResourceBarrier(1, &b);
+        if (!barrierBatch()) { c->ResourceBarrier(1, &b); return; }
+        // [CHOSEN, not recovered] BF2_DX12_BARRIERBATCH=1|2 (off by default): the transitions wait in `pendingBarriers` and go to the list in ONE ResourceBarrier call just before the
+        // next command that needs them (draw, clear, copy, resolve, render target set) or at the end of the list. The order of the transitions of one resource stays: two
+        // transitions of the same resource and subresource that meet in the pending list become one (A->B, B->C = A->C, A->B, B->A = none); a transition of a resource that
+        // is pending with another subresource flushes first. =2 also checks, at every flush, that each transition starts in the state the last sent one of that subresource ended in
+        // (self check counter BARRIERBATCH).
+        for (size_t i = pendingBarriers.size(); i-- > 0;) {
+            D3D12_RESOURCE_BARRIER& p = pendingBarriers[i];
+            if (p.Transition.pResource != resource) continue;
+            if (p.Transition.Subresource != subresource) { flushBarriers(); break; }
+            if (p.Transition.StateAfter == before) {
+                p.Transition.StateAfter = after;
+                if (p.Transition.StateBefore == p.Transition.StateAfter) pendingBarriers.erase(pendingBarriers.begin() + static_cast<std::ptrdiff_t>(i));
+                return;
+            }
+            flushBarriers();   // does not chain: keep it simple, send what is pending first
+            break;
+        }
+        pendingBarriers.push_back(b);
+    }
+    std::vector<D3D12_RESOURCE_BARRIER> pendingBarriers;
+    std::map<std::pair<ID3D12Resource*, UINT>, D3D12_RESOURCE_STATES> sentBarrierStates;   // =2 only
+    static int barrierBatch()
+    {
+        static const int v = [] { const char* e = std::getenv("BF2_DX12_BARRIERBATCH"); const int n = e ? std::atoi(e) : 0; if (n == 2) bf2selfcheck::get("BARRIERBATCH"); return n; }();
+        return v;
+    }
+    void flushBarriers()
+    {
+        if (pendingBarriers.empty()) return;
+        if (barrierBatch() == 2) {
+            static bf2selfcheck::Counter& check = bf2selfcheck::get("BARRIERBATCH");
+            for (const D3D12_RESOURCE_BARRIER& p : pendingBarriers) {
+                const auto key = std::make_pair(p.Transition.pResource, p.Transition.Subresource);
+                const auto at = sentBarrierStates.find(key);
+                check.note(at != sentBarrierStates.end() && at->second != p.Transition.StateBefore);
+                sentBarrierStates[key] = p.Transition.StateAfter;
+            }
+        }
+        c->ResourceBarrier(static_cast<UINT>(pendingBarriers.size()), pendingBarriers.data());
+        pendingBarriers.clear();
     }
     // End of a list recorded in parallel: buffers go back to the common state, so the next list starts from a known one.
     void finish()
     {
         for (const auto& s : localStates) barrier(s.first, s.second, D3D12_RESOURCE_STATE_COMMON);
         localStates.clear();
+        flushBarriers();
     }
 
     static D3D12Texture* native(Texture* t) { return static_cast<D3D12Texture*>(t); }
@@ -1637,6 +1678,7 @@ struct Replayer final : CommandSink {
     void cutList()
     {
         for (const auto& s : device.bufferStates_) barrier(s.first, s.second, D3D12_RESOURCE_STATE_COMMON);
+        flushBarriers();
         device.execute();
         device.open();
         if (!device.open_) return;
@@ -1686,6 +1728,7 @@ struct Replayer final : CommandSink {
         uint32_t packed = 0;
         while (packed < count && targets[packed].ptr) ++packed;
         packedNow = packed;
+        flushBarriers();
         c->OMSetRenderTargets(packed, targets, FALSE, depth.ptr ? &depth : nullptr);
         for (uint32_t i = 0; i < count; ++i)
             if (targets[i].ptr && p.color[i].load == LoadOp::Clear)
@@ -1720,6 +1763,7 @@ struct Replayer final : CommandSink {
     }
     void clear(uint32_t flags, const float rgba[4], float z, uint8_t s) override
     {
+        flushBarriers();
         if (flags & ClearColor)
             for (uint32_t i = 0; i < MaxTargets; ++i)
                 if (targets[i].ptr && inPass) c->ClearRenderTargetView(targets[i], rgba, 0, nullptr);
@@ -2000,11 +2044,11 @@ struct Replayer final : CommandSink {
 
     void draw(uint32_t vertices, uint32_t firstVertex) override
     {
-        if (prepare() && !skipDraws()) c->DrawInstanced(vertices, 1, firstVertex, 0);
+        if (prepare() && !skipDraws()) { flushBarriers(); c->DrawInstanced(vertices, 1, firstVertex, 0); }
     }
     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex) override
     {
-        if (indices && prepare() && !skipDraws()) c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0);
+        if (indices && prepare() && !skipDraws()) { flushBarriers(); c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0); }
     }
 
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
@@ -2030,6 +2074,7 @@ struct Replayer final : CommandSink {
         auto state = bufferStates().find(b->resource.Get());
         if (state != bufferStates().end())
             barrier(b->resource.Get(), state->second, D3D12_RESOURCE_STATE_COPY_DEST);
+        flushBarriers();
         c->CopyBufferRegion(b->resource.Get(), offset, a.resource, a.offset, size);
         bufferStates()[b->resource.Get()] = D3D12_RESOURCE_STATE_COPY_DEST;
         buffersDirty = true;
@@ -2062,6 +2107,7 @@ struct Replayer final : CommandSink {
         from.PlacedFootprint.Offset = a.offset;
         from.PlacedFootprint.Footprint = { f.resource, width, height, depthSlices, pitch };
         barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_COPY_DEST, to.SubresourceIndex);
+        flushBarriers();
         c->CopyTextureRegion(&to, r.x, r.y, r.z, &from, nullptr);
         device.statUploads_.fetch_add(1, std::memory_order_relaxed);
         barrier(t->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, t->rest, to.SubresourceIndex);
@@ -2092,6 +2138,7 @@ struct Replayer final : CommandSink {
             }
             barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
             barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
+            flushBarriers();
             c->ResolveSubresource(out->resource.Get(), outSub, in->resource.Get(), inSub, formatInfo(in->format).view);
             device.statCopies_.fetch_add(1, std::memory_order_relaxed);
             barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
@@ -2101,6 +2148,7 @@ struct Replayer final : CommandSink {
         if (out->samples > 1) return; // into a multisampled target: not supported
         barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_COPY_SOURCE, depthCopy ? all : inSub);
         barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_COPY_DEST, depthCopy ? all : outSub);
+        flushBarriers();
         for (UINT plane = 0; plane < planes; ++plane) {
             D3D12_TEXTURE_COPY_LOCATION a = {}, b = {};
             a.pResource = out->resource.Get();
@@ -2191,6 +2239,7 @@ void D3D12Device::submit(const CommandList& list)
         frame->retained.push_back(p.first);
     }
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
+    replayer.flushBarriers();
     frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
     // [CHOSEN, not recovered] BF2_DX12_EXECUTE=<draws> (default DrawsPerExecute): the open list goes to the GPU once it holds that many draws. With BF2_DX_CHUNK a value of 1 sends every piece of a
     // frame at once (one ExecuteCommandLists per piece), so the GPU starts while the draw thread still records the rest of the frame.

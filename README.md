@@ -2,6 +2,8 @@
 
 **Last commit built and run without a crash: `ce05288df` (2026-12-23 05:00 test round, 22 of 22 rows, all error counters 0).** Newer commits on this branch are NOT BUILT YET and NOT RUN until a test round has built them; the round is the only test.
 
+**Not built, not run (newest commits): drawing-context fixes N4, N6, R10, and `BF2_DX12_BARRIERBATCH` (off by default). Open points N5 and R9 of the drawing contexts are reasoned safe, not proven for every path.**
+
 ## Work in progress: DX11 and DX12 renderer
 
 This branch is work in progress and not ready for general use. It adds a Direct3D 11 and a Direct3D 12 renderer to the x64 Windows client, on top of the BF2CE base. The default is still Direct3D 9: the game looks and plays as before until you ask for another renderer. The server is not changed.
