@@ -658,7 +658,7 @@ void Device::recycleJob(Job& job)
 
 void Device::trimLimbo()
 {
-    while (!limbo_.empty() && limbo_.front().second + 2 <= frameEpoch_) {
+    while (!limbo_.empty() && limbo_.front().second + 3 <= frameEpoch_) {
         std::unique_ptr<FrameArena> old = std::move(limbo_.front().first);
         limbo_.pop_front();
         old->reset(frameMemPoison_);

@@ -1204,11 +1204,11 @@ namespace {
 unsigned int g_raReleaseClipPlanesAfterUse = 0;
 
 // [CHOSEN, not recovered] The bindings of the shader between begin and end, null while its parameters go through the effect.
-RaTechniqueBindings* g_raBindings = 0;
+thread_local RaTechniqueBindings* g_raBindings = 0;   // per thread: a recording thread sets its own shader state
 
 // [CHOSEN, not recovered] openbf2.mt.drawLean: the material block whose instance values the registers hold. Entry after entry of
 // one material then sets only the object, light and lighting values. 0 = unknown: after a pass or a template set begins.
-static const void* g_raInstanceMaterial = 0;
+static thread_local const void* g_raInstanceMaterial = 0;
 
 } // anonymous namespace
 

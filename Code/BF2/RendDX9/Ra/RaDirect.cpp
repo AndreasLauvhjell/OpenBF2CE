@@ -15,7 +15,6 @@
 #include "../../Platform/Gfx11/FastParams.h"
 
 #include <map>
-#include <mutex>
 #include <string.h>
 #if defined(_M_IX86) || defined(_M_X64)
 #include <xmmintrin.h>
@@ -545,10 +544,8 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
 
 RaTechniqueBindings* raDirectBindings(RaShader* shader)
 {
-    // [CHOSEN, not recovered] a draw-list recording thread and the draw thread can both come here: the cache and the build of a new entry run one at a time (recursive: the probe effect may call back)
-    static std::recursive_mutex s_cacheLock;
-    std::lock_guard<std::recursive_mutex> cacheGuard(s_cacheLock);
-    static std::map<std::pair<RaShader*, void*>, CachedBindings> s_cache;
+    // [CHOSEN, not recovered] openbf2.mt.drawContexts: the cache is per thread (the draw thread and every recording thread build and use their own bindings: steps, ready flags and the last values are written without a lock)
+    static thread_local std::map<std::pair<RaShader*, void*>, CachedBindings> s_cache;
     CachedBindings& cached = s_cache[std::make_pair(shader, shader->m_activeTechnique)];
     if (cached.bindings && cached.serial == shader->m_buildSerial)
     {
