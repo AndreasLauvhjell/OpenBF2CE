@@ -32,6 +32,7 @@ const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "
 namespace {
 
 std::string g_cache;
+std::string g_older;        // a store that is only read
 std::atomic<unsigned> g_compiled{0}, g_shared{0}, g_waited{0}, g_differences{0};
 const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
 
@@ -51,7 +52,7 @@ std::string cacheName(const std::string& source, const std::string& entry, uint3
     return g_cache + "\\" + name;
 }
 
-bool readCached(const std::string& path, bf2fx::Bytes& bytecode)
+bool readFile(const std::string& path, bf2fx::Bytes& bytecode)
 {
     std::ifstream file(path, std::ios::binary);
     if (!file) return false;
@@ -79,12 +80,27 @@ void writeCached(const std::string& path, const bf2fx::Bytes& bytecode)
     if (!MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileA(temporary.c_str());
 }
 
+// Reads an entry of the store, or takes it over from the older one.
+bool readCached(const std::string& path, bf2fx::Bytes& bytecode)
+{
+    if (readFile(path, bytecode)) return true;
+    if (g_older.empty() || !readFile(g_older + path.substr(g_cache.size()), bytecode)) return false;
+    writeCached(path, bytecode);
+    return true;
+}
+
 } // namespace
 
-void setShaderCache(const std::string& folder)
+void setShaderCache(const std::string& folder, const std::string& older)
 {
     g_cache = folder;
-    if (!g_cache.empty()) CreateDirectoryA(g_cache.c_str(), nullptr);
+    g_older = older == folder ? std::string() : older;
+    if (g_cache.empty()) return;
+    CreateDirectoryA(g_cache.c_str(), nullptr);
+    if (g_older.empty()) return;
+    // the lists that earlier games learned (LinkAhead.h, ShaderPrecompile.h)
+    for (const char* const list : { "\\links.txt", "\\effects.txt" })
+        CopyFileA((g_older + list).c_str(), (g_cache + list).c_str(), TRUE);
 }
 
 bool hasShaderCache() { return !g_cache.empty(); }

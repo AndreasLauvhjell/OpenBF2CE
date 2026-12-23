@@ -22,6 +22,7 @@
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "D3dxCompile.h"   // openbf2.dx9.* switches [CHOSEN, not recovered]
+#include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1300,6 +1301,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.legacy31", bool, true, getDx9Legacy31(), setD
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.failLog", bool, true, getDx9FailLog(), setDx9FailLog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.skipPs1x", bool, true, getDx9SkipPs1x(), setDx9SkipPs1x, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.sm3", bool, true, getDx9Sm3(), setDx9Sm3, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] Use the shader sets of the mod (ShaderSet.h). Read when a level loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.useModShaders", bool, true, ::dice::hfe::dx9rend::shaderset::enabled(),
+                              ::dice::hfe::dx9rend::shaderset::setEnabled, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

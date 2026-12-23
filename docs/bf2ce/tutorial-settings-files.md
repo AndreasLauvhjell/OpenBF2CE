@@ -28,6 +28,7 @@ shown is the default.
 | `openbf2.effects.bloodSync 0\|1\|2` | 2 | Blood and flinch for your hits. 0 retail (at once, on the tick position). 1 at once, on the drawn model. 2 wait for the server. |
 | `openbf2.audio.directChannels 0\|1` | 1 | Music and 2D sounds skip HRTF (OpenAL Soft only). |
 | `openbf2.anim.proneTransitionFix 0\|1` | 1 | No pose flash when getting up from prone. |
+| `openbf2.gfx.useModShaders 0\|1` | 0 | Shader sets of the mod: day, night, or one named by the map. See [shader sets](tutorial-shader-sets.md). Used from the next level load. |
 | `openbf2.input.spreadMouseTicks 0\|1` | 1 | Spreads mouse movement evenly over ticks. Not in the example file; the command exists. |
 
 ## Server file: `openbf2-serversettings.con`

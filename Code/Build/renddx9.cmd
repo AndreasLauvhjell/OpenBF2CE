@@ -201,6 +201,7 @@ set SOURCES=^
  "%BF2%\RendDX9\DiceEffect.cpp" ^
  "%BF2%\RendDX9\FXParameter.cpp" ^
  "%BF2%\RendDX9\ShaderManager.cpp" ^
+ "%BF2%\RendDX9\ShaderSet.cpp" ^
  "%BF2%\RendDX9\StateManager.cpp" ^
  "%BF2%\RendDX9\DrawListContexts.cpp" ^
  "%BF2%\RendDX9\DrawRun.cpp" ^
@@ -208,6 +209,7 @@ set SOURCES=^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^
  "%BF2%\RendDX9\RenderQueues.cpp" ^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
+ "%BF2%\RendDX9\Ra\EffectCacheFile.cpp" ^
  "%BF2%\RendDX9\Ra\ProfileTable.cpp" ^
  "%BF2%\RendDX9\Ra\ShaderPrecompile.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^

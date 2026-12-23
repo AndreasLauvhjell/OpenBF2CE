@@ -11,8 +11,9 @@ namespace bf2gfx11 {
 bool active();
 // "dx9" (the real Direct3D 9 path), "dx11" or "dx12": the renderer chosen at start. Names the shader cache folders.
 const char* rendererName();
-// Direct3DCreate9 of the chosen renderer.
-IDirect3D9* createDirect3D(unsigned sdkVersion);
+// Direct3DCreate9 of the chosen renderer. `home` is the folder of the game in Documents: the compiled shaders of DX11 and DX12 are kept in
+// <home>\cache\_shared\<dx11|dx12>, for all mods and shader sets together. Null or not usable: beside the game executable, as before.
+IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home = nullptr);
 
 // [TEMP] BF2_DX_DRAWSTATS=1: the engine names the kind of draw (the current QueueProfiler title) for the draw counter of the layer. Null = none. Thread local.
 void setDrawLabel(const char* label);

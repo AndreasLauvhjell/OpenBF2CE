@@ -8,6 +8,7 @@
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "RaShader.h"
 #include "RaDirect.h"
+#include "../ShaderSet.h"       // [CHOSEN, not recovered] shader sets of a mod
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
@@ -635,7 +636,7 @@ bool fileManagerResolves(const std::string& path)
     if (!::dice::hfe::fileManager)
         return false;
 
-    const ::renddx9abi::HostString hostPath = ::renddx9abi::makeHostString(path);
+    const ::renddx9abi::HostString hostPath = ::renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
 
     ::dice::hfe::io::FileInfo info;
     return ::dice::hfe::fileManager->getFileInfo(hostPath, info);

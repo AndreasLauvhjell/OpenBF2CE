@@ -2515,7 +2515,8 @@ void constructD3DHalf(void* renderer)
 
 #if defined(BF2_GFX_DX11)
     // [CHOSEN, not recovered] Direct3D 9, or the D3D11 layer with the same interface (Platform/Gfx11/Switch.h).
-    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+    const std::string home = ::dice::hfe::fileManager ? std::string(::dice::hfe::fileManager->getHomeSubstitution()) : std::string();
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION, home.c_str());
 #else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
 #endif

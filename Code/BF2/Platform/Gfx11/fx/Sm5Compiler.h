@@ -14,8 +14,8 @@ namespace bf2gfx11 {
 const char* sm5Profile(uint32_t stage);
 
 // Folder for compiled byte code, so that a shader is compiled once per machine. Empty (the default) turns the
-// cache off. Call before the first compile.
-void setShaderCache(const std::string& folder);
+// cache off. Call before the first compile. `older` is a store that is only read: what it has is copied when it is needed.
+void setShaderCache(const std::string& folder, const std::string& older = std::string());
 // True when a folder is set.
 bool hasShaderCache();
 const std::string& shaderCacheFolder();

@@ -35,7 +35,8 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [crash and bug fixes](crash-and-bug-fixes.md) ([tutorial](tutorial-crash-and-bug-fixes.md)),
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
-[client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)).
+[client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
+[shader sets and shader cache of a mod](tutorial-shader-sets.md) (not built yet).
 [Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md)); mouse and tickrate have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
 [multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).

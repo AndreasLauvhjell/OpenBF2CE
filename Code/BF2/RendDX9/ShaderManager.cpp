@@ -18,6 +18,7 @@
 #include "RendDX9Base.h"
 #include "ShaderLoading.h"
 #include "ShaderSource.h"
+#include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "ShaderIncludeHandler.h"
 #include "D3dxCompile.h"          // openbf2.dx9.gec flag bit [CHOSEN, not recovered]
 #include "DiceEffect.h"
@@ -536,7 +537,7 @@ void prepareShaderSource(const char* path, unsigned char* source, unsigned int& 
             std::string resolvedPath = stripShaderModPath(siblingPath.c_str());
             if (g_Renderer) rendererPatchModPath(resolvedPath);
             renddx9abi::EngineStream stream;
-            if (!stream.open(resolvedPath, 2, 0, 0)) return false;
+            if (!stream.open(shaderset::resolve(resolvedPath), 2, 0, 0)) return false;
             const int length = stream.getSize();
             if (length <= 0) return false;
             decoded.resize(static_cast<unsigned int>(length));
@@ -567,7 +568,7 @@ long smReadInclude(const char* fileName, const void** outData, unsigned int* out
     if (g_Renderer)
         rendererPatchModPath(path);
 
-    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(path);
+    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
     renddx9abi::HostStream* const stream = ::dice::hfe::fileManager->open(
         hostPath, static_cast<renddx9abi::HostFileMode>(2),
         static_cast<renddx9abi::HostFileAccess>(0), 0);

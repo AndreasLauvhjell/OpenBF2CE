@@ -26,6 +26,7 @@
 #include "../Core/Mt/JobPool.h"     // onGameThread
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.shadowList
+#include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "DrawListContexts.h"   // playList / playListsJoin: openbf2.mt.drawContexts
 #include "DrawThreadState.h"
 #include "../../RendDX9Abi/PluginModules.h"
@@ -7963,7 +7964,8 @@ bool selectShaderArchive(const char* levelName)
             archive = "mods/bf2/Shaders_Client.zip";
         }
 
-        if (changed || g_shaderArchiveMountPending)
+        const bool remount = changed || g_shaderArchiveMountPending;
+        if (remount)
         {
             fileManager->permitMountArchives(true);
             fileManager->unmountArchive(renddx9abi::HostString("Shaders_client.zip"));
@@ -7975,6 +7977,10 @@ bool selectShaderArchive(const char* levelName)
                                "(changed=%d)", levelName, map.isNightMap ? 1 : 0,
                                archive.c_str(), changed ? 1 : 0);
         }
+
+        // [CHOSEN, not recovered] ShaderSet.h: the set of the mod for this map, over the archive that is mounted now. Off by default.
+        if (shaderset::select(modDirectory, levelName, map.isNightMap, remount))
+            changed = true;
     }
 
     return changed;

@@ -5,6 +5,7 @@
 
 #include "DrawList.h"
 #include "ShaderSource.h"
+#include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "AtomicRef.h"      // render 4: locked reference counts
 
 #include "../../RendDX9Abi/ThunkAbi.h"
@@ -1443,7 +1444,7 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     const std::string sourcePath = effectSourcePath(rawPath);
     const char* const path = sourcePath.c_str();
 
-    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(path);
+    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(shaderset::resolve(sourcePath).c_str());
     while (!file.ok())
     {
         const std::string text = sourcePath
@@ -1452,7 +1453,7 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
         if (effectRetryDialog("dice::hfe::dx9rend::Effect::compile (1001E0C6 missing-file retry dialog)",
                               0, text.c_str(), "Error!") == 2)
             std::exit(99);
-        file = ::renddx9abi::readEngineFile(path);
+        file = ::renddx9abi::readEngineFile(shaderset::resolve(sourcePath).c_str());
     }
 
     // GSLoadObfuscated, read once and cached by the original. Its default is true.
@@ -1522,6 +1523,19 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
 
     ::renddx9abi::freeEngineFile(file);
 
+    if ((hr < 0 || !effect) && shaderset::canUseStock())
+    {
+        // [CHOSEN, not recovered] ShaderSet.h: an effect of a mod's set that does not compile is replaced by the stock one, when there is one.
+        const shaderset::Stock scope;
+        if (::renddx9abi::engineFileExists(sourcePath))
+        {
+            if (effect) effect->Release();
+            if (*errors) (*errors)->Release();
+            effect = compileEffectFile(rawPath, errors);
+            if (effect) shaderset::reportBroken(sourcePath);
+            return effect;
+        }
+    }
     if (hr < 0 || !effect)
     {
         ::renddx9abi::logf("compileEffectFromFile(\"%s\"): D3DXCreateEffect FAILED hr=0x%08X "
