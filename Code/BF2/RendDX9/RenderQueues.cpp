@@ -3246,6 +3246,8 @@ void RenderQueueTable::flushWorldPass()
     {
         RenderQueue* const ownerQueue = static_cast<RenderQueue*>(defaultShader->queue());   // +4
 
+        playListWait(13);   // drawing contexts: the default queue is also in the world ranges; a range worker may still walk it
+        playListWait(14);
         ownerQueue->flushWithArg(1);
     }
 }

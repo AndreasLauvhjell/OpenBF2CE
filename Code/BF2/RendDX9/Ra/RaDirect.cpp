@@ -746,7 +746,7 @@ int raSetMatrixPointers(void* effect, void* handle, const float* const* matrices
 {
     if (!effect)
     {
-        static std::vector<float> s_flat;       // one thread draws the queues
+        static thread_local std::vector<float> s_flat;   // per thread: drawing contexts draw skinned meshes on several threads at once
         s_flat.resize(16u * count + 1u);
         for (unsigned int i = 0; i < count; ++i)
             ::memcpy(&s_flat[16u * i], matrices[i], 16u * sizeof(float));
