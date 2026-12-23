@@ -3,7 +3,7 @@
 // A page of the new light maps takes the place of the page of the original game: the same texture slot, another place in the page. So a mesh needs no more textures or constants than before.
 // Files, from a mounted archive (format: docs/bf2ce/dx12-enhanced.md):
 //   objects/lightmaps-new/<level>.objmaps.csv       one line for each light map of the original level: mesh, key, place in the world, new page, place in the new page
-//   objects/lightmaps-new/<level>.objlight-K.dds    page K, BC3: alpha = part of the sun, green = part of the sky, red = lamps
+//   objects/lightmaps-new/<level>_objlight-K.dds    page K, BC3: alpha = part of the sun, green = part of the sky, red = lamps
 // Read when a level loads. A mesh that the table does not name keeps its light map of the original game.
 #pragma once
 

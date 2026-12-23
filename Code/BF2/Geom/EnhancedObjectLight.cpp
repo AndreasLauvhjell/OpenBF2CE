@@ -108,10 +108,11 @@ const char* readLevel(const std::string& base)
     for (int k = 0; k < kPages; ++k)
     {
         if (!used[k]) continue;
-        const std::string file = base + ".objlight-" + std::to_string(k) + ".dds";
+        // No second dot in the name: getTexture cuts the extension off, and the later load takes another dot for an extension and finds no file.
+        const std::string file = base + "_objlight-" + std::to_string(k) + ".dds";
         if (!enhancedFileExists(file)) return "a page is missing";
         g_objects.pages[k] = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file));
-        if (!g_objects.pages[k] || !g_objects.pages[k]->baseTexture) return "a page can not be read";
+        if (!g_objects.pages[k]) return "a page can not be read";       // while a level loads there is no picture in it yet: TextureManager::sweepPass2 reads the file
     }
     return 0;
 }
