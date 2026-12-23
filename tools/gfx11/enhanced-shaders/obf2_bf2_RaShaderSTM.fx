@@ -186,7 +186,7 @@ vsStaticMesh(VS_IN indata)
 	Out.OBF2Clip = Out.Pos;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w);    // OpenBF2_DepthLift.hlsli
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, ObjectSpaceCamPos.w);    // OpenBF2_DepthLift.hlsli
 #endif
 	vec3 unpackedNormal = indata.Normal * NormalUnpack.x + NormalUnpack.y;
 	#if _POINTLIGHT_

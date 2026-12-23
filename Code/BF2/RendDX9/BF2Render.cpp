@@ -122,6 +122,7 @@
 #include "../Core/PerfCache.h"
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-pimped
 #include "../Geom/PimpedSunMap.h"           // [CHOSEN, not recovered] dx12-pimped
+#include "../Geom/PimpedDepthLift.h"
 
 namespace dice {
 namespace hfe {
@@ -2698,6 +2699,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
             geom::g_LightManager->update(time);
             geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-pimped: this frame's visible lights and camera
             geom::pimpedSunMapFrame();
+            geom::pimpedDepthStepsFrame();
         }
         if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
         {
@@ -3770,6 +3772,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
                 geom::pimpedSunMapFrame();
+                geom::pimpedDepthStepsFrame();
             }
         }
         else if (ringUpdateOn)
@@ -3783,6 +3786,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
                 geom::pimpedSunMapFrame();
+                geom::pimpedDepthStepsFrame();
             }
             if (geom::g_DecalManager)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);

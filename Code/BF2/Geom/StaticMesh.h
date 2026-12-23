@@ -320,7 +320,8 @@ public:
 
     // +0x348 gates the one-shot inside setGeometryTransformation; the constructor sets it.
     unsigned char       m_byte348;              // +0x348  ctor 1
-    unsigned char       m_pad349[3];
+    unsigned char       m_depthStep;            // [CHOSEN, not recovered] openbf2.gfx.pimped.depthLift (PimpedDepthLift.h), in a byte that was padding: 0, 1 or 2
+    unsigned char       m_pad34A[2];
     // +0x34C / +0x350: the shadow-caster record this instance was registered with (its matrices
     // at +0x2F8 and +0x3B8 feed ShadowProjMat / ShadowTrapMat) and the frame ordinal of that
     // registration; the parameter refresh treats the pair as live only when the ordinal is the

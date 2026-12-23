@@ -1049,6 +1049,7 @@ StaticMesh::StaticMesh(void* objectTemplate)
     , m_dword30C(0), m_dword310(0), m_dword314(0), m_dword318(0), m_dword31C(0)
     , m_dword324(0), m_dword328(0), m_dword32C(0), m_dword330(0), m_dword334(0)
     , m_byte348(1)
+    , m_depthStep(0)
     , m_dword34C(0)
     , m_dword350(0)
     , m_byte354(0)
@@ -1887,7 +1888,7 @@ void StaticMesh::updateObjectParameters()
     const Mat4* const camera = view->getViewMatrixPtr();                      // +0x64
     const float* const c = &camera->m[12];
     const float* const m = m_matrix290.m;
-    op.objectSpaceCamPos.value[3] = 1.0f;
+    op.objectSpaceCamPos.value[3] = 1.0f + static_cast<float>(m_depthStep);    // [CHOSEN, not recovered] 1 in retail. Read by OpenBF2_DepthLift.hlsli, by no shader of the original game
     const float x = ((m[8] * c[2] + m[4] * c[1]) + c[0] * m[0]) + m[12];
     const float y = ((m[1] * c[0] + m[9] * c[2]) + m[5] * c[1]) + m[13];
     const float z = ((m[2] * c[0] + m[10] * c[2]) + m[6] * c[1]) + m[14];
