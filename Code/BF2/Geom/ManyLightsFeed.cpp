@@ -92,7 +92,9 @@ void manyLightsFrame()
         it.light.invRangeSq = 1.0f / (range * range);
         it.light.color[0] = c.x * intensity; it.light.color[1] = c.y * intensity; it.light.color[2] = c.z * intensity;
         // Spot: cone angles in degrees (full angle) -> cosine of the half angles. 0 or >= 180 = point light.
-        const float outerDeg = src->getConeAngle2();
+        // The type of the template decides, not the angle: a point light has angles too (22.5 degrees when nothing is set), and all lamps of the maps are point lights.
+        const int type = templ ? templ->getLightTypeEnum() : 1;          // LightSourceTypeNames: 1 point, 2 spot, 3 projector
+        const float outerDeg = type == 2 || type == 3 ? src->getConeAngle2() : 0.0f;
         if (outerDeg > 0.0f && outerDeg < 180.0f)
         {
             const float innerDeg = (std::min)(src->getConeAngle1(), outerDeg);
