@@ -7,6 +7,7 @@
 #include <string>
 #include "../Math/Mat4.h"
 #include "GeometryInstanceData.h"
+#include "PimpedRoofShade.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include <cstddef>
 #include <vector>
@@ -115,6 +116,7 @@ public:
     unsigned char m_pad2EC[4];
     double m_shadowFadeTime;                             // +2F0, retail allocation 0x2F8 (10104D10)
     HeightProbeClock m_heightClock;                      // [CHOSEN, not recovered] openbf2.mt.heightClock, behind the retail fields
+    PimpedRoofShade m_roofShade;                         // [CHOSEN, not recovered] openbf2.gfx.pimped.realLight, 2026 realistic
 };
 extern void* const g_bundledMeshVtable[62];
 enum JobDraw : int;                                       // openbf2.mt.objectJobs, see StaticMesh.h

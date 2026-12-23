@@ -378,6 +378,7 @@ void BundledMesh::draw(void*,void*,void*)
     const unsigned int animation=animationIndex(position(animationCamera));
     const float heightScale=2.0f/worldHeight(m_template->m_bounds,*m_partTransforms[0]);
     m_parameters.heightOverTerrain.value=m_heightOverTerrain;
+    m_parameters.hemiMapSkyColor.value[3]=m_roofShade.share();   // [CHOSEN, not recovered] dx12-pimped, 1 = open sky; no retail shader reads it
     void* const video=slot<void*>(dx9rend::g_rendererBase,0x74);
     typedef unsigned int(__thiscall* Caps)(void*,int);
     const unsigned int caps=reinterpret_cast<Caps>((*reinterpret_cast<void***>(video))[1])(video,4);

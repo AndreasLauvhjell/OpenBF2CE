@@ -396,14 +396,16 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#if (_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_) || (_USEPERPIXELHEMIMAP_ && !_NOTHING_)
 		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
 		#if _USEPERPIXELHEMIMAP_ && !_NOTHING_ && !((_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_))
-			OBF2_GroundBounce(1.0 - GroundUVAndLerp.z, groundcolor.a);
+			OBF2_GroundBounce(1.0 - GroundUVAndLerp.z, groundcolor.a * saturate(2.0 * OBF2_RoofOpen(HemiMapSkyColor)));
+			scalar obf2SkyPart = OBF2_SkyPart(groundcolor.rgb, HemiMapSkyColor, GroundUVAndLerp.z);
 		#else
-			OBF2_GroundBounce(1.0 - input.DiffuseAndHemiLerp.w, groundcolor.a);
+			OBF2_GroundBounce(1.0 - input.DiffuseAndHemiLerp.w, groundcolor.a * saturate(2.0 * OBF2_RoofOpen(HemiMapSkyColor)));
+			scalar obf2SkyPart = OBF2_SkyPart(groundcolor.rgb, HemiMapSkyColor, input.DiffuseAndHemiLerp.w);
 		#endif
 	#else
 		vec3 obf2SkyOpen = hemicolor;
+		scalar obf2SkyPart = max(OBF2_RoofOpen(HemiMapSkyColor), obf2Inside());
 	#endif
-	scalar obf2SkyPart = obf2Lum(hemicolor) / max(obf2Lum(obf2SkyOpen), 0.004);
 	vec3 obf2Open = Lights[0].color.rgb * OBF2RealLight[1].w + obf2SkyOpen;
 #endif
 #if _HASHEMIOCCLUSION_

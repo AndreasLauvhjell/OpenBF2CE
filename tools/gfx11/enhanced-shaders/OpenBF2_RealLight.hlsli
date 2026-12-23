@@ -62,6 +62,16 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 // reaches the ground here. Call it before OBF2_RealLight. The file of the level holds this light already (obf2Around, so call OBF2_UseBounceMap first). Path traced reference: an upright face in shade gets 20 % of the light on open ground at a sun height of 60 degrees, more than half of it this way.
 void OBF2_GroundBounce(float down, float lit) { obf2Upright = saturate(2.0 * down); obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (OBF2RealLight[2].z * OBF2RealLight[1].w * saturate(down) * lit * (1.0 - obf2Around.w)); }
 
+// Things that move: how much of the light of the sky reaches them, 1 = open ground. up = 1 looks up, 0 looks down. sky.w = part of the sky that is not hidden by the roof over the thing
+// (Geom/PimpedRoofShade.h), 1 = no roof; the original game gives an upward face the whole sky in a house too. The ground under a roof gets less light as well.
+float OBF2_RoofOpen(float4 sky) { return sky.w > 0.0 ? min(sky.w, 1.0) : 1.0; }
+float OBF2_SkyPart(float3 ground, float4 sky, float up)
+{
+	float roof = OBF2_RoofOpen(sky);
+	float part = obf2Lum(lerp(ground * saturate(2.0 * roof), sky.rgb * roof, up)) / max(obf2Lum(sky.rgb), 0.004);
+	return roof < 1.0 ? max(part, obf2Inside()) : part;            // not darker than the walls of the room
+}
+
 // Highlights of the sun have the colour of the sun.
 float3 OBF2_RealSunTint() { return lerp(float3(1.0, 1.0, 1.0), OBF2RealLight[0].rgb, OBF2RealLight[0].w); }
 

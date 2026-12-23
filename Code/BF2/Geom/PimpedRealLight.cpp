@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See PimpedRealLight.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "PimpedRealLight.h"
+#include "PimpedRoofShade.h"
 #include "PimpedShaderRedirect.h"
 #include "XpLightManager.h"
 #include "Terrain.h"
@@ -148,6 +149,8 @@ float fogLightOf(float v)
 }
 
 } // namespace
+
+bool pimpedRoofShadeOn() { return ::bf2gfx11::pimped::get().realLight.load(std::memory_order_relaxed) != 0 && pimpedTierRealism() != 0; }      // PimpedRoofShade.h
 
 bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])
 {

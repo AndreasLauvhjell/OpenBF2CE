@@ -1586,6 +1586,12 @@ void SkinnedMesh::updateHeightOverTerrain()
     m_byte50 = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, position(), up,
         &rootFilter, false, false, false, false, 0);
+    // [CHOSEN, not recovered] dx12-pimped: the light of the sky under a roof (PimpedRoofShade.h).
+    m_roofShade.probe(m_byte50 != 0, position(), [&](const Vec3& side) {
+        return reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
+            hitObject, hitPoint, hitNormal, hitPart, position(), side,
+            &rootFilter, false, false, false, false, 0);
+    });
 }
 
 
@@ -1839,6 +1845,7 @@ void SkinnedMesh::draw(void*, void*, void*)
     // Fill the per-object shader parameters (the instance's +0x360 block; the `+0xNN` comments
     // below are retail instance offsets).
     dx9rend::Ra::RaObjectParameters& ra = m_objectParameters;
+    ra.hemiMapSkyColor.value[3] = m_roofShade.share();     // [CHOSEN, not recovered] dx12-pimped, 1 = open sky; no retail shader reads it
 
     // +0x3F4 = world x viewProjection -> WorldViewProjection.
     reinterpret_cast<Mat4*>(ra.worldViewProjection.value)
