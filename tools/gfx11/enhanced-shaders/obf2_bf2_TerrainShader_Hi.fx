@@ -999,7 +999,7 @@ vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 {
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
 #if OBF2_REALISM
-	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y);      // switch groundShadows
+	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);      // switches groundShadows, sunMap
 	if (OBF2SoftShadowParams.x <= 0.0) return vec4(saturate(lightmap.z * vGIColor.rgb * 2) * 0.5, min(getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z, lightmap.y));       // as the stock pass
 #else
 	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
@@ -1010,10 +1010,11 @@ vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 #endif
 
 #if OBF2_REALISM && OBF2_SM5
-// The first pass over the ground (light of the sky, and the sun with the baked shadows), with the ray traced shadows of the switch groundShadows.
+// The first pass over the ground (light of the sky, and the sun with the baked shadows), with the shadows of the switches groundShadows and sunMap.
 struct Hi_VS2PS_GroundShadow
 {
 	Shared_VS2PS_ZFillLightmap Stock;
+	float4 OBF2Clip : TEXCOORD5;
 	float2 OBF2Place : TEXCOORD6;
 	float3 Nrm : TEXCOORD7;
 };
@@ -1021,6 +1022,7 @@ Hi_VS2PS_GroundShadow Hi_VS_GroundShadow(Shared_APP2VS_Default indata)
 {
 	Hi_VS2PS_GroundShadow outdata;
 	outdata.Stock = Shared_VS_ZFillLightmap(indata);
+	outdata.OBF2Clip = outdata.Stock.Pos;
 	outdata.OBF2Place = (indata.Pos0.xy * vScaleTransXZ.xy) + vScaleTransXZ.zw;
 	outdata.Nrm = indata.Normal * 2 - 1;
 	return outdata;
@@ -1028,7 +1030,7 @@ Hi_VS2PS_GroundShadow Hi_VS_GroundShadow(Shared_APP2VS_Default indata)
 vec4 Hi_PS_GroundShadow(Hi_VS2PS_GroundShadow indata) : COLOR
 {
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
-	return vec4(lightmap.z * vGIColor.rgb, OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y));
+	return vec4(lightmap.z * vGIColor.rgb, OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip));
 }
 #endif
 

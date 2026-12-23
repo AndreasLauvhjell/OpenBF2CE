@@ -249,7 +249,7 @@ float4 PShader(
 	float3 terrainLightMap = tex2D(terrainLightmap, indata.Tex2);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #if OBF2_REALISM
-	terrainLightMap.y = OBF2_GrassSun(indata.OBF2WPos.xz, terrainLightMap.y);                 // switch groundShadows
+	terrainLightMap.y = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainLightMap.y, 1.0);      // switches groundShadows, sunMap
 #endif
 	terrainLightMap.y *= OBF2_CloudShade(indata.OBF2WPos);
 #endif
@@ -398,7 +398,7 @@ float4 PShader_Simple(
 	{
 		float4 terrainShadow = getShadowFactor(ShadowMapSampler, indata.TexShadow, 1);
 #if OBF2_REALISM && OBF2_SM5
-		terrainShadow = OBF2_GrassSun(indata.OBF2WPos.xz, terrainShadow.x);                       // switch groundShadows
+		terrainShadow = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainShadow.x, 0.0);      // switches groundShadows, sunMap
 #endif
 
 		float3 light = indata.SunLight * terrainShadow;

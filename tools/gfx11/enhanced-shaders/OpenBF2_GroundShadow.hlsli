@@ -5,6 +5,7 @@
 //   OBF2GroundShadow      [0] = lowest x, lowest z, 1 / width and 1 / depth of the map in metres    [1] = texels in x and in z, 1 when there is a map
 #ifndef OBF2_GROUNDSHADOW_HLSLI
 #define OBF2_GROUNDSHADOW_HLSLI
+#include "shaders/OpenBF2_SunMap.hlsli"
 
 float4 OBF2GroundShadow[2];
 texture OBF2GroundShadowMap;
@@ -43,21 +44,26 @@ float OBF2_GroundShadowAt(float2 place, out float there)
 }
 
 // The ground. `baked` = green of the light map of the game: sun x slope of the ground, with the shadows in it. The slope is kept, only the shadows are made anew. Where the light map is dark, the
-// slope comes from the normal of the ground. toSun = direction to the sun.
-float OBF2_GroundSun(float2 place, float3 normal, float3 toSun, float baked)
+// slope comes from the normal of the ground. toSun = direction to the sun, clip = the interpolated clip position. The sun map (switch sunMap) comes on top.
+float OBF2_GroundSun(float2 place, float3 normal, float3 toSun, float baked, float4 clip)
 {
 	float there;
 	float share = OBF2_GroundShadowAt(place, there);
-	float slope = saturate(dot(normalize(normal), toSun));
+	normal = normalize(normal);
+	float slope = saturate(dot(normal, toSun));
 	float open = lerp(slope, baked, smoothstep(0.55, 0.85, baked / max(slope, 0.05)));
-	return there > 0.0 ? saturate(open * share) : baked;
+	float sun = there > 0.0 ? saturate(open * share) : baked;
+	if (!OBF2_SunMapOn()) return sun;
+	float full = max(max(slope, sun), 0.05);
+	return full * OBF2_SunMapOver(sun / full, OBF2_SunMapWorld(clip), normal);
 }
 
-// Grass has no slope of its own: it only gets darker where the ground does.
-float OBF2_GrassSun(float2 place, float baked)
+// Grass has no slope of its own: it only gets darker where the ground does. world = the place on the blade, so its top can stand in the sun while its foot is in the shade.
+// lift = 1: `baked` comes from the light map, 0: from the moving shadows.
+float OBF2_GrassSun(float3 world, float3 toSun, float baked, float lift)
 {
 	float there;
-	float share = OBF2_GroundShadowAt(place, there);
-	return min(baked, share);
+	float share = OBF2_GroundShadowAt(world.xz, there);
+	return OBF2_SunMapThing(min(baked, share), world, world, lift * saturate(toSun.y) * smoothstep(0.04, 0.35, baked));
 }
 #endif

@@ -4,6 +4,7 @@
 #include "PimpedShaderRedirect.h"
 #include "WaterWind.h"
 #include "PimpedRealLight.h"
+#include "PimpedSunMap.h"
 #include "EffectFlashLights.h"   // effectPlantPushes
 #include "../RendDX9/RendDX9Base.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -40,12 +41,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotCount };   // 0, 1, 6, 8, 16, 21 and 24 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotCount };   // 0, 1, 6, 8, 16, 21, 24 and 26 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the pimped shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -76,6 +77,8 @@ struct Values
     IDirect3DBaseTexture9* bounceAtlas = 0;     // borrowed from PimpedRealLight.cpp, which changes it only here, in fillValues
     float groundShadow[8] = {};                 // all zero = the ground has the baked shadows of the game (OpenBF2_GroundShadow.hlsli)
     IDirect3DBaseTexture9* groundShadowMap = 0; // borrowed like bounceAtlas
+    float sunMap[kSunMapFloats] = {};           // all zero = no picture of the still world seen from the sun (OpenBF2_SunMap.hlsli)
+    IDirect3DBaseTexture9* sunMapTexture = 0;   // borrowed from PimpedSunMap.cpp, which lets it go only in fillValues
     unsigned serial = 1;
     unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
 };
@@ -90,7 +93,8 @@ const Field kFields[] = {
     OBF2_FLOATS(SlotWind, wind), OBF2_FLOATS(SlotWindPush, push), OBF2_FLOATS(SlotWindPushState, pushState), OBF2_FLOATS(SlotSurface, surface), OBF2_FLOATS(SlotParallax, parallax),
     OBF2_FLOATS(SlotSoftShadow, softShadow), OBF2_FLOATS(SlotRealLight, realLight), OBF2_FLOATS(SlotFogLight, fogLight), OBF2_FLOATS(SlotSwitchState, switches), OBF2_FLOATS(SlotWaterMirror, water),
     OBF2_MAP(SlotWaterSource, waterSource), OBF2_FLOATS(SlotGroundSky, groundSky), OBF2_FLOATS(SlotBouncePlace, bounce), OBF2_MAP(SlotBounceAtlas, bounceAtlas),
-    OBF2_FLOATS(SlotGroundShadow, groundShadow), OBF2_MAP(SlotGroundShadowMap, groundShadowMap) };
+    OBF2_FLOATS(SlotGroundShadow, groundShadow), OBF2_MAP(SlotGroundShadowMap, groundShadowMap),
+    OBF2_MAP(SlotSunMapTexture, sunMapTexture), OBF2_FLOATS(SlotSunMap, sunMap) };
 #undef OBF2_FLOATS
 #undef OBF2_MAP
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
@@ -378,6 +382,11 @@ void fillValues(Values& v, unsigned width, unsigned height)
     {
         v.groundShadowMap = map->baseTexture;
         if (!viewRows(v)) v.groundShadow[7] = 1.0f;          // no place for things that stand on the ground (OpenBF2_ThingShade.hlsli)
+    }
+    if (const dx9rend::EngineTexture* const map = pimpedSunMap(v.sunMap))                                                        // OpenBF2_SunMap.hlsli
+    {
+        if (viewRows(v)) v.sunMapTexture = map->baseTexture;
+        else std::memset(v.sunMap, 0, sizeof(v.sunMap));     // no place for a pixel: no shadow from the picture
     }
     if (dx9rend::pimpedFogOwnsGlow())                        // openbf2_waterbase_pimped.fx: only when the fog pass draws too, or water and land get different fog
         pimpedRealFog(v.fogLight);

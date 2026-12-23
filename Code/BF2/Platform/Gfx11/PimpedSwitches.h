@@ -3,7 +3,7 @@
 // Live: console `openbf2.gfx.pimped.<name> 0|1` (hook in RendDX9/RendererConsole.cpp). At startup: environment
 // BF2_GFX_PIMPED_<NAME>=1 (names in upper case: MANYLIGHTS, SHADOWTERRAIN, SHADOWOVERGROWTH, SHADOWUNDERGROWTH, SM6, HDR,
 // DOF, SOFTPARTICLES, SSAO, WATER, WATERFRESNEL, WATERGLITTER, WATERDEPTHCOLOR, HEATHAZE, HEATHAZEBARREL, POSTPOLISH, EFFECTLIGHTS, LIGHTFALLOFF, BLOOM,
-// SHOCKWAVE, MIRROR, GLARE, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS, WATERMIRROR, REALLIGHT, BOUNCELIGHT, EXPOSURE, FLOATSCENE, TIMING). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
+// SHOCKWAVE, MIRROR, GLARE, CLOUDSHADE, SUNHAZE, VOLUMETRICFOG, WIND, SURFACE, PARALLAX, SOFTSHADOWS, WATERMIRROR, REALLIGHT, BOUNCELIGHT, EXPOSURE, FLOATSCENE, SUNMAP, TIMING). Header only, so the DLL that includes it owns the one table (all users are in RendDX9).
 #pragma once
 #include <atomic>
 #include <cstdlib>
@@ -60,6 +60,8 @@ struct Switches {
     std::atomic<float> crownShade{1.0f};   // ... 0..1: leaves inside and under the crown of a tree are darker than those on the outside
     std::atomic<int> skyDirection{0};      // the sky is not the same on all sides: brighter round the sun, whiter low down (only with realLight 1)
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zip "2026 realistic")
+    std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zip "2026 realistic")
+    std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
@@ -137,6 +139,8 @@ inline Switches::Switches() {
     crownShade = envFloat("BF2_GFX_PIMPED_CROWNSHADE", 1.0f);
     glare = envFlag("BF2_GFX_PIMPED_GLARE");
     glareStrength = envFloat("BF2_GFX_PIMPED_GLARESTRENGTH", 1.0f);
+    sunMap = envFlag("BF2_GFX_PIMPED_SUNMAP");
+    sunMapSize = envInt("BF2_GFX_PIMPED_SUNMAPSIZE", 4096);
     bounceLight = envFlag("BF2_GFX_PIMPED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_PIMPED_BOUNCELIGHTSTRENGTH", 1.0f);
     grassShade = envInt("BF2_GFX_PIMPED_GRASSSHADE", 1);

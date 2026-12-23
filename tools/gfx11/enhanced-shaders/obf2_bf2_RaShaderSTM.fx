@@ -49,6 +49,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #define OBF2_REALLIGHT_WALL 1
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_SunMap.hlsli"
 float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/PimpedTextures.cpp)
 static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif
@@ -671,6 +672,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 		// directional light + lightmap etc	
 		vec3 lightmap = getLightmap(indata);
 #if OBF2_REALISM && OBF2_SM5
+		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip));      // switch sunMap
 		scalar obf2Baked = lightmap.g;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -776,6 +778,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 		
 		vec3 lightmap = getLightmap(indata);
 #if OBF2_REALISM && OBF2_SM5
+		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip));      // switch sunMap
 		scalar obf2Baked = lightmap.g;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5

@@ -175,7 +175,7 @@ bool pimpedCrownPacked()                                                        
 bool pimpedThingShadeOn()                                                                                                                                                       // PimpedStand.h
 {
     const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-    return (on.realLight.load(std::memory_order_relaxed) != 0 || on.groundShadows.load(std::memory_order_relaxed) != 0) && pimpedTierRealism() != 0;
+    return (on.realLight.load(std::memory_order_relaxed) != 0 || on.groundShadows.load(std::memory_order_relaxed) != 0 || on.sunMap.load(std::memory_order_relaxed) != 0) && pimpedTierRealism() != 0;
 }
 
 bool pimpedRealSurfaces(float (&out)[kRealSurfaceFloats])

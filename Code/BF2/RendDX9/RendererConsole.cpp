@@ -1388,6 +1388,10 @@ float getGfx_realLightContrast() { return ::bf2gfx11::pimped::get().realLightCon
 void setGfx_realLightContrast(float v) { ::bf2gfx11::pimped::get().realLightContrast.store(v > 1.0f ? (v < 2.5f ? v : 2.5f) : 1.0f); }
 float getGfx_crownShade() { return ::bf2gfx11::pimped::get().crownShade.load(); }
 void setGfx_crownShade(float v) { ::bf2gfx11::pimped::get().crownShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_sunMap() { return ::bf2gfx11::pimped::get().sunMap.load() != 0; }
+void setGfx_sunMap(bool v) { ::bf2gfx11::pimped::get().sunMap.store(v ? 1 : 0); }
+int getGfx_sunMapSize() { return ::bf2gfx11::pimped::get().sunMapSize.load(); }
+void setGfx_sunMapSize(int v) { ::bf2gfx11::pimped::get().sunMapSize.store(v < 2048 ? 2048 : (v > 8192 ? 8192 : v)); }
 bool getGfx_bounceLight() { return ::bf2gfx11::pimped::get().bounceLight.load() != 0; }
 void setGfx_bounceLight(bool v) { ::bf2gfx11::pimped::get().bounceLight.store(v ? 1 : 0); }
 float getGfx_bounceLightStrength() { return ::bf2gfx11::pimped::get().bounceLightStrength.load(); }
@@ -1467,6 +1471,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.groundShadows", bool, true, getGfx_gro
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLightStrength", float, true, getGfx_realLightStrength(), setGfx_realLightStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.realLightContrast", float, true, getGfx_realLightContrast(), setGfx_realLightContrast, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.crownShade", float, true, getGfx_crownShade(), setGfx_crownShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunMap", bool, true, getGfx_sunMap(), setGfx_sunMap, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.sunMapSize", int, true, getGfx_sunMapSize(), setGfx_sunMapSize, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLight", bool, true, getGfx_bounceLight(), setGfx_bounceLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLightStrength", float, true, getGfx_bounceLightStrength(), setGfx_bounceLightStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.grassShade", int, true, getGfx_grassShade(), setGfx_grassShade, kRendererConsoleTag)

@@ -121,6 +121,7 @@
 #include "../Core/Mt/MtSwitches.h"
 #include "../Core/PerfCache.h"
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-pimped
+#include "../Geom/PimpedSunMap.h"           // [CHOSEN, not recovered] dx12-pimped
 
 namespace dice {
 namespace hfe {
@@ -1341,6 +1342,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 {
     Renderer* const self = rendererFromRenderPathListener(listener);
     dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped: the reference below must be the device's own depth buffer
+    geom::pimpedSunMapRelease();
     dx9rend::pimpedTimingRelease();
     self->m_currentRenderPath = path;                                      // +0x544
 
@@ -1359,6 +1361,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
     dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
+    geom::pimpedSunMapRelease();
     dx9rend::pimpedTimingRelease();
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
@@ -1458,6 +1461,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
     dx9rend::pimpedSceneDepthRelease();                                    // dx12-pimped
+    geom::pimpedSunMapRelease();
     dx9rend::pimpedTimingRelease();
     releaseRendererPathResources(renderer);
 }
@@ -2693,6 +2697,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         {
             geom::g_LightManager->update(time);
             geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-pimped: this frame's visible lights and camera
+            geom::pimpedSunMapFrame();
         }
         if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
         {
@@ -2796,6 +2801,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
                 playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
+            geom::pimpedSunMapDraw();                        // dx12-pimped: openbf2.gfx.pimped.sunMap
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
@@ -3763,6 +3769,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             {
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
+                geom::pimpedSunMapFrame();
             }
         }
         else if (ringUpdateOn)
@@ -3775,6 +3782,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             {
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-pimped
+                geom::pimpedSunMapFrame();
             }
             if (geom::g_DecalManager)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);

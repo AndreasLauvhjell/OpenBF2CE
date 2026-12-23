@@ -21,10 +21,10 @@ float obf2ThingShadowAt(float2 place)
 // Share of the sun at this pixel, without the shadow that the thing throws on itself. stock = the same from the original game. ground = Lights[0].pos, clip = the interpolated clip position.
 float OBF2_ThingSun(float4 clip, float3 ground, float stock)
 {
-	if (OBF2GroundShadow[1].z <= 0.0 && OBF2RealLight[0].w <= 0.0) return stock;
-	float3 place = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw) + OBF2ClipToWorld[0].w, dot(OBF2ClipToWorld[1].xyz, clip.xyw) + OBF2ClipToWorld[1].w, dot(OBF2ClipToWorld[2].xyz, clip.xyw) + OBF2ClipToWorld[2].w);
+	if (OBF2GroundShadow[1].z <= 0.0 && OBF2RealLight[0].w <= 0.0 && !OBF2_SunMapOn()) return stock;
+	float3 place = OBF2_SunMapWorld(clip);
 	float above = place.y - ground.y - dot(ground.xz, place.xz);
-	if (above > 1.0e5) return stock;                                                            // it stands on an object
+	if (above > 1.0e5) return OBF2_SunMapThing(stock, place, place, 1.0);                        // it stands on an object
 	float share = lerp(stock, 1.0, smoothstep(12.0, 30.0, above));                              // a helicopter in the air has the sun, also over a forest
 	float near = OBF2GroundShadow[1].w > 0.0 ? 0.0 : OBF2GroundShadow[1].z * saturate(2.0 - above / 3.0);     // the map holds the ground: good for things up to 3 m, not used above 6 m
 	[branch] if (near > 0.0)
@@ -37,6 +37,7 @@ float OBF2_ThingSun(float4 clip, float3 ground, float stock)
 		[branch] if (lit < 0.99) lit = max(lit, obf2ThingShadowAt(place.xz));
 		share = lerp(share, lit, near);
 	}
-	return share;
+	// The sun map (switch sunMap) knows the shadows of houses at each height. A dark value from the ground under the thing does not count then, when a house gave it.
+	return OBF2_SunMapThing(share, place, float3(place.x, place.y - clamp(above, 0.0, 30.0), place.z), 1.0);
 }
 #endif
