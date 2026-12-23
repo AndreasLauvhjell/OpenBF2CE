@@ -66,7 +66,7 @@ float4 blendIndices : BLENDINDICES
 	return Out;
 }
 
-float4 PixelShader(VS_OUTPUT VsOut) : COLOR
+float4 PixelShaderMain(VS_OUTPUT VsOut) : COLOR
 {
 	return tex2D(DiffuseMapSampler, VsOut.Tex) * float4(1,0,1,1);
 };
@@ -88,7 +88,7 @@ technique defaultTechnique
 	pass P0
 	{
 		vertexShader	= compile vs_1_1 basicVertexShader();
-		pixelShader		= compile ps_1_3 PixelShader();
+		pixelShader		= compile ps_1_3 PixelShaderMain();
 
 #ifdef ENABLE_WIREFRAME
 		FillMode		= WireFrame;

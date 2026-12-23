@@ -28,6 +28,7 @@ if args.stock:
     for name in STOCK:
         if name.lower() not in have: print('not in this game', name); continue
         text = open(os.path.join(args.stock, have[name.lower()]), encoding='latin-1', newline='').read()
+        text = re.sub(r'\bPixelShader(\s*\()', r'PixelShaderMain\1', text)      # PixelShader is a type in shader model 5: the pass of RaShader1Dif1BoneSkinned could not be linked
         nl = '\r\n' if '\r\n' in text else '\n'
         head = ['// bf2ce-enhanced override of %s (%s): only the fog is changed (add-radial-fog.py --stock).' % (name, args.game),
                 '#define OBF2_KEEP_PS1 1   // see OpenBF2_Strength.fxh', '#include "shaders/RaDefines.fx"', '#include "shaders/OpenBF2_Tier.fxh"', '']
