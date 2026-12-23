@@ -14,6 +14,13 @@ int OBF2_Active_bf2_Decals = OBF2_TIER;   // proof marker, read by the renderer 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #endif
+#if OBF2_REALISM && OBF2_SM5
+#define OBF2_REALLIGHT_WALL 1
+#include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_GroundShadow.hlsli"
+#include "shaders/OpenBF2_LateFog.hlsli"
+#endif
 //#include "shaders/datatypes.fx"
 
 // UNIFORM INPUTS
@@ -59,6 +66,12 @@ struct OUT_vsDecal {
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	vec4 OBF2Clip		: TEXCOORD3;
 #endif
+#if OBF2_REALISM && OBF2_SM5
+	float4 OBF2Place	: TEXCOORD4;	// place in the world, w = shadow of the clouds
+	float4 OBF2Side		: TEXCOORD5;	// the direction that the mark looks to, w = sky and sun that reach it (Geom/PimpedDecalLight.h), + 256 when it lies on the ground
+	float4 OBF2Fog		: TEXCOORD6;	// OBF2_LateFogAt
+	float OBF2Dust		: TEXCOORD7;
+#endif
 	vec4 Alpha		: COLOR0;
 	
 	scalar Fog		: FOG;
@@ -90,14 +103,58 @@ OUT_vsDecal vsDecal(appdata input)
 	Out.Texture0 = input.TexCoordsInstanceIndexAndAlpha.xy;
 	
 	Out.Fog = calcFog(Out.HPos.w); 	 
+#if OBF2_REALISM && OBF2_SM5
+	// A mark on the ground has no object, so its matrix changes nothing.
+	mat4x3 obf2Owner = instanceTransformations[index];
+	bool obf2Ground = obf2Owner[0].x > 0.9999 && obf2Owner[1].y > 0.9999 && dot(abs(obf2Owner[3]), 1.0) < 0.001;
+	Out.OBF2Place = float4(Pos, OBF2_CloudShade(Pos));
+	Out.OBF2Side = float4(worldNorm, floor(input.Color.a * 255.0 + 0.5) + (obf2Ground ? 256.0 : 0.0));
+	Out.OBF2Fog = OBF2_LateFogAt(Pos - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), -sunDirection.xyz, Out.Fog, Out.OBF2Dust);
+	Out.Fog = OBF2_LateFogFixed(Out.Fog);
+#endif
 
 	return Out;
 }
+
+#if OBF2_REALISM && OBF2_SM5
+// Switch realLight: the light of the wall or the ground under the mark. The original game gives every mark the light of an open place, so a bullet hole shines in a dark room and in the shade of a house.
+float3 obf2DecalLight(OUT_vsDecal i, float3 stock)
+{
+	float3 place = i.OBF2Place.xyz, n = i.OBF2Side.xyz * rsqrt(max(dot(i.OBF2Side.xyz, i.OBF2Side.xyz), 1e-6));
+	float3 span = OBF2_SunMapSpan(place);
+	float there;
+	float onGround = OBF2_GroundShadowAt(place.xz, there);
+	if (OBF2RealLight[0].w <= 0.0) return stock;
+
+	float code = floor(i.OBF2Side.w + 0.5);
+	bool ground = code > 255.5;
+	if (ground) code -= 256.0;
+	float open = 1.0, houses = 1.0, hills = 1.0;
+	if (code < 254.5)              // 255 = not known
+	{
+		float rays = floor(code / 16.0);
+		open = (code - 16.0 * rays) / 15.0;
+		hills = rays > 4.5 ? 1.0 : 0.0;
+		houses = saturate((rays - 5.0 * hills) / 4.0);
+	}
+	if (ground && there > 0.0) houses = onGround;                      // switch groundShadows
+	else houses = lerp(houses, 1.0, max(obf2SunMapKnown(place, 0), obf2SunMapKnown(place, OBF2_SUNMAP_WIDE)));      // switch sunMap: the picture knows the edge of the shadow
+	float share = OBF2_SunMapOver(hills * houses, place, n, span);
+
+	float3 toCam = float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) - place;
+	obf2Around = OBF2_BounceMap(place, n, toCam * rsqrt(max(dot(toCam, toCam), 1e-6)));
+	float face = saturate(dot(n, -sunDirection.xyz)), lift = OBF2RealLight[2].x;
+	return OBF2_RealWall(stock, face * share * i.OBF2Place.w, lift + (1.0 - lift) * open, n, ambientColor.rgb + sunColor.rgb * OBF2RealLight[1].w, face);
+}
+#endif
 
 vec4 psDecal(	OUT_vsDecal indata) : COLOR
 {
 	//return 1;
 	vec3 lighting =  ambientColor + indata.Diffuse;
+#if OBF2_REALISM && OBF2_SM5
+	lighting = obf2DecalLight(indata, lighting);
+#endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	lighting += OBF2_ManyLights(indata.OBF2Clip);
 #endif
@@ -105,6 +162,9 @@ vec4 psDecal(	OUT_vsDecal indata) : COLOR
 	
 	outColor.rgb *= indata.Color * lighting;
 	outColor.a *= indata.Alpha;
+#if OBF2_REALISM && OBF2_SM5
+	outColor.rgb = OBF2_LateFog(outColor.rgb, indata.OBF2Fog, indata.OBF2Dust);      // switch volumetricFog
+#endif
 	
 	
 	return outColor;

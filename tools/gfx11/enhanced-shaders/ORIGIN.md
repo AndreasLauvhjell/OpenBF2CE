@@ -43,7 +43,7 @@ The original text belongs to DICE / Electronic Arts. Only our changes are ours. 
 
 | File | Original | Original lines | Added | Removed | Other origin |
 | --- | --- | --- | --- | --- | --- |
-| `obf2_bf2_Decals.fx` | bf2 `Decals.fx` | 230 | 28 | 0 | |
+| `obf2_bf2_Decals.fx` | bf2 `Decals.fx` | 230 | 88 | 0 | |
 | `obf2_bf2_MeshParticleMesh.fx` | bf2 `MeshParticleMesh.fx` | 162 | 23 | 0 | |
 | `obf2_bf2_NonScreenAlignedParticles.fx` | bf2 `NonScreenAlignedParticles.fx` | 294 | 35 | 3 | |
 | `obf2_bf2_Particles.fx` | bf2 `Particles.fx` | 357 | 72 | 8 | |
