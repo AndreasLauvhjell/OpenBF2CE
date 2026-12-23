@@ -374,6 +374,7 @@ set SOURCES3=^
  "%BF2%\Geom\PimpedSurface.cpp" ^
  "%BF2%\Geom\PimpedRealLight.cpp" ^
  "%BF2%\Geom\PimpedSunMap.cpp" ^
+ "%BF2%\Geom\PimpedDepthLift.cpp" ^
  "%BF2%\Geom\PimpedWaterDefines.cpp" ^
  "%BF2%\Geom\Overgrowth\OvergrowthShadowReceiver.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^

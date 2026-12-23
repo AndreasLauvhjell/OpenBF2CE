@@ -195,7 +195,7 @@ void GroundLayerParameter::setValue(const void* data, unsigned int count)
 
 void pimpedBindHeightMap(RaMaterialParameters& material)
 {
-    for (float& v : material.heightParams.value) v = 0.0f;      // the flag: without it the shader never reads the texture
+    for (int i = 0; i < 3; ++i) material.heightParams.value[i] = 0.0f;      // [2] is the flag: without it the shader never reads the texture. [3] belongs to PimpedDepthLift.cpp
     dx9rend::EngineTexture* const normals = static_cast<dx9rend::EngineTexture*>(material.normalMap.value);
     if (!normals || !pimpedRaOverridesMounted()) return;
     float ratio = 0.0f;

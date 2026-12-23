@@ -31,6 +31,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | own code from the published method of soft shadows (R. Fernando, "Percentage-Closer Soft Shadows", 2005) |
 | `OpenBF2_GroundShadow.hlsli`, `OpenBF2_ThingShade.hlsli`, `pack-ground-shadow.py` | own code; the filter is the well known Catmull-Rom spline |
 | `OpenBF2_Crown.hlsli` | own code; light through a medium of leaves (Beer-Lambert law), the sky part fitted to our own calculation |
+| `OpenBF2_DepthLift.hlsli`, `gen-depthlift.py` | own code; the list of parts is our own study of the meshes (names and numbers) |
 | `openbf2_dof.fx` | own code after the thin lens formula |
 | `openbf2_hdr.fx`, `OpenBF2_PostFx.hlsli` (drafts) | own code; the tone curve is F4; `openbf2_hdr.fx` uses F2 |
 

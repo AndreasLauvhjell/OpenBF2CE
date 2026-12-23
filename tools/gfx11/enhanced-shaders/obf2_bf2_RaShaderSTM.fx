@@ -44,6 +44,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #include "shaders/OpenBF2_Mirror.hlsli"
 #include "shaders/OpenBF2_Surface.hlsli"
 #include "shaders/OpenBF2_Parallax.hlsli"
+#include "shaders/OpenBF2_DepthLift.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
@@ -183,6 +184,9 @@ vsStaticMesh(VS_IN indata)
  	Out.Pos	= mul(unpackedPos, WorldViewProjection);
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	Out.OBF2Clip = Out.Pos;
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w);    // OpenBF2_DepthLift.hlsli
 #endif
 	vec3 unpackedNormal = indata.Normal * NormalUnpack.x + NormalUnpack.y;
 	#if _POINTLIGHT_

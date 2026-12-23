@@ -31,6 +31,7 @@
 #include <string.h>
 #include <math.h>                        // loadOccluders' normalize (sub_100777A0)
 #include "StaticShaderCache.h"           // [CHOSEN, not recovered]
+#include "PimpedDepthLift.h"             // [CHOSEN, not recovered]
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
 #endif
@@ -1543,6 +1544,9 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
                 ShaderMaterial* shader =
                     staticMeshStateManagerCreateMaterial(m_path, stream, m_version, this);
                 material->m_shaderMaterial = shader;
+                // [CHOSEN, not recovered] openbf2.gfx.pimped.depthLift: here the LOD and the material still have the numbers of the file.
+                staticMeshMaterialParameters(material).heightParams.value[3] =
+                    pimpedDepthLayers(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex);
 
                 if (!m_skippingLods)
                 {

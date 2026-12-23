@@ -1404,6 +1404,8 @@ bool getGfx_glare() { return ::bf2gfx11::pimped::get().glare.load() != 0; }
 void setGfx_glare(bool v) { ::bf2gfx11::pimped::get().glare.store(v ? 1 : 0); }
 float getGfx_glareStrength() { return ::bf2gfx11::pimped::get().glareStrength.load(); }
 void setGfx_glareStrength(float v) { ::bf2gfx11::pimped::get().glareStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_depthLift() { return ::bf2gfx11::pimped::get().depthLift.load() != 0; }
+void setGfx_depthLift(bool v) { ::bf2gfx11::pimped::get().depthLift.store(v ? 1 : 0); }
 bool getGfx_timing() { return ::bf2gfx11::pimped::get().timing.load() != 0; }
 void setGfx_timing(bool v) { ::bf2gfx11::pimped::get().timing.store(v ? 1 : 0); }
 bool getGfx_temporalAA() { return ::bf2gfx11::pimped::get().temporalAA.load() != 0; }
@@ -1483,6 +1485,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposureStrength", float, true, getGfx
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glare", bool, true, getGfx_glare(), setGfx_glare, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.glareStrength", float, true, getGfx_glareStrength(), setGfx_glareStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.depthLift", bool, true, getGfx_depthLift(), setGfx_depthLift, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.timing", bool, true, getGfx_timing(), setGfx_timing, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.temporalScale", float, true, getGfx_temporalScale(), setGfx_temporalScale, kRendererConsoleTag)

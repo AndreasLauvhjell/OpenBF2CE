@@ -6,6 +6,7 @@ int OBF2_Active_xpack_RaShaderSTM = OBF2_TIER;   // proof marker, read by the re
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_Surface.hlsli"
+#include "shaders/OpenBF2_DepthLift.hlsli"
 static OBF2Surface obf2Surf = (OBF2Surface)0;     // no roughness and metal here yet: the highlight as before
 #endif
 #include "mods/xpack/shaders/RaShaderSTMCommon.fx"
@@ -349,6 +350,9 @@ vsStaticMesh(VS_IN indata, uniform int pointSun = 0)
 	vec3 unpackedNormal = vsIn_Normal( indata );
 
 	Out.Pos	= mul(unpackedPos, WorldViewProjection);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w);    // OpenBF2_DepthLift.hlsli
+#endif
 	  
 	#if _POINTLIGHT_
 		vsStaticMesh_PointLight( indata, unpackedPos, unpackedNormal, Out );
@@ -425,6 +429,9 @@ vsStaticMesh_AccumBuffer(VS_IN indata, uniform int pointSun)
 	vec3 unpackedNormal = vsIn_Normal( indata );
 
 	Out.Pos	= mul(unpackedPos, WorldViewProjection);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w);    // OpenBF2_DepthLift.hlsli
+#endif
 	  
 	#if _POINTLIGHT_
 		vsStaticMesh_PointLight( indata, unpackedPos, unpackedNormal, Out );
