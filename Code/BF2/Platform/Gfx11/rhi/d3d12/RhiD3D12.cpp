@@ -365,7 +365,11 @@ public:
     // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1 (off by default), see Device::recordAhead in Rhi.h.
     bool recordsAhead() const override { return aheadOn_; }
     std::shared_ptr<RecordedList> recordAhead(const CommandList& list, uint64_t frame) override;
-    bool submitRecorded(RecordedList& recorded, uint64_t frame) override;
+    bool submitRecorded(RecordedList& recorded, uint64_t frame) override { return submitRecordedImpl(recorded, frame, false); }
+    bool submitRecordedMerge(RecordedList& recorded, uint64_t frame) override { return submitRecordedImpl(recorded, frame, true); }
+    void flushRecorded() override;
+    bool submitRecordedImpl(RecordedList& recorded, uint64_t frame, bool merge);
+    std::vector<ID3D12CommandList*> mergePending_;   // BF2_DX12_EXECMERGE: recorded native lists collected for one ExecuteCommandLists (submit thread only)
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
@@ -2839,11 +2843,24 @@ bool D3D12Device::frameSlotReady(uint64_t frame)
     return true;
 }
 
-bool D3D12Device::submitRecorded(RecordedList& recorded, uint64_t frame)
+void D3D12Device::flushRecorded()
+{
+    if (mergePending_.empty()) return;
+    queue_->ExecuteCommandLists(static_cast<UINT>(mergePending_.size()), mergePending_.data());
+    signal();   // one signal for all of them: the fence number that submitRecordedImpl handed out (signalled_ + 1) is this one
+    mergePending_.clear();
+}
+
+bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, bool merge)
 {
     AheadList& a = static_cast<AheadList&>(recorded);
     if (!aheadOn_ || !a.recorder || frameNumber_.load() != frame) return false;
     Frame* const current = &frames_[frameNumber_ % FramesInFlight];
+    if (!mergePending_.empty()) {   // what the open list or the initial data below would send goes AFTER the collected lists: send those first
+        bool later = open_;
+        if (!later) { std::lock_guard<std::mutex> lock(pendingLock_); later = !pending_.empty(); }
+        if (later) flushRecorded();
+    }
     execute();   // what the open list holds goes first
     {   // the initial data of static buffers goes first too (as in recordParallel)
         std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
@@ -2874,9 +2891,15 @@ bool D3D12Device::submitRecorded(RecordedList& recorded, uint64_t frame)
             b.current = u.next;
         }
     }
-    ID3D12CommandList* lists[] = { a.recorder->list.Get() };
-    queue_->ExecuteCommandLists(1, lists);
-    signal();
+    if (merge) {
+        mergePending_.push_back(a.recorder->list.Get());
+        if (mergePending_.size() >= 8) flushRecorded();   // the cap
+    } else {
+        flushRecorded();
+        ID3D12CommandList* lists[] = { a.recorder->list.Get() };
+        queue_->ExecuteCommandLists(1, lists);
+        signal();
+    }
     current->retained.insert(current->retained.end(), a.objects.begin(), a.objects.end());
     draws_ += a.draws;
     heapsChanged_ = true;

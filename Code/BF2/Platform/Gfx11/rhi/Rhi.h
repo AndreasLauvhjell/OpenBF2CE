@@ -325,6 +325,10 @@ public:
     virtual bool recordsAhead() const { return false; }
     virtual std::shared_ptr<RecordedList> recordAhead(const CommandList& list, uint64_t frame) { (void)list; (void)frame; return nullptr; }
     virtual bool submitRecorded(RecordedList& recorded, uint64_t frame) { (void)recorded; (void)frame; return false; }
+    // [CHOSEN, not recovered] BF2_DX12_EXECMERGE=1: like submitRecorded, but the native list is only collected (at most 8); flushRecorded() sends the collected lists with ONE ExecuteCommandLists and ONE Signal.
+    // Submit thread only, under the caller's gpu mutex; the caller flushes before any other submit, before a present and at the end of its batch. Default: no merging.
+    virtual bool submitRecordedMerge(RecordedList& recorded, uint64_t frame) { return submitRecorded(recorded, frame); }
+    virtual void flushRecorded() {}
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.

@@ -1183,7 +1183,10 @@ void Device::submitMain()
 {
     // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
     // [CHOSEN, not recovered] BF2_DX12_PARALLEL_MIN: the lists are grouped by draw count in the backend, so more of them can wait in one batch (one ExecuteCommandLists)
-    const uint32_t batchMax = gpuRef_->parallelWorkers() ? (std::getenv("BF2_DX12_PARALLEL_MIN") ? 32u : 8u) : 1u;
+    // [CHOSEN, not recovered] BF2_DX12_EXECMERGE=1 (needs CTXRECORD): jobs that are ready one behind the other are taken as one batch and their recorded native lists go with ONE ExecuteCommandLists and
+    // ONE Signal (cap 8, the batch ends at a present and before a job that a recorder is working on, so the submit thread never waits for a job that is not ready).
+    const bool execMerge = std::getenv("BF2_DX12_EXECMERGE") && std::getenv("BF2_DX12_EXECMERGE")[0] == '1' && gpuRef_->recordsAhead();
+    const uint32_t batchMax = gpuRef_->parallelWorkers() ? (std::getenv("BF2_DX12_PARALLEL_MIN") ? 32u : 8u) : (execMerge ? 8u : 1u);
     for (;;) {
         std::vector<std::unique_ptr<Job>> batch;
         {
@@ -1200,7 +1203,8 @@ void Device::submitMain()
             do {
                 batch.push_back(std::move(source.front()));
                 source.pop_front();
-            } while (batch.size() < batchMax && !batch.back()->present && !source.empty() && !source.front()->pending);
+            } while (batch.size() < batchMax && !batch.back()->present && !source.empty() && !source.front()->pending
+                     && !(execMerge && source.front()->recPhase == 2));   // a piece that a recorder is in the middle of: not in this batch (the claim below would wait for it)
             submitBusy_ = true;
         }
         queueCv_.notify_all();   // room in ready_ for the translate thread
@@ -1214,7 +1218,8 @@ void Device::submitMain()
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
             std::vector<const bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
-            auto sendLists = [this, &lists] {
+            auto sendLists = [this, &lists, execMerge] {
+                if (execMerge && !lists.empty()) gpuRef_->flushRecorded();   // the collected native lists go before these
                 if (lists.size() == 1) gpuRef_->submit(*lists[0]);
                 else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
                 lists.clear();
@@ -1223,13 +1228,14 @@ void Device::submitMain()
                 if (!deferred_) { if (!j->list.empty()) lists.push_back(&j->list); continue; }
                 if (j->recorded && !j->expanded.empty()) {   // BF2_DX12_CTXRECORD: already a native list, in its place in the order
                     sendLists();
-                    if (gpuRef_->submitRecorded(*j->recorded, j->recordedFrame)) continue;
+                    if (execMerge ? gpuRef_->submitRecordedMerge(*j->recorded, j->recordedFrame) : gpuRef_->submitRecorded(*j->recorded, j->recordedFrame)) continue;
                     // the frame had moved on: the translated list goes the old way
                 }
                 if (!j->expanded.empty()) lists.push_back(&j->expanded);
                 for (auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
             }
             sendLists();
+            if (execMerge) gpuRef_->flushRecorded();   // before the present and at the end of the batch
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
             if (last.present && last.inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to present returned on the submit thread", bf2inputlat::toMs(bf2inputlat::qpcNow() - last.inputStamp), last.inputStamp, 3); }   // [TEMP] BF2_DX_INPUTLAT
