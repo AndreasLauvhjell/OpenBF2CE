@@ -2772,6 +2772,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 IDirect3DDevice9* dev = static_cast<RendDX9Base*>(g_rendererBase)->device;
                 dev->Clear(0, 0, 7, 0, 1.0f, 0);
             }
+            if (sw(1717) && g_PostProductionFrameWorkOwner
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+                pimpedJitterBegin();                     // dx12-pimped: temporalAA
 
             const DrawList* const particleLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasParticles ? g_drawFrame->lists->particles : 0;     // openbf2.mt.particleList
             if (sw(1695) && geom::g_ParticleSystemManager && !particleLists)
@@ -3071,6 +3074,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 skyDome()->drawFlare(1);
             }
+            pimpedJitterEnd();
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
@@ -3080,7 +3084,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // dx12-pimped: light depth of field, before the first person weapon.
             if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+            {
+                pimpedDrawTemporal();                    // dx12-pimped: smooth edges over time
                 pimpedDrawDepthOfField();
+            }
 
             if (m_clearDepthBeforeFirstPerson)
             {

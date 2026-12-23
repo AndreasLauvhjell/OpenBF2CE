@@ -137,6 +137,17 @@
 #define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
 #define OBF2_EXPOSURE_KNEE       0.80                                              // brightness (gamma) where bright colours start to bend towards white
 
+// Smooth edges over time (openbf2_taa.fx, switch temporalAA). Tuned on a made-up yard with leaves, wires and a running soldier against pictures with 64 samples per pixel.
+#define OBF2_TAA_FILTER          4.0                                               // how narrow the filter of the new picture is. Higher = sharper, but more flicker
+#define OBF2_TAA_SPREAD          1.00                                              // how far an old colour may lie from the colours round the pixel now. Lower = less trail, more flicker
+#define OBF2_TAA_NEW             0.12                                             // share of the new picture in a still view
+#define OBF2_TAA_NEW_MOVING      0.20                                             // ... when the view moves
+#define OBF2_TAA_NEW_WRONG       0.70                                              // ... where the old picture did not fit
+#define OBF2_TAA_WRONG           0.05                                              // difference in brightness that counts as "did not fit at all"
+#define OBF2_TAA_MOVED           0.02                                              // search for the movement of soldiers, vehicles and leaves where the old picture is off by this much brightness
+#define OBF2_TAA_SURE            0.70                                              // ... and believe the result only when it fits this much better than "nothing moved"
+#define OBF2_TAA_SHARPEN         0.80                                             // sharpness given back afterwards. No rims: the result stays within the range of its neighbours
+
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026
 #define OBF2_SKY_HALO            OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.16  )   // soft bright area around the sun (needs manyLights 1: it uses the same camera values)
 #define OBF2_SKY_SMOOTH          24.0                                              // smooths the compression squares of the sky picture (2020 and 2026): steps up to 1/24 of full brightness; higher = less smoothing

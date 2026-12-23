@@ -15,6 +15,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_bloom.fx`, `openbf2_polish.fx`, `openbf2_heathaze.fx`, `openbf2_shockwave.fx`, `openbf2_dof.fx` | passes over the finished scene |
 | `openbf2_gtao.fx`, `openbf2_sunhaze.fx`, `openbf2_fogvolume.fx` | contact shadow, warm haze and volumetric fog: passes over the scene before smoke and water |
 | `openbf2_exposure.fx` | 2026 realistic: the eye gets used to dark and bright places |
+| `openbf2_taa.fx` | 2026: smooth edges over time (leaves, wires, roofs), then the lost sharpness back |
 | `openbf2_bounce.fx` | 2026 realistic: light between surfaces, corners, short sun shadows; in place of `openbf2_gtao.fx` |
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | 2026 realistic: light of smoke, readers of the sun shadow map and the bounce light of a level |
 | `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |

@@ -13,6 +13,7 @@
 #include "../Geom/PimpedShaderRedirect.h"          // pimpedTierRealism
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "../Platform/Gfx11/PimpedJitter.h"
 #include "../Platform/Gfx11/PimpedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendMisc/IRenderView.h"
@@ -42,6 +43,8 @@ EngineTexture*     g_occlusion = 0;            // contact shadow, target of its 
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
 EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
 EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
+EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
+EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 
 bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
@@ -178,6 +181,54 @@ void releaseBounceTargets()
             textureReleaseRef(target);
 }
 
+// Temporal anti-aliasing: what the next frame must know about this one.
+struct TemporalState
+{
+    unsigned long long stage = 0;              // counts all draw stages, also those of camera screens and other small pictures
+    unsigned long long frame = 0;              // counts the main pictures that are drawn with a shift
+    unsigned long long last = 0;               // the frame that filled g_temporal[newest]
+    unsigned long long lastStage = 0;          // ... and its stage
+    unsigned int       newest = 0;
+    bool               shifted = false;        // the world of this frame is drawn with `shift`
+    float              shift[2] = { 0.0f, 0.0f };
+    float              axes[16] = {};          // the camera of `last`: rows right, up, forward, position
+    float              tangent[2] = { 1.0f, 1.0f };
+};
+TemporalState g_temporalState;
+
+void releaseTemporalTargets()
+{
+    for (EngineTexture*& target : g_temporal)
+        if (target)
+            textureReleaseRef(target);
+    if (g_movement)
+        textureReleaseRef(g_movement);
+    g_temporalState.last = 0;
+}
+
+Effect* temporalEffect()
+{
+    static OptionalEffect file;
+    return file.get("shaders/openbf2_taa.fx", "shaders/openbf2_taa");
+}
+
+void setJitter(float x, float y)
+{
+    if (IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice()))
+        device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(::bf2gfx11::pimped::kJitterState), ::bf2gfx11::pimped::packJitter(x, y));
+}
+
+float halton(unsigned int index, unsigned int base)
+{
+    float result = 0.0f, part = 1.0f;
+    for (; index; index /= base)
+    {
+        part /= static_cast<float>(base);
+        result += part * static_cast<float>(index % base);
+    }
+    return result;
+}
+
 // "2026 realistic" with the real light of sun and sky: the shader needs their values.
 bool bounceWanted(float light[12])
 {
@@ -228,7 +279,10 @@ void pimpedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::pimped::Switches& on = ::bf2gfx11::pimped::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight);
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || switchedOn(on.waterMirror) || switchedOn(on.bounceLight) || switchedOn(on.temporalAA);
+        ++g_temporalState.stage;
+        if (!switchedOn(on.temporalAA))
+            releaseTemporalTargets();
         if (!switchedOn(on.waterMirror))
             textureReleaseRef(g_water);
         if (!switchedOn(on.bounceLight))
@@ -240,6 +294,7 @@ void pimpedSceneDepthBeginFrame()
         textureReleaseRef(g_occlusion);
         releaseFogTargets();
         releaseBounceTargets();
+        releaseTemporalTargets();
         textureReleaseRef(g_water);
         g_failedWidth = g_failedHeight = 0;
         return;
@@ -252,7 +307,7 @@ void pimpedSceneDepthBeginFrame()
     {
         static bool told = false;
         if (!told)
-            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light and the water mirror are not drawn");
+            ::renddx9abi::logf("[pimped depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light, temporal anti-aliasing and the water mirror are not drawn");
         told = true;
         handBack(true);
         return;
@@ -286,6 +341,7 @@ void pimpedSceneDepthRelease()
     textureReleaseRef(g_occlusion);
     releaseFogTargets();
     releaseBounceTargets();
+    releaseTemporalTargets();
     textureReleaseRef(g_water);
     g_failedWidth = g_failedHeight = 0;
 }
@@ -602,6 +658,123 @@ IDirect3DBaseTexture9* pimpedWaterSource(float values[16])
     values[14] = static_cast<float>(g_water->height);
     values[15] = 0.0f;
     return g_water->baseTexture;
+}
+
+void pimpedJitterBegin()
+{
+    TemporalState& state = g_temporalState;
+    state.shifted = false;
+    ViewValues view;
+    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().temporalAA) || !temporalEffect() || !readView(view))
+        return;
+    ++state.frame;                                                                      // not before: a camera screen in between is no frame of this picture
+    const unsigned int step = static_cast<unsigned int>(state.frame % 8u) + 1u;         // eight places inside the pixel, spread evenly
+    state.shift[0] = halton(step, 2u) - 0.5f;
+    state.shift[1] = halton(step, 3u) - 0.5f;
+    state.shifted = true;
+    setJitter(state.shift[0], state.shift[1]);
+}
+
+void pimpedJitterEnd()
+{
+    if (g_temporalState.shifted)
+        setJitter(0.0f, 0.0f);
+}
+
+void pimpedDrawTemporal()
+{
+    static unsigned int failedWidth = 0;
+    TemporalState& state = g_temporalState;
+    if (!state.shifted)
+        return;
+    state.shifted = false;
+    Effect* const effect = temporalEffect();
+    ViewValues view;
+    if (!g_texture || !effect || !readView(view))
+        return;
+    if (g_temporal[0] && (g_temporal[0]->width != view.width || g_temporal[0]->height != view.height))
+        releaseTemporalTargets();
+    const unsigned int tilesX = (view.width + 7u) / 8u, tilesY = (view.height + 7u) / 8u;
+    if (!g_temporal[0])
+    {
+        if (failedWidth == view.width)
+            return;
+        g_movement = createTarget(tilesX, tilesY, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        for (EngineTexture*& target : g_temporal)
+            target = createTarget(view.width, view.height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_movement && g_temporal[0] && g_temporal[1];
+        failedWidth = made ? 0u : view.width;
+        ::renddx9abi::logf("[pimped depth] temporal anti-aliasing targets %ux%u %s", view.width, view.height, made ? "created" : "FAILED, the edges stay as they are");
+        if (!made)
+        {
+            releaseTemporalTargets();
+            return;
+        }
+    }
+
+    // The old place of a point: from the ray of its pixel now, the step of the camera, and the axes of the camera then.
+    const float* const now = rendererGetRenderView()->getViewMatrixPtr()->m;              // camera to world: rows right, up, forward, position
+    const float* const then = state.axes;
+    const float scale[3] = { view.params[2], view.params[3], 1.0f };
+    const float shrink[3] = { 1.0f / state.tangent[0], 1.0f / state.tangent[1], 1.0f };
+    float place[3][4];
+    const float step[3] = { now[12] - then[12], now[13] - then[13], now[14] - then[14] };
+    for (int row = 0; row < 3; ++row)
+    {
+        const float* const axis = then + 4 * row;
+        for (int column = 0; column < 3; ++column)
+            place[row][column] = scale[column] * shrink[row] * (now[4 * column] * axis[0] + now[4 * column + 1] * axis[1] + now[4 * column + 2] * axis[2]);
+        place[row][3] = shrink[row] * (step[0] * axis[0] + step[1] * axis[1] + step[2] * axis[2]);
+    }
+    // A jump of the camera (new life, other vehicle, other seat) starts again.
+    // So does a pause (menu, loading): then many stages lie between. A few small pictures between two frames are normal.
+    const bool usable = state.last != 0 && state.last + 1 == state.frame && state.stage - state.lastStage <= 8 && step[0] * step[0] + step[1] * step[1] + step[2] * step[2] < 100.0f;
+    const float viewValues[4] = { view.m22, view.m32, state.shift[0], state.shift[1] };
+    const float size[4] = { view.params[0], view.params[1], static_cast<float>(view.width), static_cast<float>(view.height) };
+    const float use[4] = { usable ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+    const float tiles[4] = { 1.0f / static_cast<float>(tilesX), 1.0f / static_cast<float>(tilesY), static_cast<float>(tilesX), static_cast<float>(tilesY) };
+    float fogRange[4], fogColor[4];
+    raShaderConstantsGetFog(fogRange, fogColor);
+
+    const PimpedTimed timed(PassTemporal);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPimpedSceneCopy();             // leaves the scene target selected
+    if (!isFullSize(scene, view))
+        return;
+    stateManagerSetDepthStencilSurface(0);                                    // the copy may have selected the depth buffer again
+    IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);         // the bracket holds a reference
+    EngineTexture* const old = g_temporal[state.newest];
+    EngineTexture* const fresh = g_temporal[state.newest ^ 1u];
+    setValue(effect, "TAAX", place[0]);
+    setValue(effect, "TAAY", place[1]);
+    setValue(effect, "TAAZ", place[2]);
+    setValue(effect, "TAAVIEW", viewValues);
+    setValue(effect, "TAASIZE", size);
+    setValue(effect, "TAAUSE", use);
+    setValue(effect, "TAATILES", tiles);
+    setValue(effect, "HAZEFOG", fogRange);
+    setValue(effect, "HAZEFOGCOLOR", fogColor);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    setValue(effect, "TEXLAYER2", old);
+    geom::lightManagerSetRenderTargetTexture(0, g_movement);
+    drawPass(effect, "OpenBF2TaaMotion");
+    setValue(effect, "TEXLAYER3", g_movement);
+    geom::lightManagerSetRenderTargetTexture(0, fresh);
+    drawPass(effect, "OpenBF2TaaResolve");
+    setValue(effect, "TEXLAYER2", 0);
+    stateManagerSetRenderTarget(0, target);
+    setValue(effect, "TEXLAYER2", fresh);
+    drawPass(effect, "OpenBF2TaaApply");
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
+        setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
+
+    state.newest ^= 1u;
+    state.last = state.frame;
+    state.lastStage = state.stage;
+    std::copy(now, now + 16, state.axes);
+    state.tangent[0] = view.params[2];
+    state.tangent[1] = view.params[3];
 }
 
 void pimpedDrawDepthOfField()

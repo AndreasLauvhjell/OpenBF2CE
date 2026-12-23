@@ -1388,6 +1388,8 @@ bool getGfx_exposure() { return ::bf2gfx11::pimped::get().exposure.load() != 0; 
 void setGfx_exposure(bool v) { ::bf2gfx11::pimped::get().exposure.store(v ? 1 : 0); }
 bool getGfx_timing() { return ::bf2gfx11::pimped::get().timing.load() != 0; }
 void setGfx_timing(bool v) { ::bf2gfx11::pimped::get().timing.store(v ? 1 : 0); }
+bool getGfx_temporalAA() { return ::bf2gfx11::pimped::get().temporalAA.load() != 0; }
+void setGfx_temporalAA(bool v) { ::bf2gfx11::pimped::get().temporalAA.store(v ? 1 : 0); }
 bool getGfx_floatScene() { return ::bf2gfx11::pimped::get().floatScene.load() != 0; }
 void setGfx_floatScene(bool v) { ::bf2gfx11::pimped::get().floatScene.store(v ? 1 : 0); }
 float getGfx_exposureStrength() { return ::bf2gfx11::pimped::get().exposureStrength.load(); }
@@ -1450,6 +1452,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.bounceLightStrength", float, true, get
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposure", bool, true, getGfx_exposure(), setGfx_exposure, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.exposureStrength", float, true, getGfx_exposureStrength(), setGfx_exposureStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.timing", bool, true, getGfx_timing(), setGfx_timing, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.pimped.floatScene", bool, true, getGfx_floatScene(), setGfx_floatScene, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)

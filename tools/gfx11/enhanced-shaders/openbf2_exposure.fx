@@ -40,7 +40,7 @@ float4 measurePS(VS_OUT i) : COLOR
 	float low = ExposureParams.z > 0.5 ? OBF2_EXPOSURE_LEAST : 1.0;                        // an 8-bit scene has lost what is above white: closing the eye would only make it grey
 	float wanted = clamp(pow(OBF2_EXPOSURE_MIDDLE / mean, OBF2_EXPOSURE_POWER), low, OBF2_EXPOSURE_MOST);
 	float last = tex2Dlod(LastSampler, float4(0.5, 0.5, 0, 0)).x;
-	if (last < 0.05 || last > 20.0) last = wanted;                                         // first picture
+	last = (last >= 0.05 && last <= 20.0) ? last : wanted;                                    // first picture
 	float now = last * pow(wanted / last, wanted > last ? ExposureParams.x : ExposureParams.y);
 	return float4(now, wanted, mean, 1.0);
 }
