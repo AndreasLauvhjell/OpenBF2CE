@@ -12,6 +12,8 @@
 #define OBF2_SKYSHINE_HLSLI
 #include "shaders/OpenBF2_StreetMirror.hlsli"
 
+static float obf2StreetSeen = 0.0;          // part of the mirrored light that comes from things of the street. The reflection map of the level (switch mirror) must not show behind them
+
 // Direction from the camera to the surface, in the world. clip = the interpolated clip position.
 float3 obf2ShineRay(float4 clip) { return normalize(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw))); }
 
@@ -28,6 +30,7 @@ float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, f
 		float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 		street = OBF2_Street(view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), normalize(view), n, rough, obf2StreetNoise(clip), 1.0);
 		street.a *= seen;
+		obf2StreetSeen = street.a;
 	}
 	float high = lerp(smoothstep(-0.7 * rough, 0.7 * rough, up), 1.0, saturate(2.0 * ny - 1.0));         // a rough wall sees sky and ground at the same time, a floor only what is above it
 	float3 sky = OBF2RealLight[1].rgb;

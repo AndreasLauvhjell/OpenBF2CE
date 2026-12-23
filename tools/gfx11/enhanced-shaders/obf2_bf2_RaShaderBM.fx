@@ -554,6 +554,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 			vec3 obf2Dir = normalize(input.Interpolated[__ENVMAPINTERPIDX].xyz);
 			scalar obf2Gloss = saturate(gloss.x);
 			vec3 obf2Mirror = OBF2_METAL_REFLECTION * sqrt(obf2Gloss) * saturate(fres) * OBF2_MIRROR(CubeMapSampler, obf2Dir, obf2Gloss);
+		#if OBF2_REALISM
+			obf2Mirror *= 1.0 - obf2StreetSeen;
+		#endif
 			diffuseCol.rgb = max(diffuseCol.rgb + obf2Mirror, 0.5 * diffuseCol.rgb);
 		}
 	#endif

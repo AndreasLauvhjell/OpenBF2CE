@@ -778,7 +778,11 @@ psStaticMesh(VS_OUT indata) : COLOR
 		#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		// Windows and metal show the surroundings as lighter and darker areas. Average zero, see OpenBF2_Mirror.hlsli.
-		FinalColor.rgb = max(FinalColor.rgb + OBF2_WallMirror(indata.OBF2Clip, gloss, saturate(1.25 * lightmap.b)), 0.5 * FinalColor.rgb);
+		vec3 obf2Mirrored = OBF2_WallMirror(indata.OBF2Clip, gloss, saturate(1.25 * lightmap.b));
+	#if OBF2_REALISM
+		obf2Mirrored *= 1.0 - obf2StreetSeen;
+	#endif
+		FinalColor.rgb = max(FinalColor.rgb + obf2Mirrored, 0.5 * FinalColor.rgb);
 #endif
 		
 	#else //if PERPIXEL
