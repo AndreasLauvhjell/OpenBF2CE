@@ -336,7 +336,9 @@ float4 applyPS(VS_OUT i) : COLOR
 	float now = lightOf(surface);
 	float sky = min(now, lightOfSky());
 	float3 after = max(sky * free + (now - sky) * sun, 0.004) + light;
-	surface *= min(pow(after / now, power), 3.0);
+	after /= now;
+	float brighter = max(obf2Bright(after), 1e-4);
+	surface *= min(pow(brighter, power) * pow(after / brighter, 1.0 / 2.2), 3.0);                 // contrast for the brightness only, as obf2Film (OpenBF2_RealLight.hlsli)
 	return float4(max(surface * clear + HazeFogColor.rgb * (1.0 - clear), 0.0), scene.a);        // light above white stays for the float scene; an 8-bit target cuts it itself
 }
 

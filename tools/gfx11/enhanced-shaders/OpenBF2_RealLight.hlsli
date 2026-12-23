@@ -55,19 +55,27 @@ float obf2BakedOpenWall(float blue) { return obf2BakedOpen(blue, OBF2RealLight[2
 
 float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
-// Light to picture: contrast of film, with a soft toe below 0.1 (there the power would run into black).
-float3 obf2Film(float3 light)
+// Light to picture: contrast of film, with a soft toe below 0.1 (there the power would run into black). For brightness only.
+float3 obf2FilmTone(float3 light)
 {
 	const float power = OBF2RealLight[2].y;
 	light = max(light, 0.0);
 	return light > 0.1 ? pow(max(light, 1e-4), power) : pow(0.1, power) * sqrt(light * 10.0);
+}
+// The contrast counts for the brightness. The colour goes into the picture as it is in the light (1/2.2, as a screen shows it). With the contrast on each colour by itself, light that comes back from
+// sunny sand had 1.5 times its colour, and shaded walls were brown (Mashtuur City, 2026-12-23).
+float3 obf2Film(float3 light)
+{
+	light = max(light, 0.0);
+	float bright = max(obf2Lum(light), 1e-4);
+	return obf2FilmTone(bright.xxx).x * pow(light / bright, 1.0 / 2.2);
 }
 
 // Ribs and joints. In the original game most of what shows a rib is the light of the sky, which comes from one side there and is about as strong as the sun. The real sky is weak beside the sun, and the
 // curve of film softens the rest, so corrugated iron in the sun had half the relief and looked flat. The normal maps were painted for the relief of the original game: where ours is weaker, take most of theirs.
 float obf2BumpGain(float stock, float light, float flatLight)
 {
-	float3 shown = obf2Film(float3(light, flatLight, 1.0));
+	float3 shown = obf2FilmTone(float3(light, flatLight, 1.0));
 	float ours = log(max(shown.x, 1e-3) / max(shown.y, 1e-3));
 	float theirs = clamp(log(max(stock, 1e-3) / max(obf2FlatStock, 1e-3)), -1.2, 0.8);
 	float weaker = saturate(2.0 * (abs(theirs) - abs(ours)) / max(abs(theirs), 1e-3));
