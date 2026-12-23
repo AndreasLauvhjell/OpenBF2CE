@@ -117,11 +117,37 @@ OUT_vsDecal vsDecal(appdata input)
 }
 
 #if OBF2_REALISM && OBF2_SM5
+// Switches realLight and parallax: a bullet hole has depth. Its picture is dark where it is deep, so the slope of the brightness turns the direction of the surface, and the light falls into the
+// hole from the right side. The light on the wall round it does not change. Only small marks: scorch and blood lie flat.
+float4 OBF2ParallaxParams;               // x = strength of the switch parallax, see OpenBF2_Parallax.hlsli
+float obf2MarkHeight(float2 uv, float2 dx, float2 dy)
+{
+	float4 c = tex2Dgrad(sampler0, uv, dx, dy);
+	return lerp(1.0, saturate(dot(c.rgb, float3(0.45, 0.9, 0.15))), c.a);
+}
+float3 obf2MarkNormal(float3 place, float3 n, float2 uv)
+{
+	float3 px = ddx(place), py = ddy(place);
+	float2 dx = ddx(uv), dy = ddy(uv);
+	float size = sqrt(dot(px, px) + dot(py, py)) / max(sqrt(dot(dx, dx) + dot(dy, dy)), 1e-6);                  // metres on a side
+	float deep = OBF2_MARK_DEPTH * saturate(OBF2ParallaxParams.x) * size * saturate(3.5 - 10.0 * size);         // whole up to 25 cm, none from 35 cm
+	[branch] if (deep <= 0.0) return n;
+	float apart = max(1.0 / 64.0, max(length(dx), length(dy)));
+	float2 slope = float2(obf2MarkHeight(uv + float2(apart, 0), dx, dy) - obf2MarkHeight(uv - float2(apart, 0), dx, dy),
+	                      obf2MarkHeight(uv + float2(0, apart), dx, dy) - obf2MarkHeight(uv - float2(0, apart), dx, dy)) * (0.5 * deep / apart);
+	// From the picture into the world (Mikkelsen, "Bump mapping unparametrized surfaces on the GPU")
+	float3 a = cross(py, n), b = cross(n, px);
+	float area = dot(px, a);
+	float3 turn = (a * dot(slope, dx) + b * dot(slope, dy)) * (area < 0.0 ? -1.0 : 1.0);
+	float3 tilted = abs(area) * n - turn;
+	return tilted * rsqrt(max(dot(tilted, tilted), 1e-20));
+}
+
 // Switch realLight: the light of the wall or the ground under the mark. The original game gives every mark the light of an open place, so a bullet hole shines in a dark room and in the shade of a house.
 float3 obf2DecalLight(OUT_vsDecal i, float3 stock)
 {
 	float3 place = i.OBF2Place.xyz, n = i.OBF2Side.xyz * rsqrt(max(dot(i.OBF2Side.xyz, i.OBF2Side.xyz), 1e-6));
-	float3 span = OBF2_SunMapSpan(place);
+	float3 span = OBF2_SunMapSpan(place), relief = obf2MarkNormal(place, n, i.Texture0);
 	float there;
 	float onGround = OBF2_GroundShadowAt(place.xz, there);
 	if (OBF2RealLight[0].w <= 0.0) return stock;
@@ -141,6 +167,7 @@ float3 obf2DecalLight(OUT_vsDecal i, float3 stock)
 	else houses = lerp(houses, 1.0, max(obf2SunMapKnown(place, 0), obf2SunMapKnown(place, OBF2_SUNMAP_WIDE)));      // switch sunMap: the picture knows the edge of the shadow
 	float share = OBF2_SunMapOver(hills * houses, place, n, span);
 
+	n = relief;
 	float3 toCam = float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) - place;
 	obf2Around = OBF2_BounceMap(place, n, toCam * rsqrt(max(dot(toCam, toCam), 1e-6)));
 	float face = saturate(dot(n, -sunDirection.xyz));
