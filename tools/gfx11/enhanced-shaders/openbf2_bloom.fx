@@ -135,5 +135,6 @@ technique OpenBF2Bloom
 		VertexShader = compile vs_2_0 bloomVS();
 		PixelShader  = compile ps_3_0 bloomPS();   // loops are unrolled; ps_3_0 (D3D9) / SM5 (DX11/12)
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
 }

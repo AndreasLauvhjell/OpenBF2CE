@@ -55,5 +55,6 @@ technique OpenBF2Shockwave
 		VertexShader = compile vs_2_0 shockVS();
 		PixelShader  = compile ps_3_0 shockPS();   // dynamic loop over the rings: ps_3_0 (D3D9) / SM5 (DX11/12)
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
 }

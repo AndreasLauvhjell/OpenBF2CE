@@ -58,5 +58,6 @@ technique OpenBF2HeatHaze
 		VertexShader = compile vs_2_0 hazeVS();
 		PixelShader  = compile ps_3_0 hazePS();   // dynamic loop over the sources: ps_3_0 (D3D9) / SM5 (DX11/12). ps_2_0 would need an unrolled loop.
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
 }

@@ -117,5 +117,6 @@ technique OpenBF2Polish
 		VertexShader = compile vs_2_0 polishVS();
 		PixelShader  = compile ps_2_0 polishPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
 }

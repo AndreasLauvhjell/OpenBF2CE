@@ -17,7 +17,7 @@ extern void* g_rendererBase;          // RendDX9Init.cpp
 namespace {
 
 typedef std::chrono::steady_clock Clock;
-const char* const kNames[PassCount] = { "contact shadow", "bounce light", "warm haze", "fog", "water source", "temporal", "depth of field", "heat haze", "shockwave", "exposure", "bloom", "polish" };
+const char* const kNames[PassCount] = { "contact shadow", "bounce light", "warm haze", "fog", "copy", "water source", "temporal", "depth of field", "heat haze", "shockwave", "exposure", "bloom", "polish" };
 constexpr int kFrames = 8;                      // the answers come one to three frames later
 constexpr int kStamps = 2 + 2 * PassCount;      // 0 = start of the frame, 1 = its end, then start and end of each pass
 

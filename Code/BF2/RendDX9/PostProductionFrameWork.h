@@ -52,6 +52,14 @@ void rendererPostResolveScene();
 // [CHOSEN, not recovered] dx12-pimped: a full-size copy of the scene target for a pass that reads the picture and writes it. Leaves the scene target selected;
 // the caller selects its own target again afterwards. Draw thread, post-processing active.
 EngineTexture* postProductionPimpedSceneCopy();
+/// dx12-pimped: a pass that reads the picture and writes ALL of it (every pixel, all four channels) needs no copy: passes that follow each other take turns between the scene
+/// target and its copy. Source returns the newest picture and selects the other texture as target, without a depth buffer. The caller draws, says Done and selects its own target
+/// again. Without Done nothing has happened. After the last pass of a group call Settle, then the newest picture is in the scene target for whatever comes next.
+EngineTexture* postProductionPassSource();
+void postProductionPassSelect();            // the target of this pass again, after a draw into another one
+void postProductionPassDone();
+bool postProductionPictureElsewhere();      // true: Settle has something to do
+void postProductionPictureSettle();
 
 bool postProductionGetGlowEnabled();
 void postProductionSetConsoleGlowEnabled(bool enabled);
