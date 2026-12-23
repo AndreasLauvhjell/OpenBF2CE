@@ -49,13 +49,14 @@ float OBF2_GroundSun(float2 place, float3 normal, float3 toSun, float baked, flo
 {
 	float there;
 	float share = OBF2_GroundShadowAt(place, there);
+	float3 world = OBF2_SunMapWorld(clip), span = OBF2_SunMapSpan(world);
 	normal = normalize(normal);
 	float slope = saturate(dot(normal, toSun));
 	float open = lerp(slope, baked, smoothstep(0.55, 0.85, baked / max(slope, 0.05)));
 	float sun = there > 0.0 ? saturate(open * share) : baked;
 	if (!OBF2_SunMapOn()) return sun;
 	float full = max(max(slope, sun), 0.05);
-	return full * OBF2_SunMapOver(sun / full, OBF2_SunMapWorld(clip), normal);
+	return full * OBF2_SunMapOver(sun / full, world, normal, span);
 }
 
 // Grass has no slope of its own: it only gets darker where the ground does. world = the place on the blade, so its top can stand in the sun while its foot is in the shade.

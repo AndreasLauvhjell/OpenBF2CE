@@ -22,6 +22,8 @@ float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #define OBF2_SUNMAP_WIDE 4                       // first index of the coarse picture in OBF2SunMap, 0 = the sharp one
 #define OBF2_SUNMAP_DISC 0.00465                 // half the width of the sun, for each metre between the thing and the place where its shadow falls
 #define OBF2_SUNMAP_WIDEST 3.5                   // texels: the softest edge
+#define OBF2_SUNMAP_LONG 3.0                     // texels: a pixel that covers more than this takes the mean along its longest side
+#define OBF2_SUNMAP_COARSE float2(0.4, 0.8)      // metres on the longest side of a pixel, where the coarse picture takes over from the sharp one
 
 float4 OBF2SunMap[8];
 texture OBF2SunMapTexture;
@@ -40,6 +42,14 @@ float3 OBF2_SunMapNormal(float4 clip)            // direction of the triangle it
 	float3 n = cross(ddx(fromCam), ddy(fromCam));
 	n *= rsqrt(max(dot(n, n), 1e-30));
 	return dot(n, fromCam) > 0.0 ? -n : n;
+}
+
+// The longest side of the patch of the surface that one pixel covers, in metres. Ground far away is seen at a flat angle: there a pixel is a strip of a metre or more, and one place in it would
+// flicker between the leaves of a shadow when the camera moves. Not inside a branch
+float3 OBF2_SunMapSpan(float3 world)
+{
+	float3 a = ddx(world), b = ddy(world);
+	return dot(a, a) > dot(b, b) ? a : b;
 }
 
 // In all functions below `m` = which picture: 0 or OBF2_SUNMAP_WIDE.
@@ -76,9 +86,26 @@ float obf2SunMapGap(float2 cell, float3 place, float2 slope, float lift, float c
 	return place.z + dot(slope, off) - obf2SunMapWay(cell, m) - lift - length(off) * OBF2SunMap[m + 3].y * cone;
 }
 
-// Share of the sun, 0..1. The edge is sharp close to the thing and gets softer with the distance from it, as in nature.
-float obf2SunMapShare(float3 place, float2 slope, float lift, int m)
+// Share of the sun at one place, from the four texels round it
+float obf2SunMapFour(float3 place, float2 slope, float lift, int m)
 {
+	float2 first = floor(place.xy - 0.5), part = place.xy - 0.5 - first;
+	float a = obf2SunMapGap(first, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0, b = obf2SunMapGap(first + float2(1, 0), place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0;
+	float c = obf2SunMapGap(first + float2(0, 1), place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0, d = obf2SunMapGap(first + float2(1, 1), place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0;
+	return lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
+}
+
+// Share of the sun, 0..1. The edge is sharp close to the thing and gets softer with the distance from it, as in nature. span = the longest side of the pixel, as `place`.
+float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m)
+{
+	float size = length(span.xy);
+	if (size > OBF2_SUNMAP_LONG)
+	{
+		int steps = int(clamp(size * 0.6 + 1.0, 3.0, 8.0));
+		float sum = 0.0;
+		[loop] for (int i = 0; i < steps; ++i) sum += obf2SunMapFour(place + span * ((float(i) + 0.5) / float(steps) - 0.5), slope, lift, m);
+		return sum / float(steps);
+	}
 	const float2 ring[8] = { float2(3, 0), float2(2, 2), float2(0, 3), float2(-2, 2), float2(-3, 0), float2(-2, -2), float2(0, -3), float2(2, -2) };
 	float2 middle = floor(place.xy);
 	float gap = 0.0, found = 0.0;
@@ -119,7 +146,7 @@ float obf2SunMapClose(float3 place, float2 slope, int m)
 // A light map holds 0.5 where the shadow has its edge. A third is enough here: the picture draws the edge.
 float obf2SunMapUnsmear(float baked) { return max(baked, smoothstep(0.04, 0.35, baked)); }
 
-float obf2SunMapSurface(float baked, float3 world, float3 n, int m)
+float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 {
 	float3 place = obf2SunMapPlace(world, m);
 	float whole = OBF2SunMap[m + 3].y / OBF2SunMap[m + 3].x;                                                      // metres from one side to the other
@@ -128,25 +155,27 @@ float obf2SunMapSurface(float baked, float3 world, float3 n, int m)
 	float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[m].xyz), dot(n, OBF2SunMap[m + 1].xyz)) * (whole * OBF2SunMap[m + 3].y / -tilt) : float2(0.0, 0.0);
 	float lift = facing < 0.0 ? 0.015 + 0.25 * length(slope) : 0.3;                                               // leaves and thin walls that are seen from their dark side
 	if (m > 0) lift += 0.1;                                                                                       // far away the game draws a simpler house than the picture has
-	float share = obf2SunMapShare(place, slope, lift, m);
+	float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 	float limit = baked;
 	[branch] if (facing < 0.0 && share > 0.0 && baked < 0.95) limit = lerp(baked, obf2SunMapUnsmear(baked), obf2SunMapClose(place, slope, m));
 	return limit * share;
 }
 
-// A surface of the still world. baked = share of the sun in the light map, n = its flat direction.
-float OBF2_SunMapOver(float baked, float3 world, float3 n)
+// A surface of the still world. baked = share of the sun in the light map, n = its flat direction, span = OBF2_SunMapSpan.
+float OBF2_SunMapOver(float baked, float3 world, float3 n, float3 span)
 {
 	if (!OBF2_SunMapOn() || baked <= 0.04) return baked;
+	const float2 coarse = OBF2_SUNMAP_COARSE;
 	float sharp = obf2SunMapKnown(world, 0), wide = obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), sun = baked;
-	[branch] if (sharp < 1.0 && wide > 0.0) sun = lerp(baked, obf2SunMapSurface(baked, world, n, OBF2_SUNMAP_WIDE), wide);
-	[branch] if (sharp > 0.0) sun = lerp(sun, obf2SunMapSurface(baked, world, n, 0), sharp);
+	sharp *= 1.0 - wide * smoothstep(coarse.x, coarse.y, length(span));
+	[branch] if (sharp < 1.0 && wide > 0.0) sun = lerp(baked, obf2SunMapSurface(baked, world, n, span, OBF2_SUNMAP_WIDE), wide);
+	[branch] if (sharp > 0.0) sun = lerp(sun, obf2SunMapSurface(baked, world, n, span, 0), sharp);
 	return sun;
 }
 
 float obf2SunMapThing(float stock, float3 world, float3 witness, float full, int m)
 {
-	float share = obf2SunMapShare(obf2SunMapPlace(world, m), float2(0.0, 0.0), 0.03, m);
+	float share = obf2SunMapShare(obf2SunMapPlace(world, m), float2(0.0, 0.0), 0.03, float3(0.0, 0.0, 0.0), m);
 	float limit = stock;
 	[branch] if (share > 0.0 && stock < 0.95 * full) limit = lerp(stock, max(stock, full), obf2SunMapClose(obf2SunMapPlace(witness, m), float2(0.0, 0.0), m));
 	return limit * share;

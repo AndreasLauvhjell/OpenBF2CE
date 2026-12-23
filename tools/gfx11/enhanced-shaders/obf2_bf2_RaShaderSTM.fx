@@ -680,7 +680,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 		// directional light + lightmap etc	
 		vec3 lightmap = getLightmap(indata);
 #if OBF2_SHARP_SUN
-		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip));      // switch sunMap
+		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip), OBF2_SunMapSpan(OBF2_SunMapWorld(indata.OBF2Clip)));      // switch sunMap
 #endif
 #if OBF2_REALISM && OBF2_SM5
 		scalar obf2Baked = lightmap.g;
@@ -791,7 +791,7 @@ psStaticMesh(VS_OUT indata) : COLOR
 		
 		vec3 lightmap = getLightmap(indata);
 #if OBF2_SHARP_SUN
-		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip));      // switch sunMap
+		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip), OBF2_SunMapSpan(OBF2_SunMapWorld(indata.OBF2Clip)));      // switch sunMap
 #endif
 #if OBF2_REALISM && OBF2_SM5
 		scalar obf2Baked = lightmap.g;
