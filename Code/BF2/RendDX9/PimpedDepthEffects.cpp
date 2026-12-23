@@ -571,6 +571,13 @@ void pimpedSceneDepthBeginFrame()
     D3DSURFACE_DESC desc;
     if (!own || FAILED(own->GetDesc(&desc)))
         return;
+    // A window that does not fit on the screen gets a smaller depth buffer (3840x2141 on a 3840x2160 screen), but the scene keeps the size of the setting. The passes need one size for both,
+    // so ours has the size of the scene. With equal sizes nothing changes.
+    if (const EngineTexture* const whole = rendererPostFullSceneTexture())
+    {
+        desc.Width = (std::max)(static_cast<unsigned int>(desc.Width), whole->width);
+        desc.Height = (std::max)(static_cast<unsigned int>(desc.Height), whole->height);
+    }
     if (rendererPostMultisampleActive() || desc.MultiSampleType != D3DMULTISAMPLE_NONE)
     {
         static bool told = false;
