@@ -40,7 +40,12 @@ openbf2.gfx.pimped.mirror 1
 openbf2.gfx.pimped.shadowOvergrowth 1
 ```
 
-To keep them, copy the lines from [openbf2-clientsettings-example.con](content/dx12-pimped/openbf2-clientsettings-example.con) into `mods/<your mod>/settings/openbf2-clientsettings.con`.
+To turn on everything that belongs to a zip, copy the lines of its settings file into `mods/<your mod>/settings/openbf2-clientsettings.con`:
+
+- [2026 realistic](content/dx12-pimped/openbf2-clientsettings-2026-realistic.con)
+- [2026 faithful](content/dx12-pimped/openbf2-clientsettings-2026-faithful.con)
+
+Write `rem ` in front of a line to leave an effect out. The settings file loader comes from the branch `base/rf/feature/client-settings-file`, and this branch has it.
 
 ## 5. Turn it off
 

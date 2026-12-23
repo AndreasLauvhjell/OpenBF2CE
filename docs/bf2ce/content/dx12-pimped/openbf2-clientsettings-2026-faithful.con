@@ -1,0 +1,74 @@
+rem All effects for the zip openbf2_shaders_2026_faithful_client.zip (DX11/DX12, MSAA off). The picture stays as bright as the original.
+rem Copy the lines into mods/<your mod>/settings/openbf2-clientsettings.con.
+rem Not tested as a whole yet (2026-12-23). A line with "rem " in front does nothing.
+rem What each line does: docs/bf2ce/dx12-pimped.md.
+
+rem ---- Light ----
+rem Up to 256 lights on all surfaces. 0 or 1. Default 0.
+openbf2.gfx.pimped.manyLights 1
+rem Explosions and fires give light. 0 or 1. Default 0. Needs manyLights.
+openbf2.gfx.pimped.effectLights 1
+rem Softer edge of each light. 0 or 1. Default 0. Needs manyLights.
+openbf2.gfx.pimped.lightFalloff 1
+rem Soft dark shade where things touch. 0 or 1. Default 0.
+openbf2.gfx.pimped.ssao 1
+rem Bright spots glow a little. 0 or 1. Default 0.
+openbf2.gfx.pimped.bloom 1
+
+rem ---- Shadow ----
+rem Sharp sun shadows of houses and trees within 280 m. 0 or 1. Default 0.
+openbf2.gfx.pimped.sunMap 1
+rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). Default 4096.
+openbf2.gfx.pimped.sunMapSize 4096
+rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
+openbf2.gfx.pimped.groundShadows 1
+rem The edge of a moving shadow gets wider with the distance. 0 or 1. Default 0.
+openbf2.gfx.pimped.softShadows 1
+rem Trees get the moving sun shadow. 0 or 1. Default 0.
+openbf2.gfx.pimped.shadowOvergrowth 1
+rem Slow cloud shadows over the land. 0 or 1. Default 0.
+openbf2.gfx.pimped.cloudShade 1
+
+rem ---- Air ----
+rem Light, shade and beams in the fog. 0 or 1. Default 0. Do not use it together with sunHaze.
+openbf2.gfx.pimped.volumetricFog 1
+
+rem ---- Surfaces ----
+rem Roughness and metal of walls and vehicles. 0 or 1. Default 0. Needs the zip with objects/surface.csv.
+openbf2.gfx.pimped.surface 1
+rem Depth in walls and ground. 0 or 1. Default 0. Needs the zip with the height maps.
+openbf2.gfx.pimped.parallax 1
+rem How deep. 0 to 4. Default 1 = the true height.
+openbf2.gfx.pimped.parallaxStrength 1
+rem Shiny vehicles, windows and metal show the surroundings. 0 or 1. Default 0.
+openbf2.gfx.pimped.mirror 1
+rem Less flicker where a window frame or a sign lies on a wall. 0 or 1. Default 0.
+openbf2.gfx.pimped.depthLift 1
+
+rem ---- Water ----
+rem The water of this zip. 0 or 1. Default 0. A change makes the game compile its effects again.
+openbf2.gfx.pimped.water 1
+rem Water: more reflection at a flat angle. 0 or 1. Default 0. Needs water.
+openbf2.gfx.pimped.waterFresnel 1
+rem Water: glitter of the sun. 0 or 1. Default 0. Needs water.
+openbf2.gfx.pimped.waterGlitter 1
+rem Calm water mirrors its banks. 0 or 1. Default 0. Needs water.
+openbf2.gfx.pimped.waterMirror 1
+
+rem ---- Plants and effects ----
+rem Gusts in grass and trees, plants react to explosions. 0 or 1. Default 0.
+openbf2.gfx.pimped.wind 1
+rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
+openbf2.gfx.pimped.softParticles 1
+rem Hot air over explosions and fires. 0 or 1. Default 0.
+openbf2.gfx.pimped.heatHaze 1
+rem A ring that bends the picture after a large explosion. 0 or 1. Default 0.
+openbf2.gfx.pimped.shockwave 1
+
+rem ---- Edges and speed ----
+rem Smooth edges over time, less flicker. 0 or 1. Default 0. MSAA must be off in the video settings.
+openbf2.gfx.pimped.temporalAA 1
+rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws the world in 2560 x 1440: many more frames per second.
+openbf2.gfx.pimped.temporalScale 1
+rem Light sharpening and less banding. 0 or 1. Default 0. Turn the sharpening of the graphics driver off.
+openbf2.gfx.pimped.postPolish 1
