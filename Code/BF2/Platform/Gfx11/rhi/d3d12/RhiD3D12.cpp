@@ -2443,6 +2443,11 @@ struct Replayer final : CommandSink {
         if (indices && prepare() && !skipDraws()) { flushBarriers(); c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0); }
     }
 
+    void drawIndexedInstanced(uint32_t count, uint32_t instances, uint32_t firstIndex, int32_t baseVertex) override
+    {
+        if (indices && instances && prepare() && !skipDraws()) { flushBarriers(); c->DrawIndexedInstanced(count, instances, firstIndex, baseVertex, 0); }
+    }
+
     // Moves a Storage buffer into `state` (the state map knows where it is; a new buffer is in COMMON).
     void storageTo(Buffer* buffer, D3D12_RESOURCE_STATES state)
     {

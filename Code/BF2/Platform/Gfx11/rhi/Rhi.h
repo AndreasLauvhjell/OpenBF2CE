@@ -283,6 +283,8 @@ public:
     void dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
     // maxCount DrawIndexedArguments records from a Storage buffer, drawn with the bound pipeline, vertex and index buffers (inside a pass).
     void drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount);
+    // BF2_DX_INSTANCE: one indexed draw of `instances` instances (SV_InstanceID 0..instances-1; no instance-rate stream, no firstInstance).
+    void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex);
     void draw(uint32_t vertices, uint32_t firstVertex);
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex);
     void updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard);

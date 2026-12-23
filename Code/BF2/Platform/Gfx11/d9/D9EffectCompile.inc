@@ -106,6 +106,9 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
                     bf2d9::registerCompiled(shader.bytecode, shader.stage == bf2fx::PixelShader
                                                                  ? backend.source(shader.bytecode)
                                                                  : nullptr);
+            for (const bf2fx::Shader& shader : entry.description.shaders)
+                if (!shader.selectorKind && !shader.bytecode.empty() && shader.stage == bf2fx::VertexShader)
+                    bf2d9::registerCompiledVertex(shader.bytecode, backend.vertexSource(shader.bytecode));   // BF2_DX_INSTANCE: null unless the switch is on
             entry.fx2.assign(kEnvelope, kEnvelope + sizeof kEnvelope);
             entry.fx2.insert(entry.fx2.end(), text.begin(), text.end());
         } else {

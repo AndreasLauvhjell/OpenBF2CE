@@ -769,6 +769,10 @@ struct Replayer final : CommandSink {
     {
         if (!skipDraws()) c->DrawIndexed(indices, firstIndex, baseVertex);
     }
+    void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex) override
+    {
+        if (!skipDraws()) c->DrawIndexedInstanced(indices, instances, firstIndex, baseVertex, 0);
+    }
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
     {
         auto* b = static_cast<D3D11Buffer*>(buffer);

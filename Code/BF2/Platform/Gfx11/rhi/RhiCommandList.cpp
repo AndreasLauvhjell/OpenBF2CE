@@ -128,6 +128,11 @@ void CommandList::dispatch(const PipelineRef& pipeline, const ComputeBindings& b
     put(OpDispatch, a, bindings.constants, a.constantCount * 4);
 }
 
+void CommandList::drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex)
+{
+    put(OpDrawIndexedInstanced, DrawInstanced{ indices, instances, firstIndex, baseVertex });
+}
+
 void CommandList::drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount)
 {
     put(OpDrawIndexedIndirect, DrawIndirect{ keep(arguments), offset, maxCount });

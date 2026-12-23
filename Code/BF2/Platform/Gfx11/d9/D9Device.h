@@ -95,8 +95,28 @@ private:
     ArenaHeader* header_;
 };
 
+// BF2_DX_INSTANCE: the instanced variant of one vertex shader, compiled on a helper thread. state: 0 building, 1 ready, 2 failed (error says why).
+struct InstanceBuild {
+    std::atomic<int> state{ 0 };
+    bf2gfx11::InstanceVariant variant;
+    std::string error;
+};
+// What translateDraw needs to draw a group of equal draws as one: the variant shader, the per-instance rows (instances * rows * 16 bytes) and the instance count.
+struct InstanceDraw {
+    bf2rhi::ShaderRef shader;
+    const uint8_t* rows = nullptr;
+    uint32_t bytes = 0, instances = 0;
+};
+
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
+    std::shared_ptr<const bf2gfx11::PixelSource> source;   // BF2_DX_INSTANCE: the effect source (null: not kept)
+    std::mutex instMutex;                     // the fields below
+    std::vector<uint32_t> instRows;           // the rows of $Globals that differed between draws of a group so far (only grows)
+    std::shared_ptr<InstanceBuild> instBuild;
+    bf2rhi::ShaderRef instShader;
+    uint32_t instRebuilds = 0;
+    bool instNever = false;
     const uint64_t serial = nextSerial();
     FrameBlock frameBlock;                    // BF2_DX_FRAMEMEM: the block the effect packed last (size 0: use `constants`)
     bf2fx::Bytes code;                        // DXBC
@@ -219,6 +239,9 @@ private:
 // Shaders the layer's D3DXCompileShader produced. CreateVertexShader/CreatePixelShader receive the same bytes.
 void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
 bool findCompiled(const DWORD* function, bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource>& source);
+// BF2_DX_INSTANCE: the effect source of vertex shaders (kept apart from the list above, which D3DXGetShaderVersion reads: a source there would change its answer for a vertex shader).
+void registerCompiledVertex(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
+std::shared_ptr<const bf2gfx11::PixelSource> findCompiledVertex(const bf2fx::Bytes& code);
 
 class Direct3D final : public Com<Stub_IDirect3D9, IDirect3D9> {
 public:
@@ -694,7 +717,10 @@ private:
     std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,
-                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps);
+                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps, const InstanceDraw* instance = nullptr);
+    // BF2_DX_INSTANCE: looks at the draw items from `first` on; when it and its equal neighbours differ only in vertex constants it translates them as one instanced draw and returns how many
+    // items it used (>= 2), else it does nothing and returns 1.
+    size_t instanceRun(Job& job, size_t first, size_t itemCount, bf2rhi::CommandList& out);
     void expand(Job& job, bool standalone = false);
     // [CHOSEN, not recovered] Q9 (BF2_DX_CTXEXPAND=1): called on the thread that recorded a context, as owner_->expandStandalone(job): translates the job into job.expanded with an own emitted state, pass and
     // list (the TranslateScope of the PARALLELX workers), starting from a full state as every expand() does. The owner and the translate thread then only play it. Needs xActive_ (the shared caches lock).

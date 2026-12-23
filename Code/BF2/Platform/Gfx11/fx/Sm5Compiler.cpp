@@ -13,6 +13,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -162,7 +163,17 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
                          std::string& error)
 {
     if (!compileJob(job, shaderText, bytecode, error)) return false;
-    if (job.stage != bf2fx::PixelShader) return true;
+    static const bool keepVertex = std::getenv("BF2_DX_INSTANCE") != nullptr;
+    if (job.stage != bf2fx::PixelShader) {
+        if (keepVertex && job.stage == bf2fx::VertexShader && job.asmText.empty()) {
+            auto vs = std::make_shared<PixelSource>();
+            vs->job = job;
+            if (!text_ || *text_ != shaderText) text_ = std::make_shared<std::string>(shaderText);
+            vs->text = text_;
+            vertexes_[bytecode] = vs;
+        }
+        return true;
+    }
     auto source = std::make_shared<PixelSource>();
     source->job = job;
     if (job.asmText.empty()) {
@@ -171,6 +182,12 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
     }
     pixels_[bytecode] = source;
     return true;
+}
+
+std::shared_ptr<const PixelSource> Sm5Backend::vertexSource(const bf2fx::Bytes& vertex) const
+{
+    const auto found = vertexes_.find(vertex);
+    return found == vertexes_.end() ? nullptr : found->second;
 }
 
 std::shared_ptr<const PixelSource> Sm5Backend::source(const bf2fx::Bytes& pixel) const
@@ -361,6 +378,107 @@ bool Sm5Backend::reflect(bf2fx::Shader& shader, const std::vector<bf2fx::Sampler
             shader.uniforms.push_back(u);
         }
     }
+    return true;
+}
+
+bool buildInstancedVertex(const PixelSource& source, const bf2fx::Bytes& original, const std::vector<uint32_t>& diffRows, InstanceVariant& out, std::string& error)
+{
+    if (!source.text || !source.job.asmText.empty()) { error = "no effect source"; return false; }
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    D3D11_SHADER_DESC desc;
+    if (FAILED(D3DReflect(original.data(), original.size(), IID_ID3D11ShaderReflection, reinterpret_cast<void**>(reflection.GetAddressOf()))) || FAILED(reflection->GetDesc(&desc))) {
+        error = "reflection failed";
+        return false;
+    }
+    ID3D11ShaderReflectionConstantBuffer* globals = nullptr;
+    D3D11_SHADER_BUFFER_DESC bd = {};
+    for (UINT i = 0; i < desc.ConstantBuffers; ++i) {   // by name: the first buffer is not always $Globals
+        ID3D11ShaderReflectionConstantBuffer* b = reflection->GetConstantBufferByIndex(i);
+        D3D11_SHADER_BUFFER_DESC d;
+        if (SUCCEEDED(b->GetDesc(&d)) && std::strcmp(d.Name, "$Globals") == 0) { globals = b; bd = d; }
+        else if (SUCCEEDED(b->GetDesc(&d)) && std::strcmp(d.Name, "OBF2Inst") == 0) { error = "shader already instanced"; return false; }
+    }
+    if (!globals) { error = "no $Globals"; return false; }
+    struct Affected { std::string name; uint32_t offset, firstRow, registers, cls, rows, columns; };
+    std::vector<Affected> affected;
+    std::vector<uint32_t> stored;
+    auto isDiff = [&](uint32_t row) { return std::find(diffRows.begin(), diffRows.end(), row) != diffRows.end(); };
+    for (UINT v = 0; v < bd.Variables; ++v) {
+        ID3D11ShaderReflectionVariable* variable = globals->GetVariableByIndex(v);
+        D3D11_SHADER_VARIABLE_DESC vd;
+        if (FAILED(variable->GetDesc(&vd)) || !(vd.uFlags & D3D_SVF_USED)) continue;
+        bool touches = false;
+        for (uint32_t row = vd.StartOffset / 16; row <= (vd.StartOffset + std::max(1u, vd.Size) - 1) / 16; ++row) touches = touches || isDiff(row);
+        if (!touches) continue;
+        D3D11_SHADER_TYPE_DESC td;
+        if (FAILED(variable->GetType()->GetDesc(&td))) { error = "type of " + std::string(vd.Name); return false; }
+        if (td.Type != D3D_SVT_FLOAT || td.Elements != 0 || td.Class > D3D_SVC_MATRIX_COLUMNS) { error = "unsupported type of " + std::string(vd.Name); return false; }
+        Affected a;
+        a.name = vd.Name;
+        a.offset = vd.StartOffset;
+        a.firstRow = vd.StartOffset / 16;
+        a.cls = td.Class;
+        a.rows = td.Rows;
+        a.columns = td.Columns;
+        if (td.Class == D3D_SVC_SCALAR || td.Class == D3D_SVC_VECTOR) {
+            a.registers = 1;
+            if ((vd.StartOffset % 16) / 4 + td.Columns > 4) { error = "vector over a row: " + a.name; return false; }
+        } else {
+            if (vd.StartOffset % 16 || td.Rows < 2 || td.Columns < 2) { error = "matrix layout of " + a.name; return false; }
+            a.registers = td.Class == D3D_SVC_MATRIX_COLUMNS ? td.Columns : td.Rows;
+        }
+        for (uint32_t r = 0; r < a.registers; ++r) stored.push_back(a.firstRow + r);
+        affected.push_back(a);
+    }
+    if (affected.empty()) { error = "no used constant differs"; return false; }
+    std::sort(stored.begin(), stored.end());
+    stored.erase(std::unique(stored.begin(), stored.end()), stored.end());
+    const uint32_t K = static_cast<uint32_t>(stored.size());
+    if (K > 32) { error = "more than 32 rows differ"; return false; }
+    const uint32_t maxInstances = std::min<uint32_t>(64, 4096 / K);   // 64: the backend fills the whole declared buffer per draw
+    auto slot = [&](uint32_t row) { return static_cast<uint32_t>(std::find(stored.begin(), stored.end(), row) - stored.begin()); };
+    auto row = [&](uint32_t r) { return "bf2_inst[bf2_base + " + std::to_string(slot(r)) + "u]"; };
+    static const char* const lane = "xyzw";
+    std::string assigns;
+    for (const Affected& a : affected) {
+        if (a.cls == D3D_SVC_SCALAR || a.cls == D3D_SVC_VECTOR) {
+            std::string swizzle;
+            for (uint32_t c = 0; c < a.columns; ++c) swizzle += lane[(a.offset % 16) / 4 + c];
+            assigns += "    " + a.name + " = " + row(a.firstRow) + "." + swizzle + ";\n";
+            continue;
+        }
+        const bool columns = a.cls == D3D_SVC_MATRIX_COLUMNS;
+        const uint32_t width = columns ? a.rows : a.columns;   // floats per register
+        std::string swizzle;
+        for (uint32_t c = 0; c < width; ++c) swizzle += lane[c];
+        std::string list;
+        for (uint32_t r = 0; r < a.registers; ++r) list += (r ? ", " : "") + row(a.firstRow + r) + "." + swizzle;
+        const std::string registersType = "float" + std::to_string(a.registers) + "x" + std::to_string(width);   // the registers as rows
+        assigns += "    " + a.name + " = " + (columns ? "transpose(" + registersType + "(" + list + "))" : registersType + "(" + list + ")") + ";\n";
+    }
+    // the entry's parameters, as FxBuild::shaderJob makes them
+    bf2fx::src::Effect effect;
+    bf2fx::src::Error parseError;
+    if (!bf2fx::src::parse(*source.text, effect, parseError)) { error = "parse: " + parseError.message; return false; }
+    const bf2fx::src::Function* fn = effect.findFunction(source.job.function);
+    if (!fn) { error = "unknown function " + source.job.function; return false; }
+    std::string params, call;
+    for (const bf2fx::src::Param& p : fn->params) {
+        if (p.uniform()) continue;
+        if (!params.empty()) { params += ", "; call += ", "; }
+        params += source.text->substr(p.begin, p.end - p.begin);
+        call += p.name;
+    }
+    std::string retType = source.text->substr(fn->begin, fn->nameBegin - fn->begin);
+    for (const char* m : { "inline ", "static " }) { size_t at; while ((at = retType.find(m)) != std::string::npos) retType.erase(at, std::strlen(m)); }
+    const bool isVoid = fn->returns.base == bf2fx::src::Base::Void;
+    std::string wrapper = "\ncbuffer OBF2Inst : register(b3) { float4 bf2_inst[" + std::to_string(K * maxInstances) + "]; };\n";
+    wrapper += retType + " bf2_vs_inst(" + params + (params.empty() ? "" : ", ") + "uint bf2_id : SV_InstanceID)" + (fn->semantic.empty() ? "" : " : " + fn->semantic) + "\n{\n";
+    wrapper += "    uint bf2_base = bf2_id * " + std::to_string(K) + "u;\n" + assigns;
+    wrapper += std::string("    ") + (isVoid ? "" : "return ") + source.job.entry + "(" + call + ");\n}\n";
+    if (!compileSm5(kD3d9Math + *source.text + source.job.wrapper + wrapper, "bf2_vs_inst", bf2fx::VertexShader, out.code, error)) return false;
+    out.rows = stored;
+    out.maxInstances = maxInstances;
     return true;
 }
 

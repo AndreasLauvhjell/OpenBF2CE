@@ -136,6 +136,7 @@ bool replay(const CommandList& list, CommandSink& sink)
             sink.dispatch(static_cast<Pipeline*>(object(a.pipeline)), srv, uav, constants, a.constantCount, a.groups);
             break;
         }
+        case OpDrawIndexedInstanced: { DrawInstanced a; read(a); sink.drawIndexedInstanced(a.count, a.instances, a.first, a.baseVertex); break; }
         case OpDrawIndexedIndirect: { DrawIndirect a; read(a); sink.drawIndexedIndirect(buffer(a.object), a.offset, a.maxCount); break; }
         case OpBeginQuery:
         case OpEndQuery: {
