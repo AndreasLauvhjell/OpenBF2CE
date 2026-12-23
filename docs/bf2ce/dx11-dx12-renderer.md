@@ -60,7 +60,7 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 ### Per-draw savings
 | Variable | Values | Default | Status | What it does |
 | --- | --- | --- | --- | --- |
-| `BF2_DX_CAPFAST`, `BF2_DX_CHANGELOG`, `BF2_DX_RADIRECT`, `BF2_DX_PIPELAST`, `BF2_DX_CONSTREF`, `BF2_DX_PACKREF`, `BF2_DX_PACKSTATE` | 1, 2 | off | tested | Copy less per draw and skip work whose inputs did not change (draw capture, parameter writes, pipeline lookup, constants, texture and buffer references, render and sampler state). |
+| `BF2_DX_CAPFAST`, `BF2_DX_CHANGELOG`, `BF2_DX_RADIRECT`, `BF2_DX_PIPELAST`, `BF2_DX_CONSTREF`, `BF2_DX_PACKREF`, `BF2_DX_PACKSTATE` | 1, 2 | off | tested | Copy less per draw and skip work whose inputs did not change (draw capture, parameter writes, pipeline lookup, constants, texture and buffer references, render and sampler state). Since the commit "Fewer reference counts per draw" (not built yet) `PACKREF` also covers the draws of `BF2_DX_DRAWRUN`. |
 | `BF2_DX_SAMEVALUE` | 1, 2 | off | tested | A parameter write of the value already there does not count as a change. |
 | `BF2_DX_NOSTATELOCK` | 1 | off | tested | No device lock for state setters on the thread that draws. |
 | `BF2_DX12_VIEWCACHE` | 1, 2 | off | tested | DX12: a texture table that equals an earlier one in the frame is not copied again. |

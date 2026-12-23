@@ -352,7 +352,7 @@ struct DrawPacket {
     // BF2_DX_DRAWRUN: the draws that follow this one as changes
     const RunDraw* run = nullptr;
     uint32_t runCount = 0;
-    std::vector<bf2rhi::TextureRef> runTextures;
+    std::vector<bf2rhi::TextureRef> runTextures;   // only when the packet is not byIndex: the run of a byIndex packet names entries of the job's lists too
     std::vector<bf2rhi::BufferRef> runBuffers;
     void clearRun() { run = nullptr; runCount = 0; runTextures.clear(); runBuffers.clear(); }
 };
@@ -679,7 +679,9 @@ private:
     // everything for every draw as before. Every place that starts a list or writes state into list_ itself calls resetEmitted().
     struct Emitted {
         bool pipeline = false, stencil = false, blendFactor = false, viewport = false, scissor = false;
-        bf2rhi::PipelineRef pipelineRef;
+        // What the emit list holds now. Plain pointers: the list keeps every object it names, and this state is reset whenever the list is new or emptied (resetEmitted), so an address cannot be
+        // used again while it is compared. (Reference counts that three threads change cost a cache miss each.)
+        const bf2rhi::Pipeline* pipelineRef = nullptr;
         uint8_t stencilRef = 0;
         float factor[4] = {};
         bf2rhi::Viewport viewportValue;
@@ -688,9 +690,9 @@ private:
         bool constantsSet[2][bf2rhi::MaxConstantSlots] = {};
         const uint8_t* constBlock[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CBDIRECT: the block a slot points at (null: the constants were copied into the list)
         uint32_t constAt[2][bf2rhi::MaxConstantSlots] = {}, constSize[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CONSTREF: where the last constants of a slot stand in the emit list (an offset: the list memory moves when it grows)
-        bf2rhi::TextureRef textures[2][bf2rhi::MaxTextures];
+        const bf2rhi::Texture* textures[2][bf2rhi::MaxTextures] = {};
         bool texturesSet[2][bf2rhi::MaxTextures] = {};
-        bf2rhi::SamplerRef samplers[2][bf2rhi::MaxTextures];
+        const bf2rhi::Sampler* samplers[2][bf2rhi::MaxTextures] = {};
         bool samplersSet[2][bf2rhi::MaxTextures] = {};
     } emitted_;
     void resetEmitted();          // the list is new or something else wrote state into it

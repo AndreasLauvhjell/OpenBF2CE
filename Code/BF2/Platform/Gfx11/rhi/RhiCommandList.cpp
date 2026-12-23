@@ -30,10 +30,12 @@ template<class T> void CommandList::put(uint8_t op, const T& arguments, const vo
 int32_t CommandList::keep(const std::shared_ptr<Object>& object)
 {
     if (!object) return -1;
-    for (size_t i = objects_.size(), n = 0; i > 0 && n < 8; --i, ++n)
-        if (objects_[i - 1] == object) return static_cast<int32_t>(i - 1);
+    // Once per list: every further reference would be two changes of a count that other threads change too.
+    uint32_t& at = recent_[(reinterpret_cast<uintptr_t>(object.get()) >> 4) * 0x9E3779B1u >> 24 & 255u];
+    if (at < objects_.size() && objects_[at] == object) return static_cast<int32_t>(at);
+    at = static_cast<uint32_t>(objects_.size());
     objects_.push_back(object);
-    return static_cast<int32_t>(objects_.size() - 1);
+    return static_cast<int32_t>(at);
 }
 
 void CommandList::beginPass(const PassDesc& pass)

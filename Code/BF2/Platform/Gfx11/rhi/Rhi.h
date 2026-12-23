@@ -302,10 +302,17 @@ public:
     // Backend access.
     const std::vector<uint8_t>& data() const { return data_; }
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
+    // Moves the references to the end of `out`: no reference count changes. The list must be reset before it is used again.
+    void giveObjects(std::vector<std::shared_ptr<Object>>& out)
+    {
+        out.insert(out.end(), std::make_move_iterator(objects_.begin()), std::make_move_iterator(objects_.end()));
+        objects_.clear();
+    }
 
 private:
     template<class T> void put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);
     int32_t keep(const std::shared_ptr<Object>& object);
+    uint32_t recent_[256] = {};   // where an object was put last, by its address; an entry counts only if the object really stands there
     std::vector<uint8_t> data_;
     std::vector<std::shared_ptr<Object>> objects_;
     bool inPass_ = false;
@@ -348,6 +355,8 @@ public:
     virtual bool ticketDone(uint64_t ticket) { (void)ticket; return true; }
 
     virtual void submit(const CommandList& list) = 0;
+    // The same for a list the caller resets next: a backend that keeps the objects until the GPU is done takes the references of the list instead of making its own.
+    virtual void submitOwned(CommandList& list) { submit(list); }
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.

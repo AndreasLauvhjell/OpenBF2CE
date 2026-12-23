@@ -1364,10 +1364,10 @@ void Device::submitMain()
         {
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
-            std::vector<const bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
+            std::vector<bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
             auto sendLists = [this, &lists, execMerge] {
                 if (execMerge && !lists.empty()) gpuRef_->flushRecorded();   // the collected native lists go before these
-                if (lists.size() == 1) gpuRef_->submit(*lists[0]);
+                if (lists.size() == 1) gpuRef_->submitOwned(*lists[0]);   // every list of a job is reset below
                 else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
                 lists.clear();
             };

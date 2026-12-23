@@ -640,26 +640,26 @@ template<class T> void append(std::string& key, const T& v)
 void Device::resetEmitted()
 {
     em().pipeline = em().stencil = em().blendFactor = em().viewport = em().scissor = false;
-    em().pipelineRef.reset();
+    em().pipelineRef = nullptr;
     for (auto& stage : em().constantsSet) for (bool& b : stage) b = false;
     for (auto& stage : em().constBlock) for (const uint8_t*& b : stage) b = nullptr;
     resetEmittedTextures();
     for (int s = 0; s < 2; ++s)
-        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().samplersSet[s][i] = false; em().samplers[s][i].reset(); }
+        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().samplersSet[s][i] = false; em().samplers[s][i] = nullptr; }
 }
 
 void Device::resetEmittedTextures()
 {
     for (int s = 0; s < 2; ++s)
-        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().texturesSet[s][i] = false; em().textures[s][i].reset(); }
+        for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().texturesSet[s][i] = false; em().textures[s][i] = nullptr; }
 }
 
 void Device::emitPipeline(const bf2rhi::PipelineRef& pipeline)
 {
-    if (elide_ && em().pipeline && em().pipelineRef == pipeline) return;
+    if (elide_ && em().pipeline && em().pipelineRef == pipeline.get()) return;
     el().setPipeline(pipeline);
     em().pipeline = true;
-    em().pipelineRef = pipeline;
+    em().pipelineRef = pipeline.get();
 }
 
 void Device::emitStencilReference(uint8_t value)
@@ -748,20 +748,20 @@ void Device::emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::Textu
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
     if (slot >= bf2rhi::MaxTextures) { el().setTexture(stage, slot, texture); return; }
-    if (elide_ && em().texturesSet[s][slot] && em().textures[s][slot] == texture) return;
+    if (elide_ && em().texturesSet[s][slot] && em().textures[s][slot] == texture.get()) return;
     el().setTexture(stage, slot, texture);
     em().texturesSet[s][slot] = true;
-    em().textures[s][slot] = texture;
+    em().textures[s][slot] = texture.get();
 }
 
 void Device::emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler)
 {
     const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
     if (slot >= bf2rhi::MaxTextures) { el().setSampler(stage, slot, sampler); return; }
-    if (elide_ && em().samplersSet[s][slot] && em().samplers[s][slot] == sampler) return;
+    if (elide_ && em().samplersSet[s][slot] && em().samplers[s][slot] == sampler.get()) return;
     el().setSampler(stage, slot, sampler);
     em().samplersSet[s][slot] = true;
-    em().samplers[s][slot] = sampler;
+    em().samplers[s][slot] = sampler.get();
 }
 
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
@@ -1671,18 +1671,23 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     r.block[0] = draw.block[0];
     r.block[1] = draw.block[1];
     // Streams first: only they can still refuse.
-    bf2rhi::BufferRef buffers[bf2drawrun::kMaxStreams];
+    const bf2rhi::BufferRef* buffers[bf2drawrun::kMaxStreams];   // the buffer of the stream, or its entry in `converted`
+    BufferData* hosts[bf2drawrun::kMaxStreams];
+    bf2rhi::BufferRef converted[bf2drawrun::kMaxStreams];
     RunStream streams[bf2drawrun::kMaxStreams];
     for (uint32_t i = 0; i < draw.streams; ++i) {
         const auto& from = draw.stream[i];
         if (from.stream >= kStreams || !from.buffer || from.stride != state.streamStride[from.stream]) return false;   // the element layout of the packet depends on the strides
         BufferData& data = static_cast<VertexBuffer*>(from.buffer)->data;
         streams[i] = { from.stream, 0, from.offset, from.stride };
-        if (converted_[from.stream].empty() || !from.stride || data.memory.size() < from.stride) buffers[i] = data.buffer;
-        else {
+        buffers[i] = &data.buffer;
+        hosts[i] = &data;
+        if (!converted_[from.stream].empty() && from.stride && data.memory.size() >= from.stride) {
             if (data.usage & D3DUSAGE_DYNAMIC) return false;
-            buffers[i] = convertedCopy(from.stream, data, from.stride, false);
-            if (!buffers[i]) return false;   // the normal path converts it now, the next frame finds it
+            converted[i] = convertedCopy(from.stream, data, from.stride, false);
+            if (!converted[i]) return false;   // the normal path converts it now, the next frame finds it
+            buffers[i] = &converted[i];
+            hosts[i] = nullptr;
             streams[i].stride = convertedStride_[from.stream];
             streams[i].offset = from.offset / from.stride * streams[i].stride;
         }
@@ -1696,7 +1701,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
             BaseTexture* const t = fromInterface(draw.texture[i].texture);
             c->texture[draw.texture[i].stage] = t ? t->image->texture.get() : nullptr;
         }
-        for (uint32_t i = 0; i < draw.streams; ++i) c->stream[streams[i].stream] = { buffers[i].get(), streams[i].offset, streams[i].stride, true };
+        for (uint32_t i = 0; i < draw.streams; ++i) c->stream[streams[i].stream] = { buffers[i]->get(), streams[i].offset, streams[i].stride, true };
         if (indices) { c->index = indices->data.buffer.get(); c->wide = indices->format == D3DFMT_INDEX32; }
         c->count = vertexCount(run_.type, draw.primitives); c->first = draw.start; c->base = draw.base;
         return true;
@@ -1705,8 +1710,9 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
         RunStream* const to = reinterpret_cast<RunStream*>(arena_->alloc(draw.streams * sizeof(RunStream)));
         for (uint32_t i = 0; i < draw.streams; ++i) {
             to[i] = streams[i];
+            if (k->byIndex) { to[i].ref = refBuffer(hosts[i], *buffers[i]); continue; }
             to[i].ref = static_cast<uint32_t>(k->runBuffers.size());
-            k->runBuffers.push_back(std::move(buffers[i]));
+            k->runBuffers.push_back(*buffers[i]);
         }
         r.streams = to;
         r.streamCount = draw.streams;
@@ -1719,6 +1725,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
             if (!t || !t->image) continue;
             if (owner_) t->image->ctxStamp.v.store(generation, std::memory_order_release);   // as SetTexture
             if (!t->image->texture) continue;
+            if (k->byIndex) { to[i].ref = refTexture(*t->image); continue; }
             to[i].ref = static_cast<uint32_t>(k->runTextures.size());
             k->runTextures.push_back(t->image->texture);
         }
@@ -1727,9 +1734,12 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     }
     if (indices) {
         if (owner_) indices->data.ctxStamp.v.store(generation, std::memory_order_release);   // as SetIndices
-        r.indexBuffer = static_cast<uint32_t>(k->runBuffers.size());
         r.indexWide = indices->format == D3DFMT_INDEX32;
-        k->runBuffers.push_back(indices->data.buffer);
+        if (k->byIndex) r.indexBuffer = refBuffer(&indices->data, indices->data.buffer);
+        else {
+            r.indexBuffer = static_cast<uint32_t>(k->runBuffers.size());
+            k->runBuffers.push_back(indices->data.buffer);
+        }
     }
     r.count = vertexCount(run_.type, draw.primitives);
     r.first = draw.start;
@@ -1830,8 +1840,7 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
         for (int i = 0; i < 34; ++i) key.rs[i] = rs[used[i]];
         reuse = last.valid && v.elementsFrom && last.key == key;
     }
-    bf2rhi::PipelineRef pipeline;
-    if (reuse) pipeline = last.ref;
+    bf2rhi::PipelineRef made;   // stays empty when the last pipeline is taken: no reference count changes then
     if (!reuse || pipeLast == 2) {
     bf2rhi::PipelineDesc d;
     d.vertex = vsShader;
@@ -1895,19 +1904,18 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     }
     if (depth) d.depthFormat = depth->format;
     if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
-    bf2rhi::PipelineRef built;
     {
         std::lock_guard<std::mutex> lock(pipelineMutex_);
-        built = pipelines_.get(*gpuRef_, d);
+        made = pipelines_.get(*gpuRef_, d);
     }
-    if (reuse) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("PIPELAST"); chk.note(built.get() != pipeline.get()); }
-    if (reuse && built.get() != pipeline.get()) {
+    if (reuse) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("PIPELAST"); chk.note(made.get() != last.ref.get()); }
+    if (reuse && made.get() != last.ref.get()) {
         static std::atomic<unsigned> shown{ 0 };
         if (shown.fetch_add(1) < 8) log("[PIPELAST check] the pipeline of the draw before differs from the one built for this draw");
     }
-    pipeline = built;
     }   // !reuse || check
-    if (pipeLast && pipeline) { last.key = key; last.ref = pipeline; last.vsRef = vsShader; last.psRef = linked->shader; last.valid = true; }
+    if (pipeLast && made) { last.key = key; last.ref = made; last.vsRef = vsShader; last.psRef = linked->shader; last.valid = true; }
+    const bf2rhi::PipelineRef& pipeline = made ? made : reuse ? last.ref : made;
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
         return false;
@@ -1967,16 +1975,24 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
             if (t && pass.color[i].texture == t) return none;
         return t == pass.depth && !pass.depthReadOnly ? none : t;
     };
+    bf2rhi::SamplerRef heldSampler;
+    const bool several = xActive_.load(std::memory_order_acquire);
+    auto samplerOf = [this, &heldSampler, several](uint32_t stage, const DWORD (&state)[14]) -> const bf2rhi::SamplerRef& {   // the sampler of the draw before by reference, as readable() above
+        const SamplerSlot& slot = samplerSlot_[stage];
+        if (!several && slot.valid && std::memcmp(slot.key, state, sizeof state) == 0) return slot.ref;
+        heldSampler = samplerShared(stage, state);
+        return heldSampler;
+    };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
         const bf2rhi::TextureRef& t = packetTexture(v.packet, s.first, texRefs);
         emitTexture(bf2rhi::Stage::Pixel, s.second, readable(t ? t : black_));
-        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, packetSampler(v.packet, samplerSnaps, s.first)));
+        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerOf(s.first, packetSampler(v.packet, samplerSnaps, s.first)));
     }
     for (uint32_t i = 0; i < 4; ++i) {
         if (!v.vertexStageBound(i)) continue;
         emitTexture(bf2rhi::Stage::Vertex, i, readable(packetTexture(v.packet, kVertexStage0 + i, texRefs)));
-        emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, packetSampler(v.packet, samplerSnaps, kVertexStage0 + i)));
+        emitSampler(bf2rhi::Stage::Vertex, i, samplerOf(kVertexStage0 + i, packetSampler(v.packet, samplerSnaps, kVertexStage0 + i)));
     }
     for (uint32_t s = 0; s < kStreams; ++s)
         if (v.streamSet(s)) out.setVertexBuffer(s, packetStream(v.packet, s, bufRefs), v.streamOffset(s), v.streamStride(s));
@@ -1985,18 +2001,21 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     else if (v.indexed) out.drawIndexed(v.count, v.first, v.base);
     else out.draw(v.count, v.first);
     // [CHOSEN, not recovered] BF2_DX_DRAWRUN: the draws that were recorded as changes to this one. Pipeline, states, samplers, targets, viewport and everything a record does not name stay as they are.
+    const std::vector<bf2rhi::TextureRef>& runTextures = packet.byIndex ? texRefs : packet.runTextures;
+    const std::vector<bf2rhi::BufferRef>& runBuffers = packet.byIndex ? bufRefs : packet.runBuffers;
+    static const bf2rhi::BufferRef noBuffer;
     for (uint32_t d = 0; d < packet.runCount; ++d) {
         const RunDraw& r = packet.run[d];
         if (r.block[0] && vs->constantSize) emitConstantBlock(bf2rhi::Stage::Vertex, 0, r.block[0], v.vertexBlockSize);
         if (r.block[1] && linked->constantSize && !linked->usesDeviceRegisters) emitConstantBlock(bf2rhi::Stage::Pixel, 0, r.block[1], v.pixelBlockSize);
         for (uint32_t t = 0; t < r.textureCount; ++t) {
             static const bf2rhi::TextureRef none;
-            const bf2rhi::TextureRef& texture = r.textures[t].ref < packet.runTextures.size() ? packet.runTextures[r.textures[t].ref] : none;
+            const bf2rhi::TextureRef& texture = r.textures[t].ref < runTextures.size() ? runTextures[r.textures[t].ref] : none;
             for (const auto& s : linked->slots)
                 if (s.first == r.textures[t].stage) emitTexture(bf2rhi::Stage::Pixel, s.second, readable(texture ? texture : black_));
         }
-        for (uint32_t t = 0; t < r.streamCount; ++t) out.setVertexBuffer(r.streams[t].stream, packet.runBuffers[r.streams[t].ref], r.streams[t].offset, r.streams[t].stride);
-        if (r.indexBuffer != DrawPacket::kNoRef) out.setIndexBuffer(packet.runBuffers[r.indexBuffer], r.indexWide != 0, 0);
+        for (uint32_t t = 0; t < r.streamCount; ++t) out.setVertexBuffer(r.streams[t].stream, r.streams[t].ref < runBuffers.size() ? runBuffers[r.streams[t].ref] : noBuffer, r.streams[t].offset, r.streams[t].stride);
+        if (r.indexBuffer != DrawPacket::kNoRef) out.setIndexBuffer(runBuffers[r.indexBuffer], r.indexWide != 0, 0);
         if (v.indexed) out.drawIndexed(r.count, r.first, r.base);
         else out.draw(r.count, r.first);
     }

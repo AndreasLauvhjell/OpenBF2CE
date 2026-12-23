@@ -376,7 +376,9 @@ public:
         }
         return 1;
     }
-    void submit(const CommandList& list) override;
+    void submit(const CommandList& list) override { submitList(list, nullptr); }
+    void submitOwned(CommandList& list) override { submitList(list, &list); }
+    void submitList(const CommandList& list, CommandList* owned);   // owned: the same list when its references may be taken
     void submitBatch(const CommandList* const* lists, size_t count) override;
     uint32_t parallelWorkers() const override { return parallelWorkers_; }
     // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1 (off by default), see Device::recordAhead in Rhi.h.
@@ -2979,7 +2981,7 @@ struct Replayer final : CommandSink {
     }
 };
 
-void D3D12Device::submit(const CommandList& list)
+void D3D12Device::submitList(const CommandList& list, CommandList* owned)
 {
     if (validate_) validate(list, invalid_);
     Frame* frame = &frames_[frameNumber_ % FramesInFlight];
@@ -3009,7 +3011,8 @@ void D3D12Device::submit(const CommandList& list)
     }
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
     replayer.flushBarriers();
-    frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
+    if (owned) owned->giveObjects(frame->retained);
+    else frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
     // [CHOSEN, not recovered] BF2_DX12_EXECUTE=<draws> (default DrawsPerExecute): the open list goes to the GPU once it holds that many draws. With BF2_DX_CHUNK a value of 1 sends every piece of a
     // frame at once (one ExecuteCommandLists per piece), so the GPU starts while the draw thread still records the rest of the frame.
     static const uint32_t executeDraws = [] {
