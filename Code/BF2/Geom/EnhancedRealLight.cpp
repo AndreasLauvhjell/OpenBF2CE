@@ -414,7 +414,7 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
     dx9rend::EngineTexture* const map = enhancedGroundShade(extent);
     if (!map || !(extent > 0.0f)) return 0;
     // [CHOSEN] Levels at the open sea. The others have lakes, rivers and harbours: a thin line of foam only.
-    static const char* const kSea[] = { "wake_island_2007", "operation_clean_sweep", "gulf_of_oman" };
+    static const char* const kSea[] = { "wake_island_2007", "operation_clean_sweep", "gulf_of_oman", "sharqi_peninsula" };
     static const void* seenSky = 0;                          // draw thread only
     static unsigned int counter = 0;
     static bool sea = false;
