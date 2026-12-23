@@ -149,7 +149,7 @@ VS2PS RoadCompiledVS(APP2VS input)
 	outdata.ZFade = 1 - saturate((cameraDist * vFadeoutValues.x) - vFadeoutValues.y);
 	outdata.ZFade *= input.Alpha;
 	
-	outdata.Fog = calcFog(OBF2_FogWay(outdata.Pos));
+	outdata.Fog = OBF2_FogCorner(outdata.Pos);      // with radialFog in the pixel shader
 	
 	return outdata;
 }
@@ -241,6 +241,7 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	light.xyz += 2.0 * OBF2_ManyLights(indata.OBF2Clip);   // [CHOSEN] x2 so the lit road matches the terrain's contribution (terrain adds 0.5 before its x4)
 #endif
 	final.rgb *= light.xyz;
+	final.rgb = OBF2_FogHere(final.rgb, indata.OBF2Clip);      // switch radialFog
 
 	return final;
 }

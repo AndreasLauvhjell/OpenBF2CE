@@ -74,7 +74,7 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values
 #include "shaders/OpenBF2_LampAir.hlsli"
 #endif
-#if (OBF2_REALISM && OBF2_SM5) || defined(OBF2_WATER_DEPTHCOLOR)
+#if (OBF2_REALISM || OBF2_TIER >= 2020) && OBF2_SM5
 #define OBF2_WATER_PLACE 1                               // the pixel shader knows its place in the picture
 struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float3 Far : TEXCOORD9; };      // z = distance along the view, xy = place in the picture * z
 OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
@@ -85,7 +85,7 @@ OBF2_WATER_OUT obf2WaterVS(vec4 inPos : POSITION0, vec2 lmtex : TEXCOORD1)
 #if OBF2_REALISM
 	Out.Base.Fog = 1.0;
 #else
-	Out.Base.Fog = calcFog(OBF2_FogWay(Out.Base.Pos));
+	Out.Base.Fog = OBF2_FogCorner(Out.Base.Pos);      // with radialFog in the pixel shader
 #endif
 	return Out;
 }
@@ -227,8 +227,10 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 	OBF2_WaterDepthPrepare(toWater, In.Far);
 #endif
 #if !OBF2_REALISM
-	OBF2WaterFogAway = vec4(fog, f);                     // the fixed fog of the pass comes after this shader
-	return openbf2Water(In.Base);
+	OBF2WaterFogAway = vec4(fog, f);
+	vec4 water = openbf2Water(In.Base);
+	water.rgb = OBF2_FogHere(water.rgb, float4(In.Far.xy, 0.0, In.Far.z));      // with radialFog off the fixed fog of the pass comes after this shader
+	return water;
 #else
 	if (OBF2FogLight[2].w > 0.5)
 	{

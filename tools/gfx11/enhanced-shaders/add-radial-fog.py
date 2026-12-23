@@ -2,7 +2,8 @@
 """Fog by the real distance to the camera (OpenBF2_RadialFog.hlsli). Safe to repeat.
 
 add-radial-fog.py
-    changes calcFog(X.Pos.w) to calcFog(OBF2_FogWay(X.Pos)) in every override of this folder and adds the include. Run it again after any gen-*.py, before add-active-markers.py.
+    changes calcFog(X.Pos.w) to calcFog(OBF2_FogWay(X.Pos)) in every override of this folder and adds the include. The road pieces of gen-road.py have large triangles: their fog moves to the pixel
+    shader (OBF2_FogCorner, OBF2_FogHere). Run it again after any gen-*.py, before add-active-markers.py.
 add-radial-fog.py --stock <folder with the shaders of the original game> --game bf2|xpack
     makes the overrides that exist only for this change (STOCK below) from the files of that game. Run add-active-markers.py afterwards."""
 import argparse, glob, os, re
@@ -10,6 +11,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 # Not RaShader2DifDet.fx: only the expansion pack has it, and it calls calcFog with two arguments, which no shader file has, so it never compiled.
 STOCK = ['TerrainShader_Shared.fx', 'RaShaderBMadditive.fx', 'RaShader1Dif.fx', 'RaShader1Dif1BoneSkinned.fx']
 CALL = re.compile(r'(?<!scalar )(?<!half )(?<!float )\bcalcFog\(\s*(\w+)\s*\.\s*(H?Pos)\s*\.\s*w\s*\)')
+ROADS = ['obf2_bf2_RaShaderRoad.fx', 'obf2_bf2_RaShaderRoadDetail.fx', 'obf2_bf2_RaShaderRoadDetailNoBlend.fx']
 INCLUDE = '#include "shaders/OpenBF2_RadialFog.hlsli"'
 
 def change(text, name):
@@ -18,6 +20,15 @@ def change(text, name):
     tier = re.search(r'^#include "shaders/OpenBF2_Tier\.fxh"[^\r\n]*(\r?\n)', text, re.M)
     assert tier, name + ': no tier include'
     return text[:tier.end()] + INCLUDE + '   // switch radialFog' + tier.group(1) + text[tier.end():], count
+
+def per_pixel(text, name):
+    if 'OBF2_FogHere' in text: return text
+    nl = '\r\n' if '\r\n' in text else '\n'
+    for old, new in (('calcFog(OBF2_FogWay(Out.Pos));', 'OBF2_FogCorner(Out.Pos);      // with radialFog in the pixel shader'),
+                     ('\treturn color;', '\tcolor.rgb = OBF2_FogHere(color.rgb, VsOut.OBF2Clip);      // switch radialFog' + nl + '\treturn color;')):
+        assert text.count(old) == 1, (name, old)
+        text = text.replace(old, new)
+    return text
 
 p = argparse.ArgumentParser()
 p.add_argument('--stock')
@@ -40,6 +51,7 @@ else:
     for path in sorted(glob.glob(os.path.join(here, 'obf2_*.fx')) + glob.glob(os.path.join(here, 'RaShader*.fx'))):
         text = open(path, encoding='latin-1', newline='').read()
         new, count = change(text, os.path.basename(path))
+        if os.path.basename(path) in ROADS: new = per_pixel(new, os.path.basename(path))
         if new != text:
             open(path, 'w', encoding='latin-1', newline='').write(new)
             print('changed %d ' % count, os.path.basename(path))

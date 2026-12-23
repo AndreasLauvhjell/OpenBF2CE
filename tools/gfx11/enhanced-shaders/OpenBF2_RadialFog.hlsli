@@ -4,7 +4,12 @@
 // player saw 1.4 times as far at the edge as in the middle, and could look into the fog by turning a little to the side. With the switch, fog is the same wherever the thing is in the picture.
 // The middle of the picture stays as it is and the sides get more fog, so nobody sees farther than before.
 //
-// In a vertex shader:  calcFog(OBF2_FogWay(Out.Pos))  in place of  calcFog(Out.Pos.w). add-radial-fog.py writes it.
+// Small triangles, in the vertex shader:  calcFog(OBF2_FogWay(Out.Pos))  in place of  calcFog(Out.Pos.w). add-radial-fog.py writes it.
+// Large triangles (walls, roads, water): the distance straight ahead is even over a triangle, the real distance is not. Where the camera stands close to the middle of a wall of 20 m, the corners
+// are 10 m away and the middle would get the fog of 10 m. So these files count it in the pixel shader:
+//   vertex shader:  OBF2_FogCorner(Out.Pos)        1 = no fog for the fixed fog of the pass; as in the original game with the switch off
+//   pixel shader:   OBF2_FogHere(colour, clip)     the colour with its fog; the colour itself with the switch off
+//                   OBF2_FogLeft(clip)             how much of the colour is left, 1 = no fog here (or the switch is off)
 //   OBF2SwitchState.w  : 1 = on, and the rows are there
 //   OBF2ClipToWorld[3] : see OpenBF2_ManyLightsApply.hlsli
 #ifndef OBF2_RADIALFOG_HLSLI
@@ -23,7 +28,14 @@ float OBF2_FogWay(float4 clip)
 	if (OBF2SwitchState.w < 0.5) return clip.w;
 	return length(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw)));
 }
+// Macros, so that a file without the fog of the engine (RaCommon.fx) can have this include.
+#define OBF2_FogCorner(clip) (OBF2SwitchState.w < 0.5 ? calcFog((clip).w) : 1.0)
+#define OBF2_FogLeft(clip) (OBF2SwitchState.w < 0.5 ? 1.0 : saturate(calcFog(OBF2_FogWay(clip))))
+#define OBF2_FogHere(colour, clip) lerp(FogColor.rgb, (colour), OBF2_FogLeft(clip))
 #else
 	#define OBF2_FogWay(clip) (clip).w
+	#define OBF2_FogCorner(clip) calcFog((clip).w)
+	#define OBF2_FogLeft(clip) 1.0
+	#define OBF2_FogHere(colour, clip) (colour)
 #endif
 #endif

@@ -1031,7 +1031,7 @@ void staticMeshLightmapDirectory(std::string& out)
 // [CHOSEN, not recovered] openbf2.gfx.enhanced.objectLight: tells the new light maps whether a thing with a wreck is whole or destroyed (EnhancedObjectBreak.h).
 void staticMeshTellBreaks(const StaticMesh* self)
 {
-    if (::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0 || !self->m_transform || !self->m_template) return;
+    if (!::bf2gfx11::active() || !self->m_transform || !self->m_template) return;
     const StaticMeshTemplate* const objectTemplate = static_cast<const StaticMeshTemplate*>(self->m_template);
     if (objectTemplate->m_geoms.size() < 2 || !staticMeshRendererByName()) return;
     std::string name;

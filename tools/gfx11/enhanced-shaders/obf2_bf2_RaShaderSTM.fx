@@ -282,9 +282,9 @@ vsStaticMesh(VS_IN indata)
 	#endif
 	 
 	 #if _POINTLIGHT_
-		Out.ColorOrPointLightFog.a = calcFog(OBF2_FogWay(Out.Pos));
+		Out.ColorOrPointLightFog.a = OBF2_FogCorner(Out.Pos);
 	#else
-		Out.Fog = calcFog(OBF2_FogWay(Out.Pos));
+		Out.Fog = OBF2_FogCorner(Out.Pos);      // with radialFog in the pixel shader, see psStaticMesh
 	#endif
 
 	return Out;
@@ -561,7 +561,7 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 }
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
-static OBF2Surface obf2Surf = (OBF2Surface)0;     // roughness and metal of this pixel, set once in psStaticMesh. All 0 = the highlight as before
+static OBF2Surface obf2Surf = (OBF2Surface)0;     // roughness and metal of this pixel, set once in obf2WallColour. All 0 = the highlight as before
 #endif
 
 scalar 
@@ -614,13 +614,13 @@ getPointPixelLighting(VS_OUT indata, vec3 compNormal, vec3 normLightVec, vec3 no
 		pointDiff += specular * CEXP(StaticSpecularColor);
 	#endif
 
-	return saturate(pointDiff * sat * indata.ColorOrPointLightFog.a);
+	return saturate(pointDiff * sat * indata.ColorOrPointLightFog.a * OBF2_FogLeft(indata.OBF2Clip));
 }
 
 
 
 vec4 
-psStaticMesh(VS_OUT indata) : COLOR
+obf2WallColour(VS_OUT indata)
 {
 //scalar x = 0.5;
 //return vec4(x,x,x,1);
@@ -878,6 +878,15 @@ psStaticMesh(VS_OUT indata) : COLOR
 
 	return FinalColor;
 };
+
+vec4 psStaticMesh(VS_OUT indata) : COLOR
+{
+	vec4 colour = obf2WallColour(indata);
+#if !_POINTLIGHT_
+	colour.rgb = OBF2_FogHere(colour.rgb, indata.OBF2Clip);      // switch radialFog
+#endif
+	return colour;
+}
 
 technique defaultTechnique
 {

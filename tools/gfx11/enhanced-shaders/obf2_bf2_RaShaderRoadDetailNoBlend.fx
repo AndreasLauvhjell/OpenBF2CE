@@ -130,7 +130,7 @@ float2 tex1	: TEXCOORD1
 
 	float cameraDist = length(WorldSpaceCamPos - wPos);
 	Out.ZFade = 1 - saturate((cameraDist * RoadFadeOut.x) - RoadFadeOut.y);
-	Out.Fog = calcFog(OBF2_FogWay(Out.Pos));
+	Out.Fog = OBF2_FogCorner(Out.Pos);      // with radialFog in the pixel shader
 	return Out;
 }
 
@@ -195,6 +195,7 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	color.rgb *= light.xyz;
 	color.a = VsOut.ZFade;
 	
+	color.rgb = OBF2_FogHere(color.rgb, VsOut.OBF2Clip);      // switch radialFog
 	return color;
 };
 

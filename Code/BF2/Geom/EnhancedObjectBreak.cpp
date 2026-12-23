@@ -297,7 +297,7 @@ void enhancedBreakNewLevel()
 
 void enhancedBreakState(const std::string& objectName)
 {
-    if (!::bf2gfx11::active() || ::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0) return;
+    if (!::bf2gfx11::active()) return;                                      // also with objectLight 0: the switch can be on again later
     const std::size_t key = objectName.find('=');
     const std::size_t place = key == std::string::npos ? key : objectName.find('=', key + 1);
     if (place == std::string::npos) return;
