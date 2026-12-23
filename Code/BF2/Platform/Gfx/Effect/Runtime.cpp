@@ -3,6 +3,7 @@
 #include "Runtime.h"
 #include "../Unsupported.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -196,6 +197,16 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
         if(valid) return int(i);
     } return -1;
 }
+// [CHOSEN, not recovered] BF2_DX_SAMEVALUE=1|2 (off by default): a write that stores the words already there does not note a write (no new version, so the packed constants stay valid).
+// Every reader of versions_/the write log asks only "did the value change since" (shader stamps, BF2_DX_CHANGELOG), see META\notes\graphics\dx12\samevalue-2026-12-23.md.
+// 2 = the old behaviour (every write noted) and a count of the identical ones, printed every 200000 writes: how many packs the switch would save.
+static int sameValueMode() { static const int m=[]{const char* e=std::getenv("BF2_DX_SAMEVALUE");return e?std::atoi(e):0;}(); return m; }
+static void sameValueCount(bool same) {
+    static std::atomic<unsigned long long> writes{0},identical{0};
+    const unsigned long long n=writes.fetch_add(1)+1; if(same) identical.fetch_add(1);
+    if(n==1) std::fprintf(stderr,"[SAMEVALUE check] on (mode 2: counts identical writes, every write is still noted)\n");
+    if(n%200000==0) std::fprintf(stderr,"[SAMEVALUE check] %llu writes, %llu identical\n",n,identical.load());
+}
 // Typed scalar/array/vector/matrix access. D3DX9_25 refuses it on a whole struct or struct
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
@@ -212,12 +223,19 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             const size_t per=size_t(t.rows)*t.columns,count=(last-first)*per;
             if(!count || n>count || (!data && n)) return false;
             if(((size_t(last-1)*t.rows+t.rows-1)*4+t.columns-1)>=values_[h.parameter].size()) return false;
-            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];noteWrite(h.parameter);
+            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];
+            const int same=sameValueMode();
+            if(!same) noteWrite(h.parameter);
+            bool changed=false;
             for(size_t i=0;i<n;++i) {
                 const size_t e=first+i/per,rc=i%per;
                 const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
-                uint32_t w;std::memcpy(&w,p+i*4,4);dst[slot]=(type==t.type && type!=Bool)?w:word(number(w,type),t.type);   // Float to Float, Int to Int: the word as it is, no trip through double (a Bool is made 0 or 1)
+                uint32_t w;std::memcpy(&w,p+i*4,4);
+                const uint32_t nw=(type==t.type && type!=Bool)?w:word(number(w,type),t.type);   // Float to Float, Int to Int: the word as it is, no trip through double (a Bool is made 0 or 1)
+                if(dst[slot]!=nw) {dst[slot]=nw;changed=true;}
             }
+            if(same==1) {if(changed) noteWrite(h.parameter);}
+            else if(same==2) {noteWrite(h.parameter);sameValueCount(!changed);}
             return true;
         }
     }
@@ -250,11 +268,17 @@ bool Runtime::setFloatsDirect(uint32_t parameter,const float* data,size_t n) {
     const size_t per=size_t(t.rows)*t.columns,count=size_t(elements(t))*per;
     auto& dst=values_[parameter];
     if(!per || n>count || ((size_t(elements(t)-1)*t.rows+t.rows-1)*4+t.columns-1)>=dst.size()) return false;
-    noteWrite(parameter);
+    const int same=sameValueMode();
+    if(!same) noteWrite(parameter);
+    bool changed=false;
     for(size_t i=0;i<n;++i) {
         const size_t e=i/per,rc=i%per;
-        std::memcpy(&dst[(e*t.rows+rc/t.columns)*4+rc%t.columns],&data[i],4);
+        uint32_t& slot=dst[(e*t.rows+rc/t.columns)*4+rc%t.columns];
+        uint32_t w;std::memcpy(&w,&data[i],4);
+        if(slot!=w) {slot=w;changed=true;}
     }
+    if(same==1) {if(changed) noteWrite(parameter);}
+    else if(same==2) {noteWrite(parameter);sameValueCount(!changed);}
     return true;
 }
 bool Runtime::setIntArray(Handle h,const int32_t* p,size_t n) {return setNumeric(h,Int,p,n);}
