@@ -58,7 +58,11 @@ float2 obf2GrassLight(float height, float3 fromCamera)
 	shade = lerp(shade, 1.0, saturate(height - 0.5));
 	float toSun = saturate(dot(normalize(fromCamera), -normalize(OBF2SunDirection.xyz)));
 	toSun *= toSun;
-	return float2(shade, 1.0 + OBF2_GRASS_SUN * toSun * toSun * tip);
+	float through = OBF2_GRASS_SUN;
+#if OBF2_REALISM
+	if (OBF2RealLight[0].w > 0.0) through = 0.10;       // of a traced meadow: a blade lets light through, but towards the sun one sees its shaded side
+#endif
+	return float2(shade, 1.0 + through * toSun * toSun * tip);
 }
 #endif
 

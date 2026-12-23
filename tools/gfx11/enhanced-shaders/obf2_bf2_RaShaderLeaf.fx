@@ -297,10 +297,24 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 		// stock brightness.
 		// Weaker with the distance: a whole crown lets less light through than one twig. Near and distant trees use the same curve, so nothing changes where one takes over from the other.
 		float obf2Dist = length(VsOut.ViewObj);
-		float obf2T = saturate(dot(VsOut.ViewObj, -Lights[0].dir.xyz) / max(obf2Dist, 0.01));
+		float obf2Toward = dot(VsOut.ViewObj, -Lights[0].dir.xyz) / max(obf2Dist, 0.01);
+		float obf2T = saturate(obf2Toward);
 		obf2T *= obf2T; obf2T *= obf2T;
 		float obf2Sun = OBF2_LEAF_SUN * lerp(1.0, OBF2_LEAF_SUN_FAR, saturate((obf2Dist - 30.0) / 70.0));
 		float obf2Glow = obf2Sun * (obf2T - OBF2_LEAF_CENTRE);
+#if OBF2_REALISM
+		float obf2Through = obf2CrownStrength();                     // crownShade with realLight: the light of a traced crown in place of the free choice below
+		if (obf2Through > 0.0)
+		{
+#if OBF2_LEAF_REAL
+			obf2Through *= obf2Sunlit;                               // in the shade of a house only the sky is left
+#else
+			obf2Through *= obf2Open;
+#endif
+			vertexColor.rgb *= lerp(1.0, OBF2_CrownThrough(clamp(obf2Toward, -1.0, 1.0)), obf2Through);
+		}
+		else
+#endif
 		if (obf2Glow > 0.0)
 		{
 			obf2Glow *= obf2Open;                                    // a leaf in the shade of a house does not glow

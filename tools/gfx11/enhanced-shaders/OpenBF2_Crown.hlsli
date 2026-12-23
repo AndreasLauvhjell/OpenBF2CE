@@ -12,6 +12,14 @@ float obf2CrownStrength() { return OBF2RealLight[4].y * OBF2RealLight[0].w; }   
 // how much leaves of this side turn to the sun.
 float OBF2_CrownLeaf(float stock, float nDotL, float on) { return lerp(stock, saturate((nDotL + 1.5) / 2.5), on); }
 
+// Sun through the leaves. c = cosine between the line of sight and the way to the sun: 1 = looking at the sun. A leaf lets about as much light through as it throws back, more green and less blue. But towards
+// the sun one sees the side of the crown that lies in its own shade, so the crown as a whole is a little brighter and greener than the lines above make it, and never bright. Fitted to a path traced crown
+// (thin leaves, sun at 15 to 50 degrees, 20 and 45 % light of the sky): rms error 0.07 of the light. The curve to the picture is that of OBF2_RealLight.
+float3 OBF2_CrownThrough(float c)
+{
+	return pow(float3(0.876, 0.932, 0.784) + c * float3(0.033, 0.121, -0.118) + c * c * float3(0.182, 0.215, 0.124), OBF2RealLight[2].y);
+}
+
 // Light of the sun that comes up from the ground, under the crown. up = height in the crown, -1 to 1 (the normal of a leaf points away from the middle).
 void OBF2_CrownGround(float up, float baked, float on)
 {
