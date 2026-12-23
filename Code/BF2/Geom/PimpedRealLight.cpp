@@ -105,13 +105,30 @@ bool level(Vec3& toGround)
     return true;
 }
 
+// [CHOSEN] How green the light has to be so that the ground of this level is not redder than its painter meant it. On some levels (Fushe Pass) the light of the original game has more green than red on open
+// ground, and the pictures of the ground are painted redder to make up for it. 1 = not green. The light maps hold about three quarters of the sun on open ground. The power: this is light, and the picture
+// shows light ^ (realLightContrast / 2.2).
+float greenOfLevel(float height)
+{
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain) return 1.0f;
+    Vec3 sun, sky;
+    terrain->getSunColor(&sun);
+    terrain->getGIColorTimes2(&sky);
+    const float red = 1.5f * sun.x * height + sky.x, green = 1.5f * sun.y * height + sky.y, blue = 1.5f * sun.z * height + sky.z;
+    if (!(red > 0.05f && blue > 0.05f)) return 1.0f;
+    const float contrast = (std::min)((std::max)(::bf2gfx11::pimped::get().realLightContrast.load(std::memory_order_relaxed), 1.0f), 2.5f);
+    const float more = (std::min)(1.016f * green / red, green / std::sqrt(red * blue));           // the second one: a blue evening has more green than red too, but it is not green
+    return std::pow((std::min)((std::max)(more, 1.0f), 1.12f), 2.2f / contrast);
+}
+
 // [CHOSEN] White balance, as eyes and cameras have it. The numbers of the study leave open sunny ground with 14 % more red than green. The textures of the game were painted for a sun that is a little
 // green, so ground and concrete got pink. With this gain open ground in the sun is nearly white, only a little yellow, and the shade is bluer. The brightness of open ground stays.
 void whiteBalance(const float* v, float height, float gain[3])
 {
     const Vec3 open = { v[0] * height + v[3], v[1] * height + v[4], v[2] * height + v[5] };
     const float warm = (std::min)((std::max)((open.x / open.z - 1.0f) / 0.29f, 0.0f), 1.0f);              // 0 = grey weather, 1 = a clear day
-    const Vec3 want = { 1.0f + 0.02f * warm, 1.0f, 1.0f - 0.07f * warm };
+    const Vec3 want = { 1.0f + 0.02f * warm, greenOfLevel(height), 1.0f - 0.07f * warm };
     const float level = brightness(open) / brightness(want);
     gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
 }

@@ -469,14 +469,14 @@ getLightmap(VS_OUT indata)
 }
 
 #if OBF2_REALISM && OBF2_SM5
-// Switch realLight. stock = sun and sky of the original game, without lamps. sun = N.L times the shadows.
-vec3 obf2RealLight(vec3 stock, scalar sun, scalar blue, float4 clip)
+// Switch realLight. stock = sun and sky of the original game, without lamps. sun = N.L times the shadows, face = N.L of the flat wall without shadows.
+vec3 obf2RealLight(vec3 stock, scalar sun, scalar blue, float4 clip, scalar face)
 {
 	vec3 sunColour = CEXP(Lights[0].color);
 	vec3 skyColour = CEXP(StaticSkyColor);
 	float3 flat = OBF2_FlatNormal(clip);
 	OBF2_UseBounceMap(clip, flat);
-	return OBF2_RealWall(stock, sun, blue, flat, sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour);
+	return OBF2_RealWall(stock, sun, blue, flat, sunColour * OBF2RealLight[1].w + skyNormal.z * skyColour, face);
 }
 #endif
 
@@ -491,7 +491,8 @@ getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 	vec3 bumpedDiff = diffuse + bumpedSky;
 	diffuse = lerp(bumpedSky, bumpedDiff, lightmap.g);
 #if OBF2_REALISM && OBF2_SM5
-	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004), lightmap.b, indata.OBF2Clip);
+	scalar obf2Face = obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004);
+	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Face, lightmap.b, indata.OBF2Clip, obf2Face);
 #endif
 	diffuse += lightmap.r * SinglePointColor;
 	
@@ -502,7 +503,8 @@ getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 	diffuse *= lightmap.g;
 	diffuse += bumpedSky;
 #if OBF2_REALISM && OBF2_SM5
-	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004), lightmap.b, indata.OBF2Clip);
+	scalar obf2Face = obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004);
+	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Face, lightmap.b, indata.OBF2Clip, obf2Face);
 #endif
 #endif
 
@@ -523,7 +525,10 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 #if OBF2_REALISM && OBF2_SM5
 	// The ribs of corrugated iron and the joints of bricks show in the shade too: the original game gives the light of the sky a direction on the bumps, and so do we, a little softer.
 	obf2Relief = lerp(1.0, clamp(dot(compNormals, skyNormal) / skyNormal.z, 0.2, 1.8), OBF2_REAL_RELIEF) * obf2Joint;
-	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)), lightmap.b, indata.OBF2Clip);
+	scalar obf2Face = saturate(normalizedLightVec.z);
+	obf2FlatSun = lightmap.g * obf2Face;
+	obf2FlatStock = obf2Lum(lightmap.b * skyNormal.z * CEXP(StaticSkyColor) + obf2FlatSun * CEXP(Lights[0].color));
+	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)), lightmap.b, indata.OBF2Clip, obf2Face);
 #endif
 
 	diffuse += lightmap.r * CEXP(SinglePointColor); //tl: Jonas, disable once we know which materials are actually affected.

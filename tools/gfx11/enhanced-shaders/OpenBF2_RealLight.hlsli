@@ -23,6 +23,10 @@ static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 
+// The bumps of a wall (normal map). sun and stock light as they would be here on the flat wall; a sun below 0 = no bumps. See obf2BumpGain.
+static float obf2FlatSun = -1.0;
+static float obf2FlatStock = 1.0;
+
 static float obf2Upright = 0.0;                             // 0 = looks up, 1 = looks to the side or down: which part of the sky it sees (skyDirection)
 
 float obf2Inside() { return lerp(OBF2_REAL_INSIDE, OBF2_REAL_INSIDE_EYE, OBF2RealLight[4].x); }     // smallest part of the sky light in a house
@@ -37,6 +41,17 @@ float3 obf2Film(float3 light)
 	return light > 0.1 ? pow(max(light, 1e-4), power) : pow(0.1, power) * sqrt(light * 10.0);
 }
 
+// Ribs and joints. In the original game most of what shows a rib is the light of the sky, which comes from one side there and is about as strong as the sun. The real sky is weak beside the sun, and the
+// curve of film softens the rest, so corrugated iron in the sun had half the relief and looked flat. The normal maps were painted for the relief of the original game: where ours is weaker, take most of theirs.
+float obf2BumpGain(float stock, float light, float flatLight)
+{
+	float3 shown = obf2Film(float3(light, flatLight, 1.0));
+	float ours = log(max(shown.x, 1e-3) / max(shown.y, 1e-3));
+	float theirs = clamp(log(max(stock, 1e-3) / max(obf2FlatStock, 1e-3)), -1.2, 0.8);
+	float weaker = saturate(2.0 * (abs(theirs) - abs(ours)) / max(abs(theirs), 1e-3));
+	return exp(OBF2_REAL_BUMPS * weaker * (theirs - ours));
+}
+
 // stock = the light of the original game here. sun = N.L times all shadows. sky = how much of the sky is seen, 1 = open ground. Lamps are added after this.
 float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 {
@@ -45,8 +60,15 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 	const float ring = 0.5 * OBF2RealLight[2].w;
 	float3 skyLight = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, obf2Upright * OBF2RealLight[3].w) * max(sky, 0.0) * (1.0 - ring);
 	float3 nearSun = OBF2RealLight[1].rgb * ring * min(max(sun, 0.0) / OBF2RealLight[1].w, 2.0);
-	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + nearSun + lerp(skyLight, obf2Around.rgb, obf2Around.w) * obf2Relief + obf2GroundLight * obf2Relief;
-	return lerp(stock, obf2Lum(open) * obf2Film(light), OBF2RealLight[0].w);
+	float3 around = lerp(skyLight, obf2Around.rgb, obf2Around.w) + obf2GroundLight;
+	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + nearSun + around * obf2Relief;
+	float3 shown = obf2Lum(open) * obf2Film(light);
+	if (obf2FlatSun >= 0.0)
+	{
+		float flatLight = obf2Lum(OBF2RealLight[0].rgb) * obf2FlatSun + obf2Lum(OBF2RealLight[1].rgb) * ring * min(obf2FlatSun / max(OBF2RealLight[1].w, 1e-3), 2.0) + obf2Lum(around);
+		shown *= obf2BumpGain(obf2Lum(stock), obf2Lum(light), flatLight);
+	}
+	return lerp(stock, shown, OBF2RealLight[0].w);
 }
 
 // The ground: `accum` holds the light of the sky and, added to it, old point lights. What is left when the sky is taken out is lamps.
@@ -87,7 +109,9 @@ float3 OBF2_FlatNormal(float4 clip)
 
 // Houses. blue = the light map as it is. The light maps lift blue by a fixed amount: a place that sees no sky still has 0.35 to 0.40, in reality 1 to 6 %. The curves were fitted to two path
 // traced houses (Mashtuur City and Dragon Valley); points lie within a factor of 2. They hold the direction of the wall already.
-float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open)
+// face = N.L of the flat wall without any shadow. A wall that looks away from the sun has its own shadow on the ground before it, so the light from below is blue light of the sky and not yellow light of the
+// sun. Without this the shade side of a house was brown.
+float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open, float face)
 {
 	float lift = OBF2RealLight[2].x;
 	float x = max(saturate((blue - lift) / (1.0 - lift)), 1e-4);
@@ -95,7 +119,10 @@ float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open)
 	obf2Upright = 1.0 - up;
 	float sky = lerp(0.30 * pow(x, 1.8), 0.40 * x * x + 0.55 * pow(x, 16.0), up) * (1.0 - down) + lerp(0.04 + 0.07 * x, 0.02 + 0.04 * x, up);
 	float bounce = lerp(0.015 + 0.07 * x, 0.010 + 0.01 * x, up);                                // light of the sun that comes from the ground and the walls around
-	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (OBF2RealLight[1].w * bounce * (1.0 - obf2Around.w));
+	float3 fromSun = OBF2RealLight[0].rgb * OBF2_REAL_GROUND;
+	float3 fromSky = OBF2RealLight[1].rgb * (obf2Lum(fromSun) / max(obf2Lum(OBF2RealLight[1].rgb), 1e-3));       // as bright, other colour
+	float own = OBF2_REAL_OWN_SHADE * (1.0 - abs(n.y)) * saturate(1.0 - 4.0 * face);
+	obf2GroundLight = lerp(fromSun, fromSky, own) * (OBF2RealLight[1].w * bounce * (1.0 - obf2Around.w));
 	return OBF2_RealLight(stock, sun, max(sky, obf2Inside()), open);
 }
 #endif

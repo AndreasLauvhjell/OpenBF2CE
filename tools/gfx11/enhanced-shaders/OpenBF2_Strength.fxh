@@ -121,6 +121,8 @@
 #define OBF2_REAL_INSIDE         0.10                                              // smallest part of the sky light in a house. 0.02 is real; this is for a picture without eye adaptation
 #define OBF2_REAL_INSIDE_EYE     0.04                                              // ... with the switch exposure: after a few seconds a house looks about as bright as in the original game
 #define OBF2_REAL_RELIEF         0.7                                               // how much the bumps of a wall show in the light of the sky. 1.0 = as in the original game, 0 = flat in the shade
+#define OBF2_REAL_BUMPS          0.8                                               // ribs and joints: 1 = never weaker than in the original game, 0 = as the real light shows them
+#define OBF2_REAL_OWN_SHADE      0.6                                               // part of the ground before a wall that lies in the shadow of the wall, when it looks away from the sun
 #define OBF2_REAL_GROUND         float3(1.10, 1.00, 0.76)                          // colour of soil and grass for the light that they throw back: less blue. Brightness 1
 
 // Light that bounces, corners and short shadows of the sun (openbf2_bounce.fx, switch bounceLight), realistic only. Tuned on a made-up street against a path traced picture.
@@ -134,8 +136,10 @@
 #define OBF2_BOUNCE_TEXTURE      0.50                                              // brightness of a usual texture, to tell light from texture
 
 // The eye gets used to the light (openbf2_exposure.fx, switch exposure), realistic only.
-#define OBF2_EXPOSURE_MIDDLE     0.17                                              // mean brightness (light, not gamma) of a picture that stays as it is: an open sunny place
-#define OBF2_EXPOSURE_POWER      0.55                                              // 0 = no change, 1 = every place gets the same brightness. A dark place must stay darker than the street
+#define OBF2_EXPOSURE_FROM       0.40                                              // the darkest 40 % of the picture do not count: sandbags before the eye must not make the sunny ground behind them white
+#define OBF2_EXPOSURE_TO         0.95                                              // the brightest 5 % do not count either: the sun, a lamp, a glint
+#define OBF2_EXPOSURE_MIDDLE     0.27                                              // mean brightness (light, not gamma) of the part that counts, in a picture that stays as it is: an open sunny place
+#define OBF2_EXPOSURE_POWER      0.60                                              // 0 = no change, 1 = every place gets the same brightness. A dark place must stay darker than the street
 #define OBF2_EXPOSURE_LEAST      0.65                                              // most that the eye closes (needs the float scene)
 #define OBF2_EXPOSURE_MOST       3.00                                              // most that it opens
 #define OBF2_EXPOSURE_KNEE       0.80                                              // brightness (gamma) where bright colours start to bend towards white
