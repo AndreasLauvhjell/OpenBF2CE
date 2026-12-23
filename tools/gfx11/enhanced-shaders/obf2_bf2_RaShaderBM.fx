@@ -487,7 +487,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#if _USEHEMIMAP_
 		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
 		scalar obf2SkyPart = obf2Lum(obf2Hemi) / max(obf2Lum(obf2SkyOpen), 0.004);
-		obf2SunPart += OBF2_GroundBounce(1.0 - input.Interpolated[__HEMINTERPIDX].z, groundcolor.a);      // a = baked shadow on the ground
+		OBF2_GroundBounce(1.0 - input.Interpolated[__HEMINTERPIDX].z, groundcolor.a);      // a = baked shadow on the ground
 	#else
 		vec3 obf2SkyOpen = Lights[0].color.w;
 		scalar obf2SkyPart = 1.0;

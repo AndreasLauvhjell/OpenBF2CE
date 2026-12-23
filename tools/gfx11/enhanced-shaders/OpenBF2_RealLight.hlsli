@@ -18,6 +18,7 @@ float4 OBF2RealLight[3];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
+static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 
 float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
@@ -32,7 +33,7 @@ float3 obf2Film(float3 light)
 // stock = the light of the original game here. sun = N.L times all shadows. sky = how much of the sky is seen, 1 = open ground. Lamps are added after this.
 float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 {
-	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + lerp(OBF2RealLight[1].rgb * max(sky, 0.0), obf2Around.rgb, obf2Around.w) * obf2Relief;
+	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + lerp(OBF2RealLight[1].rgb * max(sky, 0.0), obf2Around.rgb, obf2Around.w) * obf2Relief + obf2GroundLight * obf2Relief;
 	return lerp(stock, obf2Lum(open) * obf2Film(light), OBF2RealLight[0].w);
 }
 
@@ -46,8 +47,8 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 }
 
 // Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
-// reaches the ground here. To be added to `sun`. The file of the level holds this light already (obf2Around, so call OBF2_UseBounceMap first). Path traced reference: an upright face in shade gets 20 % of the light on open ground at a sun height of 60 degrees, more than half of it this way.
-float OBF2_GroundBounce(float down, float lit) { return OBF2RealLight[2].z * OBF2RealLight[1].w * saturate(down) * lit * (1.0 - obf2Around.w); }
+// reaches the ground here. Call it before OBF2_RealLight. The file of the level holds this light already (obf2Around, so call OBF2_UseBounceMap first). Path traced reference: an upright face in shade gets 20 % of the light on open ground at a sun height of 60 degrees, more than half of it this way.
+void OBF2_GroundBounce(float down, float lit) { obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (OBF2RealLight[2].z * OBF2RealLight[1].w * saturate(down) * lit * (1.0 - obf2Around.w)); }
 
 // Highlights of the sun have the colour of the sun.
 float3 OBF2_RealSunTint() { return lerp(float3(1.0, 1.0, 1.0), OBF2RealLight[0].rgb, OBF2RealLight[0].w); }
@@ -71,7 +72,8 @@ float3 OBF2_RealWall(float3 stock, float sun, float blue, float3 n, float3 open)
 	float up = saturate(n.y), down = saturate(-n.y);
 	float sky = lerp(0.30 * pow(x, 1.8), 0.40 * x * x + 0.55 * pow(x, 16.0), up) * (1.0 - down) + lerp(0.04 + 0.07 * x, 0.02 + 0.04 * x, up);
 	float bounce = lerp(0.015 + 0.07 * x, 0.010 + 0.01 * x, up);                                // light of the sun that comes from the ground and the walls around
-	return OBF2_RealLight(stock, sun + OBF2RealLight[1].w * bounce * obf2Relief * (1.0 - obf2Around.w), max(sky, OBF2_REAL_INSIDE), open);
+	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (OBF2RealLight[1].w * bounce * (1.0 - obf2Around.w));
+	return OBF2_RealLight(stock, sun, max(sky, OBF2_REAL_INSIDE), open);
 }
 #endif
 #endif
