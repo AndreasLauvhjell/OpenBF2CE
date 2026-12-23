@@ -1565,9 +1565,33 @@ struct Replayer final : CommandSink {
         }
     }
 
+    // [CHOSEN, not recovered] BF2_DX12_CUT=<draws> (off by default): the open command list goes to the GPU in the middle of a replay once it holds that many draws: before a pass begins, and
+    // inside a pass before a draw. Without it the GPU gets the list when the whole bf2rhi list (a whole frame, unless the draw thread sends pieces) has been recorded, so the recording
+    // and the GPU work follow each other. Serial path only (the parallel path has its own lists). Buffers go back to COMMON with explicit barriers first (no reliance on decay), the
+    // textures stay where the pass has them (their state belongs to the texture, not to the list), then everything this list had set is set again on the new list.
+    static uint32_t cutDraws()
+    {
+        static const uint32_t v = [] { const char* e = std::getenv("BF2_DX12_CUT"); return e ? static_cast<uint32_t>(std::max(0, std::atoi(e))) : 0u; }();
+        return v;
+    }
+    uint32_t packedNow = 0;   // the colour targets bound in the open pass
+    void cutList()
+    {
+        for (const auto& s : device.bufferStates_) barrier(s.first, s.second, D3D12_RESOURCE_STATE_COMMON);
+        device.execute();
+        device.open();
+        if (!device.open_) return;
+        pipelineDirty = buffersDirty = scissorDirty = factorDirty = stencilDirty = true;
+        if (view.Width > 0) viewDirty = true;   // a viewport that was never set stays unset
+        if (inPass) c->OMSetRenderTargets(packedNow, targets, FALSE, depth.ptr ? &depth : nullptr);
+        static std::atomic<unsigned> cuts{ 0 };
+        if (cuts.fetch_add(1) == 0) std::fprintf(stderr, "bf2rhi: BF2_DX12_CUT: the command list is cut every %u draws\n", cutDraws());
+    }
+
     void beginPass(const PassTargets& p) override
     {
         endPass();
+        if (!plan && cutDraws() && device.draws_ >= cutDraws()) cutList();   // between two passes: nothing of this list is open
         device.statPasses_.fetch_add(1, std::memory_order_relaxed);
         pass = p;
         inPass = true;
@@ -1602,6 +1626,7 @@ struct Replayer final : CommandSink {
         // holes need a descriptor too: a null target view would be required, the layer never leaves one
         uint32_t packed = 0;
         while (packed < count && targets[packed].ptr) ++packed;
+        packedNow = packed;
         c->OMSetRenderTargets(packed, targets, FALSE, depth.ptr ? &depth : nullptr);
         for (uint32_t i = 0; i < count; ++i)
             if (targets[i].ptr && p.color[i].load == LoadOp::Clear)
@@ -1823,6 +1848,7 @@ struct Replayer final : CommandSink {
     {
         if (plan) return prepareParallel();
         if (!bound || !inPass) return false;
+        if (cutDraws() && device.draws_ >= cutDraws()) cutList();   // inside a pass: the targets are bound again on the new list
         Frame& f = device.frames_[device.frameNumber_ % FramesInFlight];
         if (f.viewUsed + 2 * TableSize > ViewHeapSize) {
             ++f.viewHeap;
