@@ -29,7 +29,7 @@ Work in progress. State on 2026-12-23:
 
 **Newest: NOT shader-checked, NOT built, NOT run**
 - 2026 realistic, `realLight` and `volumetricFog`: sun, sky and fog from the real weather of each map (27 maps), dark insides of houses, and no light or shadow counted twice when several switches are on. The shaders of this step have not been translated yet, so a fault in them is possible.
-- The zip files of the three versions are not in this copy yet. They follow after the check; `pack-pimped-shaders.ps1` makes them.
+- The three zip files hold exactly these sources, so they are NOT checked either. A shader in them may fail to compile. The zip files that ran in the game are in the commit that is named at the top.
 
 **New, not built and not run**
 - `parallax` (depth in walls and ground from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
