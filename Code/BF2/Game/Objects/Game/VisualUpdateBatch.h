@@ -30,6 +30,10 @@ bool deferSolve(anim::Skeleton* skeleton, const Mat4* parent, const std::vector<
 /// After a successful deferSolve: finish(object) runs when all solves are done.
 void deferFinish(IObject* object, void (*finish)(IObject*));
 
+/// True when the caller runs on another thread than the game thread (a job worker, the spare thread, the draw thread).
+/// False before the job pool knows the game thread.
+bool offGameThread();
+
 } // namespace visualbatch
 } // namespace world
 } // namespace hfe
