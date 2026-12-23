@@ -11,6 +11,7 @@ int OBF2_Active_bf2_Trail = OBF2_TIER;   // proof marker, read by the renderer (
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SmokeLight.hlsli"
+#include "shaders/OpenBF2_LateFog.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 float4 OBF2SunDirection;       // from the sun to the scene, world space
@@ -23,7 +24,10 @@ float OBF2_TubeSun(float3 tube, float lit, float factor)
 #if OBF2_REALISM
 	// "2026 realistic": the tube is lit by the real sun and sky inside calcParticleLighting (OpenBF2_SmokeLight.hlsli), as a row of balls. The other term is for the switch realLight 0.
 	#define OBF2_SUNNY(input, lm) lerp(OBF2_TubeSun(input.OBF2Tube, (lm) + input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a), 1.0, OBF2RealLight[0].w)
-	#define OBF2_SMOKESHAPE(input) obf2SmokeShape = float2(OBF2_SmokeBall(float2(input.OBF2Tube.x, 0.0), float3(input.OBF2Tube.y, sqrt(saturate(1.0 - dot(input.OBF2Tube.yz, input.OBF2Tube.yz))), -input.OBF2Tube.z), 0.0).x, 0.5)
+	#define OBF2_SMOKESHAPE(input) [branch] if (input.lightFactorAndAlpha.a * input.lightFactorAndAlpha.b * color.a > 0.002) { \
+		OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, input.OBF2Radius, 1.0e6); \
+		OBF2_SmokeBall(float2(input.OBF2Tube.x, 0.0), float3(input.OBF2Tube.y, sqrt(saturate(1.0 - dot(input.OBF2Tube.yz, input.OBF2Tube.yz))), -input.OBF2Tube.z), 0.0); \
+		OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
 #else
 	#define OBF2_SUNNY(input, lm) OBF2_TubeSun(input.OBF2Tube, (lm) + input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a)
 	#define OBF2_SMOKESHAPE(input)
@@ -105,6 +109,11 @@ struct VS_TRAIL_OUTPUT {
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float3 OBF2Tube : TEXCOORD6;
+#endif
+#if OBF2_REALISM && OBF2_SM5
+	float4 OBF2Fog : TEXCOORD7;   // OBF2_LateFogAt
+	float2 OBF2Air : TEXCOORD8;   // light on the dust in the air, another number for each picture
+	float OBF2Radius : TEXCOORD9;   // half of the width of the stripe in metres
 #endif
 };
 
@@ -221,6 +230,13 @@ VS_TRAIL_OUTPUT vsTrail(appdata input, uniform mat4x4 myWV, uniform mat4x4 myWP)
  	Out.lightFactorAndAlpha.a = tParameters.m_color1AndLightFactor.a;
  	 	 		
 	Out.Fog = calcFog(Out.HPos.w); 	 	 						
+#if OBF2_REALISM && OBF2_SM5
+	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
+	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
+	Out.Fog = OBF2_LateFogFixed(Out.Fog);
+	Out.OBF2Air.y = 0.5;
+	Out.OBF2Radius = size * length(input.localCoords.xyz);
+#endif
 	
 	return Out;
 }
@@ -241,6 +257,9 @@ vec4 psTrailHigh(VS_TRAIL_OUTPUT input) : COLOR
 	OBF2_SMOKESHAPE(input);
 	color.rgb *= calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a);
 	color.a *= input.lightFactorAndAlpha.b;
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 	
 	return color;
 }
@@ -259,6 +278,9 @@ vec4 psTrailMedium(VS_TRAIL_OUTPUT input) : COLOR
 	OBF2_SMOKESHAPE(input);
 	color.rgb *= calcParticleLighting(1, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a);
 	color.a *= input.lightFactorAndAlpha.b;
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 	
 	return color;
 }
@@ -272,6 +294,9 @@ vec4 psTrailLow(VS_TRAIL_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	color.a *= input.lightFactorAndAlpha.b;
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 	
 	return color;
 }

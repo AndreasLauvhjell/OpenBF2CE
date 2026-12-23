@@ -14,6 +14,7 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SmokeLight.hlsli"
+#include "shaders/OpenBF2_LateFog.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_SoftSmoke.hlsli"
@@ -30,7 +31,11 @@ float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 #if OBF2_REALISM
 	// "2026 realistic": the ball is lit by the real sun and sky inside calcParticleLighting (OpenBF2_SmokeLight.hlsli). The term below is for the switch realLight 0.
 	#define OBF2_SUNNY(input, lit) lerp(OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun.xyz, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a), 1.0, OBF2RealLight[0].w)
-	#define OBF2_SMOKESHAPE(input) obf2SmokeShape = OBF2_SmokeBall(input.OBF2Ball, input.OBF2ToSun.xyz, input.OBF2ToSun.w)
+	// Not for fire (light factor 0) and not for the empty corners of a picture.
+	#define OBF2_SMOKESHAPE(input) [branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002) { \
+		OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, input.OBF2WPos.w, OBF2_SoftSmokeBehind(input.OBF2Clip)); \
+		OBF2_SmokeBall(input.OBF2Ball, input.OBF2ToSun.xyz, input.OBF2ToSun.w); \
+		OBF2_SmokeRoom(input.OBF2Ball, input.OBF2Clip); }
 #else
 	#define OBF2_SUNNY(input, lit) OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a)
 	#define OBF2_SMOKESHAPE(input)
@@ -91,6 +96,10 @@ struct VS_PARTICLE_OUTPUT {
 	float3 OBF2ToSun : TEXCOORD7;
 #endif
 #endif
+#if OBF2_REALISM && OBF2_SM5
+	float4 OBF2Fog : TEXCOORD8;   // OBF2_LateFogAt
+	float2 OBF2Air : TEXCOORD9;   // light on the dust in the air, another number for each picture
+#endif
 	
 };
 
@@ -147,6 +156,12 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 
  	Out.lightFactorAndAlphaBlend.a = templ[input.ageFactorAndGraphIndex.y].m_color1AndLightFactor.a;
  	Out.Fog = calcFog(Out.HPos.w); 	 
+#if OBF2_REALISM && OBF2_SM5
+	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
+	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
+	Out.Fog = OBF2_LateFogFixed(Out.Fog);
+	Out.OBF2Air.y = frac(dot(float3(input.randomSizeAlphaAndIntensityBlendFactor.x, uvOffsets.xy), float3(91.7, 37.3, 59.1)));
+#endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	Out.OBF2WPos = float4(input.pos.xyz, size);
 	Out.OBF2Clip = Out.HPos;
@@ -211,6 +226,9 @@ vec4 psParticleLow(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 		
 	return color;	
 }
@@ -232,6 +250,9 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 		
 	return color;	
 }
@@ -253,6 +274,9 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, tLut.a) + obf2Ml;
 	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 			
 	return color;	
 }

@@ -39,5 +39,8 @@ void pimpedTexturesForgetRa();
 
 // Draw thread only. `width`/`height` = size of the view that is about to be drawn (0 = unknown: the view with the newest data is used).
 void pimpedTexturesBeginView(unsigned width, unsigned height);
+// Draw thread only, inside the view. Smoke reads the sun map at places that differ from pixel to pixel (OBF2AirPattern in OpenBF2_SmokeLight.hlsli). With temporalAA they differ from frame to frame
+// too, and the mean of the frames is smooth: x, y = 0..1, another pair in each frame. BeginView sets 0.5, 0.5.
+void pimpedTexturesAirPattern(float x, float y, unsigned width, unsigned height);
 
 } } }

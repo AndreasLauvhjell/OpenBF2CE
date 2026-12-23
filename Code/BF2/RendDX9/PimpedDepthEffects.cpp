@@ -11,6 +11,7 @@
 #include "../Geom/XpLightManager.h"
 #include "../Geom/PimpedRealLight.h"
 #include "../Geom/PimpedShaderRedirect.h"          // pimpedTierRealism
+#include "../Geom/PimpedTextures.h"                // pimpedTexturesAirPattern
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../Platform/Gfx11/PimpedJitter.h"
@@ -929,6 +930,9 @@ void pimpedJitterBegin()
     state.shift[1] = halton(step, 3u) - 0.5f;
     state.shifted = true;
     setJitter(state.shift[0], state.shift[1]);
+    float pattern[4];
+    framePattern(pattern);
+    geom::pimpedTexturesAirPattern(pattern[0], pattern[1], view.width, view.height);
 }
 
 void pimpedJitterPause()

@@ -6,33 +6,122 @@
 //
 // Each picture is lit as a ball of smoke. Smoke throws most light forward: with the sun behind the camera it is flat and darker, against the sun its thin edges shine and its middle is grey. The numbers
 // were fitted to a path traced ball (optical diameter 6, 97 % of the light kept, Henyey-Greenstein 0.6): rms error 0.09 of the picture brightness over all directions, note 22-realistic-2026.md.
+//
+// The sun in the smoke (switch sunMap): the original game asks once for each picture whether its middle has the sun. Here three places on the way through the ball ask the picture of the still
+// world (OpenBF2_SunMap.hlsli), eight where sun and shade meet. So the shadow of a wall goes through a cloud of smoke, and a window throws a beam into it. The places move a little from pixel to
+// pixel, or each picture would show hard lines. Compared with traced rays in two streets of Mashtuur City: rms error 0.018 and 0.031 of the picture, with the original question 0.062 and 0.069.
 #ifndef OBF2_SMOKELIGHT_HLSLI
 #define OBF2_SMOKELIGHT_HLSLI
 #include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_BounceMap.hlsli"
+#include "shaders/OpenBF2_SunMap.hlsli"
 
-static float2 obf2SmokeShape = float2(1.0, 0.5);      // light of the sun on this pixel (1 = mean of a ball seen from the side), share of the sky that it sees
+float4 OBF2AirPattern;                                       // x, y = where this frame reads (0.5 without temporalAA), z, w = size of the view in pixels (Geom/PimpedTextures.cpp)
+
+static float2 obf2SmokeLit  = float2(0.0, 1.0);              // light of the sun on this pixel, 1 = mean of a ball seen from the side: x = where the sun map gives the answer, y = where the lookup of
+                                                             // the original game does (to be multiplied with its value)
+static float2 obf2SmokeSeen = float2(0.0, 1.0);              // the same without the shape of the ball: how much of the way through it has the sun
+static float  obf2SmokeSky  = 0.5;                           // share of the sky that this pixel sees
+static float4 obf2SmokeAround = float4(0.0, 0.0, 0.0, 0.0);  // light without the direct sun from the file of the level, w = its share
+
+// The line of sight through the smoke: light space of the sun map
+static float  obf2AirKnown = 0.0;                            // how much the sun map counts here
+static int    obf2AirPicture = 0;
+static float3 obf2AirPlace = float3(0.0, 0.0, 0.0);          // where the line meets the picture of the smoke: texels, metres along the light
+static float3 obf2AirStep  = float3(0.0, 0.0, 0.0);          // ... to the back of the ball
+static float  obf2AirRoom  = 1.0e6;                          // ... where a solid thing ends the line, in the same steps
+static float  obf2AirNoise = 0.5;
+
+// clip = the interpolated clip position, phase = 0..1, another number for each picture. radius = metres from the middle of the ball to its edge, behind = metres of depth from the picture to the
+// solid world behind it. Call it before OBF2_SmokeBall or OBF2_SmokePlace.
+void OBF2_SmokeLine(float4 clip, float phase, float radius, float behind)
+{
+	if (!OBF2_SunMapOn()) return;
+	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 world = ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
+	float sharp = obf2SunMapKnown(world, 0);
+	obf2AirPicture = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
+	obf2AirKnown = sharp > 0.5 ? 1.0 : obf2SunMapKnown(world, OBF2_SUNMAP_WIDE);
+	int m = obf2AirPicture;
+	float metres = max(length(ray), 1e-3);
+	ray *= radius / metres;
+	obf2AirPlace = obf2SunMapPlace(world, m);
+	obf2AirStep = float3(float2(dot(OBF2SunMap[m].xyz, ray), dot(OBF2SunMap[m + 1].xyz, ray)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, ray));
+	obf2AirRoom = behind * metres / max(clip.w * radius, 1e-3);
+	float2 pixel = floor(float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5) * OBF2AirPattern.zw + 0.5);
+	obf2AirNoise = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715)) + phase) + OBF2AirPattern.x);
+}
+
+// deep = place on the line, -1 = front of the ball, 1 = its back. x = 1: the sun map sees the sun there. y = 1: the lookup of the original game must say it. Both 0 = shade.
+float2 obf2SmokeSunAt(float deep, float2 off)
+{
+	float3 at = obf2AirPlace + obf2AirStep * min(deep, obf2AirRoom);
+	at.xy += off * 2.0 - 1.0;                              // a texel to each side: no steps at the edge of a shadow
+	float way = obf2SunMapWay(floor(at.xy), obf2AirPicture);
+	float open = way > at.z - 0.1 ? obf2AirKnown : 0.0;     // dust on a floor is not in the shade of the floor
+	// The light goes on to the ground: that can lie in the shade of a hill, which the sun map does not know.
+	float ground = way > 0.998 * OBF2SunMap[obf2AirPicture + 3].z ? 1.0 : 0.0;
+	return float2(open * (1.0 - ground), open * ground + 1.0 - obf2AirKnown);
+}
+
+// Flat dust and flying pieces: one place, on the picture itself.
+void OBF2_SmokePlace()
+{
+	[branch] if (obf2AirKnown > 0.0) obf2SmokeSeen = obf2SmokeSunAt(0.0, frac(obf2AirNoise * float2(7.3, 13.7)));
+	obf2SmokeLit = obf2SmokeSeen;
+}
+
+// Light of the sky and of the walls round this pixel, on maps that have a file for it: smoke in a shed is as dark as the shed.
+void OBF2_SmokeRoom(float2 ball, float4 clip)
+{
+	[branch] if (OBF2BouncePlace[0].w > 0.5 && OBF2RealLight[0].w > 0.0)
+	{
+		float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+		float3 along = ray * rsqrt(max(dot(ray, ray), 1e-6));
+		float3 right = float3(along.z, 0.0, -along.x) * rsqrt(max(along.x * along.x + along.z * along.z, 1e-6));
+		ball *= min(1.0, 0.9 * rsqrt(max(dot(ball, ball), 1e-6)));
+		float3 n = right * ball.x + cross(along, right) * ball.y - along * sqrt(1.0 - dot(ball, ball));
+		obf2SmokeAround = OBF2_BounceAir(ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), n);
+	}
+}
 
 // ball = place on the picture (-1..1). toSun = direction to the sun: x and y as the picture, z = away from the camera along the line of sight. up = z of the direction upwards in the same axes.
-float2 OBF2_SmokeBall(float2 ball, float3 toSun, float up)
+void OBF2_SmokeBall(float2 ball, float3 toSun, float up)
 {
 	float r2 = dot(ball, ball);
 	ball *= r2 > 0.81 ? 0.9 * rsqrt(r2) : 1.0;         // the corners of the picture lie outside the ball
 	r2 = min(r2, 0.81);
 	float z = sqrt(1.0 - r2);                          // half of the way through the ball
-	float2 light = float2(0.0, 0.0);
-	[unroll] for (int j = 0; j < 3; ++j)               // three places on the way: how much smoke lies before them, seen from the camera and from the sun
+	float2 once = float2(0.0, 0.0), often = once, seen = once;      // light that was scattered once or little, light that was scattered often, without the shape of the ball; x and y as obf2SmokeSeen
+	int places = 3;
+	[loop] for (int round = 0; round < 2; ++round)
 	{
-		float t = 2.0 * z * (float(j) + 0.5) / 3.0, deep = t - z;
-		float b = dot(ball, toSun.xy) + deep * toSun.z;
-		float way = t - b + sqrt(max(b * b + 1.0 - r2 - deep * deep, 0.0));
-		light += exp(float2(-2.25, -0.25) * way);      // light that was scattered once or little, light that was scattered often
+		once = float2(0.0, 0.0);
+		often = once;
+		seen = once;
+		[loop] for (int j = 0; j < places; ++j)        // places on the way: how much smoke lies before them, seen from the camera and from the sun
+		{
+			float t = 2.0 * z * (float(j) + 0.5) / float(places), deep = t - z;
+			float b = dot(ball, toSun.xy) + deep * toSun.z;
+			float way = t - b + sqrt(max(b * b + 1.0 - r2 - deep * deep, 0.0));
+			float2 sun = float2(0.0, 1.0);
+			[branch] if (obf2AirKnown > 0.0)
+				sun = obf2SmokeSunAt(2.0 * z * (float(j) + frac(obf2AirNoise + 0.618 * float(j))) / float(places) - z, frac(obf2AirNoise * float2(7.3, 13.7) + float(j) * float2(0.31, 0.77)));
+			once += exp(-2.25 * way) * sun;
+			often += exp(-0.25 * way) * sun;
+			seen += sun;
+		}
+		// Sun and shade on the same way: three places are too few there, one would see grain.
+		if (abs(seen.x + seen.y - 1.5) > 1.49) break;
+		places = 8;
 	}
-	light *= 2.0 * z / 3.0;
+	once *= 2.0 * z / float(places);
+	often *= 2.0 * z / float(places);
+	obf2SmokeSeen = seen / float(places);
 	float phase = 0.75 * pow(max(1.25 - toSun.z, 0.05), -1.5);
-	float lit = 5.28 * phase * light.x + 0.633 * light.y;
-	lit = lerp(0.68 + 0.36 * phase, lit, OBF2_SMOKE_BALL);      // many pictures lie over each other and even it out
+	obf2SmokeLit = lerp((0.68 + 0.36 * phase) * obf2SmokeSeen, 5.28 * phase * once + 0.633 * often, OBF2_SMOKE_BALL);      // many pictures lie over each other and even it out
 	float side = ball.y * sqrt(saturate(1.0 - up * up)) - z * up;                // height of the side of the ball that is seen, -1..1
-	return float2(min(lit, OBF2_SMOKE_SUN_MOST), 0.5 + 0.5 * side);
+	obf2SmokeSky = 0.5 + 0.5 * side;
 }
 
 // Vertex shader: the axes that OBF2_SmokeBall wants, for a picture whose middle lies at `centre` (view space). xyz = to the sun, w = up. The line of sight counts, not the middle of the screen.
@@ -47,13 +136,17 @@ float4 OBF2_SmokeAxes(float3 centre, float3 toSunView, float3 upView)
 float3 OBF2_SmokeLight(float lm, float lmOffset, float factor)
 {
 	float lut = saturate(lm + lmOffset);
-	float3 stock = lerp(effectShadowColor, effectSunColor, lut);
+	lut = lerp(lut, obf2SunMapUnsmear(lut), obf2AirKnown);      // the lookup has 2 m and more for each texel: beside the shadow of a house it is half dark in the sun too
+	float seen = obf2SmokeSeen.x + obf2SmokeSeen.y * lut;
+	float lit = min(obf2SmokeLit.x + obf2SmokeLit.y * lut, OBF2_SMOKE_SUN_MOST);
+	float3 stock = lerp(effectShadowColor, effectSunColor, seen);
 	float3 sun = OBF2RealLight[0].rgb, sky = OBF2RealLight[1].rgb;
 	float height = OBF2RealLight[1].w;
 	const float ground = 0.2;                          // of the light on the ground comes back up
-	float3 around = lerp(ground * (sun * height * lut + sky), sky, obf2SmokeShape.y);
+	float3 around = lerp(ground * (sun * height * seen + sky), sky, obf2SmokeSky);
+	around = lerp(around, obf2SmokeAround.rgb, obf2SmokeAround.w);
 	float open = obf2Lum(sun + 0.5 * sky + 0.5 * ground * (sun * height + sky));
-	float3 real = obf2Lum(effectSunColor) * obf2Film((sun * lut * obf2SmokeShape.x + around) / max(open, 0.01));
+	float3 real = obf2Lum(effectSunColor) * obf2Film((sun * lit + around) / max(open, 0.01));
 	return lerp(float3(1.0, 1.0, 1.0), lerp(stock, real, OBF2RealLight[0].w), factor);
 }
 #define calcParticleLighting(lm, lmOffset, lightFactor) OBF2_SmokeLight(lm, lmOffset, lightFactor)

@@ -26,15 +26,17 @@ float OBF2_SoftSmokeDepth(float4 hpos, float size)
 	return max(hpos.w * (OBF2SoftParams.x + OBF2SoftParams.y / nearer), 0.0);
 }
 
-// clip = interpolated clip position (w = distance along the view), size = size of the particle in metres. Returns 0..1 for the alpha.
-float OBF2_SoftSmoke(float4 clip, float size)
+// Metres of depth from the particle to the solid world behind it, a large number when nobody knows. clip = interpolated clip position (w = distance along the view).
+float OBF2_SoftSmokeBehind(float4 clip)
 {
-	if (OBF2SoftParams.z < 0.5) return 1.0;
+	if (OBF2SoftParams.z < 0.5) return 1.0e6;
 	float2 ndc = clip.xy / clip.w;
 	// The layer keeps the pixel positions of Direct3D 9: at pixel p the clip position is that of p, not of p + 0.5. So round, then take the middle of the texel.
 	float2 pixel = floor(float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * OBF2SoftParams.zw + 0.5);
 	float raw = tex2Dlod(OBF2SceneDepthSampler, float4((pixel + 0.5) / OBF2SoftParams.zw, 0, 0)).r;
-	float behind = OBF2SoftParams.y / (raw - OBF2SoftParams.x) - clip.w;      // metres from the particle to the solid world
-	return raw <= 0.0 ? 1.0 : saturate(0.5 + behind / OBF2_SoftSmokeRange(size));
+	return raw <= 0.0 ? 1.0e6 : OBF2SoftParams.y / (raw - OBF2SoftParams.x) - clip.w;
 }
+
+// Returns 0..1 for the alpha. size = size of the particle in metres.
+float OBF2_SoftSmoke(float4 clip, float size) { return saturate(0.5 + OBF2_SoftSmokeBehind(clip) / OBF2_SoftSmokeRange(size)); }
 #endif

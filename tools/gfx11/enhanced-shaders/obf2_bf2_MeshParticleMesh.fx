@@ -11,6 +11,8 @@ int OBF2_Active_bf2_MeshParticleMesh = OBF2_TIER;   // proof marker, read by the
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SmokeLight.hlsli"
+#include "shaders/OpenBF2_LateFog.hlsli"
+float4 OBF2SunDirection;       // from the sun to the scene, world space
 #endif
 
 // UNIFORM INPUTS
@@ -50,6 +52,10 @@ struct OUT_vsDiffuse {
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	float3 OBF2WPos : TEXCOORD3;
 	float4 OBF2Clip : TEXCOORD4;
+#endif
+#if OBF2_REALISM && OBF2_SM5
+	float4 OBF2Fog : TEXCOORD5;   // OBF2_LateFogAt
+	float2 OBF2Air : TEXCOORD6;   // light on the dust in the air, another number for each picture
 #endif
 };
 
@@ -91,6 +97,12 @@ OUT_vsDiffuse vsDiffuse
  	Out.LerpAndLMapIntOffset = saturate(clamp((Pos.y - hemiShadowAltitude) / 10.f, 0.f, 1.0f) + lightmapIntensityOffset);
  	
  	 Out.Fog = calcFog(Out.HPos.w); 	 
+#if OBF2_REALISM && OBF2_SM5
+	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
+	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
+	Out.Fog = OBF2_LateFogFixed(Out.Fog);
+	Out.OBF2Air.y = 0.5;
+#endif
 	
 	return Out;
 }
@@ -101,6 +113,9 @@ float4 psDiffuse(OUT_vsDiffuse indata) : COLOR
 	vec4 tLut = tex2D(lutSampler, indata.GroundUV);
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
+#if OBF2_REALISM && OBF2_SM5
+	[branch] if (indata.lightFactor.a * outColor.a > 0.002) { OBF2_SmokeLine(indata.OBF2Clip, indata.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), indata.OBF2Clip); }
+#endif
 	// Many dynamic lights (scatter term), scaled by the particle light factor: 0 light = retail.
 	outColor.rgb *= calcParticleLighting(tLut.a, indata.LerpAndLMapIntOffset, indata.lightFactor.a)
 	               + OBF2_ManyLightsAtWorld(indata.OBF2WPos, float3(0, 0, 0), indata.OBF2Clip) * indata.lightFactor.a;
@@ -108,6 +123,9 @@ float4 psDiffuse(OUT_vsDiffuse indata) : COLOR
 	outColor.rgb *= calcParticleLighting(tLut.a, indata.LerpAndLMapIntOffset, indata.lightFactor.a);
 #endif
 	
+#if OBF2_REALISM && OBF2_SM5
+	outColor.rgb = OBF2_LateFog(outColor.rgb, indata.OBF2Fog, indata.OBF2Air.x);
+#endif
 	return outColor;
 }
 

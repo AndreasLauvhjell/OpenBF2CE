@@ -33,21 +33,52 @@ float obf2BounceGround(float2 at)
 	return OBF2BouncePlace[3].x + OBF2BouncePlace[3].y * (v.x * 65280.0 + v.y * 255.0) / 65535.0;
 }
 
+// Share of this light, less than 1 at the edge of the map
+float obf2BounceShare(float3 place)
+{
+	float2 edge = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
+	edge = min(edge, OBF2BouncePlace[1].xy - 1.0 - edge);
+	return saturate(min(edge.x, edge.y) / (10.0 * OBF2BouncePlace[0].z));                  // ends over 10 m
+}
+
+// The point space of a place: x, y = between the points, z = between the layers
+float3 obf2BouncePoint(float3 p)
+{
+	float2 flat = clamp((p.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z, 0.0, OBF2BouncePlace[1].xy - 1.001);
+	return float3(flat, min(log(max(p.y - obf2BounceGround(flat) - OBF2BouncePlace[1].w, 0.0) / OBF2BouncePlace[2].w + 1.0) / OBF2BouncePlace[3].z, OBF2BouncePlace[1].z - 1.001));
+}
+
+// Light on a side that looks to n
+float3 obf2BounceLight(float3 at, float3 n)
+{
+	float4 sky = obf2BounceAt(0.0, at), back = obf2BounceAt(1.0, at);
+	float2 turn = obf2BounceAt(2.0, at).xy;
+	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
+	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
+	seen *= 1.0 - 0.5 * OBF2RealLight[2].w;                                                      // skyDirection, see OBF2_RealLight
+	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
+	return max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside());
+}
+
+// The same in the air (smoke): there is no surface that a point can lie behind. w = share.
+float4 OBF2_BounceAir(float3 place, float3 n)
+{
+	float share = OBF2BouncePlace[0].w < 0.5 ? 0.0 : obf2BounceShare(place);
+	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+	return float4(obf2BounceLight(obf2BouncePoint(place), n), share);
+}
+
 // Light without the direct sun at a place with this normal. toCam = direction to the camera. w = share of this light, less than 1 at the edge of the map.
 float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
 {
 	if (OBF2BouncePlace[0].w < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
 	float3 size = OBF2BouncePlace[1].xyz;
-	float2 edge = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
-	edge = min(edge, size.xy - 1.0 - edge);
-	float share = saturate(min(edge.x, edge.y) / (10.0 * OBF2BouncePlace[0].z));           // ends over 10 m
+	float share = obf2BounceShare(place);
 	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 
 	// Read a little in front of the surface and towards the camera: that place is surely on the lit side of the wall.
-	float3 p = place + n * 0.3 + toCam * 0.5;
-	float2 flat = clamp((p.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z, 0.0, size.xy - 1.001);
+	float3 at = obf2BouncePoint(place + n * 0.3 + toCam * 0.5);
 	float first = OBF2BouncePlace[1].w, stretch = OBF2BouncePlace[2].w, growth = OBF2BouncePlace[3].z;
-	float3 at = float3(flat, min(log(max(p.y - obf2BounceGround(flat) - first, 0.0) / stretch + 1.0) / growth, size.z - 1.001));
 	float3 near = floor(at + 0.5);
 
 	// The nearest point must lie in front of the surface.
@@ -77,13 +108,7 @@ float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
 	if ((walls & (off.z < 0.0 ? 16u : 32u)) != 0u) off.z = 0.0;
 	at = clamp(near + off, 0.0, size - 1.001);
 
-	float4 sky = obf2BounceAt(0.0, at), back = obf2BounceAt(1.0, at);
-	float2 turn = obf2BounceAt(2.0, at).xy;
-	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
-	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
-	seen *= 1.0 - 0.5 * OBF2RealLight[2].w;                                                      // skyDirection, see OBF2_RealLight
-	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
-	return float4(max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside()), share);
+	return float4(obf2BounceLight(at, n), share);
 }
 
 // Side of the triangle that is seen, from the interpolated clip position. Pixel shader only.

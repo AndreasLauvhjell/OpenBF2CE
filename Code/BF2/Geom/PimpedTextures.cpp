@@ -102,7 +102,7 @@ const Field kFields[] = {
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
 const unsigned char* valueOf(const Values& v, const Field& field) { return reinterpret_cast<const unsigned char*>(&v) + field.offset; }
 
-struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; };     // floats = how many the shader file declares
+struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
     IDirect3DTexture9* texture[2] = { 0, 0 };
@@ -137,6 +137,7 @@ bool findHandles(ID3DXEffect* effect, Attached& a)
         a.floats[i] = a.handle[i] && SUCCEEDED(effect->GetParameterDesc(a.handle[i], &desc)) ? desc.Bytes / static_cast<UINT>(sizeof(float)) : 0u;
         any = any || a.handle[i] != 0;
     }
+    a.airPattern = effect->GetParameterByName(0, "OBF2AirPattern");          // not a slot: it changes in each frame, and then every effect would look at every slot again
     return any;
 }
 
@@ -390,8 +391,8 @@ void fillValues(Values& v, unsigned width, unsigned height)
         if (viewRows(v)) v.sunMapTexture = map->baseTexture;
         else std::memset(v.sunMap, 0, sizeof(v.sunMap));     // no place for a pixel: no shadow from the picture
     }
-    if (dx9rend::pimpedFogOwnsGlow())                        // openbf2_waterbase_pimped.fx: only when the fog pass draws too, or water and land get different fog
-        pimpedRealFog(v.fogLight);
+    if (dx9rend::pimpedFogOwnsGlow() && pimpedRealFog(v.fogLight))      // water, smoke and debris: only when the fog pass draws too, or they and the land get different fog
+        viewRows(v);                                         // the direction of a place (OpenBF2_LateFog.hlsli)
     v.switches[0] = dx9rend::pimpedContactOwnsCorners() ? 1.0f : 0.0f;
     v.switches[1] = dx9rend::pimpedFogOwnsGlow() ? 1.0f : 0.0f;
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: PimpedHeightMaps.cpp.
@@ -487,6 +488,15 @@ void pimpedTexturesBeginView(unsigned width, unsigned height)
         for (Attached& a : g_attached) setValues(a, g_values);
     }
     if (old) old->Release();                                // can free the texture: not under g_mutex
+    pimpedTexturesAirPattern(0.5f, 0.5f, width, height);
+}
+
+void pimpedTexturesAirPattern(float x, float y, unsigned width, unsigned height)
+{
+    const float values[4] = { x, y, static_cast<float>(width), static_cast<float>(height) };
+    std::lock_guard<std::mutex> lock(g_mutex);
+    for (Attached& a : g_attached)
+        if (a.airPattern) a.effect->SetFloatArray(a.airPattern, values, 4);
 }
 
 } } }

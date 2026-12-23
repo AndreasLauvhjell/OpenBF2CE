@@ -11,6 +11,8 @@ int OBF2_Active_bf2_NonScreenAlignedParticles = OBF2_TIER;   // proof marker, re
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SmokeLight.hlsli"
+#include "shaders/OpenBF2_LateFog.hlsli"
+float4 OBF2SunDirection;       // from the sun to the scene, world space
 #endif
 
 
@@ -54,6 +56,10 @@ struct VS_PARTICLE_OUTPUT {
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	float3 OBF2WPos : TEXCOORD4;
 	float4 OBF2Clip : TEXCOORD5;
+#endif
+#if OBF2_REALISM && OBF2_SM5
+	float4 OBF2Fog : TEXCOORD6;   // OBF2_LateFogAt
+	float2 OBF2Air : TEXCOORD7;   // light on the dust in the air, another number for each picture
 #endif
 };
 
@@ -118,6 +124,12 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform float4x4 myWV, uniform floa
  	Out.texCoords2.y = 1 - Out.texCoords2.y;
  	
 	Out.Fog = calcFog(Out.HPos.w); 	 
+#if OBF2_REALISM && OBF2_SM5
+	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
+	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
+	Out.Fog = OBF2_LateFogFixed(Out.Fog);
+	Out.OBF2Air.y = frac(dot(float3(input.randomSizeAlphaAndIntensityBlendFactor.x, uvOffsets.xy), float3(91.7, 37.3, 59.1)));
+#endif
 		 						 	 						
 	return Out;
 }
@@ -138,6 +150,9 @@ vec4 psParticleLow(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb + obf2Ml;
 	color.a *= input.animBFactor.a;
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 
 	return color;	
 }
@@ -154,8 +169,14 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb + obf2Ml;
 
+#if OBF2_REALISM && OBF2_SM5
+	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
+#endif
 	color.rgb *= calcParticleLighting(1, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b);
 	color.a *= input.animBFactor.a;
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 
 	return color;	
 }
@@ -174,8 +195,14 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb + obf2Ml;
 
+#if OBF2_REALISM && OBF2_SM5
+	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
+#endif
 	color.rgb *= calcParticleLighting(tLut.a, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b);
 	color.a *= input.animBFactor.a;
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+#endif
 
 	return color;	
 }

@@ -1,0 +1,44 @@
+// OpenBF2: fog on what is drawn after the fog pass: smoke, dust, trails, flying debris ("2026 realistic", switch volumetricFog). Own code. Include after FXCommon.fx and OpenBF2_Tier.fxh, inside
+// `#if OBF2_REALISM && OBF2_SM5`.
+//
+// openbf2_fogvolume.fx gives the fog of the world the light of the sun and the sky. The fixed fog of a pass has one colour for all directions, so smoke far away stood out against the hill behind it:
+// too blue against the sun, too bright away from it. Here it gets the same colour and the same dust in the air as the land and the water. The amount of fog stays that of the map.
+// Glowing effects (fire, flashes) add their light and have no fog in the original game, so they have none here.
+#ifndef OBF2_LATEFOG_HLSLI
+#define OBF2_LATEFOG_HLSLI
+#include "shaders/OpenBF2_FogLight.hlsli"
+
+float4 OBF2FogLight[4];         // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values, else all zero
+
+// Vertex shader: what the fixed fog of the pass gets. 1 = no fog, the pixel shader does it.
+float OBF2_LateFogFixed(float clear) { return OBF2FogLight[2].w > 0.5 ? 1.0 : clear; }
+
+// Vertex shader. fromCam = place in the world - camera, toSun = direction to the sun, clear = calcFog of the place.
+// rgb = colour of complete fog in this direction, w = part of the picture that gets through it, below 0 = the fixed fog does it. dust = light of the sun on the dust before the place.
+float4 OBF2_LateFogAt(float3 fromCam, float3 toSun, float clear, out float dust)
+{
+	dust = 0.0;
+	if (OBF2FogLight[2].w <= 0.5) return float4(0.0, 0.0, 0.0, -1.0);
+	clear = saturate(clear);
+	float metres = max(length(fromCam), 1e-3);
+	float3 view = fromCam / metres;
+	float c = dot(view, toSun);
+	dust = OBF2FogLight[3].w * OBF2_DUST_REACH * OBF2_DustAlong(metres, clear) * exp(-OBF2FogLight[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD);
+	float3 light = OBF2_FogGlow(OBF2_FogOnScreen(OBF2FogLight, c, view.y, 1.0), FogColor.rgb);
+	return float4(lerp(FogColor.rgb, light, OBF2_FogLow(view.y)), clear);
+}
+
+float3 OBF2_LateFog(float3 colour, float4 fog, float dust)
+{
+	[branch] if (fog.w >= 0.0)
+	{
+		colour = lerp(fog.rgb, colour, fog.w);
+		[branch] if (dust > 0.0005)            // as OBF2_DustOnScreen
+		{
+			float3 before = obf2FogCurveBack(colour);
+			colour += obf2FogCurve(before + OBF2FogLight[0].rgb * dust) - obf2FogCurve(before);
+		}
+	}
+	return colour;
+}
+#endif
