@@ -40,6 +40,9 @@ bool pimpedContactOwnsCorners();
 /// params: projection m22, m32 (view z = m32 / (depth - m22)), width, height.
 IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4]);
 
+/// The depth of the world without the grass, for the contact shadow and the bounce light (openbf2.gfx.pimped.grassShade): after the plants, just before the grass. One full-screen draw,
+/// none when both are off. Draw lists may still be recorded meanwhile: it makes nothing new and draws only with what the passes below have made in an earlier frame.
+void pimpedKeepDepthBeforeGrass(bool grassFollows);
 /// Contact shadow: after the solid world, the sky and the fog pass; before decals, smoke, water, glass and the first person weapon. The scene must be drawn into
 /// the scene target (post-processing active).
 void pimpedDrawContactShadow();

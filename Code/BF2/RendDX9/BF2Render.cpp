@@ -2978,6 +2978,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     }
                 }
 
+                // dx12-pimped: the corners get their shade from the world without the grass.
+                if (pimpedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                    && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+                    pimpedKeepDepthBeforeGrass(sw(1702) && geom::g_UndergrowthSystem);
+
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 

@@ -8,7 +8,10 @@
 //   2. OpenBF2GtaoApply: filter over the 4x4 pattern that keeps edges (it also scales the half size up), then the scene copy is darkened.
 // It darkens ambient light only, as far as that can be seen from the picture: a pixel that is bright and faces the sun keeps most of its light.
 // Inputs by SEMANTIC (RendDX9/PimpedDepthEffects.cpp):
-//   TEXLAYER0   the scene depth (INTZ, value in .r, 0..1, not linear)      TEXLAYER1  scene copy      TEXLAYER2  target of draw 1
+//   TEXLAYER0   the scene depth (value in .r, 0..1, not linear), before the grass was drawn (grassShade below 2)      TEXLAYER1  scene copy      TEXLAYER2  target of draw 1
+//   TEXLAYER3   the scene depth with the grass
+// The grass of the game is made of long strips. To this pass a strip is a wall, so it drew a dark line under each of them. Without the grass the ground has the shade of what stands on it,
+// and a blade of grass gets the shade of the surface right behind it. OpenBF2KeepDepth makes that copy of the depth, just before the grass is drawn.
 //   GTAOPARAMS  1/width, 1/height, tan(half fov x), tan(half fov y)
 //   GTAODEPTH   projection m22, m32 (view z = m32 / (depth - m22)), 1/width and 1/height of the target of draw 1
 //   GTAOSUN     direction TO the sun in view space, w = FogColor.w
@@ -48,6 +51,7 @@
 #define OBF2_GTAO_SOLID float2(11.0, 15.0)   // of the 16 filter samples on one plane: from the first number on a surface counts as solid, from the second fully
 #define OBF2_GTAO_DEEP float2(0.08, 0.25)    // occlusion from which an upright solid surface (wall, vehicle side) counts as a corner
 #define OBF2_GTAO_DEEP_GROUND float2(0.45, 0.70)   // the same for flat ground: the ground between grass blades reaches 0.4 and must stay bright in the sun
+#define OBF2_GTAO_BEHIND float2(0.5, 2.0)    // metres: a blade of grass has all the shade of the surface behind it up to the first distance, and none from the second
 #define OBF2_GTAO_DEPTH_RANGE 64.0   // metres in the 16 bit depth of the target; must be above OBF2_GTAO_FADE_END
 #define OBF2_PI 3.14159265
 
@@ -59,8 +63,10 @@ float4 GtaoUp     : GTAOUP = { 0.0, 1.0, 0.0, 0.0 };
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture OcclusionTex : TEXLAYER2;
+texture FrontTex : TEXLAYER3;
 sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler FrontSampler = sampler_state { Texture = (FrontTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler OcclusionSampler = sampler_state { Texture = (OcclusionTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
@@ -168,14 +174,17 @@ float4 gtaoPS(VS_OUT i) : COLOR
 	return float4(saturate(visibility / open), packDepth(z), 1.0);    // open is above 0: cos n + n sin n is 1 or more
 }
 
+float4 keepPS(VS_OUT i) : COLOR { return tex2Dlod(DepthSampler, float4(i.Tex, 0, 0)).r; }
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / GtaoParams.xy);
 	float2 uv = (pixel + 0.5) * GtaoParams.xy;
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
 	float raw = rawDepth(uv);
-	float z = linearZ(raw);
+	float z = linearZ(raw);                                         // of the ground, a wall, a trunk ...
 	if (z >= OBF2_GTAO_FADE_END) return scene;
+	float front = linearZ(tex2Dlod(FrontSampler, float4(uv, 0, 0)).r);      // ... and of the grass before it. The same number where there is none
 	float2 slope;
 	float3 nrm;
 	surfacePlane(uv, raw, viewPos(uv, z), slope, nrm);
@@ -202,10 +211,12 @@ float4 applyPS(VS_OUT i) : COLOR
 	float occlusion = saturate((1.0 - sum.x / sum.y - OBF2_GTAO_IGNORE) / (1.0 - OBF2_GTAO_IGNORE));
 	float2 support = OBF2_GTAO_SUPPORT;
 	occlusion *= saturate((sum.y - support.x) / (support.y - support.x));
+	const float2 behind = OBF2_GTAO_BEHIND;
+	occlusion *= saturate((behind.y - (z - front)) / (behind.y - behind.x));
 	// What is bright in the picture stands in the sun, also when its shape does not face the sun: grass is made of upright cards, it would get dark roots like logs.
 	float light = dot(scene.rgb, float3(0.299, 0.587, 0.114));
 	float sunlit = smoothstep(0.18, 0.5, light) * max(smoothstep(0.0, 0.3, dot(nrm, GtaoSun.xyz)), smoothstep(0.3, 0.5, light));
-	float2 fogVals = z * GtaoFog.xy + GtaoFog.zw;
+	float2 fogVals = front * GtaoFog.xy + GtaoFog.zw;
 	float clear = saturate(max(fogVals.y, GtaoSun.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog. The fog itself is not darkened.
 	float fade = saturate((OBF2_GTAO_FADE_END - z) / (OBF2_GTAO_FADE_END - OBF2_GTAO_FADE_START));
 	// What kind of surface: there is no list of materials here, but the shape tells it. Walls, vehicles and bare ground are planes, so (almost) all filter samples lie on one plane; grass and
@@ -226,6 +237,17 @@ technique OpenBF2GtaoHalf
 	{
 		VertexShader = compile vs_2_0 gtaoVS();
 		PixelShader  = compile ps_3_0 gtaoPS();   // SM5 on DX11/12 (loops, tex2Dlod)
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2KeepDepth
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 gtaoVS();
+		PixelShader  = compile ps_3_0 keepPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}

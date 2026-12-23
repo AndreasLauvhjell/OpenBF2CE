@@ -41,6 +41,9 @@ EngineTexture*     g_texture = 0;              // the readable depth buffer (INT
 IDirect3DSurface9* g_ownDepth = 0;             // the renderer's own reference, kept while the renderer uses g_texture
 IDirect3DSurface9* g_ourDepth = 0;             // the reference of g_texture, kept while the renderer uses its own one again (temporalScale: after the world)
 EngineTexture*     g_occlusion = 0;            // contact shadow, target of its first draw
+EngineTexture*     g_noGrass = 0;              // contact shadow and bounce light: the depth of the world before the grass was drawn (R32F)
+bool               g_noGrassNow = false;       // ... it belongs to the world that is drawn now
+bool               g_noGrassUsable = false;    // ... our shader files can fill it
 EngineTexture*     g_fog[2] = { 0, 0 };        // volumetric fog, half size: distance of the background, light of the fog
 EngineTexture*     g_bounce[3] = { 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size)
 EngineTexture*     g_water = 0;                // what calm water mirrors, half size: colour, distance along the view
@@ -156,6 +159,8 @@ struct OptionalEffect
         return effect;
     }
 };
+
+OptionalEffect g_contactFile, g_bounceFile;
 
 void setValue(Effect* effect, const char* semantic, const void* data)
 {
@@ -330,6 +335,29 @@ bool isFullSize(const EngineTexture* scene, const ViewValues& view)
     return scene && scene->width == view.width && scene->height == view.height;
 }
 
+// For the next frame: pimpedKeepDepthBeforeGrass must not make a texture or load a file, because draw lists are recorded on other threads at that time.
+void prepareNoGrass(Effect* effect, const ViewValues& view)
+{
+    static unsigned int failedWidth = 0;
+    g_noGrassUsable = ::bf2gfx11::pimped::get().grassShade.load(std::memory_order_relaxed) < 2 && effectHasTechnique(effect, "OpenBF2KeepDepth");      // false: the zip is older than the program
+    if (g_noGrass && (!g_noGrassUsable || g_noGrass->width != view.width || g_noGrass->height != view.height))
+    {
+        g_noGrassNow = false;
+        textureReleaseRef(g_noGrass);
+    }
+    if (g_noGrass || !g_noGrassUsable || failedWidth == view.width)
+        return;
+    g_noGrass = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+    failedWidth = g_noGrass ? 0u : view.width;
+    ::renddx9abi::logf("[pimped depth] depth without grass %ux%u %s", view.width, view.height, g_noGrass ? "created" : "FAILED, the grass darkens the ground");
+}
+EngineTexture* depthWithoutGrass() { return g_noGrassNow && g_noGrass ? g_noGrass : g_texture; }
+void releaseNoGrass()
+{
+    g_noGrassNow = false;
+    textureReleaseRef(g_noGrass);
+}
+
 // Around our passes. The depth buffer must be away while its texture is read (the layer gives zero otherwise), and the scene goes on afterwards with the target,
 // the depth buffer and the viewport that it had.
 struct SceneBracket
@@ -445,11 +473,15 @@ void pimpedSceneDepthBeginFrame()
             textureReleaseRef(g_water);
         if (!switchedOn(on.bounceLight))
             releaseBounceTargets();
+        if (!switchedOn(on.bounceLight) && !switchedOn(on.ssao))
+            releaseNoGrass();
+        g_noGrassNow = false;
     }
     if (!want)
     {
         handBack(true);
         textureReleaseRef(g_occlusion);
+        releaseNoGrass();
         releaseFogTargets();
         releaseBounceTargets();
         releaseTemporalTargets();
@@ -517,6 +549,7 @@ void pimpedSceneDepthRelease()
     g_world.failedWidth = 0;
     handBack(false);
     textureReleaseRef(g_occlusion);
+    releaseNoGrass();
     releaseFogTargets();
     releaseBounceTargets();
     releaseTemporalTargets();
@@ -548,16 +581,39 @@ IDirect3DBaseTexture9* pimpedSceneDepthSource(float params[4])
     return g_texture->baseTexture;
 }
 
+void pimpedKeepDepthBeforeGrass(bool grassFollows)
+{
+    g_noGrassNow = false;
+    float light[geom::kRealSurfaceFloats];
+    if (!grassFollows || !g_noGrass || !g_noGrassUsable)
+        return;
+    const bool bounce = bounceWanted(light);
+    if (!bounce && !switchedOn(::bf2gfx11::pimped::get().ssao))
+        return;
+    Effect* const effect = bounce && g_bounceFile.effect ? g_bounceFile.effect : g_contactFile.effect;
+    ViewValues view;
+    if (!effect || !readView(view) || g_noGrass->width != view.width || g_noGrass->height != view.height)
+        return;
+    const PimpedTimed timed(PassDepthWithoutGrass);
+    const SceneBracket bracket;
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "TEXLAYER0", g_texture);
+    geom::lightManagerSetRenderTargetTexture(0, g_noGrass);
+    drawPass(effect, "OpenBF2KeepDepth");
+    setValue(effect, "TEXLAYER0", 0);
+    g_noGrassNow = true;
+}
+
 void pimpedDrawContactShadow()
 {
-    static OptionalEffect file;
     static unsigned int failedWidth = 0;
     if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::pimped::get().ssao))
         return;
-    Effect* const effect = file.get("shaders/openbf2_gtao.fx", "shaders/openbf2_gtao");
+    Effect* const effect = g_contactFile.get("shaders/openbf2_gtao.fx", "shaders/openbf2_gtao");
     ViewValues view;
     if (!effect || !readView(view))
         return;
+    prepareNoGrass(effect, view);
     const bool full = effectHasTechnique(effect, "OpenBF2GtaoFull");           // tier 2026; tier 2020 works at half size
     const unsigned int width = full ? view.width : (view.width + 1u) / 2u;
     const unsigned int height = full ? view.height : (view.height + 1u) / 2u;
@@ -596,7 +652,7 @@ void pimpedDrawContactShadow()
     setValue(effect, "GTAOSUN", sun);
     setValue(effect, "GTAOFOG", fogRange);
     setValue(effect, "GTAOUP", up);
-    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER0", depthWithoutGrass());
 
     stateManagerSetDepthStencilSurface(0);
     geom::lightManagerSetRenderTargetTexture(0, g_occlusion);
@@ -607,25 +663,26 @@ void pimpedDrawContactShadow()
     {
         setValue(effect, "TEXLAYER1", scene);
         setValue(effect, "TEXLAYER2", g_occlusion);
+        setValue(effect, "TEXLAYER3", g_texture);
         drawPass(effect, "OpenBF2GtaoApply");
         postProductionPassDone();
     }
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 }
 
 bool pimpedDrawBounceLight()
 {
-    static OptionalEffect file;
     static unsigned int failedWidth = 0;
     float real[geom::kRealSurfaceFloats];
     if (!g_raShaderConstants || !bounceWanted(real))
         return false;
-    Effect* const effect = file.get("shaders/openbf2_bounce.fx", "shaders/openbf2_bounce");
+    Effect* const effect = g_bounceFile.get("shaders/openbf2_bounce.fx", "shaders/openbf2_bounce");
     ViewValues view;
     FogValues fog;
     if (!effect || !readView(view) || !readFog(view, fog))
         return false;
+    prepareNoGrass(effect, view);
     const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
     if (g_bounce[0] && (g_bounce[0]->width != width || g_bounce[0]->height != height))
         releaseBounceTargets();
@@ -662,7 +719,9 @@ bool pimpedDrawBounceLight()
     float pattern[4];
     framePattern(pattern);
     setValue(effect, "BOUNCETIME", pattern);
-    setValue(effect, "TEXLAYER0", g_texture);
+    EngineTexture* const ground = depthWithoutGrass();
+    EngineTexture* const forSun = ::bf2gfx11::pimped::get().grassShade.load(std::memory_order_relaxed) > 0 ? g_texture : ground;
+    setValue(effect, "TEXLAYER0", ground);
     setValue(effect, "TEXLAYER1", scene);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[0]);
     drawPass(effect, "OpenBF2BouncePrepare");
@@ -670,13 +729,17 @@ bool pimpedDrawBounceLight()
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[1]);
     drawPass(effect, "OpenBF2BounceLight");
     setValue(effect, "TEXLAYER3", g_bounce[1]);
+    setValue(effect, "TEXLAYER0", forSun);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
     drawPass(effect, "OpenBF2BounceSun");
+    setValue(effect, "TEXLAYER0", ground);
     setValue(effect, "TEXLAYER4", g_bounce[2]);
+    setValue(effect, "TEXLAYER5", g_texture);
+    setValue(effect, "TEXLAYER6", forSun);
     postProductionPassSelect();
     drawPass(effect, "OpenBF2BounceApply");
     postProductionPassDone();
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
     return true;
 }

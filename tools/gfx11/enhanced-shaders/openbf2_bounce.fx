@@ -16,7 +16,11 @@
 // The game keeps no list of materials, so the light of a pixel is estimated from its brightness (OBF2_BOUNCE_TEXTURE). An error there makes the effect weaker or stronger, it does not make light
 // where there is none.
 // Inputs by SEMANTIC:
-//   TEXLAYER0 scene depth (INTZ)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2   TEXLAYER4 target of draw 3
+//   TEXLAYER0 scene depth. Draws 1, 2 and 4: before the grass was drawn (grassShade below 2). Draw 3: the depth in which the sun looks for shadows, with the grass or without it
+//   TEXLAYER5 scene depth with the grass   TEXLAYER6 the depth that draw 3 had
+//   The grass of the game is made of long strips. For draw 2 a strip is a wall, so there was a dark line under each of them. Without the grass the ground has the shade of what stands on it,
+//   and a blade of grass gets shade and light of the surface right behind it. OpenBF2KeepDepth makes that copy of the depth, just before the grass is drawn.
+//   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2   TEXLAYER4 target of draw 3
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_fogvolume.fx       FOGVSIZE 1/width, 1/height of the scene, 1/width, 1/height of the half-size targets
 //   BOUNCEKNOWN x = 1: the level has bounce light worked out beforehand (OpenBF2_BounceMap.hlsli). It holds everything that comes from farther away than two metres, so this pass adds only what is near.  y = contrast / 2.2 (realLightContrast)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
@@ -28,6 +32,7 @@
 #define OBF2_BOUNCE_SUNSTEPS 20          // not fewer with several frames: a ray then misses blades of grass, and the mean of such rays is too bright
 #define OBF2_BOUNCE_LIFT 0.04            // a thing must stand this far above the surface (sine of the angle), so that flat ground gets no shade from itself
 #define OBF2_BOUNCE_FADE float2(55.0, 85.0)     // metres
+#define OBF2_BOUNCE_BEHIND float2(0.5, 2.0)      // metres: a blade of grass has all the shade of the surface behind it up to the first distance, and none from the second
 #define OBF2_PI 3.14159265
 
 float4 HazeRight    : HAZERIGHT;
@@ -45,7 +50,11 @@ texture SceneTex : TEXLAYER1;
 texture NormalTex : TEXLAYER2;
 texture LightTex : TEXLAYER3;
 texture SunTex : TEXLAYER4;
+texture FrontTex : TEXLAYER5;
+texture SunDepthTex : TEXLAYER6;
 sampler DepthSampler  = sampler_state { Texture = (DepthTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler FrontSampler  = sampler_state { Texture = (FrontTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler SunDepthSampler = sampler_state { Texture = (SunDepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler  = sampler_state { Texture = (SceneTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SoftSampler   = sampler_state { Texture = (SceneTex);  MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler NormalSampler = sampler_state { Texture = (NormalTex); MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -55,7 +64,8 @@ sampler SunSampler    = sampler_state { Texture = (SunTex);    MinFilter = Point
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT bounceVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
 
-float viewZ(float2 uv) { return HazeUp.w / (tex2Dlod(DepthSampler, float4(uv, 0, 0)).r - HazeRight.w); }
+float distanceIn(sampler2D depth, float2 uv) { return HazeUp.w / (tex2Dlod(depth, float4(uv, 0, 0)).r - HazeRight.w); }
+float viewZ(float2 uv) { return distanceIn(DepthSampler, uv); }
 float3 viewRay(float2 uv) { return (uv.x * 2.0 - 1.0) * HazeRight.xyz + (1.0 - uv.y * 2.0) * HazeUp.xyz + HazeForward.xyz; }      // times z = place relative to the camera
 float clearAt(float z)      // calcFog: 1 = no fog
 {
@@ -66,16 +76,19 @@ float clearAt(float z)      // calcFog: 1 = no fog
 float3 withoutFog(float3 colour, float clear) { return max(colour - HazeFogColor.rgb * (1.0 - clear), 0.0) / max(clear, 0.05); }
 
 // Direction of the surface at a pixel, towards the camera. On each axis the side with the smaller step in depth counts: the other one may lie across an edge.
-float3 surfaceNormal(float2 uv, float3 p, float z)
+float3 normalIn(sampler2D depth, float2 uv, float3 p, float z)
 {
 	float2 px = FogvSize.xy;
-	float l = viewZ(uv - float2(px.x, 0)), r = viewZ(uv + float2(px.x, 0)), u = viewZ(uv - float2(0, px.y)), d = viewZ(uv + float2(0, px.y));
+	float l = distanceIn(depth, uv - float2(px.x, 0)), r = distanceIn(depth, uv + float2(px.x, 0)), u = distanceIn(depth, uv - float2(0, px.y)), d = distanceIn(depth, uv + float2(0, px.y));
 	float3 dx = abs(l - z) < abs(r - z) ? p - viewRay(uv - float2(px.x, 0)) * l : viewRay(uv + float2(px.x, 0)) * r - p;
 	float3 dy = abs(u - z) < abs(d - z) ? p - viewRay(uv - float2(0, px.y)) * u : viewRay(uv + float2(0, px.y)) * d - p;      // points down on the screen
 	float3 n = cross(dx, dy);
 	n *= rsqrt(max(dot(n, n), 1e-30));
 	return dot(n, p) > 0.0 ? -n : n;
 }
+float3 surfaceNormal(float2 uv, float3 p, float z) { return normalIn(DepthSampler, uv, p, z); }
+
+float4 keepPS(VS_OUT i) : COLOR { return tex2Dlod(DepthSampler, float4(i.Tex, 0, 0)).r; }
 
 float4 preparePS(VS_OUT i) : COLOR
 {
@@ -191,6 +204,13 @@ float4 sunPS(VS_OUT i) : COLOR
 	return float4(sun, sun, sun, 1.0);
 }
 
+// 1 = what was worked out for the surface behind the grass counts for the grass too, 0 = it is too far behind. 1 where there is no grass.
+float sharedWith(float ground, float front)
+{
+	const float2 behind = OBF2_BOUNCE_BEHIND;
+	return saturate((behind.y - (ground - front)) / (behind.y - behind.x));
+}
+
 float obf2Bright(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 float4 applyPS(VS_OUT i) : COLOR
@@ -198,9 +218,10 @@ float4 applyPS(VS_OUT i) : COLOR
 	float2 pixel = floor(i.Tex / FogvSize.xy);
 	float2 uv = (pixel + 0.5) * FogvSize.xy;
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
-	float z = viewZ(uv);
+	float z = viewZ(uv), front = distanceIn(FrontSampler, uv), sunZ = distanceIn(SunDepthSampler, uv);      // the ground, the grass before it, and the one that draw 3 used
 	const float2 fade = OBF2_BOUNCE_FADE;
-	if (z >= fade.y || BounceSky.w <= 0.0) return scene;
+	if (min(z, sunZ) >= fade.y || BounceSky.w <= 0.0) return scene;
+	float3 sunP = viewRay(uv) * sunZ, sunN = normalIn(SunDepthSampler, uv, sunP, sunZ);
 	float3 p = viewRay(uv) * z;
 	float3 n = surfaceNormal(uv, p, z);
 	float2 centre = floor(pixel * 0.5), between = pixel - centre * 2.0;                    // as in openbf2_gtao.fx: each of the 16 cells counts once, and the middle is this pixel
@@ -227,13 +248,13 @@ float4 applyPS(VS_OUT i) : COLOR
 		for (int u = -1; u <= 2; ++u)
 		{
 			float2 there = uv + float2(u, v) * FogvSize.xy;
-			float3 q = viewRay(there) * viewZ(there) - p;
-			float weight = saturate(1.0 - abs(dot(q, n)) / (0.01 + 0.004 * z)) + 1e-3;
+			float3 q = viewRay(there) * distanceIn(SunDepthSampler, there) - sunP;
+			float weight = saturate(1.0 - abs(dot(q, sunN)) / (0.01 + 0.004 * sunZ)) + 1e-3;
 			sunSum += float2(tex2Dlod(SunSampler, float4(there, 0, 0)).r, 1.0) * weight;
 		}
 	}
-	float trust = saturate((sum.y - 1.0) / 3.0) * saturate((fade.y - z) / (fade.y - fade.x)) * BounceSky.w;      // a leaf or a wire with no neighbour on its plane stays as it is
-	float free = lerp(1.0, sum.x / sum.y, trust * OBF2_BOUNCE_AO), sun = lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - z) / (fade.y - fade.x)) * BounceSky.w);
+	float trust = saturate((sum.y - 1.0) / 3.0) * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;      // a leaf or a wire with no neighbour on its plane stays as it is
+	float free = lerp(1.0, sum.x / sum.y, trust * OBF2_BOUNCE_AO), sun = lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w);
 	light *= trust * OBF2_BOUNCE_STRENGTH;
 
 	// Something narrower than two metres with free space on both sides (soldier, pole): it never gets darker than it was, so nobody hides better than before. Light may fall on it.
@@ -245,13 +266,24 @@ float4 applyPS(VS_OUT i) : COLOR
 
 	// colour = texture * light ^ power (OpenBF2_RealLight.hlsli). The texture is not known: take one of middle brightness, then the light follows from the brightness of the pixel.
 	const float power = max(BounceKnown.y, 0.4);
-	float clear = clearAt(z);
+	float clear = clearAt(front);
 	float3 surface = withoutFog(scene.rgb, clear);
 	float now = clamp(pow(max(obf2Bright(surface), 1e-3) / OBF2_BOUNCE_TEXTURE, 1.0 / power), 0.02, 1.6);
 	float sky = min(now, 1.2 * obf2Bright(BounceSky.rgb));                                 // what lies above the light of the sky comes from the sun
 	float3 after = max(sky * free + (now - sky) * sun, 0.004) + light;
 	surface *= min(pow(after / now, power), 3.0);
 	return float4(max(surface * clear + HazeFogColor.rgb * (1.0 - clear), 0.0), scene.a);        // light above white stays for the float scene; an 8-bit target cuts it itself
+}
+
+technique OpenBF2KeepDepth
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 bounceVS();
+		PixelShader  = compile ps_3_0 keepPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
 }
 
 technique OpenBF2BouncePrepare

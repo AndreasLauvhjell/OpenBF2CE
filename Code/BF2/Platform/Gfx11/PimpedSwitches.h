@@ -62,6 +62,7 @@ struct Switches {
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zip "2026 realistic")
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
+    std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
@@ -134,6 +135,7 @@ inline Switches::Switches() {
     crownShade = envFloat("BF2_GFX_PIMPED_CROWNSHADE", 1.0f);
     bounceLight = envFlag("BF2_GFX_PIMPED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_PIMPED_BOUNCELIGHTSTRENGTH", 1.0f);
+    grassShade = envInt("BF2_GFX_PIMPED_GRASSSHADE", 1);
     exposure = envFlag("BF2_GFX_PIMPED_EXPOSURE");
     exposureStrength = envFloat("BF2_GFX_PIMPED_EXPOSURESTRENGTH", 1.0f);
     timing = envFlag("BF2_GFX_PIMPED_TIMING");
