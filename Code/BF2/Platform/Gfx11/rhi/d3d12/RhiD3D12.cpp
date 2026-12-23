@@ -489,6 +489,8 @@ private:
     Frame& workingSlot() { return frames_[workingFrame() % FramesInFlight]; }
     bool frameSlotReady(uint64_t frame);
     std::atomic<int> aheadOutstanding_{ 0 };   // recorders busy: no mid-frame reclaim while above 0
+    std::atomic<int> aheadRecording_{ 0 };     // recordAhead calls in progress (from their start: before the size check and the slot check)
+    std::mutex aheadGate_;                     // a mid-frame reclaim tests both counters and reclaims under it; recordAhead takes its place in aheadRecording_ under it
     std::mutex aheadLock_;
     std::vector<std::unique_ptr<Recorder>> aheadAll_;
     std::vector<Recorder*> aheadFree_;
@@ -665,6 +667,10 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     for (uint64_t i = 0; i < FramesInFlight; ++i) slotFrame_[i].store(i);   // frame 0 and 1 start on fresh slots
     if (const char* v = std::getenv("BF2_DX12_CTXRECORD")) {   // [CHOSEN, not recovered] lists recorded by the context workers; 0 or unset = off
         aheadOn_ = v[0] == '1';
+        if (aheadOn_ && parallelWorkers_) {   // both walk recorders_ (reclaim) while the other grows it: not together
+            std::fprintf(stderr, "[ctx] BF2_DX12_CTXRECORD refused: it cannot run together with BF2_DX12_PARALLEL\n");
+            aheadOn_ = false;
+        }
         if (aheadOn_) parallelActive_ = true;   // every upload and descriptor table goes through resourceLock_ from now on
     }
     if (std::getenv("BF2_GFX_DX12_DRED")) {
@@ -2560,9 +2566,13 @@ void D3D12Device::submit(const CommandList& list)
     if (validate_) validate(list, invalid_);
     Frame* frame = &frames_[frameNumber_ % FramesInFlight];
     // without a present (loading, tools) transient data would grow without limit; not while a list is recorded ahead (BF2_DX12_CTXRECORD): its allocator and pages must stay
-    if (aheadOutstanding_.load() == 0 && (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8)) {
-        waitIdle();
-        reclaim(*frame);
+    {
+        std::unique_lock<std::mutex> gate(aheadGate_, std::defer_lock);
+        if (aheadOn_) gate.lock();   // no recordAhead can start between the test and the reclaim
+        if (aheadOutstanding_.load() == 0 && aheadRecording_.load() == 0 && (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8)) {
+            waitIdle();
+            reclaim(*frame);
+        }
     }
     open();
     if (!open_) return;
@@ -2659,9 +2669,13 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     if (validate_)
         for (size_t i = 0; i < count; ++i) validate(*lists[i], invalid_);
     Frame* frame = &frames_[frameNumber_ % FramesInFlight];
-    if (aheadOutstanding_.load() == 0 && (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8)) {
-        waitIdle();
-        reclaim(*frame);
+    {
+        std::unique_lock<std::mutex> gate(aheadGate_, std::defer_lock);
+        if (aheadOn_) gate.lock();   // no recordAhead can start between the test and the reclaim
+        if (aheadOutstanding_.load() == 0 && aheadRecording_.load() == 0 && (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8)) {
+            waitIdle();
+            reclaim(*frame);
+        }
     }
     // work already recorded in the open list goes first, then the initial data of static buffers
     execute();
@@ -2764,6 +2778,11 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
                          why[AheadScan::WhyQuery].load(), why[AheadScan::WhySwap].load(), why[AheadScan::WhyNoDraw].load());
     };
     if (!aheadOn_ || list.empty()) return nullptr;
+    struct Recording {   // from here on a mid-frame reclaim waits for this call (the slot checks and the recording use the frame's pages and allocator)
+        D3D12Device& d;
+        explicit Recording(D3D12Device& device) : d(device) { std::lock_guard<std::mutex> gate(d.aheadGate_); d.aheadRecording_.fetch_add(1); }
+        ~Recording() { d.aheadRecording_.fetch_sub(1); }
+    } recording(*this);
     if (!frameSlotReady(frame)) { ++wrongFrame; note(); return nullptr; }
     AheadScan scan;
     const bool scanned = replay(list, scan);
