@@ -554,6 +554,8 @@ private:
     Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
+    uint64_t presentsEnqueued_ = 0;             // owner: presents handed to the queue so far (the frame number of the next job, BF2_DX12_CTXRECORD)
+    uint64_t placeFrame_ = 0;                   // context: presentsEnqueued_ of the owner when this recording's place was reserved
     int carriedSlot_ = -1;                      // owner: slot of an ordered context that was not joined at the end of the frame (BF2_DX_CTXHUDLATE); -1 none
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
@@ -648,6 +650,8 @@ private:
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
         bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
         std::vector<std::unique_ptr<bf2rhi::CommandList>> parts;   // BF2_DX_PARALLELX: lists that follow `expanded`, replayed in order
+        std::shared_ptr<bf2rhi::RecordedList> recorded;   // BF2_DX12_CTXRECORD: `expanded` as a native list that the context worker recorded; the submit thread only sends it (expanded stays for the case it cannot)
+        uint64_t recordedFrame = 0;           // the frame (presents queued before the place) that list was recorded for
     };
     // Deferred draw state. The draw thread owns items_/passes_/packets_/held_ until enqueue() hands them to a job. emitted_, xlPass_,
     // pipelines_ and samplers_ belong to whoever translates: the submit thread when deferred_, else the draw thread.

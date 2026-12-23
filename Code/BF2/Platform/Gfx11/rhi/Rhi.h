@@ -293,6 +293,12 @@ struct DeviceDesc {
     bool gpuValidation = false; // D3D12, with debugLayer
 };
 
+// [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1: a native command list that a context worker recorded ahead of the submit thread (see Device::recordAhead). Opaque to the caller; the object
+// holds the backend's recorder and gives it back when it is destroyed.
+struct RecordedList {
+    virtual ~RecordedList() = default;
+};
+
 class Device {
 public:
     virtual ~Device() = default;
@@ -312,6 +318,13 @@ public:
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
     virtual uint32_t parallelWorkers() const { return 0; }
+    // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1 (D3D12 only, off by default): any thread may record a list into a native command list before the submit thread reaches it.
+    // `frame` = presents the caller had queued before the list (the frame the list belongs to). Null: not possible now (switch off, the backend is not in that frame yet, the list
+    // has queries, dynamic buffers or uploads); the caller sends the list the usual way. submitRecorded() runs on the submit thread, in the order of the lists; false: the frame had
+    // moved on, nothing was sent, the caller submits the list the usual way.
+    virtual bool recordsAhead() const { return false; }
+    virtual std::shared_ptr<RecordedList> recordAhead(const CommandList& list, uint64_t frame) { (void)list; (void)frame; return nullptr; }
+    virtual bool submitRecorded(RecordedList& recorded, uint64_t frame) { (void)recorded; (void)frame; return false; }
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.

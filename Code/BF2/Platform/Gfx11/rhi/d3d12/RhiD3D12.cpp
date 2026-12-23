@@ -285,6 +285,10 @@ public:
     void submit(const CommandList& list) override;
     void submitBatch(const CommandList* const* lists, size_t count) override;
     uint32_t parallelWorkers() const override { return parallelWorkers_; }
+    // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1 (off by default), see Device::recordAhead in Rhi.h.
+    bool recordsAhead() const override { return aheadOn_; }
+    std::shared_ptr<RecordedList> recordAhead(const CommandList& list, uint64_t frame) override;
+    bool submitRecorded(RecordedList& recorded, uint64_t frame) override;
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
@@ -381,6 +385,25 @@ private:
     };
     uint32_t parallelWorkers_ = 0;
     std::vector<Recorder> recorders_;
+    // BF2_DX12_CTXRECORD: native lists that other threads record before the submit thread reaches them. A recorder is busy from recordAhead until its list object is destroyed. The shared transient data
+    // (upload pages, descriptor heaps) are taken under resourceLock_, which stays locked for every list when the switch is on (parallelActive_), the serial replay included.
+    // frameReady_: the frame whose slot the submit thread has reclaimed (set after reclaim() at present); a list is only recorded in the frame that is ready, and the submit thread cannot leave
+    // that frame before the list is sent, because the present of the frame comes after the list in the queue.
+    struct AheadList final : RecordedList {
+        D3D12Device* device = nullptr;
+        Recorder* recorder = nullptr;
+        std::vector<std::shared_ptr<Object>> objects;
+        uint32_t draws = 0;
+        ~AheadList() override { if (device && recorder) device->releaseAhead(recorder); }
+    };
+    Recorder* acquireAhead();
+    void releaseAhead(Recorder* recorder);
+    bool aheadOn_ = false;
+    std::atomic<uint64_t> frameReady_{ 0 };
+    std::atomic<int> aheadOutstanding_{ 0 };   // recorders busy: no mid-frame reclaim while above 0
+    std::mutex aheadLock_;
+    std::vector<std::unique_ptr<Recorder>> aheadAll_;
+    std::vector<Recorder*> aheadFree_;
     Pool pool_;
     std::mutex resourceLock_;
     std::atomic<bool> parallelActive_{ false };
@@ -519,6 +542,10 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     if (const char* v = std::getenv("BF2_DX12_PARALLEL")) {   // [CHOSEN, not recovered] lists recorded at once; 0 = off
         parallelWorkers_ = static_cast<uint32_t>(std::max(0, std::min(8, std::atoi(v))));
         if (parallelWorkers_) pool_.start(parallelWorkers_);
+    }
+    if (const char* v = std::getenv("BF2_DX12_CTXRECORD")) {   // [CHOSEN, not recovered] lists recorded by the context workers; 0 or unset = off
+        aheadOn_ = v[0] == '1';
+        if (aheadOn_) parallelActive_ = true;   // every upload and descriptor table goes through resourceLock_ from now on
     }
     if (std::getenv("BF2_GFX_DX12_DRED")) {
         // [TEMP dx dred] Device Removed Extended Data: a GPU hang names the last command it ran (breadcrumbs) and the page
@@ -911,6 +938,11 @@ void D3D12Device::reclaim(Frame& f)
     const size_t frameIndex = static_cast<size_t>(&f - frames_);
     for (Recorder& r : recorders_)
         if (r.allocator[frameIndex]) check(r.allocator[frameIndex]->Reset(), "recorder allocator Reset");
+    {
+        std::lock_guard<std::mutex> lock(aheadLock_);
+        for (auto& r : aheadAll_)
+            if (r->allocator[frameIndex]) check(r->allocator[frameIndex]->Reset(), "ahead allocator Reset");
+    }
     graveyard_->collect(fence_->GetCompletedValue());
 }
 
@@ -1499,6 +1531,35 @@ struct QueryScan final : CommandSink {
     void endQuery(Query*) override { found = true; }
 };
 
+// [CHOSEN, not recovered] BF2_DX12_CTXRECORD: a list another thread may record before the submit thread reaches it has to be independent of everything that earlier lists change. That is
+// every list without queries, without a dynamic buffer (its address depends on the renames of the lists before it, which only the serial pre-pass knows), without buffer or texture writes
+// (they need upload memory and the buffer states in list order) and without texture copies (their states belong to the lists before them). Draws, state, constants, texture and sampler
+// bindings, clears and passes remain: a pass starts from the rest state of its targets and ends there, a buffer starts and ends in COMMON (finish()).
+struct AheadScan final : CommandSink {
+    bool reject = false;
+    uint32_t draws = 0;
+    void beginPass(const PassTargets&) override {}
+    void endPass() override {}
+    void viewport(const Viewport&) override {}
+    void scissor(const Rect&) override {}
+    void clear(uint32_t, const float[4], float, uint8_t) override {}
+    void pipeline(Pipeline*) override {}
+    void stencilReference(uint8_t) override {}
+    void blendFactor(const float[4]) override {}
+    void vertexBuffer(uint32_t, Buffer* buffer, uint32_t, uint32_t) override { const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer); if (b && b->dynamic) reject = true; }
+    void indexBuffer(Buffer* buffer, bool, uint32_t) override { const D3D12Buffer* b = static_cast<const D3D12Buffer*>(buffer); if (b && b->dynamic) reject = true; }
+    void constants(Stage, uint32_t, const void*, uint32_t) override {}
+    void texture(Stage, uint32_t, Texture*) override {}
+    void sampler(Stage, uint32_t, Sampler*) override {}
+    void draw(uint32_t, uint32_t) override { ++draws; }
+    void drawIndexed(uint32_t, uint32_t, int32_t) override { ++draws; }
+    void updateBuffer(Buffer*, uint32_t, const void*, uint32_t, bool) override { reject = true; }
+    void updateTexture(Texture*, const Region&, const void*, uint32_t, uint32_t) override { reject = true; }
+    void copyTexture(Texture*, const Region&, Texture*, const Region&) override { reject = true; }
+    void beginQuery(Query*) override { reject = true; }
+    void endQuery(Query*) override { reject = true; }
+};
+
 // The serial pre-pass: runs the commands that change shared state (buffer renames, upload memory) in list order and
 // records what the workers need. It records nothing into a command list.
 struct PreSink final : CommandSink {
@@ -1965,12 +2026,13 @@ struct Replayer final : CommandSink {
             }
         }
         ++draws;
+        if (!plan) ++device.draws_;
         return true;
     }
 
     bool prepare()
     {
-        if (plan) return prepareParallel();
+        if (plan || device.aheadOn_) return prepareParallel();   // aheadOn_: other threads record at the same time, the serial replay takes its tables and constants under the lock too
         if (!bound || !inPass) return false;
         if (cutDraws() && device.draws_ >= cutDraws()) cutList();   // inside a pass: the targets are bound again on the new list
         Frame& f = device.frames_[device.frameNumber_ % FramesInFlight];
@@ -2239,8 +2301,8 @@ void D3D12Device::submit(const CommandList& list)
 {
     if (validate_) validate(list, invalid_);
     Frame* frame = &frames_[frameNumber_ % FramesInFlight];
-    // without a present (loading, tools) transient data would grow without limit
-    if (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8) {
+    // without a present (loading, tools) transient data would grow without limit; not while a list is recorded ahead (BF2_DX12_CTXRECORD): its allocator and pages must stay
+    if (aheadOutstanding_.load() == 0 && (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8)) {
         waitIdle();
         reclaim(*frame);
     }
@@ -2339,7 +2401,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     if (validate_)
         for (size_t i = 0; i < count; ++i) validate(*lists[i], invalid_);
     Frame* frame = &frames_[frameNumber_ % FramesInFlight];
-    if (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8) {
+    if (aheadOutstanding_.load() == 0 && (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8)) {
         waitIdle();
         reclaim(*frame);
     }
@@ -2386,7 +2448,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
         }
         check(r.list->Close(), "recorder Close");
     });
-    parallelActive_ = false;
+    parallelActive_ = aheadOn_;
     std::vector<ID3D12CommandList*> all;
     for (size_t g = 0; g < groups; ++g) all.push_back(recorders_[g].list.Get());
     queue_->ExecuteCommandLists(static_cast<UINT>(all.size()), all.data());
@@ -2396,6 +2458,104 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
         draws_ += drawCounts[i];
     }
     heapsChanged_ = true;
+}
+
+D3D12Device::Recorder* D3D12Device::acquireAhead()
+{
+    std::lock_guard<std::mutex> lock(aheadLock_);
+    Recorder* r = nullptr;
+    if (!aheadFree_.empty()) {
+        r = aheadFree_.back();
+        aheadFree_.pop_back();
+    } else {
+        if (aheadAll_.size() >= 64) return nullptr;
+        std::unique_ptr<Recorder> fresh(new Recorder);
+        for (auto& a : fresh->allocator)
+            if (!check(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)), "ahead allocator"))
+                return nullptr;
+        if (!check(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, fresh->allocator[0].Get(), nullptr,
+                                              IID_PPV_ARGS(&fresh->list)), "ahead list"))
+            return nullptr;
+        fresh->list->Close();
+        r = fresh.get();
+        aheadAll_.push_back(std::move(fresh));
+    }
+    aheadOutstanding_.fetch_add(1);
+    return r;
+}
+
+void D3D12Device::releaseAhead(Recorder* recorder)
+{
+    std::lock_guard<std::mutex> lock(aheadLock_);
+    aheadFree_.push_back(recorder);
+    aheadOutstanding_.fetch_sub(1);
+}
+
+// [CHOSEN, not recovered] BF2_DX12_CTXRECORD. Any thread. Records `list` into a native command list of its own when it is independent of the lists before it (AheadScan) and the submit thread
+// is in the same frame and has reclaimed that frame's slot. The commands are replayed with a plan that is empty (no dynamic buffers, no uploads): descriptor tables and constants come from
+// the frame's shared pages under resourceLock_, buffer states are local and end in COMMON, textures follow their rest state.
+std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, uint64_t frame)
+{
+    if (!aheadOn_ || list.empty() || frameReady_.load(std::memory_order_acquire) != frame) return nullptr;
+    AheadScan scan;
+    if (!replay(list, scan) || scan.reject || !scan.draws) return nullptr;
+    {   // the same size limits as the serial path; here the list simply stays serial
+        std::lock_guard<std::mutex> shared(resourceLock_);
+        const Frame& f = frames_[frame % FramesInFlight];
+        if (f.uploaded > (192ull << 20) || f.viewHeap >= 6) return nullptr;
+    }
+    Recorder* const recorder = acquireAhead();
+    if (!recorder) return nullptr;
+    std::shared_ptr<AheadList> out = std::make_shared<AheadList>();
+    out->device = this;
+    out->recorder = recorder;   // given back when `out` goes
+    const size_t slot = frame % FramesInFlight;
+    if (!check(recorder->list->Reset(recorder->allocator[slot].Get(), nullptr), "ahead Reset")) return nullptr;
+    ListPlan plan;
+    Replayer rep(*this, recorder->list.Get());
+    rep.plan = &plan;
+    rep.source = &list;
+    const bool replayed = replay(list, rep);
+    if (replayed) rep.finish();
+    const HRESULT closed = recorder->list->Close();
+    if (!replayed) { check(E_FAIL, "unknown command"); return nullptr; }
+    if (!check(closed, "ahead Close")) return nullptr;
+    out->objects = list.objects();
+    out->draws = rep.draws;
+    return out;
+}
+
+// Submit thread. False: the frame is not the one the list was recorded for (cannot happen while the present of the frame is behind the list; checked anyway), the caller sends the list the old way.
+bool D3D12Device::submitRecorded(RecordedList& recorded, uint64_t frame)
+{
+    AheadList& a = static_cast<AheadList&>(recorded);
+    if (!aheadOn_ || !a.recorder || frameNumber_.load() != frame) return false;
+    Frame* const current = &frames_[frameNumber_ % FramesInFlight];
+    execute();   // what the open list holds goes first
+    {   // the initial data of static buffers goes first too (as in recordParallel)
+        std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
+        {
+            std::lock_guard<std::mutex> lock(pendingLock_);
+            pending.swap(pending_);
+        }
+        if (!pending.empty()) {
+            open();
+            if (!open_) return false;
+            Replayer init(*this, list_.Get());
+            for (const auto& p : pending) {
+                init.updateBuffer(p.first.get(), 0, p.second.data(), static_cast<uint32_t>(p.second.size()), false);
+                current->retained.push_back(p.first);
+            }
+            execute();
+        }
+    }
+    ID3D12CommandList* lists[] = { a.recorder->list.Get() };
+    queue_->ExecuteCommandLists(1, lists);
+    signal();
+    current->retained.insert(current->retained.end(), a.objects.begin(), a.objects.end());
+    draws_ += a.draws;
+    heapsChanged_ = true;
+    return true;
 }
 
 QueryRef D3D12Device::createQuery(QueryKind kind)
@@ -2658,6 +2818,7 @@ bool D3D12Device::present(uint32_t interval)
     Frame& next = frames_[frameNumber_ % FramesInFlight];
     wait(next.fence);
     reclaim(next);
+    frameReady_.store(frameNumber_.load(), std::memory_order_release);   // BF2_DX12_CTXRECORD: the slot of this frame can take lists now
     if (latency_) WaitForSingleObjectEx(latency_, 1000, TRUE);
     const UINT current = chain_->GetCurrentBackBufferIndex();
     back_->resource = back_->buffers[current];

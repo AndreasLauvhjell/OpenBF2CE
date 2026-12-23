@@ -680,6 +680,8 @@ void Device::recycleJob(Job& job)
     }
     job.pending = false;
     job.expandedDone = false;
+    job.recorded.reset();
+    job.recordedFrame = 0;
     job.present = false;
     job.interval = 0;
     job.inputStamp = 0;
@@ -802,6 +804,7 @@ void Device::beginChildFrame(bool ordered)
         if (state.indices) state.indices->data.ctxStamp.v.store(gen, std::memory_order_release);
     }
     o.ordered_ = ordered;
+    placeFrame_ = o.presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame this place belongs to (the owner thread opens it)
     if (ordered) {   // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the place of this recording in the owner's queue is fixed now, what the owner queues later goes behind it
         reserved->pending = true;
         placeholder_ = reserved.get();
@@ -837,6 +840,11 @@ void Device::endChildFrame()
         try { owner_->expandStandalone(*job); expandedHere = true; }
         catch (...) { std::fprintf(stderr, "[ctx] Q9: translation threw; the owner translates this job\n"); job->expanded.reset(); job->expandedDone = false; }
     }
+    std::shared_ptr<bf2rhi::RecordedList> recordedHere;   // BF2_DX12_CTXRECORD: this thread records the translated list into a native one (D3D12), the submit thread sends it
+    if (reserved && expandedHere && owner_->gpuRef_ && owner_->gpuRef_->recordsAhead() && job->parts.empty() && !job->expanded.empty()) {
+        try { recordedHere = owner_->gpuRef_->recordAhead(job->expanded, placeFrame_); }
+        catch (...) { std::fprintf(stderr, "[ctx] recording ahead threw; the submit thread records this job\n"); recordedHere.reset(); }
+    }
     if (reserved) {   // ordered: the recording goes into the place that was reserved at open
         Device& o = *owner_;
         {
@@ -850,6 +858,7 @@ void Device::endChildFrame()
             place.list.swap(job->list);
             place.arena = std::move(job->arena);
             if (expandedHere) { place.expanded.swap(job->expanded); place.expandedDone = true; }
+            if (recordedHere) { place.recorded = std::move(recordedHere); place.recordedFrame = placeFrame_; }
             place.present = false;
             place.interval = 0;
             place.pending = false;
@@ -1139,13 +1148,22 @@ void Device::submitMain()
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
             std::vector<const bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
+            auto sendLists = [this, &lists] {
+                if (lists.size() == 1) gpuRef_->submit(*lists[0]);
+                else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
+                lists.clear();
+            };
             for (auto& j : batch) {
                 if (!deferred_) { if (!j->list.empty()) lists.push_back(&j->list); continue; }
+                if (j->recorded && !j->expanded.empty()) {   // BF2_DX12_CTXRECORD: already a native list, in its place in the order
+                    sendLists();
+                    if (gpuRef_->submitRecorded(*j->recorded, j->recordedFrame)) continue;
+                    // the frame had moved on: the translated list goes the old way
+                }
                 if (!j->expanded.empty()) lists.push_back(&j->expanded);
                 for (auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
             }
-            if (lists.size() == 1) gpuRef_->submit(*lists[0]);
-            else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
+            sendLists();
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
             if (last.present && last.inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to present returned on the submit thread", bf2inputlat::toMs(bf2inputlat::qpcNow() - last.inputStamp), last.inputStamp, 3); }   // [TEMP] BF2_DX_INPUTLAT
@@ -1156,6 +1174,8 @@ void Device::submitMain()
             j->list.reset();
             j->expanded.reset();
             j->parts.clear();
+            j->recorded.reset();   // gives the native recorder back
+            j->recordedFrame = 0;
             if (j->present) ++presents;
             j->present = false;
             j->expandedDone = false;   // a job translated on a context thread is translated again when the owner reuses it
@@ -1267,6 +1287,7 @@ void Device::enqueue(bool present, uint32_t interval)
     firstPiece_ = present;   // the next piece is the first of a frame when this one ended the frame
     ++piecesSent_;
     job->present = present;
+    if (present) ++presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame number of what follows
     job->interval = interval;
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
