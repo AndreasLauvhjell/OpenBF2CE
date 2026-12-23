@@ -27,22 +27,26 @@ Work in progress. State on 2026-12-23:
 - `volumetricFog` made the picture 3 to 8 % brighter. Hills at 50 to 150 m looked blurred in tier 2020 and 2026. Leaves towards the sun got nearly white.
 - Dark corners inside buildings were too dark, dark patches on the ground too strong, `wind` too weak to be seen, grass near an explosion too bright for a moment.
 
-**Newest: shader-checked, NOT BUILT, NOT RUN**
+**Newest: shader-checked, built 2026-12-23 (x64, client and server, no errors), not yet seen in the game in this form**
+- `radialFog`: fog by the real distance to the camera, so nobody sees farther at the side of the picture than in the middle. On by default, only with the 2026 zips.
+- `objectLight`: new ray traced light maps for walls, roofs and bridges, 5 cm per texel. The light map files are separate and not in this branch. The shade of a bridge goes away when the bridge is destroyed.
+- Exact light tiles for `manyLights`. Code for `ps_5_1` and three compute shaders that nothing calls yet.
+- Newer than that build: calmer edges in water, foam and sun lines, and no double near light on walls with new light maps. The shaders compile; the few lines of program code for it are not built.
 - 2026 realistic: light of the sky and shade in the houses, lit smoke, marks with the light of their place, trees and grass towards the sun, exposure that keeps sunny ground from getting white, and `closeDetail`, `skyDetail`, `streetMirror`, `waterDepthColor`.
 - Depth in compiled roads and on vehicles (`parallax`). The outline of a vehicle stays the same: this is not tessellation.
 - `waterFoam`: waves break on the shore and leave foam. Full waves on levels at the sea, a thin line of foam on lakes and rivers.
 - Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
 - The depth effects were not drawn in a window that does not fit on the screen (3840x2160 on a 4K screen). Repaired, not run yet.
 - The multithreading work of `wip/cedar` up to `160458877` is merged. Its switches are environment variables (`BF2_DX_*`), off by default. Leave `openbf2.mt.drawContexts` at 0 with the 2026 versions. Leave `BF2_DX_REVDEPTH` off with them.
-- The three zip files hold exactly these sources. Every shader and every permutation of the three mesh shaders went through the compiler check (FXC) without a fault. The zip files that ran in the game are in the commit that is named at the top.
+- The three zip files hold exactly these sources. All shaders without permutations and a choice of the permutations of walls, vehicles and soldiers went through the compiler check (FXC) without a fault; an earlier state of today passed with all permutations at High. The zip files that ran in the game are in the commit that is named at the top.
 
-**New, not built and not run**
+**New, built 2026-12-23 (x64), not yet seen in the game in this form**
 - `parallax` (depth in walls, ground, roads and vehicles from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
 
 **Good to know**
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
 
-**Switches** (`openbf2.gfx.enhanced.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `wind`, `surface`, `parallax`, `softShadows`, `waterMirror`, `streetMirror`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
+**Switches** (`openbf2.gfx.enhanced.<name>`, 0 = original path): `manyLights`, `effectLights`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `objectLight`, `wind`, `surface`, `parallax`, `softShadows`, `waterMirror`, `streetMirror`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `radialFog` (0 or 1, default 1), `lightLimit` (1 to 256, default 256) and `lightFadeMeters` (metres, default 0).
 What each one does and needs: [feature page](docs/bf2ce/dx12-enhanced.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md).
 Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 
