@@ -173,7 +173,8 @@ void ensureLoaded()
     }
     g_info.loaded = true;
     g_info.hash = fnv1a(14695981039346656037ull, text);
-    bool stamp = false, ra = false;
+    std::string stamp;                          // the one that pack-enhanced-shaders.ps1 prints
+    bool ra = false;
     for (std::size_t from = 0; from < text.size();)
     {
         std::size_t to = text.find('\n', from);
@@ -183,7 +184,7 @@ void ensureLoaded()
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (startsWith(line, "// tier ")) g_info.tier = std::atoi(line.c_str() + 8);
         else if (startsWith(line, "// realism ")) g_realism.store(std::atoi(line.c_str() + 11), std::memory_order_relaxed);     // before g_raOverrides, which releases it
-        else if (startsWith(line, "// content ")) stamp = true;
+        else if (startsWith(line, "// content ")) stamp = line.substr(std::strlen("// content "));
         else if (startsWith(line, "// override obf2_"))
         {
             Override o;
@@ -198,9 +199,9 @@ void ensureLoaded()
     }
     g_year.store(g_info.tier, std::memory_order_relaxed);
     g_raOverrides.store(ra ? 1 : 0, std::memory_order_release);
-    ::renddx9abi::logf("[enhanced shaders] tier zip: tier %d, %u override file(s), content %016llx", g_info.tier,
-                       static_cast<unsigned int>(g_info.overrides.size()), g_info.hash);
-    if (!stamp)
+    ::renddx9abi::logf("[enhanced shaders] tier zip: tier %d, %u override file(s), content %s, client hash %016llx", g_info.tier,
+                       static_cast<unsigned int>(g_info.overrides.size()), stamp.empty() ? "(no stamp)" : stamp.c_str(), g_info.hash);
+    if (stamp.empty())
         ::renddx9abi::logf("[enhanced shaders] WARNING: this tier zip has no content stamp. Pack it again (pack-enhanced-shaders.ps1), or old compiled effects may be used");
 }
 
