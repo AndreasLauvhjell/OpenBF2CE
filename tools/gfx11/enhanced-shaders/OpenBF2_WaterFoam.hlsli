@@ -63,8 +63,8 @@ float obf2FoamAmount(float2 place, float deep)
 	return saturate(max(band * lerp(0.45, 1.0, sea), edge * lerp(0.4, 0.8, sea)));
 }
 
-// water = colour and alpha for the usual blending, world = position of the water, metres = distance from the camera, normal = with ripples, shade = 1 in the sun.
-float4 OBF2_WaterFoamOver(float4 water, float3 world, float metres, float3 normal, float shade)
+// water = colour and alpha for the usual blending, mapAlpha = how much water the map shows here (the alpha of the original water), world = position of the water, metres = distance from the camera, normal = with ripples, shade = 1 in the sun.
+float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metres, float3 normal, float shade)
 {
 	float strength = OBF2WaterFoam[0].z * saturate(2.0 - metres / 150.0);
 	float2 uv = world.xz * OBF2WaterFoam[0].x + 0.5;
@@ -79,7 +79,7 @@ float4 OBF2_WaterFoamOver(float4 water, float3 world, float metres, float3 norma
 			float net = max(obf2FoamNet(at * 2.3), 0.8 * obf2FoamNet(at * 6.1 + 7.7));
 			float covers = smoothstep(1.0 - amount, 1.45 - amount, net + 0.15);
 			covers = lerp(covers * saturate(amount * 5.0 - 0.3), amount * 0.55, saturate(metres / 40.0 - 0.3));  // far away the net is finer than a pixel
-			covers *= strength * saturate(water.a * 8.0);                         // where the map shows no water there is no foam
+			covers *= strength * saturate(mapAlpha * 8.0);                        // where the map shows no water there is no foam. Not water.a: with waterDepthColor that is nearly 0 in the last clear centimetres
 			float3 foam = min(OBF2_FOAM_WHITE * (OBF2WaterFoam[1].rgb * shade + OBF2WaterFoam[2].rgb), 0.92);
 			float alpha = water.a + covers - water.a * covers;
 			water = float4((foam * covers + water.rgb * water.a * (1.0 - covers)) / max(alpha, 0.001), alpha);
