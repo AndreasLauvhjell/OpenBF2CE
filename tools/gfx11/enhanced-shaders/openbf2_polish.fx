@@ -83,7 +83,8 @@ float3 obf2Grade(float3 c)
 	float own = dot(c, float3(0.299, 0.587, 0.114));
 	float from = (own - OBF2_GRADE_MIDDLE) * 4.0 * own * (1.0 - own);     // 0 in black, in the middle and in white
 	c *= 1.0 + from * (from > 0.0 ? OBF2_GRADE_CONTRAST : 0.5 * OBF2_GRADE_CONTRAST) / max(own, 0.02);
-	return c + float3(1.0, -0.3152, -1.0) * (2.0 * OBF2_GRADE_TINT * from);
+	float tint = from > 0.0 ? from * saturate(1.0 - 12.0 * (c.b - c.r)) : from;       // a bright thing that is blue is the sky or fog: it keeps its blue
+	return c + float3(1.0, -0.3152, -1.0) * (2.0 * OBF2_GRADE_TINT * tint);
 }
 #endif
 

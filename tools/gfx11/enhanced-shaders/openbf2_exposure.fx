@@ -205,7 +205,8 @@ float localExposure(float2 uv, float3 colour, float exposure)
 	float2 found = lerp(a, b, layer - low);
 	float around = found.y > 1e-5 ? found.x / found.y : own;
 	float above = around + 2.2 * log2(max(exposure, 0.05)) - log2(OBF2_EXPOSURE_MIDDLE);              // stops above an open sunny place
-	float less = OBF2_LOCAL_BRIGHT * max(above - OBF2_LOCAL_BRIGHT_FROM, 0.0);
+	// Only what the opened eye made too bright is taken back. Where the eye is not open, bright fog and a bright sky stay bright: with less light they were grey (Songhua Stalemate, 2026-12-23).
+	float less = OBF2_LOCAL_BRIGHT * clamp(above - OBF2_LOCAL_BRIGHT_FROM, 0.0, max(2.2 * log2(max(exposure, 0.05)), 0.0));
 	float more = OBF2_LOCAL_DARK * max(-above - OBF2_LOCAL_DARK_FROM, 0.0);
 	more = OBF2_LOCAL_DARK_MOST * (1.0 - exp(-more / OBF2_LOCAL_DARK_MOST));
 	return exp2((more - less) * LocalParams.x / 2.2);
