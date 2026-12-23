@@ -1,0 +1,33 @@
+// [CHOSEN, not recovered] Rewrites pixel shader text for ps_5_1 without the compiler's Direct3D 9 compatibility mode. NOT BUILT YET, NOT RUN.
+//
+// Why: a table of all textures ("bindless") needs ps_5_1, and D3DCompile refuses ps_5_1 together with D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY. Without that flag it refuses tex2D, a sampler
+// that is texture and sampler in one, writes to global variables, and COLOR as an output. This file changes those four things in the text and nothing else, so the .fx files stay as they are.
+//
+//   sampler X;  ... tex2D(X, uv)         ->  Texture2D bf2_tX; SamplerState bf2_sX;  ... bf2_tex2D(bf2_tX, bf2_sX, uv)
+//   float4 f(sampler2D map, float2 uv)   ->  float4 f(Texture2D bf2_tmap, SamplerState bf2_smap, float2 uv)
+//   a global that some function writes   ->  a static copy with the constant as its start value
+//   float4 f(...) : COLOR                ->  : SV_Target0, also in the struct that an entry returns; DEPTH -> SV_Depth
+//
+// Plain text in and out, no Windows types, so it is tested without the game.
+#pragma once
+#include <cstdint>
+#include <map>
+#include <string>
+
+namespace bf2gfx11 {
+
+struct Sm51Options {
+    // Sampler name -> register s#, the Direct3D 9 stage. The texture gets t# with the same number. A sampler that is not listed gets its registers from the compiler.
+    std::map<std::string, uint32_t> registers;
+    // Sampler name -> HLSL expression (uint) with the number of its texture in the table: Texture2D bf2_table[8192] : register(t0, space1). For tex2D samplers only: a cube or 3D sampler here is an
+    // error. The expression must be valid in every function, for example a static variable that the entry point sets.
+    std::map<std::string, std::string> tableIndex;
+    // Text put in front of the shader, after the table: declarations that tableIndex needs.
+    std::string declarations;
+};
+
+// text = effect text as D3DCompile gets it today (preprocessed, without sampler_state and techniques), with every wrapper, but WITHOUT the helper text of Sm5Compiler.cpp for pow and tex1D: this
+// function adds its own. Returns false with a reason; out is then not usable and the caller keeps the normal ps_5_0 shader.
+bool sm51PixelText(const std::string& text, const Sm51Options& options, std::string& out, std::string& error);
+
+} // namespace bf2gfx11
