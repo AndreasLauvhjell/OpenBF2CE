@@ -95,6 +95,7 @@ DeviceLock& sharedMutex();
 DeviceLock& deviceMutex();
 // The device an effect (created on `owner`) sets state on from this thread: the thread's recording context of that owner, else the owner itself.
 IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner);
+bool threadManagerIsShared(void* manager);   // this thread has a bound context and `manager` is the engine's shared StateManager
 void* threadEffectManager(void* installed);   // the effect state manager of this thread (a recording context has its own), else `installed`
 // [TEMP] BF2_DX_DRAWSTATS=1 (D9Draw.cpp): draws per kind and how many follow each other with the same mesh and material (possible instances), printed with the perf line.
 bool drawStatsOn();

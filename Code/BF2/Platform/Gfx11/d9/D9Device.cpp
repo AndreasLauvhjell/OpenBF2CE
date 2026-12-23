@@ -2760,7 +2760,8 @@ HRESULT Device::CreateQuery(D3DQUERYTYPE type, IDirect3DQuery9** out)
 namespace bf2d9 {
 static thread_local void* t_effectManager = nullptr;
 static thread_local void* t_sharedManager = nullptr;   // the engine's shared StateManager (null: replace any installed manager)
-void* threadEffectManager(void* installed) { return (t_effectManager && installed && (!t_sharedManager || installed == t_sharedManager)) ? t_effectManager : installed; }
+void* threadEffectManager(void* installed) { return (t_effectManager && installed) ? t_effectManager : installed; }
+bool threadManagerIsShared(void* manager) { return manager && (manager == t_sharedManager || manager == t_effectManager); }   // the shared one or the context's own: both mean "no private manager"
 } // namespace bf2d9
 
 namespace bf2gfx11 {

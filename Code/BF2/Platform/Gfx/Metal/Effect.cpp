@@ -490,6 +490,7 @@ struct EffectLive {
     // Switch BF2_DX_NONAMECACHE=1 = the old path. Names never change their handle inside one runtime.
     struct NameSlot { const char* address = nullptr; std::string text; bf2fx::Handle handle; };
     NameSlot nameSlots[16];
+    ID3DXEffectStateManager* contextManager = nullptr;   // [CHOSEN, not recovered] SetStateManager from a thread with a bound context: a private manager (a probe) seen by that context only; null = the context's own
     int current = -1;
     bool begun = false;
     int active = -1;
@@ -1304,7 +1305,11 @@ public:
     // M12c: the state manager this thread uses (a recording context has its own engine StateManager); the installed one otherwise.
     ID3DXEffectStateManager* mgr() const {
 #if defined(BF2_FX_FACADE_D3D11)
-        return static_cast<ID3DXEffectStateManager*>(bf2d9::threadEffectManager(manager));
+        if (bf2d9::contextBound()) {   // a recording context: the private manager it installed, else its own engine manager in place of the installed one
+            if (ID3DXEffectStateManager* const own = live().contextManager) return own;
+            return static_cast<ID3DXEffectStateManager*>(bf2d9::threadEffectManager(manager));
+        }
+        return manager;
 #else
         return manager;
 #endif
@@ -2046,6 +2051,16 @@ public:
     // [CHOSEN, not recovered] d3dx9_25.dll 0x00543CCE returns S_OK; it restores no values.
     HRESULT STDMETHODCALLTYPE OnResetDevice() override { return D3D_OK; }
     HRESULT STDMETHODCALLTYPE SetStateManager(ID3DXEffectStateManager* m) override {
+#if defined(BF2_FX_FACADE_D3D11)
+        if (bf2d9::contextBound()) {   // [CHOSEN, not recovered] a context must not change what the other threads see in `manager`: the pointer stays on the instance this thread uses
+            Live& l = live();
+            ID3DXEffectStateManager* const keep = bf2d9::threadManagerIsShared(m) ? nullptr : m;
+            if (keep) keep->AddRef();
+            if (l.contextManager) l.contextManager->Release();
+            l.contextManager = keep;
+            return D3D_OK;
+        }
+#endif
         if (m) m->AddRef();
         if (manager) manager->Release();
         manager = m; return D3D_OK;
