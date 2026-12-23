@@ -224,6 +224,7 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
         list.play();
         return;
     }
+    playListWait(slot);   // hardening: a list is never handed to a worker that is still busy (its hand-over would be lost and the context never closed)
     const auto openStart = std::chrono::steady_clock::now();
     IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
     void* const context = ::bf2gfx11::contextOpen(device, slot, world, mt::value(mt::DrawContexts) >= 3);
@@ -288,6 +289,18 @@ void hudJobWait()
     if (hudLate()) playListWait(15);
 }
 
+void playListsJoinAll()
+{
+    for (unsigned slot = 0; slot < kSlots; ++slot)
+    {
+        Worker* const w = g_worker[slot];
+        if (!w) continue;
+        std::unique_lock<std::mutex> lock(w->mutex);
+        w->cv.wait(lock, [w] { return !w->busy; });
+    }
+    if (g_rendererBase && ::bf2gfx11::active()) ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
+}
+
 void playListsJoin()
 {
     const auto joinStart = std::chrono::steady_clock::now();
@@ -336,6 +349,7 @@ void playList(const DrawList& list, unsigned, bool, unsigned) { list.play(); }
 void playListWait(unsigned) {}
 bool playListSlotIdle(unsigned) { return false; }
 void playListsJoin() {}
+void playListsJoinAll() {}
 void hudJobWait() {}
 
 } // namespace dx9rend

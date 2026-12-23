@@ -4153,6 +4153,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         {
                             if (!armed)
                                 return;
+                            playListsJoinAll();   // drawing contexts may still play the frame's lists (and the carried HUD context): they are finished before anything of the frame is reused
                             ::dice::hfe::mt::setDrawPhase(2);
                             ::dice::hfe::mt::setDrawInFlight(false);
                         }
@@ -7735,6 +7736,7 @@ void* Renderer::destroy(unsigned int flags)
 // PE 0x10009B40 (listing read).
 void Renderer::slot_0xB8(bool includeEffectManager)
 {
+    playListsJoinAll();   // a context that is still recording (the carried HUD one) must be finished before effects and texture bindings are cleared
     shaderManagerClearEffectTextureBindings(g_shaderManager);
 
     DeviceLostResetListener* const stateListener =

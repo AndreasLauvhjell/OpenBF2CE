@@ -386,7 +386,7 @@ std::vector<void*>    g_heldRelease;                 // EngineTexture*, one entr
 void                (*g_hudWait)() = 0;              // set by the renderer: waits for the HUD context of the last frame (BF2_DX_CTXHUDLATE), else does nothing
 inline void hudWaitIfAny() { if (g_hudWait) g_hudWait(); }
 }
-static int           g_deferredWrite = -1;  // the list that a flush writes to. Only the painting thread uses it between begin and end
+static thread_local int g_deferredWrite = -1;  // the list that a flush writes to. Only the painting thread uses it between begin and end: per thread, so the draw thread's own flushes (console, overlays) never write into the HUD job's list
 
 // dword_10247C38 - ModuleGeomMisc's singleton instance slot. Now non-null: the class registers.
 extern IBase* g_QuadDrawer;

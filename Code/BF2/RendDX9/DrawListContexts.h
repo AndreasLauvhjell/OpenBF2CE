@@ -22,6 +22,9 @@ void playListsJoin();
 void playListWait(unsigned slot);
 /// Draw thread: true when `slot` can take a list now without a wait (no worker yet, or its worker has finished), and a recording thread may start (the processor limit). BF2_DX_CTXSTEAL.
 bool playListSlotIdle(unsigned slot);
+/// Draw thread: waits for EVERY worker including the carried HUD context (BF2_DX_CTXHUDLATE) and joins all contexts. For a device loss / Reset, a level unload and shutdown: nothing may play
+/// engine objects (effects, buffers, textures) while they are released.
+void playListsJoinAll();
 /// Hud job thread: with BF2_DX_CTXHUDLATE=1 waits for the HUD context of the last frame before the deferred HUD list of two frames ago is cleared and filled again. Otherwise nothing.
 void hudJobWait();
 
