@@ -6,7 +6,7 @@
 // the flat part keeps its place, high parts come out and low parts go in. The flat part is the mean height, read from the smallest level of the height map (measured in the first 12 maps:
 // mean and most frequent value are 0.02 apart or less, at 0.46 to 0.68). For the heights of the original game it is 0.5, their own design (bias = -0.5 * scale).
 //
-//   OBF2ParallaxParams : per view.     x = strength, 0 = off   y = how dark the small shadows of the relief are (0..1, "2026 realistic" only), 0 = no shadows
+//   OBF2ParallaxParams : per view.     x = strength, 0 = off   y = how dark the small shadows of the relief are and how dark its joints are (0..1, "2026 realistic" only), 0 = none
 //   OBF2HeightParams   : per material. x, y = full height of the relief in texture coordinates (u, v; not the same on a long strip), z = 1 when OBF2HeightMap belongs to this material
 //   OBF2HeightMap      : <normal map>_h.dds, height in the alpha channel, white = high. Never read without the flag
 // The ground (define OBF2_PARALLAX_GROUND before the include) has the same three for its near detail map, set for each layer that is drawn: OBF2GroundHeightMap, OBF2GroundHeightParams.
@@ -67,6 +67,20 @@ float OBF2_ParallaxSun(sampler2D heights, float2 uv, float2 dx, float2 dy, float
 	}
 	return 1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y;
 }
+
+// How much light of the sky and of the surroundings reaches a point of the relief, 1 = as much as the flat wall: a point that lies lower than the wall round it sees less. This is what
+// makes the joints of a wall dark that is seen straight on or that stands in the shade, where the move and the sun show nothing.
+// `around` = mean height of an area about two heights of the relief wide, from a smaller level of the map: the same area at every distance. d deep in the middle of it, the open part of the sky
+// is about 1 / (1 + d * d) (light by the cosine), with d in widths of the hole.
+float OBF2_ParallaxSky(sampler2D heights, float2 uv, float2 dx, float2 dy, float2 full)
+{
+	if (OBF2ParallaxParams.y <= 0.0) return 1.0;
+	float fade = saturate((OBF2ParallaxParams.x / max(min(length(dx / full), length(dy / full)), 1e-6) - 1.0) * 0.5);
+	[branch] if (fade <= 0.0) return 1.0;
+	float around = tex2Dgrad(heights, uv, max(abs(dx), float2(2.0 * full.x, 0.0)), max(abs(dy), float2(0.0, 2.0 * full.y))).a;
+	float deep = max(around - tex2Dgrad(heights, uv, dx, dy).a, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
+	return lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
+}
 #endif
 
 // The same move for another set of texture coordinates on the same wall (base colour, dirt, cracks). The move is written as steps on the screen: shift = a * dx + b * dy.
@@ -124,22 +138,26 @@ float2 OBF2_ParallaxShiftGround(float2 uv, float2 dx, float2 dy, float3 w, float
 }
 
 #if OBF2_REALISM
-// As OBF2_ParallaxSun, for the ground. sun = direction to the sun in the world.
-float OBF2_ParallaxSunGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 sun, float2 axis, float3 normal)
+// As OBF2_ParallaxSun (x) and OBF2_ParallaxSky (y), for the ground. sun = direction to the sun in the world.
+float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 sun, float2 axis, float3 normal)
 {
 	float2 full = OBF2GroundHeightParams.xy;
 	float up = dot(sun, normal) / max(normal.y, 0.25);
-	if (OBF2ParallaxParams.y <= 0.0 || up <= 0.0) return 1.0;
+	if (OBF2ParallaxParams.y <= 0.0) return float2(1.0, 1.0);
 	float fade = saturate((OBF2ParallaxParams.x / max(sqrt(length(dx / full) * length(dy / full)), 1e-6) - 1.0) * 0.5);
-	[branch] if (fade <= 0.0) return 1.0;
+	[branch] if (fade <= 0.0) return float2(1.0, 1.0);
 	float2 way = sun.xz * axis / max(up, OBF2_PARALLAX_SUN_FLATTEST) * full * OBF2ParallaxParams.x;
 	float start = obf2GroundHeight(uv, dx, dy, w, o1, o2, o3), shade = 0.0;
+	float around = obf2GroundHeight(uv, max(abs(dx), float2(2.0 * full.x, 0.0)), max(abs(dy), float2(0.0, 2.0 * full.y)), w, o1, o2, o3);
+	float deep = max(around - start, 0.0) * OBF2ParallaxParams.x * OBF2_PARALLAX_SKY;
+	float sky = lerp(1.0, 1.0 / (1.0 + deep * deep), fade * OBF2ParallaxParams.y);
+	[branch] if (up <= 0.0) return float2(1.0, sky);
 	[unroll] for (int i = 1; i <= OBF2_PARALLAX_SUN_STEPS; ++i)
 	{
 		float rise = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;
 		shade = max(shade, obf2GroundHeight(uv + way * rise, dx, dy, w, o1, o2, o3) - start - rise - 0.02);
 	}
-	return 1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y;
+	return float2(1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y, sky);
 }
 #endif
 #endif

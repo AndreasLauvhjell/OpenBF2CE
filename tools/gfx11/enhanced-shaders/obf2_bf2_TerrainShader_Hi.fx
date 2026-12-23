@@ -314,7 +314,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
 				#if OBF2_REALISM
-					float obf2Less = (1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y;
+					float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm));
+					float obf2Less = (1.0 - obf2Lit.x) * obf2Sides(indata.Nrm).y;
+					obf2Relief = lerp(1.0, obf2Lit.y, obf2Sides(indata.Nrm).y);      // the hollows between stones see less of the sky (switch realLight)
 					light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
 					obf2SunPart -= accumlights.w * obf2Less;
 				#endif
@@ -577,7 +579,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
               obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
               yplaneDetailmap = tex2Dgrad(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy).rgb;
               #if OBF2_REALISM
-                  float obf2Less = (1.0 - OBF2_ParallaxSunGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm))) * obf2Sides(indata.Nrm).y;
+                  float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, float3(1.0, 0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), float2(0.0, 0.0), -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm));
+                  float obf2Less = (1.0 - obf2Lit.x) * obf2Sides(indata.Nrm).y;
+                  obf2Relief = lerp(1.0, obf2Lit.y, obf2Sides(indata.Nrm).y);      // the hollows between stones see less of the sky (switch realLight)
                   light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
                   obf2SunPart -= accumlights.w * obf2Less;
               #endif

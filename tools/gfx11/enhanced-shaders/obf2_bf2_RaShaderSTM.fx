@@ -50,6 +50,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
 float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (Geom/PimpedTextures.cpp)
+static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif
 #endif
 #include "shaders/RaShaderSTMCommon.fx"
@@ -515,10 +516,13 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 	vec3 diffuse = saturate(dot(compNormals, normalizedLightVec)) * CEXP(Lights[0].color);
 	//pre-calc: lightmap.b *= invDot
 	vec3 bumpedSky = lightmap.b * dot(compNormals, skyNormal) * CEXP(StaticSkyColor);
+#if OBF2_REALISM && OBF2_SM5
+	bumpedSky *= obf2Joint;
+#endif
 	diffuse = bumpedSky + diffuse*lightmap.g;
 #if OBF2_REALISM && OBF2_SM5
 	// The ribs of corrugated iron and the joints of bricks show in the shade too: the original game gives the light of the sky a direction on the bumps, and so do we, a little softer.
-	obf2Relief = lerp(1.0, clamp(dot(compNormals, skyNormal) / skyNormal.z, 0.2, 1.8), OBF2_REAL_RELIEF);
+	obf2Relief = lerp(1.0, clamp(dot(compNormals, skyNormal) / skyNormal.z, 0.2, 1.8), OBF2_REAL_RELIEF) * obf2Joint;
 	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)), lightmap.b, indata.OBF2Clip);
 #endif
 
@@ -670,7 +674,10 @@ psStaticMesh(VS_OUT indata) : COLOR
 #if OBF2_PARALLAX && OBF2_REALISM
 		// Small shadows of the relief: in the joints between bricks, behind the folds of sandbags.
 		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
+		{
+			obf2Joint = OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy);
 			lightmap.g *= OBF2_ParallaxSun(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec));
+		}
 #endif
 		
 		#if _SHADOW_

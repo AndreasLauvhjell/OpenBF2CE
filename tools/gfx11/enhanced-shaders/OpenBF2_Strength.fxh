@@ -72,6 +72,7 @@
 #define OBF2_PARALLAX_SUN_STEPS  8                                                 // 2026 realistic: reads from a point of the relief towards the sun, for its small shadows
 #define OBF2_PARALLAX_SUN_EDGE   7.0                                               // ... hardness of their edges
 #define OBF2_PARALLAX_SUN_FLATTEST 0.20                                            // ... a sun flatter than this (78 degrees) gives no longer shadows
+#define OBF2_PARALLAX_SKY        2.5                                               // 2026 realistic: how narrow the joints are (height of the relief / width of a joint). Higher = darker joints
 #define OBF2_SURFACE_SMOOTHEST   0.22                                              // no surface is smoother: 0.22 is a highlight 5 degrees wide. The sun is 0.5 degrees wide, but such a small spot would flicker
 #define OBF2_SURFACE_PEAK        OBF2_PICK(  1.00,  1.00,  1.00,  3.0,   5.0   )   // a smooth surface gets a peak this much brighter at most. The light in all stays, or gets less
 #define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.55,  0.80,  1.30  )   // sunlight through the leaves, seen towards the sun
