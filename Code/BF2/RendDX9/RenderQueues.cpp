@@ -3007,7 +3007,8 @@ void createRenderQueues()
 void renderQueuesCollectLate(std::vector<LateQueueEntry>* into) { t_lateEntries = into; }
 
 // BF2_DX_CTXQUEUES: the context slots of the ranges of the world queues.
-static const unsigned kRangeSlots[] = { 13, 14, 16, 17, 18, 19 };
+static const unsigned kRangeSlots[] = { 13, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27 };
+static const std::size_t kUsualRanges = 6;  // more only for BF2_DX_CTXSPLIT with a small BF2_DX_CTXSTEALMIN
 static const unsigned kMaxRanges = sizeof(kRangeSlots) / sizeof(kRangeSlots[0]);
 static const unsigned kLateSlot = 20;       // renderQueuesFlushLate
 static void waitForRanges() { for (unsigned slot : kRangeSlots) playListWait(slot); }
@@ -3022,7 +3023,7 @@ void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries)
     }
 }
 
-// BF2_DX_CTXQUEUES=2..6 (0 = off): how many ranges the opaque world queues are cut into.
+// BF2_DX_CTXQUEUES=2..12 (0 = off): how many ranges the opaque world queues are cut into.
 static unsigned rangesWanted()
 {
     static const unsigned wanted = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > kMaxRanges ? kMaxRanges : n; }();
@@ -3383,7 +3384,7 @@ void RenderQueueTable::flushWorldPass()
             if (allRanges)
             {
                 static const std::size_t least = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
-                ranges = static_cast<unsigned int>((std::min)(static_cast<std::size_t>(kMaxRanges), (std::max)(static_cast<std::size_t>(wantedRanges), total / least)));
+                ranges = static_cast<unsigned int>((std::min)((std::max)(kUsualRanges, static_cast<std::size_t>(wantedRanges)), (std::max)(static_cast<std::size_t>(wantedRanges), total / least)));
             }
             static const bool sizes = std::getenv("BF2_DX_CTXLOG") != 0;       // [TEMP] BF2_DX_CTXLOG
             static unsigned int s_frames = 0;

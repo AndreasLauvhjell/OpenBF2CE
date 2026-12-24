@@ -3651,7 +3651,7 @@ D3D12Device::Recorder* D3D12Device::acquireAhead()
             aheadFree_.erase(aheadFree_.begin() + i);
         }
     if (!r) {
-        if (aheadAll_.size() >= 64) return nullptr;
+        if (aheadAll_.size() >= 96) return nullptr;
         std::unique_ptr<Recorder> fresh(new Recorder);
         for (auto& a : fresh->allocator)
             if (!check(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)), "ahead allocator"))

@@ -217,7 +217,7 @@ public:
 
 enum : uint32_t { kStages = 20, kVertexStage0 = 16, kStreams = 8 };
 
-constexpr uint32_t kContextSlots = 24;   // openbf2.mt.drawContexts: recording contexts of one owner device (RendDX9/DrawListContexts.cpp has the same number of workers)
+constexpr uint32_t kContextSlots = 28;   // openbf2.mt.drawContexts: recording contexts of one owner device (RendDX9/DrawListContexts.cpp has the same number of workers)
 
 struct State {
     DWORD render[256] = {};

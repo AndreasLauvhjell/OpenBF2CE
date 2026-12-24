@@ -1317,7 +1317,7 @@ public:
     }
     HRESULT pointerMatrices(D3DXHANDLE h, const D3DXMATRIX** m, UINT n, bool transpose, const char* method) {
         if (!m && n) return D3DERR_INVALIDCALL;
-        std::vector<D3DXMATRIX> packed(n);
+        static thread_local std::vector<D3DXMATRIX> packed; if (packed.size() < n) packed.resize(n);   // the bones of a skinned mesh, once per draw
         for (UINT i = 0; i < n; ++i) { if (!m[i]) return D3DERR_INVALIDCALL; packed[i] = *m[i]; }
         return matrices(h, n ? packed.data() : nullptr, n, transpose, method);
     }

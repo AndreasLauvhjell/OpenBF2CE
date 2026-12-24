@@ -36,7 +36,7 @@ void* stateManagerContextInterface(void* handle);
 
 namespace {
 
-const unsigned kSlots = 24;     // as kContextSlots of the layer (Platform/Gfx11/d9/D9Device.h)
+const unsigned kSlots = 28;     // as kContextSlots of the layer (Platform/Gfx11/d9/D9Device.h)
 
 // One thread per slot, or (BF2_DX_CTXPOOL) no thread of its own: stateManagerContextBegin binds the context's StateManager and constant files to the thread that plays the list. Never destroyed: a thread that waits
 // on its condition variable at process exit must not find the object gone.
@@ -84,7 +84,7 @@ std::atomic<unsigned> g_busyWorkers(0);     // workers with `busy` set
 // RETIRE-WHEN: the context scheduling is settled. Counters are touched by the draw thread only.
 struct OwnerStats
 {
-    unsigned long long calls = 0, plainMin = 0, plainBusy = 0, plainOff = 0, refused = 0, opened = 0;   // playList calls by outcome
+    unsigned long long calls = 0, plainMin = 0, plainBusy = 0, plainOff = 0, refused = 0, opened = 0, helped = 0;   // playList calls by outcome
     double openMs = 0, waitMs = 0, joinMs = 0;   // owner: time inside contextOpen + hand-over, in playListWait, in playListsJoin
     unsigned long long frames = 0;
 };
@@ -191,6 +191,15 @@ struct ListPool                             // never destroyed, as Worker
     std::mutex              mutex;
     std::condition_variable wake;
     std::deque<Worker*>     ready;          // lists that no thread has taken, in the order of the hand-over
+    std::deque<Worker*>     first;          // BF2_DX_CTXHELP: the same, for lists that the draw thread waits for at the end of the frame; taken before the others
+    bool empty() const { return first.empty() && ready.empty(); }
+    Worker* take()
+    {
+        std::deque<Worker*>& from = first.empty() ? ready : first;
+        Worker* const w = from.front();
+        from.pop_front();
+        return w;
+    }
     std::atomic<unsigned>   posts;          // moves with every hand-over: what a thread that looks for work reads without the mutex
     unsigned                looking = 0, asleep = 0, threads = 0;   // mutex
     ListPool() : posts(0) {}
@@ -202,7 +211,7 @@ Worker* poolTake()
     ListPool& p = pool();
     static const unsigned spinUs = std::getenv("BF2_DX_CTXSPIN") ? workerSpinUs() : 50u;
     std::unique_lock<std::mutex> lock(p.mutex);
-    while (p.ready.empty())
+    while (p.empty())
     {
         ++p.looking;
         const unsigned seen = p.posts.load(std::memory_order_relaxed);
@@ -217,15 +226,40 @@ Worker* poolTake()
         }
         lock.lock();
         --p.looking;
-        if (!p.ready.empty() || changed)
+        if (!p.empty() || changed)
             continue;
         ++p.asleep;
-        p.wake.wait(lock, [&p] { return !p.ready.empty(); });
+        p.wake.wait(lock, [&p] { return !p.empty(); });
         --p.asleep;
     }
-    Worker* const w = p.ready.front();
-    p.ready.pop_front();
-    return w;
+    return p.take();
+}
+
+// [CHOSEN, not recovered] BF2_DX_CTXHELP (a sum, 0 = off, the default; needs BF2_DX_CTXPOOL): 1 = the threads of the pool take the lists that the draw thread waits for at the end of the frame before
+// those that may go on into the next one (BF2_DX_CTXFRAMELATE, BF2_DX_CTXHUDLATE); 2 = at the end of the frame the draw thread records such lists itself as long as no thread has taken them.
+// Seen 2026-12-24 on Karkand: the draw thread waited there for 58 % of its time.
+unsigned helpMode()
+{
+    static const unsigned mode = [] { const char* e = std::getenv("BF2_DX_CTXHELP"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
+    return poolThreads() ? mode : 0u;
+}
+bool hudLate();
+bool neededAtJoin(unsigned slot) { return !(((hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() : 0u)) >> slot & 1u); }
+
+// A list for the draw thread at the end of the frame. Null: the threads have all of them.
+Worker* poolTakeNeeded()
+{
+    ListPool& p = pool();
+    std::lock_guard<std::mutex> lock(p.mutex);
+    std::deque<Worker*>& from = helpMode() & 1u ? p.first : p.ready;
+    for (std::deque<Worker*>::iterator it = from.begin(); it != from.end(); ++it)
+        if (neededAtJoin((*it)->slot))
+        {
+            Worker* const w = *it;
+            from.erase(it);
+            return w;
+        }
+    return 0;
 }
 
 void run(Worker* own);
@@ -241,14 +275,14 @@ void poolPost(Worker* w)
     bool wake;
     {
         std::lock_guard<std::mutex> lock(p.mutex);
-        p.ready.push_back(w);
+        (helpMode() & 1u && neededAtJoin(w->slot) ? p.first : p.ready).push_back(w);
         p.posts.fetch_add(1, std::memory_order_relaxed);
         while (p.threads < poolThreads())
         {
             ++p.threads;
             std::thread(poolRun, p.threads).detach();
         }
-        wake = p.asleep && p.ready.size() > p.looking;     // a thread that looks for work already needs no system call
+        wake = p.asleep && p.first.size() + p.ready.size() > p.looking;     // a thread that looks for work already needs no system call
     }
     if (wake)
         p.wake.notify_one();
@@ -260,6 +294,87 @@ bool roomForList()
     return poolThreads() || busyWorkers() < maxBusyWorkers() + (lateMask() ? 4u : 0u);
 }
 
+// Records the list that was given to `w` on this thread: one of the pool or of the slot, or the draw thread (`helper`), which has no context of its own bound then.
+void playOne(Worker* const w, std::vector<double>& mine, bool helper)
+{
+    const DrawList* list = 0;
+    void* context = 0;
+    DrawThreadState state{};
+    {
+        std::unique_lock<std::mutex> lock(w->mutex);
+        w->posted.wait(lock, workerSpinUs(), [w] { return w->list != 0; });
+        list = w->list;
+        context = w->context;
+        state = w->state;
+    }
+    if (!helper) ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleContext);     // openbf2.mt.domain 4
+    ::bf2gfx11::contextBind(context, 0);
+    if (!w->manager)
+        w->manager = stateManagerContextCreate(::bf2gfx11::contextDeviceOf(context));
+    const auto t0 = std::chrono::steady_clock::now();
+    if (w->manager)
+    {
+        stateManagerContextBegin(w->manager);
+        stateManagerContextStates(w->manager, w->states);
+        ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager), g_stateManager);
+        try {   // [CHOSEN, not recovered] Q8: an exception in a list must not leave the reserved place in the owner's queue empty (the submit thread would wait for it for ever)
+            struct EffectSide { EffectSide() { effectContextStateEnter(); } ~EffectSide() { effectContextStateLeave(); } } effectSide;   // [CHOSEN, not recovered] per-thread technique and pass state of the effect wrappers
+            DrawThreadState threadCopy = state; threadCopy.worker = true;
+            const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
+
+            { std::lock_guard<std::mutex> lock(w->mutex); mine.swap(w->constants); }
+            if (mine.empty())
+            {
+                RaConstantsImage image;             // the shader constant block this list writes is private to this thread
+                list->play();
+            }
+            else
+            {
+                RaConstantsImage image(mine.data());   // world list: starts from the draw thread's constants at the call
+                list->play();
+            }
+        } catch (...) {
+            std::fprintf(stderr, "[ctx] slot %u: the list threw; what it recorded so far is kept\n", w->slot);
+        }
+        Ra::raShaderUseReleaseAll();   // a list that threw or ended inside a begun shader: the use locks of this thread go back
+        stateManagerContextEnd(w->manager);
+    }
+    else
+        std::fprintf(stderr, "[ctx] no StateManager for slot %u: the list is dropped\n", w->slot);
+    const unsigned drawn = ::bf2gfx11::contextClose(context);
+    {
+        static const bool log = std::getenv("BF2_DX_CTXLOG") != nullptr;
+        if (log)
+        {
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            ++w->lists; w->draws += drawn; w->ticks += static_cast<unsigned long long>(ms * 1000.0);
+            if (ms > w->maxMs) w->maxMs = ms;
+            if (w->lists % 300 == 0)
+            {
+                std::fprintf(stderr, "[ctx] slot %u: %llu lists, %.0f draws per list, %.3f ms per list (max %.3f ms)\n", w->slot, w->lists,
+                             double(w->draws) / double(w->lists), double(w->ticks) / 1000.0 / double(w->lists), w->maxMs);
+                w->lists = w->draws = w->ticks = 0; w->maxMs = 0;
+            }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(w->mutex);
+        w->list = 0;
+        w->busy = false;
+        g_busyWorkers.fetch_sub(1, std::memory_order_acq_rel);
+    }
+    w->finished.notify();
+    if (lateMask())
+    {
+        std::lock_guard<std::mutex> lock(g_releaseLock);
+        if (g_releaseLeft && !busyWorkers())
+        {
+            g_releaseLeft = false;
+            ::dice::hfe::mt::setDrawInFlight(false);
+        }
+    }
+}
+
 // A thread of one slot, or (own = 0) of the pool.
 void run(Worker* own)
 {
@@ -267,85 +382,7 @@ void run(Worker* own)
         ::dice::hfe::mt::setThreadName(("ctx-" + std::to_string(own->slot)).c_str());
     std::vector<double> mine;       // changes places with Worker::constants, so neither thread allocates
     for (;;)
-    {
-        Worker* const w = own ? own : poolTake();
-        const DrawList* list = 0;
-        void* context = 0;
-        DrawThreadState state{};
-        {
-            std::unique_lock<std::mutex> lock(w->mutex);
-            w->posted.wait(lock, workerSpinUs(), [w] { return w->list != 0; });
-            list = w->list;
-            context = w->context;
-            state = w->state;
-        }
-        ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleContext);     // openbf2.mt.domain 4
-        ::bf2gfx11::contextBind(context, 0);
-        if (!w->manager)
-            w->manager = stateManagerContextCreate(::bf2gfx11::contextDeviceOf(context));
-        const auto t0 = std::chrono::steady_clock::now();
-        if (w->manager)
-        {
-            stateManagerContextBegin(w->manager);
-            stateManagerContextStates(w->manager, w->states);
-            ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager), g_stateManager);
-            try {   // [CHOSEN, not recovered] Q8: an exception in a list must not leave the reserved place in the owner's queue empty (the submit thread would wait for it for ever)
-                struct EffectSide { EffectSide() { effectContextStateEnter(); } ~EffectSide() { effectContextStateLeave(); } } effectSide;   // [CHOSEN, not recovered] per-thread technique and pass state of the effect wrappers
-                DrawThreadState threadCopy = state; threadCopy.worker = true;
-                const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
-
-                { std::lock_guard<std::mutex> lock(w->mutex); mine.swap(w->constants); }
-                if (mine.empty())
-                {
-                    RaConstantsImage image;             // the shader constant block this list writes is private to this thread
-                    list->play();
-                }
-                else
-                {
-                    RaConstantsImage image(mine.data());   // world list: starts from the draw thread's constants at the call
-                    list->play();
-                }
-            } catch (...) {
-                std::fprintf(stderr, "[ctx] slot %u: the list threw; what it recorded so far is kept\n", w->slot);
-            }
-            Ra::raShaderUseReleaseAll();   // a list that threw or ended inside a begun shader: the use locks of this thread go back
-            stateManagerContextEnd(w->manager);
-        }
-        else
-            std::fprintf(stderr, "[ctx] no StateManager for slot %u: the list is dropped\n", w->slot);
-        const unsigned drawn = ::bf2gfx11::contextClose(context);
-        {
-            static const bool log = std::getenv("BF2_DX_CTXLOG") != nullptr;
-            if (log)
-            {
-                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-                ++w->lists; w->draws += drawn; w->ticks += static_cast<unsigned long long>(ms * 1000.0);
-                if (ms > w->maxMs) w->maxMs = ms;
-                if (w->lists % 300 == 0)
-                {
-                    std::fprintf(stderr, "[ctx] slot %u: %llu lists, %.0f draws per list, %.3f ms per list (max %.3f ms)\n", w->slot, w->lists,
-                                 double(w->draws) / double(w->lists), double(w->ticks) / 1000.0 / double(w->lists), w->maxMs);
-                    w->lists = w->draws = w->ticks = 0; w->maxMs = 0;
-                }
-            }
-        }
-        {
-            std::lock_guard<std::mutex> lock(w->mutex);
-            w->list = 0;
-            w->busy = false;
-            g_busyWorkers.fetch_sub(1, std::memory_order_acq_rel);
-        }
-        w->finished.notify();
-        if (lateMask())
-        {
-            std::lock_guard<std::mutex> lock(g_releaseLock);
-            if (g_releaseLeft && !busyWorkers())
-            {
-                g_releaseLeft = false;
-                ::dice::hfe::mt::setDrawInFlight(false);
-            }
-        }
-    }
+        playOne(own ? own : poolTake(), mine, false);
 }
 
 } // namespace
@@ -522,6 +559,15 @@ void playListsJoin()
     // What may go on recording: the HUD (BF2_DX_CTXHUDLATE), and with BF2_DX_CTXFRAMELATE the lists of an overlapped frame. A slot that an earlier frame left recording and this frame did not
     // use again is waited for: its list and the values of its frame are written again for the frame after this one.
     const unsigned late = (hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() : 0u);
+    if (helpMode() & 2u)
+    {
+        static std::vector<double> s_mine;
+        while (Worker* const w = poolTakeNeeded())
+        {
+            playOne(w, s_mine, true);
+            if (ctxLog()) ++g_owner.helped;
+        }
+    }
     for (unsigned slot = 0; slot < kSlots; ++slot)
     {
         Worker* const w = g_worker[slot];
@@ -542,9 +588,9 @@ void playListsJoin()
         if (++g_owner.frames % 300 == 0)
         {
             const double f = 300.0;
-            std::fprintf(stderr, "[ctx] owner per frame: %.2f list calls (%.2f opened, %.2f refused by the layer, %.2f below CTXMIN, %.2f over CTXMAX, %.2f switch off); open+hand-over %.3f ms, waits for a slot %.3f ms, join at frame end %.3f ms\n",
+            std::fprintf(stderr, "[ctx] owner per frame: %.2f list calls (%.2f opened, %.2f refused by the layer, %.2f below CTXMIN, %.2f over CTXMAX, %.2f switch off); open+hand-over %.3f ms, waits for a slot %.3f ms, join at frame end %.3f ms, %.2f lists recorded by this thread there\n",
                          g_owner.calls / f, g_owner.opened / f, g_owner.refused / f, g_owner.plainMin / f, g_owner.plainBusy / f, g_owner.plainOff / f,
-                         g_owner.openMs / f, g_owner.waitMs / f, g_owner.joinMs / f);
+                         g_owner.openMs / f, g_owner.waitMs / f, g_owner.joinMs / f, g_owner.helped / f);
             g_owner = OwnerStats();
             g_owner.frames = 300;
         }
