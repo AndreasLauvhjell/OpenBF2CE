@@ -56,6 +56,16 @@
 #define OBF2_WET_BOTTOM          0.55                                              // ... brightness of the mud under the water of a puddle, against the mean of the texture
 #define OBF2_WET_STEPS           20                                                // ... steps of the mirrored ray, each 1.35 times the one before: 45 metres. Behind that only the direction counts
 #define OBF2_ROCK_HEIGHT         2.5                                               // switch rockRelief: metres of height between the darkest and the lightest place of the rock on the far map
+#define OBF2_FAR_SIZE            46.0                                              // switch farRelief: metres from one large gully to the next; two smaller sizes follow
+#define OBF2_FAR_HEIGHT          0.36                                              // ... steepness of their sides, metres for each metre
+#define OBF2_FAR_BRANCH          1.2                                               // ... how much a small gully turns with the side of the large one
+#define OBF2_FAR_BOTTOM          0.22                                              // ... less light of the sky at the bottom of a gully, more on the ridge between two
+#define OBF2_FAR_SOIL            0.6                                               // ... strength on soil and grass, 1 = as on rock
+#define OBF2_FAR_FLAT            0.18                                              // ... ground that is flatter than this (metres for each metre) has none ...
+#define OBF2_FAR_STEEP           0.60                                              // ... and ground from here on has all of it
+#define OBF2_FAR_NEAR            120.0                                             // ... metres from the camera where it starts ...
+#define OBF2_FAR_FULL            350.0                                             // ... and where all of it is there
+#define OBF2_FAR_RING_SUN        0.65                                              // ... hills round the level: share of the sun in their painted light
 #define OBF2_ROAD_CONTRAST       OBF2_PICK(  1.00,  1.00,  1.00,  1.15,  1.25  )   // roads: as OBF2_GROUND_CONTRAST
 
 // ---- houses and other static meshes (RaShaderSTM) ----            2005   2010   2015   2020   2026

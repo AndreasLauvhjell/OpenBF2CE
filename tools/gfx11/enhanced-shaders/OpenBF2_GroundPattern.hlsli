@@ -8,7 +8,7 @@
 //   * Where two layers meet, the edge is ragged as in nature, not one soft fade. The share of all layers together stays the same at every place.
 // rockRelief: the far map of a level holds the light and dark of rock in red (from above) and green (from the side). It is read as a height map: where the rock rises towards the sun it gets more light,
 // where it falls away it gets less. The mean stays. The shape of the ground does not change, so feet and bullet holes stay where they are.
-float4 OBF2GroundLook;                          // x = groundTiling, y = rockRelief, z = 1: the far map of this level may be moved, w = wetGround (OpenBF2_WetGround.hlsli)
+#include "shaders/OpenBF2_FarRelief.hlsli"      // OBF2SunDirection, OBF2GroundLook, obf2SlopeLight
 float4 OBF2GroundPattern : OBF2GROUNDPATTERN;   // of the layer that is drawn. x = 1: may be moved, y = 1: there is no list, so the near ground goes through the cells as without the switch, z = 1: may be turned too
 
 struct OBF2Cells
@@ -50,7 +50,7 @@ OBF2Cells obf2TopCells(float2 uv, float2 tiles, bool moved)
 }
 void obf2UseTurn(OBF2Cells c) { obf2Turn1 = c.t1; obf2Turn2 = c.t2; obf2Turn3 = c.t3; }
 bool obf2LayerMoved() { return OBF2GroundPattern.x > 0.5; }
-bool obf2FarMoved() { return OBF2GroundLook.x > 0.5 && OBF2GroundLook.z > 0.5; }
+bool obf2FarMoved() { return OBF2GroundLook.x > 0.5 && obf2FarMapMoves(); }
 
 float4 obf2CellRead(sampler2D map, float2 uv, float2 dx, float2 dy, OBF2Cells c)
 {
@@ -141,17 +141,6 @@ float3 obf2RockRise(float3 share, OBF2FarUv uv, OBF2Cells topCells, OBF2Cells xC
 	return rise;
 }
 #endif
-
-// Light on a slope that the shape of the ground does not have. rise = metres of height for each metre along the ground. more.x = for the sun, more.y = for the sky, 1 = as before.
-float2 obf2SlopeLight(float3 normal, float3 rise)
-{
-	rise -= normal * dot(rise, normal);
-	rise /= 1.0 + 0.5 * length(rise);                                       // no needles: at most 63 degrees
-	float3 toSun = -normalize(OBF2SunDirection.xyz);
-	float flatSun = max(dot(normal, toSun), 0.25);                          // a sun that only touches the ground: no strong light on single stones
-	float sun = clamp(1.0 - dot(rise, toSun) / flatSun, 0.0, 2.2);          // up and down slopes cancel: the mean light stays
-	return float2(lerp(1.0, sun, saturate(dot(normal, toSun) * 12.0)), clamp(1.0 - rise.y / (1.15 + normal.y), 0.5, 1.6));
-}
 
 // Four numbers from 0 to 1 that change smoothly over the ground, one for each layer of a map of layers.
 float4 obf2LayerHash(float2 p) { p -= 289.0 * floor(p / 289.0); return frac(sin(float4(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)), dot(p, float2(419.2, 371.9)), dot(p, float2(97.3, 157.1)))) * 43758.5453); }

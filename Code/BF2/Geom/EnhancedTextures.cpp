@@ -491,6 +491,9 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.groundLook[1] = ::bf2gfx11::enhanced::get().rockRelief.load(std::memory_order_relaxed);
     v.groundLook[3] = ::bf2gfx11::enhanced::get().wetGround.load(std::memory_order_relaxed);                                       // OpenBF2_WetGround.hlsli
     v.groundLook[2] = v.groundLook[0] > 0.0f && enhancedFarMapMoves() ? 1.0f : 0.0f;
+    // OpenBF2_FarRelief.hlsli shares this number: 2 * the whole number of 1/64 of its strength. The ground shader of the expansion hands no normal over for rock.
+    if (dx9rend::g_Renderer && !static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack())
+        v.groundLook[2] += 2.0f * std::floor(::bf2gfx11::enhanced::get().farRelief.load(std::memory_order_relaxed) * 64.0f + 0.5f);
     enhancedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
     if (v.depthLift[0] != 0.0f) viewRows(v);                   // the place of the eye, for marks (OBF2_FlatLift)
     v.waterSource = dx9rend::enhancedWaterSource(v.water);     // OpenBF2_WaterMirror.hlsli, OpenBF2_WaterDepth.hlsli; 0 while both are off

@@ -95,6 +95,7 @@ struct Switches {
     std::atomic<int> grassTufts{0};        // grass: free-standing tufts in place of the wide cards. The same area of grass, the same height and places (tier 2020 and up, Geom/EnhancedGrassTufts.h)
     std::atomic<float> grassBlend{0.0f};           // ... the foot of the grass gets the colour of the ground, and its shade goes with the height, not with each card (tier 2020 and up). 0 = off, 1 = full
     std::atomic<int> groundTiling{0};      // the ground without a pattern that repeats: textures of the list common/groundpattern.csv are moved in cells, large light and dark patches, ragged edges between layers (tier 2020 and up)
+    std::atomic<float> farRelief{0.0f};            // 0..1: gullies on slopes and mountains far away, also on the hills round the level. Only light (tier 2020 and up)
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
     std::atomic<float> flameLight{0.0f};           // the flames of the map light what is round them and flicker as their pictures do. 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
     std::atomic<float> realFlash{0.0f};            // shots, explosions and launches give as much light, for as long and in the colour, as real ones (Geom/EnhancedRealFlash.h). 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
@@ -227,6 +228,7 @@ inline Switches::Switches() {
     grassTufts = envFlag("BF2_GFX_ENHANCED_GRASSTUFTS");
     grassBlend = envFloat("BF2_GFX_ENHANCED_GRASSBLEND", 0.0f);
     groundTiling = envFlag("BF2_GFX_ENHANCED_GROUNDTILING");
+    farRelief = envFloat("BF2_GFX_ENHANCED_FARRELIEF", 0.0f);
     rockRelief = envFloat("BF2_GFX_ENHANCED_ROCKRELIEF", 0.0f);
     wetGround = envFloat("BF2_GFX_ENHANCED_WETGROUND", 0.0f);
     exposure = envFlag("BF2_GFX_ENHANCED_EXPOSURE");

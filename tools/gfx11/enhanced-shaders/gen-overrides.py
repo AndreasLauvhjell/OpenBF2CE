@@ -46,7 +46,8 @@ rock = between(v, '#if OBF2_TIER >= 2020 && OBF2_SM5\n          // Rock', ' \n  
 a = rock.index('          // Depth from a height map (openbf2.gfx.enhanced.parallax)'); b = rock.index('\n          }\n', a) + len('\n          }\n')
 rock = rock[:a] + rock[b:]          # no parallax in the rock of the expansion: its vertex shader hands no place in the world over
 rock = '\n'.join(l for l in rock.split('\n') if 'obf2Sides(indata.Nrm)' not in l)
-rock = rock.replace('normalize(indata.Nrm)', 'float3(0.0, 1.0, 0.0)')          # only read by the switch rockRelief, which stays 0 there
+rock = rock.replace('normalize(indata.Nrm)', 'float3(0.0, 1.0, 0.0)')          # only read by the switches rockRelief and farRelief, which stay 0 there
+rock = rock.replace('indata.OBF2WPos', 'float3(0.0, 0.0, 0.0)')
 k = '          vec3 zplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex3.wz);\n'
 assert x.count(k) == 1
 x = x.replace(k, k + rock, 1)

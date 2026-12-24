@@ -158,6 +158,8 @@ rem Puddles mirror the sky and the houses, and the mud round them is wet. 0 to 1
 openbf2.gfx.enhanced.wetGround 1
 rem Light and shade on the stones of rock. 0 to 2. Default 0.
 openbf2.gfx.enhanced.rockRelief 1
+rem Gullies in light and shade on slopes and mountains far away, also on the hills round the level. 0 to 1. Default 0.
+openbf2.gfx.enhanced.farRelief 1
 
 rem ---- Plants and effects ----
 rem Grass without visible triangles and rows. As much grass and as high as before. 0 or 1. Default 0.

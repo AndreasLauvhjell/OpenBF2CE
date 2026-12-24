@@ -44,6 +44,7 @@ Work in progress. State on 2026-12-23:
 - `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).
 - `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not built yet).
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
+- `farRelief`: slopes and mountains far away show gullies in light and shade, also the hills round the level.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
 - `weaponLights` and `tracerLights`: shots of ordinary weapons and their tracers give light. Off in the settings files.
 - Light: a clear sky lights by direction, no violet or green cast on walls and ground, no glow on things in the shade, bumps lit from the right side where a texture is mirrored, bright fog stays bright, and the eye opens far only inside houses.

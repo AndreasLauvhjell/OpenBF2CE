@@ -1,4 +1,4 @@
-// bf2ce-enhanced override of TerrainShader_Shared.fx (bf2): only the fog is changed (add-radial-fog.py --stock).
+// bf2ce-enhanced override of TerrainShader_Shared.fx (bf2): the fog, and the hills round the level (add-radial-fog.py).
 #define OBF2_KEEP_PS1 1   // see OpenBF2_Strength.fxh
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
@@ -6,6 +6,9 @@
 int OBF2_Active_bf2_TerrainShader_Shared = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
 #include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief
+#endif
 #line 2 "TerrainShader_Shared.fx"
 //
 // -- Basic morphed technique
@@ -461,6 +464,10 @@ struct Shared_VS2PS_STNormal
 #endif
     scalar	Fog : Fog;
     vec3	BlendValue : TEXCOORD5;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+    float3	OBF2WPos : TEXCOORD6;
+    float3	OBF2Nrm : TEXCOORD7;
+#endif
 };
 
 Shared_VS2PS_STNormal Shared_VS_STNormal(Shared_APP2VS_STNormal indata)
@@ -480,6 +487,10 @@ Shared_VS2PS_STNormal Shared_VS_STNormal(Shared_APP2VS_STNormal indata)
 	vec2 yPlaneTexCord = tex.zx;
 	vec2 zPlaneTexCord = tex.zy;
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	outdata.OBF2WPos = outdata.Pos.xyz;
+	outdata.OBF2Nrm = indata.Normal.y < 0.0 ? -indata.Normal : indata.Normal;      // these normals look down in the files of the levels
+#endif
  	outdata.Pos = mul(outdata.Pos, mViewProj);
  	outdata.Fog = calcFog(OBF2_FogWay(outdata.Pos));
 
@@ -516,6 +527,9 @@ vec4 Shared_PS_STNormal(Shared_VS2PS_STNormal indata) : COLOR
 	lowDetailmap *= lerp(0.5, mounten, lowComponent.z);
 
 	vec4 outColor = lowDetailmap * colormap * 4;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	outColor.rgb *= OBF2_FarRing(indata.OBF2WPos, normalize(indata.OBF2Nrm), max(length(ddx(indata.OBF2WPos.xz)), length(ddy(indata.OBF2WPos.xz))), lowComponent.z);      // switch farRelief
+#endif
 
 	return outColor;
 }

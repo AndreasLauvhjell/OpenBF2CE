@@ -60,6 +60,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_RoundEnds.hlsli` | switch roundEnds: flat ends of sandbag walls lit as round sacks |
 | `OpenBF2_Surface.hlsli` | roughness and metal for the sun highlight |
 | `OpenBF2_SpecularAA.hlsli` | 2020 and up: far surfaces count as rougher where bumps are smaller than a pixel, so highlights do not glitter (`specularAA`) |
+| `OpenBF2_FarRelief.hlsli` | 2020 and up: gullies on slopes and mountains far away, only as light and shade (`farRelief`) |
 | `openbf2_waterbase_enhanced.fx`, `OpenBF2_WaterLook.fxh` | water look; it includes `openbf2_waterwaves.fxh` from `Code/BF2/RendDX9/Shaders` |
 | `OpenBF2_Strength.fxh` | all strengths, one column per tier |
 | `OpenBF2_ManyLightsApply.hlsli`, `OpenBF2_ManyLightsTex.hlsli` | the light list for all shaders |
