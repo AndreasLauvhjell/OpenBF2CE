@@ -56,6 +56,7 @@ float OBF2_GroundSun(float2 place, float3 normal, float3 toSun, float baked, flo
 	float sun = there > 0.0 ? saturate(open * share) : baked;
 	if (!OBF2_SunMapOn()) return sun;
 	float full = max(max(slope, sun), 0.05);
+	obf2SunMapSelf = 0.0;
 	return full * OBF2_SunMapOver(sun / full, world, normal, span);
 }
 

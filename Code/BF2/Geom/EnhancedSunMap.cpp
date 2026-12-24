@@ -58,10 +58,12 @@ struct Range
 };
 constexpr unsigned int kRanges = 2;
 constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
-constexpr unsigned int kThings = 3;                // pictures with soldiers and vehicles, made anew in each frame. The last one: in each second frame, without the small things
+constexpr unsigned int kThings = 3;                // pictures with soldiers and vehicles, made anew in each frame. The last one: in each second frame when nothing in it is fast, without the small things
 constexpr double kThingHalf[kThings] = { 25.6, 102.4, 409.6 };                         // metres, as Range::half. 1.25, 5 and 20 cm for each texel at 4096
 constexpr unsigned int kWideThings = 2;            // index of the last one
 constexpr float kSmallThing = 1.6f;                // metres, radius. A soldier is less than ten texels in the last picture
+constexpr float kFastThing = 0.1f;                 // metres, half a texel of the last picture: a thing that moved this far since then takes away the rest of that picture
+constexpr double kMiddleBorder = 12.5;             // metres at the edge of the picture before it, where the last one shows through. 1 / 0.08 in obf2ThingKnown in OpenBF2_SunMap.hlsli
 constexpr float kThingFar = 800.0f;                // metres from the camera: how far away a thing can be and still throw its shadow into them. Helicopters and jets with a low sun
 constexpr double kThingAhead = 0.6;                // the middle lies before the camera by this part of `half`, at most
 constexpr unsigned int kMostThings = 4096;         // texels on a side
@@ -496,13 +498,37 @@ void thingMatrices(const Place& p, double half, unsigned int texels, Mat4& view,
     projection.m[13] = 1.0f / static_cast<float>(texels);
 }
 
+// The last picture rests in each second frame. A jet or a tank that moves fast would then run ahead of its shadow and back in each second frame. True when a thing whose shadow the camera can see in that
+// picture has moved too far since it was drawn. `drawn` = the things of that time. A thing that lies fully in the picture before it does not count: that one is new in each frame.
+bool movedFar(const std::vector<MovingCaster>& now, const std::vector<MovingCaster>& drawn)
+{
+    const Place &wide = g_picture.thingPlace[kWideThings], &middle = g_picture.thingPlace[kWideThings - 1];
+    std::size_t next = 0;                                                      // the lists have nearly always the same order
+    for (const MovingCaster& caster : now)
+    {
+        if (caster.radius < kSmallThing || !reaches(caster.middle, caster.radius, wide, kThingHalf[kWideThings])) continue;
+        const double inside = kThingHalf[kWideThings - 1] - kMiddleBorder - caster.radius;
+        if (std::fabs(dot(middle.right, caster.middle) - middle.u) < inside && std::fabs(dot(middle.up, caster.middle) - middle.v) < inside) continue;
+        std::size_t left = drawn.size();
+        while (left && drawn[next % drawn.size()].geometry != caster.geometry) { ++next; --left; }
+        if (!left) return true;                                                // it is new here
+        const MovingCaster& old = drawn[next++ % drawn.size()];
+        const float x = caster.middle[0] - old.middle[0], y = caster.middle[1] - old.middle[1], z = caster.middle[2] - old.middle[2];
+        if (x * x + y * y + z * z > kFastThing * kFastThing) return true;
+    }
+    return false;
+}
+
 // Soldiers and vehicles into their pictures. The mesh is the one that the camera sees: a simpler one would throw spots on it.
 void drawThings(dx9rend::Effect* effect)
 {
     static std::vector<MovingCaster> casters;                                  // both keep their memory
     static std::vector<const MovingCaster*> inside;
+    static std::vector<MovingCaster> wideCasters;                              // of the last time that the last picture was drawn. Their pointers are only compared
     casters.clear();
     lightManagerMovingCasters(casters, kThingFar, true);
+    if (!g_picture.thingNew[kWideThings]) g_picture.thingNew[kWideThings] = movedFar(casters, wideCasters);      // the same place, so the shaders have it already
+    if (g_picture.thingNew[kWideThings]) wideCasters = casters;
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     IDirect3DSurface9* const depth = dx9rend::textureGetLevelSurface(g_picture.thingDepth, 0, 0x7FFFFFFFu);
     if (!depth) return;
