@@ -66,6 +66,8 @@ bool planted(const UndergrowthType& type, const grassshape::Shape& shape) { retu
 
 short packed(float metres) { return static_cast<short>(metres * 131.068f); }       // 32767 / 250, the scale of the cell buffers
 
+short between(short a, short b, float t) { return static_cast<short>(std::floor(static_cast<float>(a) + t * (static_cast<float>(b) - static_cast<float>(a)) + 0.5f)); }
+
 world::IHeightmapCluster* heightmaps()
 {
     return static_cast<world::IHeightmapCluster*>(static_cast<void*>(::dice::hfe::classManager->getSingleton(::renddx9abi::HostString("HeightmapCluster"))));
@@ -85,7 +87,7 @@ bool enhancedGrassScatters() { return g_mode.shape; }
 
 void enhancedGrassForget() { g_shapes.clear(); }
 
-unsigned int enhancedGrassCapacity(const std::vector<UndergrowthMaterial>& materials, float cellSize, unsigned int stock)
+unsigned int enhancedGrassCapacity(const std::vector<UndergrowthMaterial>& materials, float cellSize, unsigned int stock, bool indices)
 {
     unsigned int most = stock;
     for (const UndergrowthMaterial& material : materials)
@@ -94,7 +96,8 @@ unsigned int enhancedGrassCapacity(const std::vector<UndergrowthMaterial>& mater
         for (const UndergrowthType& type : material.types)
         {
             const grassshape::Shape& shape = shapeOf(type);
-            const std::size_t each = shape.variants.empty() ? type.vertices.size() : shape.variants[0].vertices.size();
+            const bool own = shape.variants.empty();
+            const std::size_t each = indices ? (own ? type.indices.size() : shape.variants[0].indices.size()) : (own ? type.vertices.size() : shape.variants[0].vertices.size());
             sum += static_cast<unsigned int>(each) * static_cast<unsigned int>(static_cast<int>(type.density * cellSize * cellSize));
         }
         most = (std::max)(most, sum + sum / 10u);
@@ -242,7 +245,7 @@ void UndergrowthSystem::buildPatchScattered(UndergrowthCell* cell)
                     out.base.position[1] = packed(py);
                     out.base.position[2] = packed(pz);
                     out.base.position[3] = packed(ground - center.y);
-                    const short texCoord[2] = { mesh ? type.vertices[mesh->vertices[k].texture].texCoord[0] : v.texCoord[0], v.texCoord[1] };
+                    const short texCoord[2] = { mesh ? between(type.vertices[mesh->vertices[k].texture].texCoord[0], type.vertices[mesh->vertices[k].textureEnd].texCoord[0], mesh->vertices[k].along) : v.texCoord[0], v.texCoord[1] };
                     std::memcpy(&out.base.texCoord, texCoord, sizeof(texCoord));
                     out.base.swayIndex = swayIndex;
                     out.base.swayAmount = static_cast<unsigned char>(static_cast<long long>(static_cast<float>(height) * v.sway));

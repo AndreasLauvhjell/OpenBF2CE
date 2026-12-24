@@ -2,7 +2,8 @@
 // The grass meshes of the game are upright cards in a ring: a triangle, a five-sided or six-sided figure, some with chords through the middle. Each tuft on a map is the
 // same figure on the same square net, so one sees the figures and the rows. Here each mesh gets kVariants versions with the cards moved, turned and bent a little,
 // and the net becomes a scatter that has the same number of tufts for each square metre.
-// What does not change: the number of triangles, the width and height of every card, the height above the ground, the number of tufts. So grass hides as much as before.
+// A card is up to two metres wide. Seen from above each one was a long straight hedge, so a wide card is cut into up to four pieces that stand beside each other, each turned and moved.
+// What does not change: the width of the grass and the height of every card, the height above the ground, the number of tufts. So grass hides as much as before.
 // Only plain numbers in here, no engine types, so the file can be tried outside the game.
 #pragma once
 #include <algorithm>
@@ -13,6 +14,7 @@
 namespace dice { namespace hfe { namespace geom { namespace grassshape {
 
 const unsigned int kVariants = 8;       // a power of two
+const float kPiece = 0.45f;             // metres, about the width of one piece of a card
 const unsigned int kTile = 32;          // the scatter repeats after this many tufts in each direction, a power of two
 
 inline unsigned int mix(unsigned int h)
@@ -22,7 +24,7 @@ inline unsigned int mix(unsigned int h)
 }
 inline unsigned int hash(unsigned int a, unsigned int b, unsigned int c, unsigned int d) { return mix(mix(mix(mix(a + 0x9E3779B9u) ^ (b * 0x85EBCA6Bu)) ^ (c * 0xC2B2AE35u)) ^ (d * 0x27D4EB2Fu)); }
 
-struct Vertex { float x, y, z; unsigned int source, texture; };     // source = vertex of the mesh that gives all other values, texture = the one that gives the u of the texture
+struct Vertex { float x, y, z; unsigned int source, texture, textureEnd; float along; };     // source = vertex of the mesh that gives all other values. The u of the texture lies between those of texture and textureEnd: along = 0..1
 struct Mesh { std::vector<Vertex> vertices; std::vector<unsigned short> indices; };
 struct Shape
 {
@@ -98,14 +100,22 @@ inline void makeShape(const float* positions, std::size_t stride, unsigned int v
     shape.crossing = spread < 0.12f * length;
     const float turn = shape.crossing ? 0.26f : 0.52f;                                      // radians to each side: 15 and 30 degrees. The cards are seen from one side only, so they keep their direction roughly
     const float limit = 1.2f * shape.radius;                                                // no corner farther out than this
+    std::vector<unsigned int> pieces(cards.size(), 1u);
+    unsigned int pieceCount = 0;
+    for (unsigned int i = 0; i < cards.size(); ++i)
+    {
+        if (!keepOrder && cards.size() <= 16) pieces[i] = static_cast<unsigned int>((std::min)((std::max)(2.0f * cards[i].half / kPiece + 0.5f, 1.0f), 4.0f));
+        pieceCount += pieces[i];
+    }
     shape.variants.resize(kVariants);
     for (unsigned int variant = 0; variant < kVariants; ++variant)
     {
         Mesh& mesh = shape.variants[variant];
         const auto random = [&](unsigned int card, unsigned int what) { return static_cast<float>(hash(variant, card, what, 77u) & 0xFFFFu) / 65535.0f; };      // 0..1
-        const bool inPlace = !shared && !unused;
-        mesh.vertices.resize(inPlace ? vertexCount : 4 * cards.size());
-        mesh.indices.resize(indexCount);
+        const bool inPlace = !shared && !unused && pieceCount == cards.size();
+        mesh.vertices.resize(inPlace ? vertexCount : 4 * pieceCount);
+        mesh.indices.resize(6 * pieceCount);
+        unsigned int written = 0;
         std::vector<float> front(planes);
         for (std::size_t i = cards.size(); i-- > 0;) front[cards[i].plane] = cards[i].yaw;
         std::vector<unsigned int> rank(planes);         // which card stands nearest to the middle, another one in each variant
@@ -131,24 +141,40 @@ inline void makeShape(const float* positions, std::size_t stride, unsigned int v
             const bool mirrored = random(c.plane, 7u) < 0.5f;     // the picture of the grass turned round, left to right
             const float side = std::cos(c.yaw - front[c.plane]) < 0.0f ? -1.0f : 1.0f;
             const float oldX = std::cos(c.yaw), oldZ = std::sin(c.yaw);
-            unsigned int place[4];
-            for (int k = 0; k < 4; ++k)
+            // where a corner was, along and across the old card, so that a card that leaned already goes on leaning
+            const auto alongOf = [&](unsigned int from) { return (at(from, 0) - c.x) * oldX + (at(from, 2) - c.z) * oldZ; };
+            const auto acrossOf = [&](unsigned int from) { return -(at(from, 0) - c.x) * oldZ + (at(from, 2) - c.z) * oldX; };
+            for (unsigned int piece = 0; piece < pieces[i]; ++piece, ++written)
             {
-                const unsigned int from = c.corner[k];
-                // where the corner was, along and across the old card, so that a card that leaned already goes on leaning
-                const float rx = at(from, 0) - c.x, rz = at(from, 2) - c.z;
-                float along = rx * oldX + rz * oldZ, across = -rx * oldZ + rz * oldX;
-                if (k >= 2) { across += side * leanAcross + along * twist; along += side * leanAlong; }
-                Vertex v;
-                v.x = middleX + x + along * dx - across * dz; v.y = at(from, 1); v.z = middleZ + z + along * dz + across * dx;
-                v.source = from; v.texture = mirrored ? c.corner[k ^ 1] : from;
-                place[k] = inPlace ? from : 4 * i + k;
-                mesh.vertices[place[k]] = v;
-                shape.radius = (std::max)(shape.radius, std::sqrt(v.x * v.x + v.z * v.z));
+                const unsigned int dice = 16u + 4u * (side < 0.0f ? pieces[i] - 1u - piece : piece);      // the front and the back of the same grass get the same piece at the same place
+                const float begin = static_cast<float>(piece) / pieces[i], end = static_cast<float>(piece + 1u) / pieces[i], width = 2.0f * c.half / pieces[i];
+                const float middle = alongOf(c.corner[0]) + 0.5f * (begin + end) * (alongOf(c.corner[1]) - alongOf(c.corner[0]));
+                const float bend = pieces[i] > 1u ? 0.70f * (2.0f * random(c.plane, dice) - 1.0f) : 0.0f, bendX = std::cos(bend), bendZ = std::sin(bend);
+                const float aside = pieces[i] > 1u ? 0.45f * width * (2.0f * random(c.plane, dice + 1u) - 1.0f) : 0.0f, onward = pieces[i] > 1u ? 0.20f * width * (2.0f * random(c.plane, dice + 2u) - 1.0f) : 0.0f;
+                unsigned int place[4];
+                for (int k = 0; k < 4; ++k)
+                {
+                    const float part = (k & 1) ? end : begin;
+                    const unsigned int first = c.corner[k & 2], last = c.corner[(k & 2) | 1], from = part < 0.5f ? first : last;
+                    float along = alongOf(first) + part * (alongOf(last) - alongOf(first)), across = acrossOf(first) + part * (acrossOf(last) - acrossOf(first));
+                    if (pieces[i] > 1u)
+                    {
+                        const float out = along - middle;
+                        along = middle + out * bendX - across * bendZ + side * onward;
+                        across = out * bendZ + across * bendX + side * aside;
+                    }
+                    if (k >= 2) { across += side * leanAcross + along * twist; along += side * leanAlong; }
+                    Vertex v;
+                    v.x = middleX + x + along * dx - across * dz; v.y = at(first, 1) + part * (at(last, 1) - at(first, 1)); v.z = middleZ + z + along * dz + across * dx;
+                    v.source = from; v.texture = first; v.textureEnd = last; v.along = mirrored ? 1.0f - part : part;
+                    place[k] = inPlace ? from : 4 * written + k;
+                    mesh.vertices[place[k]] = v;
+                    shape.radius = (std::max)(shape.radius, std::sqrt(v.x * v.x + v.z * v.z));
+                }
+                for (int k = 0; k < 6; ++k)
+                    for (int n = 0; n < 4; ++n)
+                        if (indices[6 * i + k] == c.corner[n]) mesh.indices[6 * written + k] = static_cast<unsigned short>(place[n]);
             }
-            for (int k = 0; k < 6; ++k)
-                for (int n = 0; n < 4; ++n)
-                    if (indices[6 * i + k] == c.corner[n]) mesh.indices[6 * i + k] = static_cast<unsigned short>(place[n]);
         }
     }
 }

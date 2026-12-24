@@ -749,7 +749,8 @@ void UndergrowthSystem::load(const std::string& levelPathArgument)
         return;
     m_patchVertexCount += m_patchVertexCount / 10u;                          // 10% headroom (unsigned)
     m_patchIndexCount += m_patchIndexCount / 10u;
-    m_patchVertexCount = enhancedGrassCapacity(m_materials, m_cellSize, m_patchVertexCount);     // [CHOSEN, not recovered] EnhancedGrass.h
+    m_patchVertexCount = enhancedGrassCapacity(m_materials, m_cellSize, m_patchVertexCount, false);     // [CHOSEN, not recovered] EnhancedGrass.h
+    m_patchIndexCount = enhancedGrassCapacity(m_materials, m_cellSize, m_patchIndexCount, true);
 
     // every cell: its patch's textures and heights, or nothing when the patch has no detail --
     for (unsigned int c = 0; c < m_cellCount; ++c)
