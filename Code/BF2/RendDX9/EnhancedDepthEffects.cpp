@@ -14,6 +14,7 @@
 #include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
 #include "../Geom/EnhancedVehicleShade.h"
+#include "../Geom/EnhancedSmokeShade.h"
 #include "../Geom/EnhancedShaderRedirect.h"          // enhancedTierRealism
 #include "../Geom/EnhancedTextures.h"                // enhancedTexturesAirPattern
 #include "../Game/Objects/Visual/LightSource.h"
@@ -925,6 +926,16 @@ bool enhancedDrawBounceLight()
     const float count[4] = { static_cast<float>(many), (std::min)((std::max)(::bf2gfx11::enhanced::get().vehicleShade.load(std::memory_order_relaxed), 0.0f), 1.0f), real[27], real[15] };
     setValue(effect, "VEHICLESHADE", vehicles);
     setValue(effect, "VEHICLECOUNT", count);
+    // Smoke and dust between the ground and the sun.
+    float balls[geom::kSmokeShades * 4], through[geom::kSmokeShades];
+    const unsigned int clouds = geom::enhancedSmokeShades({ camera[0], camera[1], camera[2] }, balls, through);
+    const float smoke[4] = { static_cast<float>(clouds), (std::min)((std::max)(::bf2gfx11::enhanced::get().smokeShade.load(std::memory_order_relaxed), 0.0f), 1.0f), 0.0f, 0.0f };
+    setValue(effect, "SMOKECOUNT", smoke);
+    if (clouds)
+    {
+        setValue(effect, "SMOKEBALLS", balls);
+        setValue(effect, "SMOKETHICK", through);
+    }
     float pattern[4];
     framePattern(pattern);
     setValue(effect, "BOUNCETIME", pattern);

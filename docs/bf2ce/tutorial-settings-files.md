@@ -74,6 +74,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.shockwave 0\|1` | 0 | A ring that bends the picture after a large explosion. Tier 2020+. |
 | `openbf2.gfx.enhanced.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.smokeShade 0..1` | 0 | Smoke and dust throw a soft shadow of the sun. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.vehicleShade 0..1` | 0 | Soft dark shade on the ground under and beside vehicles. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.wheelDust 0..1` | 0 | Dust from wheels and tracks rolls and has a light and a dark side. |

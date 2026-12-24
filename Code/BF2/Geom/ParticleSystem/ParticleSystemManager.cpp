@@ -38,6 +38,7 @@
 #include "ParticleTemplateResources.h"
 #include "ParticleRendererCallbacks.h"
 #include "../EnhancedFlames.h"           // dx12-enhanced
+#include "../EnhancedSmokeShade.h"
 #include "../EnhancedRealFlash.h"
 #include "../../Core/EnhancedFxEvents.h"
 #include "../../Platform/Gfx11/EnhancedSwitches.h"
@@ -1093,6 +1094,7 @@ ParticleSystemInstanceList* RD9_THUNK psm_getInstances(void* self RD9_THUNK_EDX)
 }
 
 #include "ParticleFlames.inl"
+#include "ParticleSmokeShade.inl"
 
 // +0x28 update(dt), PE 100D5150. No pool-initialized or paused manager guard exists here.
 // Queue draining, preparation and all ten bucket walks retain their shipped order.
@@ -1113,6 +1115,7 @@ void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
     psmRemoveActive(self, false);
     psmFlamesGather(self, dt);          // dx12-enhanced: openbf2.gfx.enhanced.flameLight
     psmMotorsGather(self);              // ... and realFlash
+    psmSmokeGather(self);               // ... and smokeShade
 }
 
 #include "ParticleRendererDraw.inl"
@@ -1600,6 +1603,7 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
 
     g_psmFlameKinds.clear();                                               // dx12-enhanced: its keys are the templates that end here
     enhancedFlamesClear();
+    psmSmokeClear();
     g_psmMotorKinds.clear();
     enhancedfx::clearWheelKinds();
     enhancedRealFlashMotors(std::vector<RealMotor>());

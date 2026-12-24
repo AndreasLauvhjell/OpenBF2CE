@@ -181,6 +181,7 @@
 #define OBF2_BOUNCE_AO_GREY      0.80                                              // ... its amount under a grey sky
 #define OBF2_VEHICLE_SHADE       0.94                                              // vehicleShade: most of the light of the sky that a vehicle takes from the ground under it
 #define OBF2_VEHICLE_INSIDE      0.40                                              // ... metres above the bottom of its box: what lies higher and in the box is the vehicle itself
+#define OBF2_SMOKE_SHADE         0.85                                              // smokeShade: most of the sun that thick smoke takes. The rest comes through it or is thrown down by it
 #define OBF2_BOUNCE_KNOWN        0.80                                              // walls with new light maps (objectLight): share of light and corners that this pass leaves to the maps
 #define OBF2_BOUNCE_SUN          2.00                                              // short shadows of grass, bushes, stones and boxes: longest way towards the sun, in metres
 #define OBF2_BOUNCE_GRASS        0.40                                              // ... part of it that grass throws (grassShade 1): its strips are solid at the foot, real tufts let light through

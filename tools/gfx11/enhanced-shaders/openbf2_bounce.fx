@@ -28,6 +28,7 @@
 //               w = 1: TEXLAYER6 in draw 4 is that depth (an older program does not set it)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
 //   VEHICLESHADE, VEHICLECOUNT  the vehicles near the camera (vehicleShade): the ground under and beside them sees less sky. The light maps know that for houses, but not for things that move
+//   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke and dust as soft clouds (smokeShade): they take sun from the last draw, at any distance
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -52,6 +53,9 @@ float4 BounceKnown  : BOUNCEKNOWN;
 float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
 float4 VehicleShade[24] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle
 float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
+float4 SmokeBalls[64] : SMOKEBALLS;                           // Geom/EnhancedSmokeShade.h: middle relative to the camera, 1 / (2 * square of its size)
+float4 SmokeThick[16] : SMOKETHICK;                           // thickness through the middle, four clouds in each
+float4 SmokeCount : SMOKECOUNT = { 0.0, 0.0, 0.0, 0.0 };      // x = how many, y = strength
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture NormalTex : TEXLAYER2;
@@ -316,6 +320,24 @@ float vehicleHides(float3 p, float3 n)
 	return hidden * OBF2_VEHICLE_SHADE;
 }
 
+// Part of the sun that comes through smoke and dust. A cloud gets thinner from its middle outwards like a normal distribution, so its thickness along any straight way is one exp of the distance between
+// that way and its middle. A place inside a cloud, or on the far side of it, has only a part of the cloud before it, or none.
+float throughSmoke(float3 p)
+{
+	float thick = 0.0;
+	const int count = min(int(SmokeCount.x + 0.5), 64);
+	[loop] for (int k = 0; k < count; ++k)
+	{
+		float4 ball = SmokeBalls[k];
+		float3 to = ball.xyz - p;
+		float along = dot(to, HazeSun.xyz), power = (dot(to, to) - along * along) * ball.w;
+		[branch] if (power > 6.0) continue;                                                // a four hundredth part of the middle
+		float before = smoothstep(-1.6, 1.6, along * sqrt(ball.w));                        // close to the error function
+		thick += (exp(-power) - 0.0025) * before * SmokeThick[k >> 2][k & 3];
+	}
+	return lerp(1.0, exp(-max(thick, 0.0)), OBF2_SMOKE_SHADE * SmokeCount.y);
+}
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
@@ -323,7 +345,23 @@ float4 applyPS(VS_OUT i) : COLOR
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
 	float z = viewZ(uv), front = distanceIn(FrontSampler, uv), sunZ = distanceIn(SunDepthSampler, uv);      // the ground, the grass before it, and the one that draw 4 used
 	const float2 fade = OBF2_BOUNCE_FADE;
-	if (min(z, sunZ) >= fade.y || BounceSky.w <= 0.0) return scene;
+	if (BounceSky.w <= 0.0) return scene;
+	const float power = max(BounceKnown.y, 0.4);
+	float clear = clearAt(front, uv), smoke = 1.0;
+	[branch] if (SmokeCount.x > 0.5)
+	{
+		// The sky lies behind the fog of the map: it gets nothing. Under clouds there is no sun to stop.
+		float part = saturate((clear - HazeFogColor.w) * 8.0) * (VehicleCount.w > 0.5 ? VehicleCount.z : 1.0);
+		[branch] if (part > 0.0) smoke = lerp(1.0, throughSmoke(viewRay(uv) * front), part);
+	}
+	[branch] if (min(z, sunZ) >= fade.y)                                                   // far away: only the shadow of smoke
+	{
+		if (smoke > 0.998) return scene;
+		float3 far = withoutFog(scene.rgb, clear);
+		float before = lightOf(far), least = min(before, lightOfSky());
+		far *= pow((least + (before - least) * smoke) / before, power);
+		return float4(far * clear + HazeFogColor.rgb * (1.0 - clear), scene.a);
+	}
 	float3 p = viewRay(uv) * z;
 	float3 n = surfaceNormal(uv, p, z);
 	float3 sunP = viewRay(uv) * sunZ, sunN = n;
@@ -379,9 +417,8 @@ float4 applyPS(VS_OUT i) : COLOR
 		free = lerp(free, 1.0, narrow);
 		sun = lerp(sun, 1.0, narrow);
 	}
+	sun *= smoke;                                                                          // a soldier too: the ground round it gets darker by the same part
 
-	const float power = max(BounceKnown.y, 0.4);
-	float clear = clearAt(front, uv);
 	float3 surface = withoutFog(scene.rgb, clear);
 	float now = lightOf(surface);
 	float sky = min(now, lightOfSky());

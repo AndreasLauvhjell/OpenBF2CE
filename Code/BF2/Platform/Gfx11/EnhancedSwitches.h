@@ -87,6 +87,7 @@ struct Switches {
     std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
     std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, 2026 realistic (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, 2026 realistic (Geom/BarrelSmoke.h). The original has none
+    std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
     std::atomic<int> grassTufts{0};        // grass: free-standing tufts in place of the wide cards. The same area of grass, the same height and places (tier 2020 and up, Geom/EnhancedGrassTufts.h)
@@ -213,6 +214,7 @@ inline Switches::Switches() {
     smokeShape = envFloat("BF2_GFX_ENHANCED_SMOKESHAPE", 0.0f);
     barrelGlow = envFloat("BF2_GFX_ENHANCED_BARRELGLOW", 0.0f);
     barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
+    smokeShade = envFloat("BF2_GFX_ENHANCED_SMOKESHADE", 0.0f);
     vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");
     grassTufts = envFlag("BF2_GFX_ENHANCED_GRASSTUFTS");

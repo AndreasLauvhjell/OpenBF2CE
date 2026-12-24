@@ -18,6 +18,8 @@ rem Light from one surface to the next, and dark corners. 0 or 1. Default 0. Tak
 openbf2.gfx.enhanced.bounceLight 1
 rem Soft dark shade on the ground under and beside vehicles. 0 to 1. Default 0. Needs bounceLight.
 openbf2.gfx.enhanced.vehicleShade 1
+rem Smoke and dust throw a soft shadow of the sun. 0 to 1. Default 0. Needs bounceLight.
+openbf2.gfx.enhanced.smokeShade 1
 rem Soft dark shade where things touch, on maps where bounceLight does not run (night maps, expansion maps). 0 or 1. Default 0.
 openbf2.gfx.enhanced.ssao 1
 rem Leaves inside a tree are darker. 0 to 1. Default 1.
