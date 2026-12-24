@@ -850,11 +850,12 @@ void Device::beginChildFrame(bool ordered)
         static unsigned long long nextLog = 0;
         if (perfOn() && o.activeChildren_.load() == 0 && GetTickCount64() >= nextLog) {   // flat numbers = no growth
             nextLog = GetTickCount64() + 10000;
-            size_t freeCount, bytes = 0;
-            { std::lock_guard<std::mutex> lock(o.queueMutex_); freeCount = o.free_.size(); }
+            size_t freeCount, bytes = 0, jobBytes = 0;
+            { std::lock_guard<std::mutex> lock(o.queueMutex_); freeCount = o.free_.size();
+              for (auto& j : o.free_) jobBytes += j->list.memory() + j->expanded.memory() + j->packets.capacity() * sizeof(DrawPacket); }
             for (auto& l : o.limbo_) bytes += l.arena->capacity();
             for (auto& a : o.spare_) bytes += a->capacity();
-            std::fprintf(stderr, "[ctx] pool: free_ %zu, limbo_ %zu, spare_ %zu, stock %zu, arena bytes %zu\n", freeCount, o.limbo_.size(), o.spare_.size(), stock_.size(), bytes);
+            std::fprintf(stderr, "[ctx] pool: free_ %zu, limbo_ %zu, spare_ %zu, stock %zu, arena bytes %zu, job bytes %zu\n", freeCount, o.limbo_.size(), o.spare_.size(), stock_.size(), bytes, jobBytes);
         }
     }
     items_.clear();

@@ -277,12 +277,14 @@ public:
 
     // Backend access.
     const std::vector<uint8_t>& data() const { return data_; }
+    size_t memory() const { return data_.capacity() + objects_.capacity() * sizeof(objects_[0]); }
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
 
 private:
     template<class T> void put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);
     int32_t keep(const std::shared_ptr<Object>& object);
     std::vector<uint8_t> data_;
+    uint32_t roomy_ = 0;          // recordings in a row that used little of data_ (reset)
     std::vector<std::shared_ptr<Object>> objects_;
     bool inPass_ = false;
 };
