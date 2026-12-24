@@ -6,7 +6,9 @@
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <mutex>
 
 namespace dice { namespace hfe { namespace geom {
 
@@ -72,6 +74,19 @@ const Blast kBlasts[] =
     { "e_exp_grenade",  0.18f, 0.0f,  false },
     { "e_vexp_*",       2.5f,  20.0f, false },
 };
+
+// Motors in flight, and decoy flares. The hot spot is the one part of each trail that burns as long as the motor does. A guess from temperature and size: no measured light was found.
+const Glow kMotors[] =
+{
+    { "em_missile_trail_hotspot",    2300.0f, 8.0f,  0.17f,  0.0f },     // Hellfire, Maverick, Sidewinder, Igla and the like share this trail
+    { "em_dumbrocket_trail_hotspot", 2300.0f, 11.0f, 0.08f,  0.0f },
+    { "em_tow_trail_hotspot",        2000.0f, 1.7f,  0.064f, 0.0f },
+    { "em_predator_trail_hotspot",   2300.0f, 11.0f, 0.08f,  0.0f },
+    { "em_eryx_trail_hotspot",       2300.0f, 11.0f, 0.08f,  0.0f },
+    { "em_flare_decoy_star",         2200.0f, 30.0f, 0.038f, 0.0f },
+};
+std::vector<RealMotor> g_motors;
+std::mutex g_motorLock;
 
 // Times and radii of a blast. NASA's fit for the ball of high explosive, D (ft) = 8.5 W(lb)^0.341, the usual rules for fuel, D = 5.8 kg^(1/3) and t = 0.45 kg^(1/3).
 struct Ball { float radius, grow, fade, flashArea, flashSeconds, light; };
@@ -213,6 +228,42 @@ void enhancedRealFlashTracer(const float* colour, const float* place, bool large
     const float most = 0.2126f * colour[0] + 0.7152f * colour[1] + 0.0722f * colour[2];
     const float hue[3] = { colour[0] / most, colour[1] / most, colour[2] / most };
     add(out, place, 0.0f, hue, 7.0f, 7.0f, large ? 0.0026f : 0.00064f);      // about 300 candela, a guess; a shell of a tank four times as much
+}
+
+int enhancedRealFlashMotor(const char* system)
+{
+    for (int k = 0; system && k < static_cast<int>(sizeof(kMotors) / sizeof(kMotors[0])); ++k)
+    {
+        const char* const known = kMotors[k].name;
+        size_t i = 0;
+        while (known[i] && (system[i] >= 'A' && system[i] <= 'Z' ? static_cast<char>(system[i] + 32) : system[i]) == known[i]) ++i;
+        if (!known[i] && !system[i]) return k;
+    }
+    return -1;
+}
+
+void enhancedRealFlashMotors(const std::vector<RealMotor>& motors)
+{
+    std::lock_guard<std::mutex> guard(g_motorLock);
+    g_motors = motors;
+}
+
+void enhancedRealFlashMotorsCollect(std::vector<FlashItem>& out)
+{
+    if (!enhancedRealFlashWanted()) return;
+    std::lock_guard<std::mutex> guard(g_motorLock);
+    for (const RealMotor& m : g_motors)
+    {
+        const Glow& g = kMotors[m.kind];
+        float hue[3];
+        hueOf(g.kelvin, hue);
+        // Solid fuel burns unevenly. The light of the time that this picture stands for: a slow wave and a fast one, different for each motor.
+        const float t = static_cast<float>(std::fmod(g_from, 1000.0)), own = static_cast<float>((reinterpret_cast<std::uintptr_t>(m.key) >> 4) % 97u);
+        const float uneven = 1.0f + 0.08f * std::sin(43.0f * t + own) + 0.06f * std::sin(17.0f * t + 2.0f * own);
+        const size_t before = out.size();
+        add(out, m.place, 0.0f, hue, g.light * uneven, g.light, g.area);
+        for (size_t i = before; i < out.size(); ++i) out[i].key = static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(m.key)) | 1ull;
+    }
 }
 
 } } }

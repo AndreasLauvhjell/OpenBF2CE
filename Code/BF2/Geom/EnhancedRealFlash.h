@@ -26,4 +26,12 @@ float enhancedRealFlashSeconds(const char* effect);
 /// Adds the light of a tracer. colour = its hue.
 void enhancedRealFlashTracer(const float* colour, const float* place, bool large, std::vector<FlashItem>& out);
 
+/// The burning motor of a rocket or missile in flight, or a decoy flare. -1 = this particle system is none (name of its template in any case).
+int enhancedRealFlashMotor(const char* system);
+struct RealMotor { const void* key; int kind; float place[3]; };
+/// From the update of the particles (it may run beside the game thread): all of them that burn at this moment.
+void enhancedRealFlashMotors(const std::vector<RealMotor>& motors);
+/// Adds their light. Once per picture.
+void enhancedRealFlashMotorsCollect(std::vector<FlashItem>& out);
+
 } } }

@@ -74,6 +74,9 @@
 #include "../../Math/LocalBoundingBox.h"                // render-query aggregate bounds
 #include "ObjectTypes/Game/IPlayerControlObject.h"    // destroyObject: removeChildVehicle on the soldier's PCO
 #if !DEDICATED
+#if !DEDICATED
+#include "../../Core/EnhancedFxEvents.h"               // openbf2.gfx.enhanced.lampGlow
+#endif
 #include "../../Core/Mt/MtSwitches.h"                  // openbf2.mt.render 4: deferred destroyObjects
 #endif
 
@@ -1084,7 +1087,15 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
         // the order of these two virtual calls is the shipped one - the object's radius is
         // fetched first (slot 37), then the template's scale (+0x74), and only then multiplied.
         const float visualRadius    = object->getVisualBoundingRadius();
+#if !DEDICATED
+        float cullRadiusScale = objectTemplate->getCullRadiusScale();
+        // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow: a lamp is seen from afar. The scale of the original is 1 or 2, so the small ones go out at 80 m.
+        const float glowReach = enhancedfx::glowReach();
+        if (glowReach > 1.0f && enhancedfx::isLampGlowName(objectTemplate->getName().c_str()))
+            cullRadiusScale = (std::max)(cullRadiusScale, 2.0f) * glowReach;
+#else
         const float cullRadiusScale = objectTemplate->getCullRadiusScale();
+#endif
         const float scaledRadius    = cullRadiusScale * visualRadius;
 
         const CullConsts* fadeConsts = selectedSubConsts;

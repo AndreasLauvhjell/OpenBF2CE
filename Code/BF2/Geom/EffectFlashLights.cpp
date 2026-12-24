@@ -64,7 +64,7 @@ struct Flash { const FlashKind* kind; float pos[3]; double start; };
 // Lights that stay on until the bundle stops (fires). [CHOSEN] numbers.
 struct Fire { unsigned long long key; float pos[3]; double start; double stopAt; };   // stopAt < 0: still burning
 std::vector<Fire> g_fires;
-const size_t kMaxFires = 16;
+const size_t kMaxFires = 64;
 bool isFireName(const std::string& n)
 {
     return (n.compare(0, 7, "e_samb_") == 0 || n.compare(0, 9, "e_dstate_") == 0) && n.find("fire") != std::string::npos;
@@ -203,6 +203,7 @@ void effectFlashLightsPumpEvents()
 {
     namespace P = ::dice::hfe::enhancedfx;
     const auto& sw = ::bf2gfx11::enhanced::get();
+    P::setGlowReach(sw.lampGlow.load(std::memory_order_relaxed));
     const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed)
         || sw.wind.load(std::memory_order_relaxed) || weaponLightsWanted();
     P::want(wanted);

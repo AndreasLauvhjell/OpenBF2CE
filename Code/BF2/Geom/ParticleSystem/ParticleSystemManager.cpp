@@ -38,6 +38,7 @@
 #include "ParticleTemplateResources.h"
 #include "ParticleRendererCallbacks.h"
 #include "../EnhancedFlames.h"           // dx12-enhanced
+#include "../EnhancedRealFlash.h"
 #include <unordered_map>
 #include "MeshParticleMesh/MeshParticleMesh.h"          // G1: the mesh renderer draws through it
 #include "MeshParticleMesh/MeshParticleMeshTemplate.h"  // G1: g_meshParticleMeshEffectState
@@ -1109,6 +1110,7 @@ void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
     }
     psmRemoveActive(self, false);
     psmFlamesGather(self, dt);          // dx12-enhanced: openbf2.gfx.enhanced.flameLight
+    psmMotorsGather(self);              // ... and realFlash
 }
 
 #include "ParticleRendererDraw.inl"
@@ -1596,6 +1598,8 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
 
     g_psmFlameKinds.clear();                                               // dx12-enhanced: its keys are the templates that end here
     enhancedFlamesClear();
+    g_psmMotorKinds.clear();
+    enhancedRealFlashMotors(std::vector<RealMotor>());
     g_templatesByName.clear();                                             // sub_100D6C20 + relink
     g_templatesById.clear();                                               // sub_100D5F40 walk + relink
 

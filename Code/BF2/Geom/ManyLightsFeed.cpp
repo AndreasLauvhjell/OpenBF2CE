@@ -187,6 +187,7 @@ void manyLightsFrame()
         effectFlashLightsCollect(flashes);
         weaponLightsCollect(haveCam ? cam : 0, flashes);
         enhancedFlamesCollect(flashes);
+        enhancedRealFlashMotorsCollect(flashes);
         for (const FlashItem& f : flashes) { Item it; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
     }
     static uint64_t counter = 0;

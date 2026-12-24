@@ -32,6 +32,30 @@ static void psmFlameAdd(FlameSum& sum, const FlameTexture& texture, IParticleSys
 
 static std::unordered_map<const void*, const FlameTexture*> g_psmFlameKinds;       // template: its texture, 0 = no flame. Empty while no level is loaded
 
+// The motors of rockets in flight (openbf2.gfx.enhanced.realFlash, Geom/EnhancedRealFlash.h).
+static std::unordered_map<const void*, int> g_psmMotorKinds;                       // template: which motor, -1 = none. Empty while no level is loaded
+static void psmMotorsGather(ParticleSystemManager* self)
+{
+    static bool wasWanted = false;
+    const bool wanted = enhancedRealFlashWanted();
+    if (!wanted && !wasWanted) return;
+    wasWanted = wanted;                                 // the first update after "off" still empties the list
+    static std::vector<RealMotor> motors;               // used again: no memory for each frame
+    motors.clear();
+    if (wanted)
+        for (IParticleSystemInstance* const instance : self->m_instances)
+        {
+            IParticleSystemTemplate* const kind = instance ? instance->getTemplate() : 0;
+            if (!kind) continue;
+            const auto known = g_psmMotorKinds.find(kind);
+            const int motor = known != g_psmMotorKinds.end() ? known->second : (g_psmMotorKinds[kind] = enhancedRealFlashMotor(kind->getName().c_str()));
+            if (motor < 0 || !instance->reserved05()) continue;                    // it burns as long as it makes new pictures
+            const Vec3 place = instance->getPosition();
+            motors.push_back(RealMotor{ instance, motor, { place.x, place.y, place.z } });
+        }
+    enhancedRealFlashMotors(motors);
+}
+
 static void psmFlamesGather(ParticleSystemManager* self, float dt)
 {
     static bool wasWanted = false;
