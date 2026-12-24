@@ -8,6 +8,7 @@ int OBF2_Active_bf2_TerrainShader_Shared = OBF2_TIER;   // proof marker, read by
 #include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief
+#include "shaders/OpenBF2_GroundFilter.hlsli"   // the ground at a flat angle
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"

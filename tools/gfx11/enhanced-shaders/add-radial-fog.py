@@ -71,6 +71,16 @@ float3 obf2RingLight(float3 world, float3 normal)
 
 '''
 
+def ground_filter(text, name):
+    """The ground at a flat angle (OpenBF2_GroundFilter.hlsli)."""
+    if 'OpenBF2_GroundFilter' in text: return text
+    nl = '\r\n' if '\r\n' in text else '\n'
+    new = '#include "shaders/OpenBF2_GroundFilter.hlsli"   // the ground at a flat angle' + nl
+    old = '#include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief' + nl
+    if old not in text: old, new = INCLUDE + '   // switch radialFog' + nl, '#if OBF2_TIER >= 2020 && OBF2_SM5' + nl + new + '#endif' + nl
+    assert text.count(old) == 1, name
+    return text.replace(old, old + new)
+
 def ring_light(text, name):
     """The light of the ground goes on over the hills. Only in the file of bf2."""
     if 'obf2RingLight' in text: return text
@@ -100,6 +110,7 @@ if args.stock:
         text, count = change(nl.join(head) + text, name)
         if not count: print('no fog in ', name); continue
         if name == RING and args.game == 'bf2': text = ring_light(far_ring(text, name), name)
+        if name == RING: text = ground_filter(text, name)
         open(os.path.join(here, 'obf2_%s_%s' % (args.game, name)), 'w', encoding='latin-1', newline='').write(text)
         print('made   %d ' % count, name)
 else:
@@ -108,6 +119,7 @@ else:
         new, count = change(text, os.path.basename(path))
         if os.path.basename(path) in ROADS: new = per_pixel(new, os.path.basename(path))
         if os.path.basename(path) == 'obf2_bf2_' + RING: new = ring_light(far_ring(new, os.path.basename(path)), os.path.basename(path))
+        if os.path.basename(path).endswith('_' + RING): new = ground_filter(new, os.path.basename(path))
         if new != text:
             open(path, 'w', encoding='latin-1', newline='').write(new)
             print('changed %d ' % count, os.path.basename(path))

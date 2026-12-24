@@ -158,16 +158,23 @@ float3 obf2Sides(float3 nrm)
 #if HIGHTERRAIN
 // The low-detail map (6 to 16 cm per texel) without blurred streaks. Close to the camera one texel covers many pixels, and at a flat angle each one became a long soft stripe over
 // the sharp stones of the detail map. So where a texel is larger than a pixel, the map is read with a wider filter (2^OBF2_GROUND_SOFT texels, about half a metre): the large light and
-// dark patches stay, the detail map draws the stones. From the distance where a texel is as small as a pixel (about 60 m) it is the stock look-up. A filter keeps the average.
+// dark patches stay, the detail map draws the stones. Where a pixel covers the area of one texel (about 35 m in front of a standing soldier, 150 m under a helicopter) it is the stock look-up.
+// A filter keeps the average. Each side of the pixel grows only UP TO that width. When both grew by the same factor, the long side of a flat pixel reached 10 m, and the map was one plain colour from 10 to 60 m.
 // `soft` = how much the detail map can draw here (obf2SoftShare), 0 = the stock look-up: where the detail map is gone, the low-detail map is all there is, and it must stay sharp.
 // `share` = how much this side counts; 0 = it is not read.
+void obf2LowWiden(inout float2 dx, inout float2 dy, float soft)
+{
+	float2 side = max(float2(length(dx), length(dy)) * 512.0, 1e-3);       // of the pixel, in texels
+	float wide = exp2(soft * OBF2_GROUND_SOFT * saturate((1.0 - sqrt(side.x * side.y)) / 0.75));
+	dx *= max(1.0, wide / side.x);
+	dy *= max(1.0, wide / side.y);
+}
 float4 obf2LowSoft(float2 uv, float soft, float share)
 {
 	float2 dx = ddx(uv), dy = ddy(uv);
-	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);          // short side of the pixel, in texels
-	float grow = texels < 1.0 ? exp2(soft * (OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75) - log2(texels))) : 1.0;
+	obf2LowWiden(dx, dy, soft);
 	float4 low = float4(0.0, 0.0, 0.0, 0.0);
-	[branch] if (share > 0.0) low = tex2Dgrad(sampler4Wrap, uv, dx * grow, dy * grow);
+	[branch] if (share > 0.0) low = tex2Dgrad(sampler4Wrap, uv, dx, dy);
 	return low;
 }
 // 1 near the camera. 0 where the game has half faded out the detail map (`fade` = BlendValueAndFade.w), or where a pixel covers 16 texels of it (about 100 m): only its average is left there.
@@ -186,10 +193,9 @@ float4 obf2LowMean(float2 uv) { return tex2Dlod(sampler4Wrap, float4(uv, 0, 16))
 // obf2LowSoft through cells (switch groundTiling)
 float4 obf2LowCells(float2 uv, float2 dx, float2 dy, float soft, float share, OBF2Cells cells)
 {
-	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);
-	float grow = texels < 1.0 ? exp2(soft * (OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75) - log2(texels))) : 1.0;
+	obf2LowWiden(dx, dy, soft);
 	float4 low = float4(0.0, 0.0, 0.0, 0.0);
-	[branch] if (share > 0.0) low = obf2CellReadKept(sampler4Wrap, uv, dx * grow, dy * grow, cells);
+	[branch] if (share > 0.0) low = obf2CellReadKept(sampler4Wrap, uv, dx, dy, cells);
 	return low;
 }
 // Metres of a pixel along x and z

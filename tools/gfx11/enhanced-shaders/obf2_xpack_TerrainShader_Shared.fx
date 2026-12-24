@@ -6,6 +6,9 @@
 int OBF2_Active_xpack_TerrainShader_Shared = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
 #include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_GroundFilter.hlsli"   // the ground at a flat angle
+#endif
 #line 2 "TerrainShader_Shared.fx"
 //
 // -- Basic morphed technique
