@@ -173,6 +173,18 @@ float3 OBF2_RealPaint(float3 sunColour, float3 skyColour)
 	return paint * back / obf2Lum(back);
 }
 
+// Level ground stays white, but a hill that looks at a low sun gets two to four times the sun of level ground, and there the light is yellow. With the light of level ground such hills were pale and greenish
+// beside walls and vehicles (Kubra Dam, 2026-12-24). They take most of the hue of the original game, as walls do (obf2EveningSun). stock, shown = light in the picture, sun = as in OBF2_RealLight.
+// Only towards yellow, and only on levels whose open ground is not blue: a blue morning stays as it is. The brightness stays.
+float3 obf2EveningSlope(float3 stock, float3 shown, float sun, float3 open)
+{
+	float steep = smoothstep(1.2, 2.4, sun / max(OBF2RealLight[1].w, 0.05)) * (1.0 - smoothstep(0.40, 0.65, OBF2RealLight[1].w)) * smoothstep(0.95, 1.08, open.r / max(open.b, 0.01));
+	float3 theirs = max(stock, 0.01), ours = max(shown, 0.01);
+	float3 turn = clamp(theirs * obf2Lum(ours) / (ours * obf2Lum(theirs)), 0.84, 1.16);      // the limit is for very yellow levels (Highway Tampa)
+	float3 back = pow(turn, OBF2_REAL_EVENING_SLOPE * steep * OBF2RealLight[0].w * step(turn.b, turn.r));
+	return back * (obf2Lum(ours) / obf2Lum(ours * back));
+}
+
 // The ground: `accum` holds the light of the sky and, added to it, old point lights. What is left when the sky is taken out is lamps.
 float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, float3 skyColour)
 {
@@ -186,8 +198,10 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	// What hides the sun hides the bright sky round it too. Traced on Karkand, Fushe Pass and Clean Sweep: ground in shade was 0.2 to 0.3 stops too bright. Not under clouds: [6].w is 0 there.
 	obf2Relief *= 1.0 - OBF2_REAL_SHADE_SKY * OBF2RealLight[6].w * (1.0 - saturate(sun / max(OBF2RealLight[1].w, 0.05)));
 	obf2SunWarm = 0.0;
-	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
-	return light * OBF2_RealPaint(sunColour, skyColour);
+	float3 open = 2.0 * sunColour * OBF2RealLight[1].w + skyColour;
+	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), open);
+	light *= obf2EveningSlope(stock - lamps, light, sun, open);
+	return (light + lamps) * OBF2_RealPaint(sunColour, skyColour);
 }
 
 // Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
