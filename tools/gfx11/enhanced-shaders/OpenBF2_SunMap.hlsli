@@ -9,8 +9,8 @@
 //   OBF2SunMapTexture   red = how far the light gets, 0..1 of the whole way
 //   OBF2SunMap          [0], [1] = place in the picture (0..1) of a place in the world      [2] = its metres along the light
 //                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture      [4] to [7] = the same for the coarse picture
-//                       [8] to [15] = the same for two pictures with soldiers and vehicles, 1.25 cm and 5 cm for each texel (switch thingShadows)
-//                       [16] = 1 / width and 1 / height of the texture, texels on a side of the first two pictures and of the last two. The last two lie below the first two
+//                       [8] to [19] = the same for three pictures with soldiers and vehicles, 1.25 cm, 5 cm and 20 cm for each texel (switch thingShadows). The third has vehicles only
+//                       [20] = 1 / width and 1 / height of the texture, texels on a side of the first two pictures and of the others. The others lie below the first two: two side by side, then the third
 #ifndef OBF2_SUNMAP_HLSLI
 #define OBF2_SUNMAP_HLSLI
 #include "shaders/OpenBF2_HillShade.hlsli"
@@ -24,14 +24,14 @@ float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #define OBF2_SUNMAP_FADE float2(56.0, 68.0)
 #define OBF2_SUNMAP_FADE_WIDE float2(230.0, 280.0)
 #define OBF2_SUNMAP_WIDE 4                       // first index of the coarse picture in OBF2SunMap, 0 = the sharp one
-#define OBF2_SUNMAP_THINGS 8                     // ... of the sharp picture with soldiers and vehicles; + 4 = the coarse one
+#define OBF2_SUNMAP_THINGS 8                     // ... of the sharp picture with soldiers and vehicles; + 4 = the coarse one, + 8 = the wide one
 #define OBF2_SUNMAP_SIMPLER 0.12                 // metres that the simpler meshes of the distance lie inside the finest ones
 #define OBF2_SUNMAP_DISC 0.00465                 // half the width of the sun, for each metre between the thing and the place where its shadow falls
 #define OBF2_SUNMAP_WIDEST 3.5                   // texels: the softest edge
 #define OBF2_SUNMAP_LONG 3.0                     // texels: a pixel that covers more than this takes the mean along its longest side
 #define OBF2_SUNMAP_COARSE float2(0.4, 0.8)      // metres on the longest side of a pixel, where the coarse picture takes over from the sharp one
 
-float4 OBF2SunMap[17];
+float4 OBF2SunMap[21];
 texture OBF2SunMapTexture;
 sampler OBF2SunMapSampler = sampler_state { Texture = (OBF2SunMapTexture); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 
@@ -69,8 +69,8 @@ float3 obf2SunMapPlace(float3 world, int m)
 // Metres that the light gets, in one texel
 float obf2SunMapWay(float2 cell, int m)
 {
-	float2 corner = float2(m == OBF2_SUNMAP_WIDE ? OBF2SunMap[16].z : m == OBF2_SUNMAP_THINGS + 4 ? OBF2SunMap[16].w : 0.0, m >= OBF2_SUNMAP_THINGS ? OBF2SunMap[16].z : 0.0);
-	float2 uv = (clamp(cell, 0.0, 1.0 / OBF2SunMap[m + 3].x - 1.0) + 0.5 + corner) * OBF2SunMap[16].xy;
+	float2 corner = float2(m == OBF2_SUNMAP_WIDE ? OBF2SunMap[20].z : m == OBF2_SUNMAP_THINGS + 4 ? OBF2SunMap[20].w : 0.0, m >= OBF2_SUNMAP_THINGS ? OBF2SunMap[20].z + (m == OBF2_SUNMAP_THINGS + 8 ? OBF2SunMap[20].w : 0.0) : 0.0);
+	float2 uv = (clamp(cell, 0.0, 1.0 / OBF2SunMap[m + 3].x - 1.0) + 0.5 + corner) * OBF2SunMap[20].xy;
 	return tex2Dlod(OBF2SunMapSampler, float4(uv, 0, 0)).r * OBF2SunMap[m + 3].z;
 }
 
@@ -243,7 +243,7 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 float obf2ThingKnown(float3 place, int m)
 {
 	float2 inside = min(place.xy, 1.0 / OBF2SunMap[m + 3].x - place.xy) * OBF2SunMap[m + 3].y;
-	return saturate(min(inside.x, inside.y) * (m > OBF2_SUNMAP_THINGS ? 0.08 : 0.4));
+	return saturate(min(inside.x, inside.y) * (m > OBF2_SUNMAP_THINGS + 4 ? 0.02 : m > OBF2_SUNMAP_THINGS ? 0.08 : 0.4));
 }
 
 // The shadow of soldiers and vehicles, on themselves and on everything else. moving = share of the sun from the moving shadow map of the game, whose texels are a decimetre wide; it stays where the two
@@ -252,6 +252,21 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 {
 	if (OBF2SunMap[OBF2_SUNMAP_THINGS + 3].w <= 0.0) return moving;
 	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w)), sun = moving, wants = 0.0;
+	[branch] if (obf2ThingKnown(obf2SunMapPlace(world, OBF2_SUNMAP_THINGS + 4), OBF2_SUNMAP_THINGS + 4) < 1.0)
+	{	// Far away only the wide picture is left: a tank that is 300 m away stands on its shadow too
+		const int far = OBF2_SUNMAP_THINGS + 8;
+		float3 place = obf2SunMapPlace(world, far);
+		float known = obf2ThingKnown(place, far);
+		[branch] if (known > 0.0)
+		{
+			float facing = dot(n, OBF2SunMap[far + 2].xyz), tilt = min(facing, -0.25);
+			float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[far].xyz), dot(n, OBF2SunMap[far + 1].xyz)) * (OBF2SunMap[far + 3].y * OBF2SunMap[far + 3].y / OBF2SunMap[far + 3].x / -tilt) : float2(0.0, 0.0);
+			float lift = obf2SunMapLift(facing, 0.25 + 0.25 * length(slope), 0.8), share = 0.0;
+			float3 along = float3(float2(dot(OBF2SunMap[far].xyz, span), dot(OBF2SunMap[far + 1].xyz, span)) / OBF2SunMap[far + 3].x, dot(OBF2SunMap[far + 2].xyz, span));
+			[loop] for (int s = -1; s <= 1; ++s) share += obf2SunMapFour(place + along * (0.33 * float(s)), slope, lift, far);
+			sun = lerp(sun, min(sun, share / 3.0), known);
+		}
+	}
 	[loop] for (int i = 1; i >= 0; --i)              // the coarse one first
 	{
 		int m = OBF2_SUNMAP_THINGS + 4 * i;
@@ -287,7 +302,14 @@ float OBF2_ThingPlant(float moving, float3 world)
 	int m = sharp > 0.5 ? OBF2_SUNMAP_THINGS : OBF2_SUNMAP_THINGS + 4;
 	float known = sharp > 0.5 ? 1.0 : obf2ThingKnown(wide, OBF2_SUNMAP_THINGS + 4), share = 1.0;
 	[branch] if (known > 0.0) share = obf2SunMapFour(sharp > 0.5 ? place : wide, float2(0.0, 0.0), 0.05, m);
-	return lerp(moving, share, known);
+	float rest = moving;
+	[branch] if (known < 1.0)
+	{
+		wide = obf2SunMapPlace(world, OBF2_SUNMAP_THINGS + 8);
+		float there = obf2ThingKnown(wide, OBF2_SUNMAP_THINGS + 8);
+		[branch] if (there > 0.0) rest = lerp(moving, min(moving, obf2SunMapFour(wide, float2(0.0, 0.0), 0.3, OBF2_SUNMAP_THINGS + 8)), there);
+	}
+	return lerp(rest, share, known);
 }
 
 // ... for a pixel whose interpolated clip position is known. Not inside a branch

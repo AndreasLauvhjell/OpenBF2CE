@@ -1334,7 +1334,9 @@ Hi_VS2PS_GroundShadow Hi_VS_GroundShadow(Shared_APP2VS_Default indata)
 vec4 Hi_PS_GroundShadow(Hi_VS2PS_GroundShadow indata) : COLOR
 {
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
-	return vec4(lightmap.z * vGIColor.rgb, OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip));
+	float sun = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);
+	// The game draws the pass with the moving shadows only on the squares of the ground close to the camera. That pass writes over this one.
+	return vec4(lightmap.z * vGIColor.rgb, min(sun, OBF2_ThingPictures(1.0, indata.OBF2Clip)));       // switch thingShadows
 }
 #endif
 

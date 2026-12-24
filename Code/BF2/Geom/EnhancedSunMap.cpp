@@ -58,9 +58,11 @@ struct Range
 };
 constexpr unsigned int kRanges = 2;
 constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
-constexpr unsigned int kThings = 2;                // pictures with soldiers and vehicles, made anew in each frame
-constexpr double kThingHalf[kThings] = { 25.6, 102.4 };                                // metres, as Range::half. 1.25 cm and 5 cm for each texel at 4096
-constexpr float kThingFar = 600.0f;                // metres from the camera: how far away a thing can be and still throw its shadow into them. Helicopters and jets with a low sun
+constexpr unsigned int kThings = 3;                // pictures with soldiers and vehicles, made anew in each frame. The last one: in each second frame, without the small things
+constexpr double kThingHalf[kThings] = { 25.6, 102.4, 409.6 };                         // metres, as Range::half. 1.25, 5 and 20 cm for each texel at 4096
+constexpr unsigned int kWideThings = 2;            // index of the last one
+constexpr float kSmallThing = 1.6f;                // metres, radius. A soldier is less than ten texels in the last picture
+constexpr float kThingFar = 800.0f;                // metres from the camera: how far away a thing can be and still throw its shadow into them. Helicopters and jets with a low sun
 constexpr double kThingAhead = 0.6;                // the middle lies before the camera by this part of `half`, at most
 constexpr unsigned int kMostThings = 4096;         // texels on a side
 constexpr float kSmallPlant = 1.5f;                // metres, half the size of a plant. Smaller ones are not in the wide picture, where one texel is 19 cm
@@ -335,7 +337,7 @@ struct Picture                                     // draw thread only
     dx9rend::EngineTexture* target = 0;            // one picture that is being made
     IDirect3DSurface9*      depth = 0;
     unsigned int            size = 0;
-    unsigned int            things = 0;            // texels on a side of the two pictures with soldiers and vehicles. They lie below the others in `map`. 0 = none
+    unsigned int            things = 0;            // texels on a side of the pictures with soldiers and vehicles. They lie below the others in `map`: two side by side, the last one below them. 0 = none
     dx9rend::EngineTexture* thingDepth = 0;        // drawn with the shadow passes of the game
     dx9rend::EngineTexture* thingTarget = 0;       // the same as metres along the light
     unsigned int            failedSize = 0;
@@ -349,6 +351,8 @@ struct Picture                                     // draw thread only
     Place                   place[kRanges];
     unsigned int            most[kRanges] = { 0, 0 };                          // draws of the largest picture in the log
     Place                   thingPlace[kThings];                               // of this frame, the shaders have it already
+    bool                    thingNew[kThings] = { false, false, false };       // this one is drawn in this frame
+    bool                    thingEven = false;     // the last picture rests in each second frame
     bool                    thingsWait = false;    // the shaders have the places of this frame, the pictures are not drawn yet
     bool                    thingsDrawn = false;   // in the last frame. The shaders get no place before the first picture is there
 } g_picture;
@@ -377,7 +381,7 @@ bool makeTextures(unsigned int size)
     enhancedSunMapRelease();
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     const int managed = dx9rend::textureManagerSwapManaged(0);
-    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size + things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size + 2 * things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
     g_picture.target = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
     if (things)
     {
@@ -389,7 +393,7 @@ bool makeTextures(unsigned int size)
         && SUCCEEDED(device->CreateDepthStencilSurface(size, size, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &g_picture.depth, 0));
     ::renddx9abi::logf("[enhanced light] sun map %ux%u, %.3f m for each texel near the camera, %.3f m farther away: %s", size, size, 2.0 * kRange[0].half / size, 2.0 * kRange[1].half / size,
         good ? "made" : "FAILED, no sharp sun shadows");
-    if (good && things) ::renddx9abi::logf("[enhanced light] sun map: soldiers and vehicles in two more pictures %ux%u, %.4f and %.4f m for each texel", things, things, 2.0 * kThingHalf[0] / things, 2.0 * kThingHalf[1] / things);
+    if (good && things) ::renddx9abi::logf("[enhanced light] sun map: soldiers and vehicles in three more pictures %ux%u, %.4f, %.4f and %.4f m for each texel", things, things, 2.0 * kThingHalf[0] / things, 2.0 * kThingHalf[1] / things, 2.0 * kThingHalf[2] / things);
     if (good) { g_picture.size = size; g_picture.things = things; }
     else { enhancedSunMapRelease(); g_picture.failedSize = size; }
     return good;
@@ -492,7 +496,7 @@ void thingMatrices(const Place& p, double half, unsigned int texels, Mat4& view,
     projection.m[13] = 1.0f / static_cast<float>(texels);
 }
 
-// Soldiers and vehicles into their two pictures. The mesh is the one that the camera sees: a simpler one would throw spots on it.
+// Soldiers and vehicles into their pictures. The mesh is the one that the camera sees: a simpler one would throw spots on it.
 void drawThings(dx9rend::Effect* effect)
 {
     static std::vector<MovingCaster> casters;                                  // both keep their memory
@@ -509,10 +513,12 @@ void drawThings(dx9rend::Effect* effect)
     bool good = true;
     for (unsigned int i = 0; i < kThings; ++i)
     {
+        if (!g_picture.thingNew[i]) continue;
+        g_picture.thingNew[i] = false;
         const Place& place = g_picture.thingPlace[i];
         inside.clear();
         for (const MovingCaster& caster : casters)
-            if (reaches(caster.middle, caster.radius, place, kThingHalf[i])) inside.push_back(&caster);
+            if ((i != kWideThings || caster.radius >= kSmallThing) && reaches(caster.middle, caster.radius, place, kThingHalf[i])) inside.push_back(&caster);
         lightManagerSetRenderTargetTexture(0, g_picture.thingTarget);          // the shaders of the game can write a colour here too. It is written over below
         dx9rend::stateManagerSetDepthStencilSurface(depth);
         dx9rend::flushRenderTargetsSeam();                                     // sets the viewport to the whole picture
@@ -522,8 +528,11 @@ void drawThings(dx9rend::Effect* effect)
         {
             Mat4 view, projection;
             thingMatrices(place, kThingHalf[i], g_picture.things, view, projection);
-            g_LightManager->setBundledMeshShadowLod(0);
-            g_LightManager->setSkinnedMeshShadowLod(0);
+            if (i != kWideThings)                                              // there the simpler mesh of the game is finer than the texels
+            {
+                g_LightManager->setBundledMeshShadowLod(0);
+                g_LightManager->setSkinnedMeshShadowLod(0);
+            }
             lightManagerDrawCasters(inside.data(), inside.size(), view, projection);
             g_LightManager->setBundledMeshShadowLod(bundled);
             g_LightManager->setSkinnedMeshShadowLod(skinned);
@@ -539,8 +548,8 @@ void drawThings(dx9rend::Effect* effect)
         fsQuadDrawerDrawCurrentEffect(0u);
         dx9rend::effectEnd(effect);
         from->setValue(0, 0);
-        const LONG left = texels * static_cast<LONG>(i);
-        const RECT part = { left, size, left + texels, size + texels };
+        const LONG left = i == kWideThings ? 0 : texels * static_cast<LONG>(i), top = i == kWideThings ? size + texels : size;
+        const RECT part = { left, top, left + texels, top + texels };
         good = copyToMap(*g_picture.thingTarget, part) && good;
     }
     depth->Release();
@@ -634,10 +643,11 @@ bool takeOver()
 // Soldiers and vehicles: where their pictures lie in this frame. The first view of a frame decides. A mirror view or a scope reads the same pictures.
 void thingPlaces(float* values)
 {
-    values[64] = 1.0f / static_cast<float>(g_picture.size * kRanges);
-    values[65] = 1.0f / static_cast<float>(g_picture.size + g_picture.things);
-    values[66] = static_cast<float>(g_picture.size);
-    values[67] = static_cast<float>(g_picture.things);
+    float* const sizes = values + 32 + 16 * kThings;
+    sizes[0] = 1.0f / static_cast<float>(g_picture.size * kRanges);
+    sizes[1] = 1.0f / static_cast<float>(g_picture.size + 2 * g_picture.things);
+    sizes[2] = static_cast<float>(g_picture.size);
+    sizes[3] = static_cast<float>(g_picture.things);
     world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
     const Mat4* const camera = view ? view->getViewMatrixPtr() : 0;
@@ -646,8 +656,11 @@ void thingPlaces(float* values)
     {
         g_thingFrame = false;
         if (g_picture.thingsWait) g_picture.thingsDrawn = false;               // the last frame did not draw them
+        g_picture.thingEven = !g_picture.thingEven;
         for (unsigned int i = 0; i < kThings; ++i)
         {
+            if (i == kWideThings && g_picture.thingEven && g_picture.thingsDrawn) continue;      // the picture and its place stay
+            g_picture.thingNew[i] = true;
             const Range range = { kThingHalf[i], 0.0, 0.0 };
             float middle[3];
             for (int k = 0; k < 3; ++k) middle[k] = camera->m[12 + k] + camera->m[8 + k] * static_cast<float>(kThingAhead * kThingHalf[i]);
