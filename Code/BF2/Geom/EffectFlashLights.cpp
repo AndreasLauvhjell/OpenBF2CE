@@ -226,6 +226,16 @@ void effectFlashLightsPumpEvents()
     }
     // Starts first, then the positions of the fires (one slot per fire, so at most one position per fire per frame).
     P::drainMoves([](unsigned long long key, float x, float y, float z) { effectFlashLightsMove(key, x, y, z); });
+    if (sw.heatHaze.load(std::memory_order_relaxed))                 // [CHOSEN] hot air over the fires that burn: from the flames up to 3.5 m
+    {
+        std::lock_guard<std::mutex> guard(g_lock);
+        for (const Fire& f : g_fires)
+        {
+            if (f.stopAt >= 0.0) continue;
+            const float from[3] = { f.pos[0], f.pos[1] + 0.8f, f.pos[2] }, to[3] = { f.pos[0], f.pos[1] + 3.5f, f.pos[2] };
+            heatHazeSetSource(HazeFire, f.key, from, to, 0.7f, 1.3f, 0.6f, false);
+        }
+    }
     static bool reported = false;
     if (!reported && P::ring().dropped.load(std::memory_order_relaxed) > 0)
     {

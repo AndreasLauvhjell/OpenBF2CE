@@ -43,6 +43,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_WaterWake.hlsli` | 2026 realistic: foam and waves behind boats (`waterWake`) |
 | `OpenBF2_WheelDust.hlsli` | 2026 realistic: billows in dust of wheels and tracks and in large smoke (`wheelDust`, `smokeShape`) |
 | `openbf2_barrelsmoke.fx` | 2026 realistic: smoke of an overheated barrel, a pass over the scene before the first person weapon (`barrelSmoke`) |
+| `openbf2_barrelglow.fx` | 2026 realistic: the metal of an overheated barrel glows, one pass for the weapons of others and one for the weapon in the hands (`barrelGlow`) |
 | `OpenBF2_ShoreWet.hlsli` | 2020, 2026: the ground beside the water is wet: darker, with a shine at a flat angle (`waterFoam`) |
 | `OpenBF2_CloseDetail.hlsli` | 2026: fine grains on walls, ground, roads, vehicles and weapons where the texture is too coarse for the screen (`closeDetail`) |
 | `openbf2_handdepth.fx`, `OpenBF2_HandShade.hlsli` | 2026 realistic: the weapon in your hands throws shadows on itself and on the hands (`handShade`). The first file keeps its distances, the second one reads them in the next frame |

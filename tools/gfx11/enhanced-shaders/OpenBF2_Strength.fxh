@@ -244,6 +244,8 @@
 #define OBF2_CLOUD_ROLL_SMOKE    5.0                                               // ... and of smoke, which lives longer
 #define OBF2_BARREL_ALPHA        0.22                                              // smoke of an overheated barrel (switch barrelSmoke): the most that it hides
 #define OBF2_BARREL_WHITE        0.55                                              // ... how light it is
+#define OBF2_BARREL_GLOW         float3(0.30, 0.045, 0.010)                        // metal of a barrel that is too hot (switch barrelGlow): what is added on black. About 550 degrees: dull red, seen only in the dark
+#define OBF2_BARREL_GLOW_THICK   0.030                                             // ... metres round the line of the barrel that glow. Thicker parts are a handguard or a hand
 #define OBF2_SMOKE_SOFT_RANGE    0.40                                              // metres over which a particle fades out in front of solid things (switch softParticles)
 
 // ---- post passes (openbf2_bloom, openbf2_polish) ----             2005   2010   2015   2020   2026

@@ -3180,7 +3180,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                enhancedDrawBarrelSmoke();                 // dx12-enhanced
+                enhancedDrawHeatHaze();                    // dx12-enhanced
+                enhancedDrawBarrelGlow(false);
+                enhancedDrawBarrelSmoke();
+                enhancedDrawWorldEnd();                    // these passes take turns between two textures: the newest picture back into the scene target
                 enhancedDrawDepthOfField();
                 enhancedKeepWorldDepth();                  // dx12-enhanced: temporalAA
             }
@@ -3206,6 +3209,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 enhancedJitterPause();
                 enhancedKeepHandDepth();
+                enhancedDrawBarrelGlow(true);
                 enhancedJitterResume();
             }
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;

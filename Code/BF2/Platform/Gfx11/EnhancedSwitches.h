@@ -27,7 +27,8 @@ struct Switches {
     std::atomic<int> waterGlitter{0};      // water: sun glitter on a two-scale normal (OBF2_WATER_GLITTER)
     std::atomic<int> waterDepthColor{0};   // water gets darker with its depth and ends softly on the bank (tier 2020 and up, needs water; OpenBF2_WaterDepth.hlsli)
     std::atomic<int> heatHaze{0};          // local heat haze (post pass over a scene copy)
-    std::atomic<int> heatHazeBarrel{0};    // ... on hot weapon barrels (weak)
+    std::atomic<int> heatHazeBarrel{0};    // ... over hot weapon barrels (Geom/BarrelSmoke.cpp)
+    std::atomic<int> heatHazeExhaust{0};   // ... behind the engines of helicopters, jets and tanks, tier 2020 and up (Geom/EnhancedAirFlow.cpp)
     std::atomic<int> heatHazeScreen{0};    // ... screen-wide desert haze (needs depth as texture: WAITING)
     std::atomic<int> postPolish{0};        // final polish pass over a scene copy: mild sharpen + dither (no depth, no float target needed)
     std::atomic<int> effectLights{0};      // flash lights for explosions (many-lights path)
@@ -84,6 +85,7 @@ struct Switches {
     std::atomic<float> waterWake{0.0f};            // 0..1: boats leave foam and bow waves on the water (needs water 1; Geom/EnhancedWake.h, OpenBF2_WaterWake.hlsli)
     std::atomic<float> wheelDust{0.0f};            // 0..1: dust of wheels and tracks looks like a cloud and not like round pictures, 2026 realistic (OpenBF2_WheelDust.hlsli)
     std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
+    std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, 2026 realistic (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, 2026 realistic (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
@@ -147,6 +149,7 @@ inline Switches::Switches() {
     waterDepthColor = envFlag("BF2_GFX_ENHANCED_WATERDEPTHCOLOR");
     heatHaze = envFlag("BF2_GFX_ENHANCED_HEATHAZE");
     heatHazeBarrel = envFlag("BF2_GFX_ENHANCED_HEATHAZEBARREL");
+    heatHazeExhaust = envFlag("BF2_GFX_ENHANCED_HEATHAZEEXHAUST");
     heatHazeScreen = envFlag("BF2_GFX_ENHANCED_HEATHAZESCREEN");
     postPolish = envFlag("BF2_GFX_ENHANCED_POSTPOLISH");
     effectLights = envFlag("BF2_GFX_ENHANCED_EFFECTLIGHTS");
@@ -208,6 +211,7 @@ inline Switches::Switches() {
     waterWake = envFloat("BF2_GFX_ENHANCED_WATERWAKE", 0.0f);
     wheelDust = envFloat("BF2_GFX_ENHANCED_WHEELDUST", 0.0f);
     smokeShape = envFloat("BF2_GFX_ENHANCED_SMOKESHAPE", 0.0f);
+    barrelGlow = envFloat("BF2_GFX_ENHANCED_BARRELGLOW", 0.0f);
     barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
     vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");

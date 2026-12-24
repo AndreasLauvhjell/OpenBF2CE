@@ -1,12 +1,15 @@
 // [CHOSEN, not recovered] See BarrelSmoke.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "BarrelSmoke.h"
+#include "HeatHazeSources.h"
+#include "EnhancedShaderRedirect.h"                 // enhancedTierRealism
 #include "../Core/EnhancedFxEvents.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace dice { namespace hfe { namespace geom {
@@ -19,12 +22,16 @@ const double kLongest = 6.0;                 // seconds that a barrel smokes aft
 const float  kRise = 0.42f;                  // metres per second
 const float  kThin = 0.006f, kWiden = 0.045f;          // radius in metres at the muzzle, and what it grows per second
 const size_t kMostBarrels = 32;
+// ... of the hot air over it: it starts at a heat of 0.2, is weak at 0.3 and full just before the weapon gets too hot.
+const float  kAirFrom = 0.2f, kAirMost = 0.85f, kAirUp = 0.28f;                // up: metres
+// ... and of metal that glows: from this heat on, up to this many metres behind the muzzle. Further back most weapons have a handguard round the barrel.
+const float  kGlowFrom = 0.8f, kGlowBack = 0.14f, kGlowReach = 25.0f;
 
 struct Puff { float pos[3]; double born; float strength; };
 struct Barrel
 {
     unsigned long long key;
-    float  pos[3];
+    float  pos[3], along[3];
     float  heat;
     bool   ownView;                          // the weapon in the hands of the player
     double overheated, seen;                 // seconds; overheated < 0: not since it cooled down
@@ -56,7 +63,10 @@ Seen project(const float* m, const float* p)
 void barrelSmokePump()
 {
     namespace P = ::dice::hfe::enhancedfx;
-    const bool wanted = ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f;
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    const bool smoke = on.barrelSmoke.load(std::memory_order_relaxed) > 0.0f && enhancedTierRealism() != 0;
+    const bool air = on.heatHaze.load(std::memory_order_relaxed) != 0 && on.heatHazeBarrel.load(std::memory_order_relaxed) != 0;
+    const bool wanted = ::bf2gfx11::active() && (smoke || air || on.barrelGlow.load(std::memory_order_relaxed) > 0.0f);
     static bool was = false;
     if (!wanted && !was) return;
     was = wanted;
@@ -75,7 +85,7 @@ void barrelSmokePump()
             barrel->key = note.key;
             barrel->overheated = -1.0;
         }
-        for (int i = 0; i < 3; ++i) barrel->pos[i] = note.pos[i];
+        for (int i = 0; i < 3; ++i) { barrel->pos[i] = note.pos[i]; barrel->along[i] = note.along[i]; }
         barrel->heat = note.heat;
         if (barrel->ownView != note.ownView) barrel->puffs.clear();     // the smoke of one view does not fit the other
         barrel->ownView = note.ownView;
@@ -85,7 +95,14 @@ void barrelSmokePump()
     for (Barrel& b : g_barrels)
     {
         b.puffs.erase(std::remove_if(b.puffs.begin(), b.puffs.end(), [now](const Puff& p) { return now - p.born > kLife; }), b.puffs.end());
-        const float strength = strengthNow(b, now);
+        if (air && now - b.seen < 0.1 && b.heat > kAirFrom)
+        {
+            // Hot air leaves the metal just behind the muzzle and rises.
+            const float from[3] = { b.pos[0] - 0.05f * b.along[0], b.pos[1] - 0.05f * b.along[1], b.pos[2] - 0.05f * b.along[2] };
+            const float to[3] = { from[0], from[1] + kAirUp, from[2] };
+            heatHazeSetSource(HazeBarrel, b.key, from, to, 0.045f, 0.11f, kAirMost * (std::min)(1.0f, (b.heat - kAirFrom) / (0.95f - kAirFrom)), b.ownView);
+        }
+        const float strength = smoke ? strengthNow(b, now) : 0.0f;
         if (strength > 0.0f && (b.puffs.empty() || now - b.puffs.back().born >= kStep))
         {
             Puff p = { { b.pos[0], b.pos[1], b.pos[2] }, now, strength };
@@ -149,6 +166,38 @@ bool barrelSmokeConstants(const float* worldView, const float* handView, float w
         any = any || (bound[2] > 0.0f && bound[3] > 0.0f && bound[0] < 1.0f && bound[1] < 1.0f);
     }
     return any;
+}
+
+bool barrelGlowConstants(bool own, const float* viewProjection, const float* projection, BarrelGlowGpu& out)
+{
+    std::memset(&out, 0, sizeof(out));
+    const double now = nowSeconds();
+    struct Near { float distance; const Barrel* barrel; };
+    std::vector<Near> list;
+    for (const Barrel& b : g_barrels)
+    {
+        if (b.ownView != own || b.heat <= kGlowFrom || now - b.seen > 0.25) continue;
+        const float w = project(viewProjection, b.pos).w;
+        if (w > 0.02f && w < kGlowReach) { const Near n = { w, &b }; list.push_back(n); }
+    }
+    std::sort(list.begin(), list.end(), [](const Near& a, const Near& b) { return a.distance < b.distance; });
+    const auto fromCamera = [viewProjection, projection](const float* p, float* place)
+    {
+        const float* const m = viewProjection;
+        place[0] = (p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12]) / projection[0];
+        place[1] = (p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13]) / projection[5];
+        place[2] = p[0] * m[3] + p[1] * m[7] + p[2] * m[11] + m[15];
+    };
+    const int count = (std::min)(kBarrelGlows, static_cast<int>(list.size()));
+    for (int i = 0; i < count; ++i)
+    {
+        const Barrel& b = *list[i].barrel;
+        const float back[3] = { b.pos[0] - kGlowBack * b.along[0], b.pos[1] - kGlowBack * b.along[1], b.pos[2] - kGlowBack * b.along[2] };
+        fromCamera(b.pos, out.muzzle[i]);
+        fromCamera(back, out.back[i]);
+        out.muzzle[i][3] = (std::min)(1.0f, (b.heat - kGlowFrom) / (1.0f - kGlowFrom)) * (std::min)(1.0f, 2.0f * (1.0f - list[i].distance / kGlowReach));
+    }
+    return count > 0;
 }
 
 } } }

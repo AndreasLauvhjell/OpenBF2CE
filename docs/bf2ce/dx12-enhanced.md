@@ -51,7 +51,10 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.shadowOvergrowth` | 0, 1 | 0 | tier 2015+ | trees get the moving sun shadow |
 | `openbf2.gfx.enhanced.bloom` | 0, 1 | 0 | tier 2015+ | bright spots glow a little |
 | `openbf2.gfx.enhanced.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+; at 2026 a mild tone: light parts warmer, dark parts cooler (NOT RUN YET) |
-| `openbf2.gfx.enhanced.heatHaze` | 0, 1 | 0 | tier 2015+ | hot air over explosions and fires |
+| `openbf2.gfx.enhanced.heatHaze` | 0, 1 | 0 | tier 2015+ | hot air over explosions and fires. Written 2026-12-24, not built and not seen in the game. From tier 2020 on, without MSAA, walls in front hide it and the weapon in the hands is not bent. Nothing moves within 6 % of the picture height round the middle of the screen, and nothing moves more than 3 pixels at 1080 lines. The 8 largest sources in the picture count |
+| `openbf2.gfx.enhanced.heatHazeBarrel` | 0, 1 | 0 | `heatHaze 1` | Written 2026-12-24, not built and not seen in the game. Hot air over the barrel of a weapon that has fired much: from a heat of 0.2 on, weak at 0.3, full just before the weapon gets too hot. The heat is that of the game itself; nothing is sent |
+| `openbf2.gfx.enhanced.heatHazeExhaust` | 0, 1 | 0 | `heatHaze 1`, tier 2020+ | Written 2026-12-24, not built and not seen in the game. Hot air behind the engines of helicopters (while the rotor turns), jets, and the tanks M1A2, T-90 and Type 98 (while they drive and 6 seconds after, so a tank that waits gives nothing away). The places are worked out from the size of the hull, not read from the game |
+| `openbf2.gfx.enhanced.barrelGlow` | 0 to 1 | 0 | 2026 realistic, MSAA off | Written 2026-12-24, not built and not seen in the game. The first 14 cm of a barrel that is too hot glow dull red, only where the picture is dark. It gives no light to other things. Up to 25 m |
 | `openbf2.gfx.enhanced.shockwave` | 0, 1 | 0 | tier 2020+ | a ring that bends the picture after a large explosion |
 | `openbf2.gfx.enhanced.mirror` | 0, 1 | 0 | tier 2020+; houses also `manyLights 1` | shiny vehicles, windows and metal show the surroundings more clearly |
 | `openbf2.gfx.enhanced.ssao` | 0, 1 | 0 | tier 2020+, MSAA off | contact shadow: soft dark shade where things touch the ground or a wall |
@@ -132,7 +135,7 @@ The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openb
 `openbf2.gfx.enhanced.windTime` is written by the game itself. Do not set it.
 
 These commands exist, but nothing uses them yet. They have no effect:
-`openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeBarrel`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
+`openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
 
 Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`).
 With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map. Neither is built yet. Smoke hides as much as before.

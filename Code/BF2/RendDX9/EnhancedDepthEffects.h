@@ -22,6 +22,7 @@ struct IDirect3DBaseTexture9;
 namespace dice { namespace hfe { namespace dx9rend {
 
 struct EngineTexture;
+class Effect;
 
 /// A smaller world picture for more frames per second (openbf2.gfx.enhanced.temporalScale, needs temporalAA). Called by postProductionPrepare before it selects the scene target:
 /// decides if the next draw stage draws the world into the smaller target. mainPicture: false for pictures inside the game such as the spawn map, which always have full size.
@@ -95,6 +96,15 @@ void enhancedKeepHandDepth();
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4]);
 /// Any thread: a first person mesh with a field of view of its own (a weapon, not a cockpit) is drawn in this frame. The depth buffer does not tell which projection it was drawn with.
 void enhancedNoteOwnView();
+/// Hot air over fires, explosions, barrels and engines (openbf2.gfx.enhanced.heatHaze): just before the smoke of the barrels, so that walls and the weapon in the hands are not bent.
+/// It also reads the notes about hot barrels, so call it always.
+void enhancedDrawHeatHaze();
+/// True when that function draws the hot air of this frame: then the pass after the first person weapon (PostProductionFrameWork.cpp) must not draw it again.
+bool enhancedHeatHazeHasDepth();
+/// Fills all constants of openbf2_heathaze.fx but the pictures. False when there is nothing to draw. aspect = width / height, seconds = a clock for the movement.
+bool enhancedHeatHazeValues(Effect* effect, float aspect, float seconds);
+/// Metal that glows (openbf2.gfx.enhanced.barrelGlow). own = false: with the call above. own = true: after the solid parts of the first person weapon, when the depth holds only that.
+void enhancedDrawBarrelGlow(bool own);
 /// Smoke of overheated barrels (openbf2.gfx.enhanced.barrelSmoke, "2026 realistic" only): just before the depth of field. Does nothing while no barrel smokes.
 void enhancedDrawBarrelSmoke();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.

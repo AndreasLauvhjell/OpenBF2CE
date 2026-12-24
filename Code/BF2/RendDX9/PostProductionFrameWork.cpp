@@ -1098,7 +1098,7 @@ static bool enhancedPassOn()
     if (set(on.exposure) || (set(on.glare) && geom::enhancedTierRealism() != 0)) return true;
     return !rendererPostMultisampleActive()     // the others read the depth of the scene
         && (set(on.bounceLight) || set(on.volumetricFog) || set(on.sunHaze) || set(on.temporalAA) || set(on.waterMirror) || (set(on.water) && set(on.waterDepthColor)) || set(on.streetMirror)
-            || ((set(on.barrelSmoke) || (set(on.lampContact) && set(on.manyLights))) && geom::enhancedTierRealism() != 0)
+            || ((set(on.barrelSmoke) || set(on.barrelGlow) || (set(on.lampContact) && set(on.manyLights))) && geom::enhancedTierRealism() != 0) || (set(on.heatHaze) && geom::enhancedTierYear() >= 2020)
             || (geom::enhancedTierYear() >= 2020 && (set(on.grassBlend) || set(on.wetGround))));
 }
 
@@ -1778,13 +1778,9 @@ void enhancedPassDone(Effect* effect)
 
 // [CHOSEN, not recovered] dx12-enhanced: the local heat haze pass (openbf2.gfx.enhanced.heatHaze): our own full-screen effect reads the newest picture and
 // draws the next one (postProductionPassSource). The effect's parameters are
-// found by semantic like the retail post effect's (TEXLAYER0 = the picture, HAZESOURCES, HAZEPARAMS). Draw thread only; the source list is a mutexed CPU list.
+// found by semantic like the retail post effect's (TEXLAYER0 = the picture, the others: enhancedHeatHazeValues). Draw thread only; the source list is a mutexed CPU list.
 void drawHeatHaze(PostProductionOwner* o)
 {
-    ::dice::hfe::geom::HazeSourceGpu sources[8];
-    const int count = ::dice::hfe::geom::heatHazeConstants(sources, 8);
-    if (count <= 0)
-        return;
     static Effect* hazeEffect = 0;
     static bool tried = false;
     if (!tried)
@@ -1792,17 +1788,14 @@ void drawHeatHaze(PostProductionOwner* o)
         tried = true;
         if (effectSourceExists("shaders/openbf2_heathaze.fx"))   // a missing file would open the retail "not found" retry dialog
             hazeEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_heathaze"));
+        if (hazeEffect && !effectHasTechnique(hazeEffect, "OpenBF2HeatHazeDepth"))
+            hazeEffect = 0;                                      // the zip is older than the program and wants other constants
     }
     if (!hazeEffect)
         return;     // the tier zip does not ship the effect (2005/2010), nothing to draw
-    float packed[8 * 4] = {};
-    for (int i = 0; i < count; ++i)
-    {
-        packed[i * 4 + 0] = sources[i].x; packed[i * 4 + 1] = sources[i].y;
-        packed[i * 4 + 2] = sources[i].radius; packed[i * 4 + 3] = sources[i].strength;
-    }
     const float* const viewport = rendererGetRenderView()->getViewport();
-    const float params[4] = { static_cast<float>(drawOwnerTime(o)), 1.0f / viewport[2], 1.0f / viewport[3], viewport[2] / viewport[3] };
+    if (!enhancedHeatHazeValues(hazeEffect, viewport[2] / viewport[3], static_cast<float>(drawOwnerTime(o))))
+        return;
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
@@ -1816,8 +1809,6 @@ void drawHeatHaze(PostProductionOwner* o)
     effectSetTechniqueByName(hazeEffect, std::string("OpenBF2HeatHaze"));
     effectBegin(hazeEffect);
     effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
-    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("HAZESOURCES"))->setValue(packed, 0);
-    effectGetShaderParameterBorrowedTyped(hazeEffect, std::string("HAZEPARAMS"))->setValue(params, 0);
     effectBeginPass(hazeEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(hazeEffect);
@@ -2347,7 +2338,7 @@ bool drawPostProduction(PostProductionOwner* o)
         drawFlashbang(o);                                             // sub_10050AE0
     if (F<0xE0>(o) > 0.0f)
         drawGasMask(o);                                               // sub_1004E970
-    if (::dice::hfe::geom::heatHazeActive())                          // dx12-enhanced
+    if (::dice::hfe::geom::heatHazeActive() && !enhancedHeatHazeHasDepth())        // dx12-enhanced: else it was drawn before the first person weapon
     {
         const EnhancedTimed timed(PassHeatHaze);
         drawHeatHaze(o);

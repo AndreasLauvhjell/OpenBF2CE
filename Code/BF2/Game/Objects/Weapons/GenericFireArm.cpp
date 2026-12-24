@@ -461,8 +461,8 @@ void noteHotBarrel(GenericFireArm* weapon, float heat, bool ownView, bool overhe
     for (IObject* child = static_cast<IObject*>(weapon)->getChild(); child; child = child->getSibling())
     {
         if (!child->getTemplate() || compareIgnoreCase(std::string(child->getTemplate()->getName(), 0, 7), "e_muzz_")) continue;
-        const Vec3& at = child->getAbsolutePosition();
-        enhancedfx::noteBarrel(static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(weapon)), at.x, at.y, at.z, heat, ownView, overheated);
+        const Mat4& place = child->getAbsoluteTransformation();          // rows right, up, forward, position
+        enhancedfx::noteBarrel(static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(weapon)), &place.m[12], &place.m[8], heat, ownView, overheated);
         return;
     }
 }
@@ -601,7 +601,7 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
     if (getFireState() == 0)
         coolWeapon(deltaTime);
 #if !DEDICATED
-    if (m_heat > 0.05f && enhancedfx::barrelsWanted()) noteHotBarrel(this, m_heat, is1P(), false);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.barrelSmoke; reads only
+    if (m_heat > 0.05f && enhancedfx::barrelsWanted()) noteHotBarrel(this, m_heat, is1P(), false);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.barrelSmoke, heatHazeBarrel, barrelGlow; reads only
 #endif
 
     if (m_ammoComp)
@@ -1579,7 +1579,7 @@ void GenericFireArm::postFire(FireState requestedState,
             if (m_soundComp)
                 m_soundComp->fireStop(false);
 #if !DEDICATED
-            if (enhancedfx::barrelsWanted()) noteHotBarrel(this, m_heat, is1P(), true);                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.barrelSmoke; reads only
+            if (enhancedfx::barrelsWanted()) noteHotBarrel(this, m_heat, is1P(), true);                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.barrelSmoke, heatHazeBarrel, barrelGlow; reads only
 #endif
         }
         m_float1A4 = m_heat;

@@ -10,6 +10,7 @@
 #include "Texture.h"
 #include "../Geom/XpLightManager.h"
 #include "../Geom/BarrelSmoke.h"
+#include "../Geom/HeatHazeSources.h"
 #include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
 #include "../Geom/EnhancedVehicleShade.h"
@@ -415,6 +416,8 @@ bool contactWanted()                           // the short shadows of lamps go 
 bool streetWanted() { return thingsMirror() || wetWanted() || contactWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
 bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
+bool glowWanted() { return ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
+bool airWanted() { return switchedOn(::bf2gfx11::enhanced::get().heatHaze) && geom::enhancedTierYear() >= 2020; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
 unsigned int handStep(unsigned int height) { return height > 1200u ? 2u : 1u; }
@@ -553,7 +556,7 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted() || barrelWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted() || barrelWanted() || glowWanted() || airWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
@@ -1406,11 +1409,114 @@ void enhancedDrawTemporal()
         geom::fsQuadDrawerTexturePass(0, smaller, whole, false, 0);           // no picture over time in this frame: the smaller one, stretched
 }
 
+namespace {
+OptionalEffect g_hazeFile;
+Effect* hazeEffect()
+{
+    Effect* const effect = g_hazeFile.get("shaders/openbf2_heathaze.fx", "shaders/openbf2_heathaze");
+    return effect && effectHasTechnique(effect, "OpenBF2HeatHazeDepth") ? effect : 0;                 // else the zip is older than the program
+}
+// The weapon in the hands may have a field of view of its own (as in enhancedKeepHandDepth). 0 = it has that of the world.
+IRenderView* handView()
+{
+    return g_stage.load(std::memory_order_relaxed) - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
+}
+}
+
+bool enhancedHeatHazeHasDepth()
+{
+    return g_texture && airWanted() && hazeEffect();
+}
+
+bool enhancedHeatHazeValues(Effect* effect, float aspect, float seconds)
+{
+    static geom::HazeGpu air;                  // draw thread only
+    IRenderView* const hand = handView();
+    const Mat4* const handMatrix = hand ? hand->getViewProjectionMatrixPtr() : 0;
+    if (geom::heatHazeConstants(air, handMatrix ? handMatrix->m : 0, handMatrix ? hand->getProjectionMatrixPtr()->m[5] : 0.0f) <= 0)
+        return false;
+    const float params[4] = { seconds, 0.0f, 0.0f, aspect };
+    setValue(effect, "HAZEPARAMS", params);
+    setValue(effect, "HAZEFROM", air.from);
+    setValue(effect, "HAZETO", air.to);
+    setValue(effect, "HAZEPOWER", air.power);
+    return true;
+}
+
+void enhancedDrawHeatHaze()
+{
+    geom::barrelSmokePump();
+    if (!enhancedHeatHazeHasDepth() || !geom::heatHazeActive())
+        return;
+    Effect* const effect = hazeEffect();
+    ViewValues view;
+    if (!readView(view))
+        return;
+    typedef std::chrono::steady_clock Clock;
+    static const Clock::time_point start = Clock::now();
+    const float seconds = static_cast<float>(std::fmod(std::chrono::duration<double>(Clock::now() - start).count(), 6.283185307179586 * 100.0));    // the waves of the shader repeat after 2 pi
+    if (!enhancedHeatHazeValues(effect, static_cast<float>(view.width) / static_cast<float>(view.height), seconds))
+        return;
+    const float values[4] = { view.m22, view.m32, view.params[3], 0.0f };
+
+    const EnhancedTimed timed(PassHeatHaze);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPassSource();
+    if (!isFullSize(scene, view))
+        return;
+    setValue(effect, "HAZEVIEW", values);
+    setValue(effect, "TEXLAYER0", scene);
+    setValue(effect, "TEXLAYER1", g_texture);
+    drawPass(effect, "OpenBF2HeatHazeDepth");
+    postProductionPassDone();
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+void enhancedDrawBarrelGlow(bool own)
+{
+    static OptionalEffect file;
+    static geom::BarrelGlowGpu metal;          // draw thread only
+    if (!g_texture || !glowWanted())
+        return;
+    ViewValues view;
+    if (!readView(view))
+        return;
+    IRenderView* const hand = own ? handView() : 0;
+    IRenderView* const from = hand ? hand : rendererGetRenderView();
+    const Mat4* const matrix = from->getViewProjectionMatrixPtr();
+    const float* const p = from->getProjectionMatrixPtr()->m;
+    if (!matrix || !(p[0] > 0.0f) || !(p[5] > 0.0f) || !(p[11] > 0.5f) || !geom::barrelGlowConstants(own, matrix->m, p, metal))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_barrelglow.fx", "shaders/openbf2_barrelglow");
+    if (!effect)
+        return;
+    const float values[4] = { p[10], p[14], 1.0f / p[0], 1.0f / p[5] };
+    const float strength[4] = { ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed), 0.0f, 0.0f, 0.0f };
+
+    const EnhancedTimed timed(PassHeatHaze);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPassSource();
+    if (!isFullSize(scene, view))
+        return;
+    setValue(effect, "GLOWVIEW", values);
+    setValue(effect, "GLOWPARAMS", strength);
+    setValue(effect, "GLOWMUZZLE", metal.muzzle);
+    setValue(effect, "GLOWBACK", metal.back);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2BarrelGlow");
+    postProductionPassDone();
+    if (own)
+        postProductionPictureSettle();         // the glass of the weapon is drawn into the scene target next
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
 void enhancedDrawBarrelSmoke()
 {
     static OptionalEffect file;
     static geom::BarrelSmokeGpu lines;         // draw thread only
-    geom::barrelSmokePump();
     if (!g_texture || !barrelWanted())
         return;
     ViewValues view;

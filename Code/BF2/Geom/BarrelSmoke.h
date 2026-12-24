@@ -16,10 +16,19 @@ struct BarrelSmokeGpu
     float bounds[kBarrelSmokes][4];                      // left, top, right, bottom in the picture; right < left = not used
 };
 
-/// Reads the notes of the game image and tells it if they are wanted. Once per frame, draw thread.
+/// Reads the notes of the game image and tells it if they are wanted. Hands the hot barrels to the heat haze (openbf2.gfx.enhanced.heatHazeBarrel). Once per frame, draw thread, before the haze.
 void barrelSmokePump();
 /// The lines that the current view sees. False when there is none: then no pass is drawn. worldView, handView: the view-projection matrices (row vectors) of the world and of the weapon
 /// in the hands (0 = it has none of its own). tangent: of half the field of view up, of both. Draw thread.
 bool barrelSmokeConstants(const float* worldView, const float* handView, float worldTangent, float handTangent, BarrelSmokeGpu& out);
+
+const int kBarrelGlows = 4;
+struct BarrelGlowGpu
+{
+    float muzzle[kBarrelGlows][4];           // seen from the camera: right, up, forward in metres; w = heat 0..1, 0 = not used
+    float back[kBarrelGlows][4];             // the same for the place where the glow ends
+};
+/// Metal that glows (openbf2.gfx.enhanced.barrelGlow). own = true: only the weapon in the hands, else only the others. viewProjection (row vectors) and projection of that view. False when there is none. Draw thread.
+bool barrelGlowConstants(bool own, const float* viewProjection, const float* projection, BarrelGlowGpu& out);
 
 } } }

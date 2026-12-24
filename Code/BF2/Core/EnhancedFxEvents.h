@@ -46,9 +46,9 @@ struct Ring
     static const unsigned kWheelKinds = 256;                                // the 44 effects of the original game for wheels hold 78
     const void* wheelKinds[kWheelKinds];
     unsigned wheelKindCount = 0;
-    // Muzzles of hot weapons, one slot per weapon as above: openbf2.gfx.enhanced.barrelSmoke, and free for the heat haze.
+    // Muzzles of hot weapons, one slot per weapon as above: openbf2.gfx.enhanced.barrelSmoke, and the heat haze and the glow of the metal (heatHazeBarrel, barrelGlow).
     static const unsigned kBarrels = 64;
-    struct Barrel { unsigned long long key; float pos[3]; float heat; bool ownView, overheated; };      // heat 0..1 = cool to too hot, more = locked; ownView: held by the player that looks
+    struct Barrel { unsigned long long key; float pos[3], along[3]; float heat; bool ownView, overheated; };      // heat 0..1 = cool to too hot, more = locked; ownView: held by the player that looks; along: the way the shot goes
     Barrel barrels[kBarrels];
     unsigned barrelCount = 0;
     std::atomic<int> barrelsWanted;
@@ -62,7 +62,7 @@ inline Ring& ring()
     if (!shared)
     {
         char value[48] = { 0 };
-        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING5", value, sizeof(value));
+        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING6", value, sizeof(value));
         void* p = 0;
         unsigned long owner = 0;
         if (n > 0 && n < sizeof(value) && std::sscanf(value, "%lu %p", &owner, &p) == 2 && owner == GetCurrentProcessId() && p)
@@ -71,7 +71,7 @@ inline Ring& ring()
         {
             static Ring own;
             std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
-            SetEnvironmentVariableA("BF2_ENHANCED_FXRING5", value);
+            SetEnvironmentVariableA("BF2_ENHANCED_FXRING6", value);
             shared = &own;
         }
     }
@@ -176,7 +176,7 @@ template <class F> inline void drainTracers(F f)
 // The muzzle of a hot weapon (GenericFireArm). overheated stays set until the renderer has read it. More than 64 weapons between two frames: the newest ones are left out.
 inline bool barrelsWanted() { return ring().barrelsWanted.load(std::memory_order_relaxed) != 0; }
 inline void wantBarrels(bool value) { ring().barrelsWanted.store(value ? 1 : 0, std::memory_order_relaxed); }
-inline void noteBarrel(unsigned long long key, float x, float y, float z, float heat, bool ownView, bool overheated)
+inline void noteBarrel(unsigned long long key, const float pos[3], const float along[3], float heat, bool ownView, bool overheated)
 {
     Ring& r = ring();
     while (r.lock.test_and_set(std::memory_order_acquire)) {}
@@ -186,7 +186,7 @@ inline void noteBarrel(unsigned long long key, float x, float y, float z, float 
     {
         Ring::Barrel& b = r.barrels[i];
         if (i == r.barrelCount) { ++r.barrelCount; b.key = key; b.overheated = false; }
-        b.pos[0] = x; b.pos[1] = y; b.pos[2] = z;
+        for (int k = 0; k < 3; ++k) { b.pos[k] = pos[k]; b.along[k] = along[k]; }
         b.heat = heat; b.ownView = ownView; b.overheated = b.overheated || overheated;
     }
     r.lock.clear(std::memory_order_release);

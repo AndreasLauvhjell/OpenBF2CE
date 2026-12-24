@@ -4,6 +4,9 @@
 // upright axis is a rotor, and a long vehicle without one that is faster than 30 m/s is a jet. So a helicopter whose engine is off moves no leaf, and the air comes as the rotor starts to turn.
 // OpenBF2_Wind.hlsli has the shape of the air.
 //
+// The same machines, and tanks that drive, blow out hot gas: enhancedAirFlowFrame hands it to the heat haze (openbf2.gfx.enhanced.heatHazeExhaust, HeatHazeSources.h). An engine that runs in a machine that
+// stands still gives nothing away: a tank has haze only while it drives and some seconds after.
+//
 // Draw thread only.
 #pragma once
 

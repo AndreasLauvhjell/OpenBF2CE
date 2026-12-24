@@ -1,12 +1,13 @@
 // [CHOSEN, not recovered] Local heat haze sources (branch ce/feature/dx12-enhanced). Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md. Client only.
 // Switch: openbf2.gfx.enhanced.heatHaze (default 0). Design: docs/bf2ce/dx12-enhanced.md
 //
-// CPU half of the haze: a short list of world-space haze sources (exhaust, fire, explosion, barrel) with a radius, a strength and a lifetime. Each frame
-// `heatHazeConstants` projects them with the main view into up to 8 screen-space sources the post pass shader reads (openbf2_heathaze.fx). No source = no
-// pass: the caller skips the pass and the scene copy when `heatHazeActive()` is false, so with the switch off the old path runs untouched.
+// CPU half of the haze: a list of places with hot air in the world. Each one is a piece of a cone from `from` to `to`. There are two kinds:
+//   heatHazeAddSource: lives for some seconds and rises (explosions, EffectFlashLights.cpp);
+//   heatHazeSetSource: has a key and is set again in every frame (fires, hot barrels, exhaust). A new value replaces the old one. It fades out softly when nobody sets it any more.
+// `heatHazeConstants` projects them and gives the shader (openbf2_heathaze.fx) the 8 that are the largest in the picture. No source = no pass.
 //
-// NOT HOOKED YET (needs the Ghidra check of the retail post-production step order, PostProductionFrameWork.cpp drawGasMask / renderFrame, and a source feed
-// at the effect spawn point): the two call sites are written out in the design note.
+// From tier 2020 on, without MSAA, the pass is drawn before the first person weapon and reads the depth of the scene, so walls in front hide the hot air
+// (RendDX9/EnhancedDepthEffects.cpp). Else it is drawn after everything without depth (RendDX9/PostProductionFrameWork.cpp).
 #pragma once
 
 namespace dice { namespace hfe { namespace geom {
@@ -14,11 +15,22 @@ namespace dice { namespace hfe { namespace geom {
 // World position, radius in metres, strength 0..1, lifetime in seconds (<= 0: lives one frame, re-add every frame).
 void heatHazeAddSource(float x, float y, float z, float radius, float strength, float lifetime);
 
+/// What makes the hot air: together with the key it names a source.
+enum HazeKind { HazeFire = 1, HazeBarrel = 2, HazeExhaust = 3 };
+/// from, to: places in the world; radius in metres at both ends; strength 0..1. ownView: the weapon in the hands of the player, drawn with its own field of view. Draw thread, in every frame.
+void heatHazeSetSource(HazeKind kind, unsigned long long key, const float from[3], const float to[3], float radiusFrom, float radiusTo, float strength, bool ownView);
+
 bool heatHazeActive();    // switch on and at least one live source
 
-struct HazeSourceGpu { float x, y, radius, strength; };   // screen uv 0..1, radius in screen heights, strength
-// Fills `out` (up to `maxCount`) from the live sources seen by the current main view; returns the count. Sources behind the camera or off screen are dropped.
-int heatHazeConstants(HazeSourceGpu* out, int maxCount);
+const int kHazeSources = 8;
+struct HazeGpu
+{
+    float from[kHazeSources][4];      // place in the picture (0..1), radius in heights of the picture, distance along the view (-1 = always in front)
+    float to[kHazeSources][4];
+    float power[kHazeSources][4];     // x: strength 0..1, 0 = not used; y: 0..6.28, so that two sources do not move alike
+};
+/// The sources that the current main view sees; returns the count. handView: view-projection (row vectors) of the weapon in the hands, handScale = m[5] of its projection; 0 = it has none of its own.
+int heatHazeConstants(HazeGpu& out, const float* handView, float handScale);
 
 
 // ---- Shock wave rings (openbf2.gfx.enhanced.shockwave, tier 2020 and up, big explosions only). Same file as the haze: one list, one lock, no new source file. ----
