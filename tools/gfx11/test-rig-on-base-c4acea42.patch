@@ -1,0 +1,207 @@
+diff --git a/Code/BF2/Game/Main/BF2Engine.cpp b/Code/BF2/Game/Main/BF2Engine.cpp
+index 5678ff61..4843cfbe 100644
+--- a/Code/BF2/Game/Main/BF2Engine.cpp
++++ b/Code/BF2/Game/Main/BF2Engine.cpp
+@@ -21,6 +21,8 @@ namespace { int s_soundRetailTickRemainder = 0; }
+ #include "BF2Console.h"                     // [INFERRED] path
+ #include "IFSMoviePlayer.h"                 // [INFERRED] path; the renderer plugin's movie player (checkMovie, the mainLoop movie arm)
+ #include "../../Menu/ISwiffHost.h"          // the typed front-end host and MenuEvent
++#include "../GameLogic/SpawnSystem/SpawnManager.h"   // [TEMP] selftest
++#include "../GameLogic/SpawnSystem/SpawnGroup.h"
+ #include "../../IO/Input/Input.h"           // io::IKeyboardDevice - the movie arm's escape poll
+ #include "../../Core/System.h"              // [INFERRED] path; Core/System.cpp attested (anon-ns)
+ #include "../../Core/EventManager.h"        // [INFERRED] path; Core/EventManager.cpp attested
+@@ -109,7 +111,9 @@ namespace { int s_soundRetailTickRemainder = 0; }
+ #include <map>
+ #include <cstring>                          // memcpy - updateInput's sample copy
+ #include <cstdio>                           // std::fprintf - the [FRONTIER] stop in startGame's client branch
+-#include <cstdlib>                          // std::abort   - the same stop
++#include <cstdlib>
++#include <algorithm>
++#include <vector>                          // std::abort   - the same stop
+ #if !DEDICATED
+ #include "BF2ClientSeams.h"                 // [FRONTIER] client collaborators without recovered classes
+ #include "../VideoSettings.h"                // [CHOSEN, not recovered] the display refresh rate for the frame cap
+@@ -2215,8 +2219,59 @@ static float* const s_sleepOverheadTime =                       // [INFERRED] na
+ #ifndef BF2_FRAME_MARK
+ #define BF2_FRAME_MARK(s) ((void)0)                       // [TEMP] BF2_FRAME_TRACE: client only
+ #endif
++// [TEMP] BF2_SELFTEST=1, test branch only, never merged: presses JOIN GAME, spawns, walks and turns by itself.
++#if !DEDICATED
++extern IBase* spawnManager;
++namespace {
++bool selftest() { static const bool on = std::getenv("BF2_SELFTEST") != 0; return on; }
++int s_selftestAliveTicks = 0;
++void selftestTick(bool inMenu, bool inGame)
++{
++    if (!selftest())
++        return;
++    static std::chrono::steady_clock::time_point last;
++    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
++    if (now - last < std::chrono::seconds(2))
++        return;
++    last = now;
++    ui::ISwiffHost* const host = static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"));
++    if (!inGame || !host || host->getFlag7B8() || host->getFlagEA8() || !world::playerManager)
++        return;
++    world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
++    if (!player)
++        return;
++    if (inMenu)
++    {
++        MenuEvent event;
++        event.type = 15;
++        host->pushEvent(event);
++        std::fprintf(stderr, "[selftest] join game\n");
++        return;
++    }
++    if (player->getIsAlive() || !spawnManager || !gameLogic)
++        return;
++    const std::map<int, ISpawnGroup*>& groups = static_cast<SpawnManager*>(spawnManager)->getSpawnGroups();
++    static unsigned s_try = 0;
++    std::vector<int> mine;
++    for (std::map<int, ISpawnGroup*>::const_iterator it = groups.begin(); it != groups.end(); ++it)
++        if (it->second && it->second->getTeam() == player->getTeam())
++            mine.push_back(it->first);
++    if (mine.empty())
++        return;
++    const int group = mine[(s_try++ / 4) % mine.size()];
++    hudManager->setDone(true);
++    gameLogic->selectKitAndUnlockLevel(player, 3, 0);
++    gameLogic->selectSpawnGroup(player, group);
++    std::fprintf(stderr, "[selftest] spawn team %d group %d\n", player->getTeam(), group);
++}
++}
++#endif
++
+ bool BF2Engine::mainLoop()
+ {
++#if !DEDICATED
++    selftestTick(menuLogic != 0, game != 0);   // [TEMP] test rig
++#endif
+     // Runs one frame per call. A pending quit returns false before any frame work.
+     if (quitNextFrameFlag)
+         return false;
+@@ -2355,6 +2410,36 @@ bool BF2Engine::mainLoop()
+             cap = refresh;
+         lockFPS = cap;
+     }
++    {   // [TEMP dx fps] BF2_DX_FRAMELOG: average fps and 1% low every 600 frames, the same for every renderer. RETIRE-WHEN the DX frame rate work is done.
++        static const bool log = std::getenv("BF2_DX_FRAMELOG") != nullptr;
++        if (log && !isDedicated()) {
++            static LARGE_INTEGER last = {}, hz = {};
++            static std::vector<double> times;
++            LARGE_INTEGER now;
++            QueryPerformanceCounter(&now);
++            if (!hz.QuadPart) QueryPerformanceFrequency(&hz);
++            if (last.QuadPart) times.push_back(double(now.QuadPart - last.QuadPart) * 1000.0 / double(hz.QuadPart));
++            last = now;
++            if (times.size() >= 600) {
++                double sum = 0;
++                for (double t : times) sum += t;
++                std::vector<double> sorted(times);
++                std::sort(sorted.begin(), sorted.end());
++                const double p99 = sorted[sorted.size() * 99 / 100];
++                std::fprintf(stderr, "[TEMP dx fps] %zu frames: avg %.1f fps (%.2f ms), 1%% low %.1f fps (%.2f ms)\n", times.size(),
++                             1000.0 * times.size() / sum, sum / times.size(), 1000.0 / p99, p99);
++                times.clear();
++            }
++        }
++    }
++    // [TEMP dx fps] BF2_DX_LOCKFPS=<n> sets the client cap for the DX11/DX12 selftest runs only (no file, no profile).
++    // RETIRE-WHEN the DX frame rate work is done.
++    if (!isDedicated())
++    {
++        static const int forced = std::getenv("BF2_DX_LOCKFPS") ? std::atoi(std::getenv("BF2_DX_LOCKFPS")) : -1;
++        if (forced >= 0)
++            lockFPS = forced;
++    }
+     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
+     int   ticks       = tickCalculator->compute(g_system->getExactTime());
+     int   renderTicks = ticks;                                      // var_170 - input/render count
+@@ -3025,6 +3110,18 @@ void BF2Engine::updateInput(int renderTicks, float renderDt)
+             io::PlayerInput sample;
+             std::memcpy(&sample, manager->getNewPlayerInputSample(), sizeof(io::PlayerInput));   // vslot +0x34; [CHOSEN]
+                                                                                 //   the 280-byte raw copy of the binary
++#if !DEDICATED
++            if (selftest())                                                     // [TEMP] walk and turn
++            {
++                world::IPlayer* const me = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
++                if (me && me->getIsAlive() && !std::getenv("BF2_SELFTEST_CAM"))
++                {
++                    const int phase = (s_selftestAliveTicks++ / 120) % 8;
++                    sample.inputs[io::PIThrottle] = phase < 5 ? 1.0f : 0.0f;
++                    sample.inputs[io::PIMouseLookX] = phase == 5 || phase == 2 ? 0.25f : 0.0f;
++                }
++            }
++#endif
+             demo->addPlayerInput(sample);                                       // > Demo::addPlayerInput
+             if (game)
+                 game->addPlayerInput(sample);                                   // IGame +0x68
+diff --git a/Code/BF2/Game/Main/BF2Render.cpp b/Code/BF2/Game/Main/BF2Render.cpp
+index 362308ec..a6ae3a2c 100644
+--- a/Code/BF2/Game/Main/BF2Render.cpp
++++ b/Code/BF2/Game/Main/BF2Render.cpp
+@@ -41,6 +41,8 @@
+ #include <cassert>
+ #include <cstdio>
+ #include <cstdlib>
++#include <cmath>     // [TEMP] selftest camera
++#include <cstring>
+ #include <sstream>
+ #include <string>
+ #if defined(_WIN32)
+@@ -343,6 +345,33 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
+                                ->getTransformation(static_cast<float>(frameTime)));
+             const float fov = player->getFov();                          // +0x8C
+             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
++            // [TEMP] BF2_SELFTEST_CAM=<height>, test branch only: a fixed camera above the spawn point that looks at the map centre.
++            static const char* const testCamera = std::getenv("BF2_SELFTEST_CAM");
++            if (testCamera && player->getIsAlive())
++            {
++                static float fixed[16];
++                static bool ready = false;
++                if (!ready)
++                {
++                    ready = true;
++                    const float* const from = reinterpret_cast<float*>(&transform);
++                    float px = from[12], py = from[13] + static_cast<float>(std::atof(testCamera)), pz = from[14], tx = 0, ty = 60.0f, tz = 0;
++                    if (std::sscanf(testCamera, "%f,%f,%f,%f,%f,%f", &px, &py, &pz, &tx, &ty, &tz) < 6)     // or x,y,z and the point to look at
++                    {   // a height only: above the spawn point (a sscanf of one number must not move x)
++                        px = from[12]; py = from[13] + static_cast<float>(std::atof(testCamera)); pz = from[14]; tx = 0; ty = 60.0f; tz = 0;
++                    }
++                    float fx = tx - px, fy = ty - py, fz = tz - pz;
++                    const float fl = std::sqrt(fx * fx + fy * fy + fz * fz);
++                    fx /= fl; fy /= fl; fz /= fl;
++                    const float rl = std::sqrt(fx * fx + fz * fz);
++                    const float rx = fz / rl, rz = -fx / rl;                // up (0,1,0) x forward
++                    const float ux = fy * rz, uy = fz * rx - fx * rz, uz = -fy * rx;
++                    const float all[16] = { rx, 0, rz, 0, ux, uy, uz, 0, fx, fy, fz, 0, px, py, pz, 1 };
++                    std::memcpy(fixed, all, sizeof(fixed));
++                    std::fprintf(stderr, "[selftest] camera at %.1f %.1f %.1f\n", px, py, pz);
++                }
++                std::memcpy(reinterpret_cast<float*>(&transform), fixed, sizeof(fixed));
++            }
+             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
+         }
+     }
+diff --git a/Code/BF2/IO/File/Win32FileSystem.cpp b/Code/BF2/IO/File/Win32FileSystem.cpp
+index def4f5f8..ff3683cf 100644
+--- a/Code/BF2/IO/File/Win32FileSystem.cpp
++++ b/Code/BF2/IO/File/Win32FileSystem.cpp
+@@ -128,6 +128,15 @@ const std::wstring& applicationDataDirectory(bool diagnose)
+     static std::wstring documents;
+     if (documents.empty())
+     {
++        // [CHOSEN, not recovered] BF2_TEST_HOME: an own folder in place of Documents\Battlefield 2, so a
++        // self test never reads or writes the player's profiles. Unset or too long = as retail.
++        wchar_t testHome[MAX_PATH];
++        const DWORD testLength = GetEnvironmentVariableW(L"BF2_TEST_HOME", testHome, MAX_PATH);
++        if (testLength > 0 && testLength < MAX_PATH)
++        {
++            documents = testHome;
++            return documents;
++        }
+         wchar_t buffer[MAX_PATH];
+         buffer[0] = 0;
+         if (FAILED(SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, buffer)))

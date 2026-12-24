@@ -9,21 +9,30 @@
 // is a quarter of the logical processors (LinkAhead.h, shaderThreads).
 //
 // Division of work:
-// - The calling thread reads the effect files and runs the preprocessor, because the include handler, the file manager and
-//   the MetaFx objects of the engine belong to it. It also writes the .cfx files.
-// - The threads get a finished text and only do bf2fx::build with a backend of their own: parse, D3DCompile, write. Two
-//   threads never compile the same shader (compileSm5). They also link the pixel shaders the way earlier games drew them.
+// - The calling thread reads the effect files, because the file manager and the MetaFx objects of the engine belong to it.
+//   It also writes the .cfx files.
+// - The threads run the preprocessor and bf2fx::build with a backend of their own: parse, D3DCompile, write. Two threads
+//   never compile the same shader (compileSm5). They also link the pixel shaders the way earlier games drew them.
+// - Include files are read once, through the include handler of the engine, which belongs to the calling thread too. An
+//   effect that needs a file nobody has read yet goes back to the calling thread, which runs the preprocessor itself.
 // - The text is made as Platform/Gfx11/d9/D9EffectCompile.inc makes it, and the store is addressed by a hash of the text. If
 //   the two ever differ, the entries made here are not found and the loop compiles as before: slower, never wrong.
 // - A text that does not build is dropped without a word. The loop meets the same fault and reports it.
 //
-// Nothing runs on after finish(): a level change, a device reset or the end of the game never meets a thread of this file.
+// Nothing of this runs on after finish(): a level change, a device reset or the end of the game never meets a thread of it.
+//
+// BF2_SHADER_FIRST=1: the level load builds only the effects that a game on this computer has asked for (used.txt in the
+// shader store, about a quarter of all). The other effects are built while the game runs, by BF2_SHADER_LATER threads of idle
+// priority. Those threads have the whole text of an effect and touch nothing of the engine; their shaders go to the store and
+// no .cfx file is written. An effect that is needed before its turn is built on demand, as without a warm-up. rest.txt in the
+// store names the ones that are done, so a later level load passes over them.
 #ifndef BF2_RENDDX9_RA_SHADERPRECOMPILE_H
 #define BF2_RENDDX9_RA_SHADERPRECOMPILE_H
 
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include <cstddef>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -40,13 +49,15 @@ public:
     /// 0 also when the layer does not render or has no shader store.
     static unsigned int threadCount();
 
-    /// Starts the threads. `include` is the include handler of the engine; it is only called inside add().
+    /// Starts the threads. `include` is the include handler of the engine; it is only called on the calling thread.
     ShaderPrecompile(unsigned int threads, ID3DXInclude* include, const Writer& writer);
     /// Waits until every text is built.
     ~ShaderPrecompile();
 
-    /// Preprocesses one effect on the calling thread and hands the text to the threads. `path` is its .cfx file, empty for none.
-    void add(const char* source, std::size_t size, const D3DXMACRO* macros, const std::string& path);
+    /// Hands one effect to the threads (source and macros are copied). `path` is its .cfx file, empty for none. With a `rest`
+    /// number (restId) only the text is made here; restStart() then builds it while the game runs.
+    void add(const char* source, std::size_t size, const D3DXMACRO* macros, const std::string& path,
+             unsigned long long rest = 0);
     /// Waits until every text is built and written, and ends the threads. The window keeps answering.
     void finish();
 
@@ -59,6 +70,20 @@ public:
     /// store, one name per line). remember() adds one.
     static std::vector<std::string> remembered();
     static void remember(const std::string& name);
+
+    /// BF2_SHADER_FIRST (see above). Off without shader threads, without BF2_SHADER_LATER threads and in a 32-bit game.
+    static bool firstOnly();
+    /// The effects a game on this computer has asked for (used.txt). noteUsed() adds one; the names need one form.
+    static std::set<std::string> used();
+    static void noteUsed(const std::string& name);
+    /// The number of an effect that is left for later: its .cfx path and the content number of the shader files. Never 0.
+    static unsigned long long restId(const std::string& path, unsigned long long content);
+    /// True when an earlier game or level has built it.
+    static bool restDone(unsigned long long id);
+    /// After finish(): starts the threads for the effects left for later. Returns their number.
+    unsigned int restStart();
+    /// Drops what waits; the threads end after the effect they work on. Does not wait for them.
+    static void restStop();
 
 private:
     ShaderPrecompile(const ShaderPrecompile&);
