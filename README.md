@@ -39,8 +39,8 @@ Work in progress. State on 2026-12-23:
 - `groundTiling`: ground without a pattern that repeats. Fields, wheel tracks and paving stay as they are.
 - `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
 - `lampDirection`: lamps light forward in a wide cone and not the wall behind them.
-- `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not tested yet).
-- `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not built yet).
+- `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not built yet).
+- `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).
 - `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not built yet).
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
