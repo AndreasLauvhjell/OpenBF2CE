@@ -180,13 +180,17 @@ void duskOfLevel(float height, float& dim, float& blue)
     dim = 1.0f + (std::pow((std::min)((std::max)(brightness(open) / 0.9f, 0.4f), 1.0f), 2.2f) - 1.0f) * low;
     blue = 1.0f + ((std::min)((std::max)(open.z / (1.08f * std::sqrt(open.x * open.y)), 1.0f), 1.4f) - 1.0f) * low;
 }
+// [CHOSEN] The last hour before sunset (Kubra Dam, sun 13 degrees up): flat ground gets little of the sun, so with that ground made white the slopes that face the sun were white too and the shade was green.
+// Eyes keep that gold. 1 = the sun is lower than 13 degrees, 0 = higher than 17.
+float goldOfLevel(float height) { return (std::min)((std::max)((0.30f - height) / 0.07f, 0.0f), 1.0f); }
 void whiteBalance(const float* v, float height, float gain[3])
 {
     const Vec3 open = { v[0] * height + v[3], v[1] * height + v[4], v[2] * height + v[5] };
     const float warm = (std::min)((std::max)((open.x / open.z - 1.0f) / 0.29f, 0.0f), 1.0f);              // 0 = grey weather, 1 = a clear day
     float dim, blue;
     duskOfLevel(height, dim, blue);
-    const Vec3 want = { (1.0f + 0.02f * warm) / std::sqrt(blue), 1.0f, (1.0f - 0.07f * warm) * (1.0f + (yellowOfLevel(height) - 1.0f) * warm) * blue };
+    const float gold = goldOfLevel(height) * warm;
+    const Vec3 want = { (1.0f + 0.02f * warm + 0.08f * gold) / std::sqrt(blue), 1.0f, (1.0f - 0.07f * warm) * (1.0f + (yellowOfLevel(height) - 1.0f) * warm) * (1.0f - 0.13f * gold) * blue };
     const float level = brightness(open) / brightness(want);
     gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
 }
