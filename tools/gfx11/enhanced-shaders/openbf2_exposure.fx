@@ -254,10 +254,15 @@ float4 applyPS(VS_OUT i) : COLOR
 	{
 		float room = 1.0 - knee, least = min(c.r, min(c.g, c.b));
 		float bent = knee + room * (1.0 - exp((knee - peak) / room));
+		// The colour of a fire: red is full first, and with an even bend it pulled green and blue down with it, so the whole flame was one flat salmon pink. There each channel bends for itself, as in the original
+		// game and on film: the hot middle goes to yellow. Only for a strong orange or red that is much brighter than the picture can show. The evening sky and sand in the low sun have too little colour for it.
+		float3 each = c < knee ? c : knee + room * (1.0 - exp((knee - c) / room));
+		float fire = c.r < peak ? 0.0 : 0.75 * smoothstep(1.2, 1.8, peak) * smoothstep(0.5, 0.8, (c.r - c.b) / peak);
 		c *= bent / peak;
 		// A strong colour turns white later: a flame is several pictures one on the other, and its middle was a flat white area (Sharqi Peninsula, 2026-12-24).
 		float plain = 1.0 - 0.6 * (peak - least) / peak;
 		c = lerp(c, float3(bent, bent, bent), saturate((peak - 1.0) * 0.35 * plain));
+		c = lerp(c, each, fire);
 	}
 	return float4(saturate(c), 1.0);
 }
