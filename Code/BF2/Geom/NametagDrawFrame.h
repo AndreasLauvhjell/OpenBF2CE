@@ -50,6 +50,7 @@ struct NtDrawFrame
     float colors[3][5 * 4];
     float transformations[3][64 * 4];
     float alpha[3][64];
+    bool  namesShown[3];        // false: every slot of this renderer is parked, so its name draw is all clipped
     unsigned long long     textEnd;      // the text jobs up to this number belong to this frame
     std::vector<NtDrawItem> items;
     std::vector<int>       seatKits;
@@ -73,6 +74,10 @@ struct NtTextJob
 void ntBuildDrawFrame(NtDrawFrame& frame);
 /// The frame the nametag draw reads. Set by NametagManager::draw.
 extern const NtDrawFrame* g_ntDrawFrame;
+/// The viewport the tags are drawn with (IRenderView::getViewport), read by the draw thread: a drawing context may play the tags while the view already belongs to the next frame.
+extern float g_ntViewport[4];
+/// Waits until no drawing context plays the tags (BF2_DX_CTXLISTS bit 0x800). Set by the renderer; 0 = tags are always drawn on the draw thread.
+extern void (*g_ntContextWait)();
 /// Runs the queued text jobs up to number `end`; draw thread.
 void ntRunTextJobs(unsigned long long end);
 /// The number of the newest queued text job.

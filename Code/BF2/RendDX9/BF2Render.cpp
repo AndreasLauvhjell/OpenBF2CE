@@ -59,6 +59,8 @@
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
 #include "../Geom/ObjectDrawer.h"
 #include "../Geom/NametagManager.h"
+#include "../Geom/NametagDrawFrame.h"    // g_ntContextWait
+#include "../Platform/Gfx11/Switch.h"     // active
 #include "../Geom/StaticMesh.h"                  // staticMeshPrepareJobPass
 #include "../Geom/StaticMeshRenderer.h"          // the frame's culled-material reset
 #include "../Geom/DecalSystem/DecalManager.h"    // typed update / render-path draw
@@ -2630,6 +2632,26 @@ static bool terrainCtx(unsigned bit)
     static const unsigned m = [] { const char* e = std::getenv("BF2_DX_CTXTERRAIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 3u; }();   // both again with the terrain setup list + kept constant slots (the black far terrain, 2026-12-23); BF2_DX_CTXTERRAIN=1/2 selects one
     return (m & bit) != 0;
 }
+// [CHOSEN, not recovered] BF2_DX_CTXLISTS bit 0x400: the HUD plays on a context (slot 15); bit 0x800 with it: the nametags and the visible sun flare, which come right before the HUD, play in the same
+// context. They cost the draw thread no context start of their own.
+static bool hudOnContext(bool withTags)
+{
+    static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); const char* fx = std::getenv("BF2_DX_CTXEFFECT");
+                                      return e && fx && fx[0] == '1' ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();   // the HUD context needs its own effect state
+    return (mask & 0x400u) != 0 && (!withTags || (mask & 0x800u) != 0);
+}
+static bool g_flareOnHudContext = false;    // draw thread: the last HUD list drew the sun flare, so its context may still use the SkyDome effect
+static void nametagContextWait() { playListWait(15); }
+// Draw thread, before it (or the sky list) uses the SkyDome effect: the sky list of this frame and the HUD context of the last one use the same effect object.
+static void skyEffectWait()
+{
+    playListWait(6);
+    if (g_flareOnHudContext)
+    {
+        playListWait(15);
+        g_flareOnHudContext = false;
+    }
+}
 static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
 {
     static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();
@@ -3079,12 +3101,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     // The SkyDome's RenderPathListener subobject (retail +0x04), slot +0x0C.
                     RenderPathListener* const skyListener =
                         static_cast<geom::SkyDome*>(geom::g_SkyDome);
+                    skyEffectWait();
                     if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasSky)
                         playWorldList(g_drawFrame->lists->sky[0], 6, 0x8);             // openbf2.mt.skyList
                     else
                         skyListener->onRenderPathNotification(0);
                     if (sw(1715))
-                        { playListWait(6); skyDome()->drawFlare(0); }   // the sky list (slot 6) uses the same effect: the flare waits for it
+                        { skyEffectWait(); skyDome()->drawFlare(0); }   // the sky list (slot 6) uses the same effect: the flare waits for it
                 }
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
@@ -3152,7 +3175,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                { playListWait(6); skyDome()->drawFlare(1); }
+                { skyEffectWait(); skyDome()->drawFlare(1); }
             }
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
@@ -3225,19 +3248,50 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 }
                 ::dice::hfe::mt::setDrawPhase(2);
             }
+            static DrawList s_hudContext;           // what slot 15 plays: the nametags and the flare (bit 0x800), then the HUD
+            const bool tagsOnHud = g_drawHudList >= 0 && sw(1713) && m_hudManager && hudOnContext(true)
+                && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3 && ::bf2gfx11::active();
+            if (tagsOnHud)
+            {
+                skyEffectWait();                    // the context draws the flare
+                playListWait(15);
+                s_hudContext.clear();
+            }
             if (sw(1704))
             {
                 void* nametags = classManager
                     ? classManager->getSingleton(renddx9abi::HostString("NametagManager")) : 0;
                 if (nametags)
-                    static_cast<geom::NametagManager*>(nametags)->draw();
+                {
+                    static const bool waitSet = (geom::g_ntContextWait = &nametagContextWait, true);
+                    (void)waitSet;
+                    geom::NametagManager* const tags = static_cast<geom::NametagManager*>(nametags);
+                    if (!tagsOnHud)
+                        tags->draw();
+                    else if (tags->prepareContextDraw())
+                    {
+                        struct TagCall { geom::NametagManager* tags; static void run(const void* p) { static_cast<const TagCall*>(p)->tags->drawOnContext(); } };
+                        const TagCall call = { tags };
+                        drawListAdd(s_hudContext, call);
+                    }
+                }
             }
 
             // PE 0x100307EA..0x10030806: sky pass 2 follows the nametags. The shipped call does
             // not null-test the SkyDome global; this function guards it like its other sky calls.
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                { playListWait(6); skyDome()->drawFlare(2); }
+                if (tagsOnHud)
+                {
+                    const DrawListRecorder record(s_hudContext);
+                    skyDome()->drawFlare(2);        // reads the query and the view here; its calls go to the list
+                    g_flareOnHudContext = true;
+                }
+                else
+                {
+                    skyEffectWait();
+                    skyDome()->drawFlare(2);
+                }
             }
 
             {
@@ -3253,12 +3307,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 {
                     // [CHOSEN, not recovered] Q3 (BF2_DX_CTXLISTS bit 0x400, drawContexts 3): the recorded HUD list is translated on a context (slot 15) while this thread goes on
                     // with the overlay texture, the present and the next frame work. The place in the order of commands is the one of this call.
-                    static const bool onContext = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); const char* fx = std::getenv("BF2_DX_CTXEFFECT"); return e && (std::strtoul(e, 0, 16) & 0x400u) != 0 && fx && fx[0] == '1'; }();   // the HUD context needs its own effect instance
-                    if (onContext)
+                    if (hudOnContext(false))
                     {
-                        static DrawList s_hudContext;
-                        playListWait(15);
-                        s_hudContext.clear();
+                        if (!tagsOnHud)
+                        {
+                            playListWait(15);
+                            s_hudContext.clear();
+                        }
                         struct HudCall { int list; static void run(const void* p) { geom::quadDrawerPlayDeferredOnContext(static_cast<const HudCall*>(p)->list); } };
                         const HudCall call = { g_drawHudList };
                         drawListAdd(s_hudContext, call);

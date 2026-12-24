@@ -298,6 +298,14 @@ public:
     NametagManager();
     ~NametagManager();
 
+    /// Draw thread: does everything of draw() but the draws, which drawOnContext then makes on the thread that plays the list. False: nothing to draw.
+    bool prepareContextDraw();
+    /// Any one thread, after prepareContextDraw.
+    void drawOnContext();
+private:
+    const struct NtDrawFrame* beginDraw();
+public:
+
     // IBase, primary +0x00..+0x0C
     virtual void  addRef();                                            // +0x00
     virtual int   getRef();                                            // +0x04
