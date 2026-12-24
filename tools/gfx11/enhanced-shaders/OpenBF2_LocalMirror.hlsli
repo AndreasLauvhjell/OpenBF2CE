@@ -47,9 +47,9 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing, out float metres)
 {
 	// Where does the ray meet the wall? The picture knows the distance of the wall from its middle, for each direction. Start with the far one and correct twice.
-	// The rougher the surface, the more blurred is the picture that the distances come from. Glass takes the sharp ones. With them the place that is found jumps at the edge of each leaf and post, and rough roads and sheet steel got torn, feathered edges.
+	// The rougher the surface, the more blurred is the picture that the distances come from. Glass takes the sharp ones. With them the place that is found jumps at the edge of each leaf and post, and roads, floors and sheet steel got torn, feathered edges: so from a roughness of 0.33 on they are as blurred as they get.
 	// The fourth read is the wall at the end. One read in a loop, not four of them: this file is in every shader, and the compiler takes long for each copy.
-	float coarse = clamp(floor(1.0 + 1.7 * level), 1.0, 4.0);
+	float coarse = clamp(floor(1.0 + 3.0 * level), 1.0, 4.0);
 	float3 to = dir;
 	float wall = 0.0;
 	metres = 0.0;
@@ -120,7 +120,7 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		float thing, metres;
 		float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing, metres);
 		sure += part * one.a;
-		part *= one.a;
+		part *= max(one.a, saturate(2.0 * level - 1.0));      // a dull surface sees a wide part of the room: how sure ONE point is must not draw an edge there
 		sum += part;
 		// A ray that goes up only a little and meets something far away: a texel of the picture is 2 degrees high, so it holds the sea or the ground below the horizon too. Far water got dark teeth from that, one for each texel.
 		things += thing * part * (dir.y > 0.0 ? max(smoothstep(0.02, 0.07, dir.y), saturate(2.0 - metres / 60.0)) : 1.0);
@@ -132,6 +132,6 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 	obf2LocalThing = things / sum;
 	obf2LocalKnown = known;
 	// A dull surface (a floor) keeps the blurred picture where no point is sure: the open sky in its place drew pale streaks along the edge of a hangar opening.
-	return float4(seen / sum, known * max(saturate(3.0 * sure / all), saturate(level - 1.0)));
+	return float4(seen / sum, known * max(saturate(3.0 * sure / all), saturate(2.0 * level - 1.0)));
 }
 #endif
