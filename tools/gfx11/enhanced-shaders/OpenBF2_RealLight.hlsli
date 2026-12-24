@@ -118,7 +118,7 @@ float obf2BumpGain(float stock, float light, float flatLight, float turned)
 	float3 shown = obf2FilmTone(float3(light, flatLight, 1.0));
 	float ours = log(max(shown.x, 1e-3) / max(shown.y, 1e-3));
 	float theirs = clamp(log(max(stock, 1e-3) / max(obf2FlatStock, 1e-3)), -1.2, 0.8);
-	theirs = lerp(theirs, abs(theirs) * ours / (abs(ours) + 0.03), turned);
+	theirs = lerp(theirs, abs(theirs) * ours / (abs(ours) + 0.01), 0.9 * turned);      // 0.01: with 0.03 sandbags, shutters and bricks in shade had 55 to 80 % of the relief of the original game (measured in ten pictures)
 	float weaker = saturate(2.0 * (abs(theirs) - abs(ours)) / max(abs(theirs), 1e-3));
 	return exp(OBF2_REAL_BUMPS * weaker * (theirs - ours));
 }

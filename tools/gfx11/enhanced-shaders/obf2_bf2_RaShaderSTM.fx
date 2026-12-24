@@ -354,7 +354,12 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #endif
 	if (OBF2ParallaxParams.x <= 0.0 && OBF2CloseDetail.x <= 0.0) return;
 	float2 shift = float2(0.0, 0.0);
-	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, -1.0, eye);
+#if _NDETAIL_ || _PARALLAXDETAIL_
+	bool obf2AtEnd = OBF2_RoundEndHere(uv.x) > 0.5;      // the flat end of a sandbag wall (switch roundEnds)
+#else
+	const bool obf2AtEnd = false;
+#endif
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5 && !obf2AtEnd) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, -1.0, eye);
 #if _PARALLAXDETAIL_
 	else if (OBF2ParallaxParams.x > 0.0) shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
 #endif
@@ -876,7 +881,7 @@ obf2WallColour(VS_OUT indata)
 		FinalColor.rgb *= OBF2_CloseTone(obf2Rough);
 	#endif
 	#if (_NDETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
-		scalar obf2Round = OBF2_RoundEnd(indata.Interpolated[__TEXDETAIL_INTER].x, obf2Bump);      // switch roundEnds
+		scalar obf2Round = OBF2_RoundEnd(indata.Interpolated[__TEXDETAIL_INTER].x, normLightVec, obf2Bump);      // switch roundEnds
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata) * obf2Round;
 	#else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);
