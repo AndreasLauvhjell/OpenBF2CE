@@ -456,7 +456,9 @@ public:
     Device& active() { return (t_context_ && t_context_->owner_ == this) ? *t_context_ : *this; }
     static void bindContext(Device* context);   // this thread records into `context` (null: back to the main device)
     Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
-    void beginChildFrame(bool ordered = false);                     // owner thread: the context starts from a copy of the owner's state and targets
+    void placeContext(uint32_t slot);   // owner thread: the place of a context that was opened with placeLater is here (after what the owner has recorded so far)
+    void placeAllContexts();            // owner thread: the same for every such context that has no place yet (a join, Present or Reset came first)
+    void beginChildFrame(bool ordered = false, bool placeLater = false);                     // owner thread: the context starts from a copy of the owner's state and targets
     void endChildFrame();                       // worker thread: the recording becomes a job waiting for joinChildren
     void contextPiece();                        // worker thread (ordered contexts, BF2_DX_CTXCHUNK): the draws so far become a job in the reserved place; a new place follows it
     // Owner thread, never under a device lock: waits for every active context (slot order = the order of the engine's play sites) and queues their jobs
@@ -631,7 +633,10 @@ private:
     uint64_t epoch_ = 0;   // context: the epoch number of its open (set on the owner thread)
     std::vector<std::weak_ptr<Image>> images_;   // owner, under the shared lock: every image that was made (BF2_DX_DROPCOPY, BF2_DX_MEMLOG; else empty)
     size_t imageCursor_ = 0;
-    Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
+    Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_ (or in unplaced_)
+    // Owner (queueMutex_): the jobs of a context that was opened ahead of its place in the frame (contextOpen placeLater), in order. placeContext puts them into queue_; until then they are
+    // not counted in pendingJobs_.
+    struct Unplaced { bool waiting = false; std::vector<std::unique_ptr<Job>> jobs; } unplaced_[16];
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
     uint64_t presentsEnqueued_ = 0;             // owner: presents handed to the queue so far (the frame number of the next job, BF2_DX12_CTXRECORD)

@@ -1035,7 +1035,12 @@ Effect::Side* Effect::side() const
 // the end of the list (a technique pointer must not outlive an effect rebuild).
 void effectContextStateEnter()
 {
-    static const bool on = std::getenv("BF2_DX_CTXEFFECTSIDE") && std::getenv("BF2_DX_CTXEFFECTSIDE")[0] == '1';   // off: the retail fields on every thread
+    // Off: the retail fields on every thread. BF2_DX_CTXTERRPAR plays two lists of one effect at the same time and cannot work without it.
+    static const bool on = [] {
+        const char* const side = std::getenv("BF2_DX_CTXEFFECTSIDE");
+        const char* const terrain = std::getenv("BF2_DX_CTXTERRPAR");
+        return side ? side[0] == '1' : terrain && (terrain[0] == '1' || terrain[0] == '2');
+    }();
     if (!on)
         return;
     sideTable().clear();   // a state left from an earlier list may name a technique of an effect that was rebuilt since

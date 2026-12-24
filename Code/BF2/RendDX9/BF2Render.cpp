@@ -2912,6 +2912,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             const bool worldBeside = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside;
             waitList(worldBeside ? 2 : 3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
+            bool terrainAhead = false;
             if (terrainLists)
             {
                 g_drawFrame->lists->terrainSetup.play();   // [CHOSEN, not recovered] the setup on the owner: the contexts copy the owner's effect values at open
@@ -2937,6 +2938,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     }
                 }
                 if (terrainCtx(1u)) playList(terrainLists[0], 1, true); else terrainLists[0].play();
+                // [CHOSEN, not recovered] BF2_DX_CTXTERRPAR=2 with BF2_DX_CTXEFFECT=1 (off by default): the second terrain list records now too, beside the first one and the world pass; section 07
+                // gives it its place in the frame. Its values and caches do not depend on the first list (recordWorldPasses), and only the first list locks the dynamic index buffer.
+                static const bool ahead = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '2' && b && b[0] == '1'; }();
+                terrainAhead = ahead && terrainCtx(2u) && playListAhead(terrainLists[1], 2);
             }     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
             else if (sw(1701) && terrain)
             {
@@ -3033,7 +3038,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             stageMark("07 pre-detail terrain, roads");   // [TEMP] BF2_STAGETIMES
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
-            if (terrainLists)
+            if (terrainAhead)
+                playListPlace(2);
+            else if (terrainLists)
             {
                 static const bool terrainParallel = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '1' && b && b[0] == '1'; }();
                 // BF2_DX_CTXTERRPAR=1 with BF2_DX_CTXEFFECT=1 (off by default): no wait. The effect state is per context then. The calls of both lists were recorded one after the other by one thread (the engine's

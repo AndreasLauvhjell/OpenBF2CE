@@ -31,7 +31,10 @@ IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner);
 // already: then the caller plays the list on its own thread, as before. sealOwner: a list that plays in the middle of the owner's draws (the world pass) -
 // the layer sends what the owner has recorded so far to the submit thread first, so the context comes after it (this joins the contexts that are still open).
 // ordered (openbf2.mt.drawContexts 3): the context reserves its place in the owner's job queue when it opens, so the seal does not wait for the contexts that are still recording; the submit thread waits at that place until the recording ends.
-void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool ordered = false);
+// placeLater (ordered only): the recording starts now, but its place in the frame is where the owner is when it calls contextPlace. Until then the owner goes on recording what comes before it.
+void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool ordered = false, bool placeLater = false);
+// Owner thread: gives the context of `slot` its place, behind everything the owner has recorded so far. Nothing to do when it has one. A join, Present or Reset gives it one too.
+void contextPlace(IDirect3DDevice9* owner, unsigned slot);
 // Worker thread: records into the context until contextClose; `effectStateManager` is the engine StateManager made for the context (effects use it
 // instead of the one they were created with). Close ends the recording (it becomes a job for the owner).
 // sharedManager: the engine's shared StateManager. Only an effect that has exactly that one installed uses the context's own; a private manager (RaShader::build, raDirectBindings) stays. null = every manager is replaced (old rule).

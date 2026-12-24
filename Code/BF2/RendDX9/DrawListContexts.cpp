@@ -205,6 +205,19 @@ void run(Worker* w)
 
 } // namespace
 
+// The hand-over of a list to the worker of `slot`: opens the context and wakes the worker. False: the layer refused.
+static bool handOver(const DrawList& list, unsigned slot, bool world, bool placeLater);
+
+bool playListAhead(const DrawList& list, unsigned slot)
+{
+    return playListSlotIdle(slot) && handOver(list, slot, true, true);
+}
+
+void playListPlace(unsigned slot)
+{
+    if (g_rendererBase && ::bf2gfx11::active()) ::bf2gfx11::contextPlace(static_cast<RendDX9Base*>(g_rendererBase)->device, slot);
+}
+
 void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
 {
     namespace mt = ::dice::hfe::mt;
@@ -229,14 +242,19 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
         return;
     }
     playListWait(slot);   // hardening: a list is never handed to a worker that is still busy (its hand-over would be lost and the context never closed)
+    if (!handOver(list, slot, world, false)) list.play();   // the layer refused (the owner has recorded commands already): same as before
+}
+
+static bool handOver(const DrawList& list, unsigned slot, bool world, bool placeLater)
+{
+    namespace mt = ::dice::hfe::mt;
     const auto openStart = std::chrono::steady_clock::now();
     IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
-    void* const context = ::bf2gfx11::contextOpen(device, slot, world, mt::value(mt::DrawContexts) >= 3);
+    void* const context = ::bf2gfx11::contextOpen(device, slot, world, mt::value(mt::DrawContexts) >= 3, placeLater);
     if (!context)
     {
         if (ctxLog()) { ++g_owner.calls; ++g_owner.refused; g_owner.openMs += msSince(openStart); }
-        list.play();                    // the layer refused (the owner has recorded commands already): same as before
-        return;
+        return false;
     }
     Worker*& slotWorker = g_worker[slot];
     if (!slotWorker)
@@ -258,6 +276,7 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
     }
     w.posted.notify();
     if (ctxLog()) { ++g_owner.calls; ++g_owner.opened; g_owner.openMs += msSince(openStart); }
+    return true;
 }
 
 void playListWait(unsigned slot)
@@ -348,6 +367,8 @@ namespace hfe {
 namespace dx9rend {
 
 void playList(const DrawList& list, unsigned, bool, unsigned) { list.play(); }
+bool playListAhead(const DrawList&, unsigned) { return false; }
+void playListPlace(unsigned) {}
 void playListWait(unsigned) {}
 bool playListSlotIdle(unsigned) { return false; }
 void playListsJoin() {}

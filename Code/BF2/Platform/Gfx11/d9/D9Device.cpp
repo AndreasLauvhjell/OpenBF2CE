@@ -923,7 +923,7 @@ void Device::closeLocals()
 }
 
 // Owner thread, before the worker starts: the context begins with the owner's state, targets and bound objects, an empty list and no elision state.
-void Device::beginChildFrame(bool ordered)
+void Device::beginChildFrame(bool ordered, bool placeLater)
 {
     D9_DEVICE_LOCK();   // the owner thread: the owner's lock
     Device& o = *owner_;
@@ -1006,8 +1006,50 @@ void Device::beginChildFrame(bool ordered)
         reserved->pending = true;
         placeholder_ = reserved.get();
         std::lock_guard<std::mutex> queueLock(o.queueMutex_);
-        o.queue_.push_back(std::move(reserved));
-        ++o.pendingJobs_;
+        if (placeLater) {   // the recording starts now, placeContext says later where it goes
+            o.unplaced_[slot_].waiting = true;
+            o.unplaced_[slot_].jobs.push_back(std::move(reserved));
+        } else {
+            o.queue_.push_back(std::move(reserved));
+            ++o.pendingJobs_;
+        }
+    }
+}
+
+void Device::placeContext(uint32_t slot)
+{
+    if (owner_ || slot >= 16) return;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (!unplaced_[slot].waiting) return;
+    }
+    {   // what the owner has recorded since the open goes first
+        D9_DEVICE_LOCK();
+        if (!items_.empty() || !list_.empty()) enqueue(false, 0);
+    }
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        Unplaced& u = unplaced_[slot];
+        for (auto& job : u.jobs) {
+            if (job->pending) ++pendingJobs_;
+            queue_.push_back(std::move(job));
+        }
+        u.jobs.clear();
+        u.waiting = false;
+    }
+    wakeConsumers();
+}
+
+void Device::placeAllContexts()
+{
+    if (owner_) return;
+    for (uint32_t slot = 0; slot < 16; ++slot) {
+        bool waiting;
+        { std::lock_guard<std::mutex> lock(queueMutex_); waiting = unplaced_[slot].waiting; }
+        if (!waiting) continue;
+        static std::atomic<int> noted{ 0 };
+        if (noted.fetch_add(1) < 6) log("[ctx] slot %u had no place yet at a join; it is placed here", slot);
+        placeContext(slot);
     }
 }
 
@@ -1059,7 +1101,7 @@ void Device::endChildFrame()
             place.present = false;
             place.interval = 0;
             place.pending = false;
-            --o.pendingJobs_;
+            if (!o.unplaced_[slot_].waiting) --o.pendingJobs_;   // counted from the moment it has a place in queue_
         }
         placeholder_ = nullptr;
         o.wakeConsumers();
@@ -1128,15 +1170,21 @@ void Device::contextPiece()
     Job* const following = next.get();
     {
         std::lock_guard<std::mutex> queueLock(o.queueMutex_);
-        auto at = std::find_if(o.queue_.begin(), o.queue_.end(), [this](const std::unique_ptr<Job>& j) { return j.get() == placeholder_; });
-        if (at == o.queue_.end()) {   // the place is gone: the owner has taken it. Cannot happen while it is pending; keep the draws for the end of the frame instead of losing them
+        Unplaced& unplaced = o.unplaced_[slot_];
+        const bool counted = !unplaced.waiting;
+        const auto mine = [this](const std::unique_ptr<Job>& j) { return j.get() == placeholder_; };
+        const auto at = std::find_if(o.queue_.begin(), o.queue_.end(), mine);
+        if (counted && at == o.queue_.end()) {   // the place is gone: the owner has taken it. Cannot happen while it is pending; keep the draws for the end of the frame instead of losing them
             std::fprintf(stderr, "[ctx] piece: the reserved place is not in the queue\n");
             job->items.swap(items_); job->passes.swap(passes_); job->packets.swap(packets_); std::swap(job->packetCount, packetCount_); job->held.swap(held_);
             job->list.swap(list_); arena_ = std::move(job->arena);
             return;
         }
-        o.queue_.insert(at + 1, std::move(next));
-        ++o.pendingJobs_;   // the new place; the filled one leaves the count below
+        if (counted) {
+            o.queue_.insert(at + 1, std::move(next));
+            ++o.pendingJobs_;   // the new place; the filled one leaves the count below
+        } else
+            unplaced.jobs.push_back(std::move(next));   // only this context's jobs are in there, the reserved one is the last
         Job& place = *placeholder_;
         place.items.swap(job->items);
         place.passes.swap(job->passes);
@@ -1148,7 +1196,7 @@ void Device::contextPiece()
         place.present = false;
         place.interval = 0;
         place.pending = false;
-        --o.pendingJobs_;
+        if (counted) --o.pendingJobs_;
     }
     placeholder_ = following;
     o.wakeConsumers();
@@ -1161,6 +1209,7 @@ void Device::retireCarried(uint32_t slot)
     // Any slot that is opened again before the frame's join (BF2_DX_CTXHUDLATE carries slot 15 over; BF2_DX_CTXSTEAL and the queue ranges reuse slots 13 and 14 inside one frame): the last recording of
     // the slot is finished and counted as joined first, else beginChildFrame counts the slot twice and activeChildren_ / g_recordingContexts never get back to 0.
     if (owner_ || slot >= contexts_.size() || !contexts_[slot]) return;
+    placeContext(slot);   // nothing to do when it has its place (or is not open)
     Device& c = *contexts_[slot];
     bool active;
     {
@@ -1184,6 +1233,7 @@ void Device::retireCarried(uint32_t slot)
 uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
 {
     if (owner_ || contexts_.empty()) return 0;
+    placeAllContexts();
     std::vector<std::unique_ptr<Job>> ready;
     for (size_t index = 0; index < contexts_.size(); ++index) {   // fixed order: slot 0, 1, 2 ...
         auto& c = contexts_[index];
@@ -3338,7 +3388,7 @@ IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner) { return bf2d9::threadD
 bf2drawrun::Recorder* drawRunRecorder(IDirect3DDevice9* device) { return device && active() ? static_cast<bf2d9::Device*>(bf2d9::threadDevice(device)) : nullptr; }
 void setDrawLabel(const char* label) { bf2d9::drawLabelSet(label); }
 
-void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, bool ordered)
+void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, bool ordered, bool placeLater)
 {
     using bf2d9::Device;
     static std::atomic<unsigned> refused{ 0 };
@@ -3353,8 +3403,13 @@ void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, 
     o->retireCarried(slot);   // the same slot from the last frame (BF2_DX_CTXHUDLATE) has to be finished before it records again
     Device* const c = o->context(slot);
     if (!c) return nullptr;
-    c->beginChildFrame(ordered);
+    c->beginChildFrame(ordered, ordered && placeLater);
     return c;
+}
+
+void contextPlace(IDirect3DDevice9* ownerDevice, unsigned slot)
+{
+    if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->placeContext(slot);
 }
 
 void contextBind(void* handle, void* effectStateManager, void* sharedManager)

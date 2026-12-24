@@ -15,6 +15,10 @@ namespace dx9rend {
 /// Draw thread. `slot` is the order of the play sites (shadows 0): the layer joins the recordings in slot order, ahead of what the owner records later.
 /// `level`: the openbf2.mt.drawContexts value a world list needs (2: terrain lists; 3: ordered contexts, the other world lists: they reserve their place in the owner's queue and do not make the next seal wait).
 void playList(const DrawList& list, unsigned slot, bool world = false, unsigned level = 2);
+/// Draw thread: starts a world list on its worker BEFORE its turn in the frame. playListPlace(slot) says later where it belongs; the draw thread may draw what comes first in between. The list starts
+/// from the draw thread's device state, effect values and shader constants as they are now. False: nothing was started (the switch, no free worker, or the layer refused): play it at its turn.
+bool playListAhead(const DrawList& list, unsigned slot);
+void playListPlace(unsigned slot);
 /// Draw thread: waits until every list given to playList has been recorded and hands the recordings to the layer. Needed before the list memory is
 /// reused and before the draw phase that says "poses are no longer read". Does nothing when no list is on a worker.
 void playListsJoin();
