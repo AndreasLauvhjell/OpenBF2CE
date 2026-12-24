@@ -55,9 +55,10 @@ struct Range
     double half;                                   // metres from the middle of the picture to its edge
     double step;                                   // the camera moves this far before a new picture is made. OBF2_SUNMAP_FADE in OpenBF2_SunMap.hlsli must end before half - step
     double again;                                  // seconds between two pictures from the same place
+    double lost;                                   // the camera is this far from the middle: the shaders see little or nothing of the picture. First number of OBF2_SUNMAP_FADE
 };
 constexpr unsigned int kRanges = 2;
-constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
+constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0, 56.0 }, { 384.0, 96.0, 30.0, 230.0 } };      // sharp and near, coarse and wide
 constexpr unsigned int kThings = 3;                // pictures with soldiers and vehicles, made anew in each frame. The last one: in each second frame when nothing in it is fast, without the small things
 constexpr double kThingHalf[kThings] = { 12.8, 64.0, 409.6 };                          // metres, as Range::half. 0.6, 3 and 20 cm for each texel at 4096: a handle of 2 cm must keep its shadow
 constexpr unsigned int kWideThings = 2;            // index of the last one
@@ -71,6 +72,7 @@ constexpr float kSmallPlant = 1.5f;                // metres, half the size of a
 constexpr double kReach = 1000.0;                  // metres before and behind the middle, along the light. A low sun throws long shadows
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
 constexpr std::size_t kDraws = 64;                 // draws that are given away in one frame
+constexpr unsigned int kHurry = 8;                 // times as many of both while the camera has no picture: after a spawn, a jump of the camera or a level load
 constexpr std::size_t kWaiting = 4;                // slices that nobody has drawn: the draw does not run, start again later
 constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded, or the window was away. Old pictures do not count any more
 
@@ -111,6 +113,7 @@ struct Walk                                        // game thread only
     int               patch = -1;                  // -1 = the objects of the level, then the trees and bushes of the overgrowth, one square of the level after the other
     std::size_t       plant = 0;                   // the next one in that square
     bool              first = true;
+    unsigned int      hurry = 1;                   // 1 or kHurry
     unsigned int      frames = 0;                  // that have worked on this picture
 } g_walk;
 
@@ -185,14 +188,14 @@ bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
     for (; at != registry->end(); ++at)
     {
         if (at->first != g_walk.name) { g_walk.name = at->first; g_walk.mesh = 0; }
-        if (++visits > kVisits) return false;
+        if (++visits > kVisits * g_walk.hurry) return false;
         StaticMeshTemplate* const found = drawable(at->second);
         if (!found) continue;
         StaticMeshTemplate& mesh = *found;
         StaticMeshTemplate::InstanceSet::const_iterator object = mesh.m_instances.upper_bound(const_cast<StaticMesh*>(g_walk.mesh));       // 0 lies before all
         for (; object != mesh.m_instances.end(); ++object)
         {
-            if (++visits > kVisits || out.size() >= kDraws) return false;
+            if (++visits > kVisits * g_walk.hurry || out.size() >= kDraws * g_walk.hurry) return false;
             g_walk.mesh = *object;
             const StaticMesh& it = **object;
             if (it.m_ofOverGrowth) continue;                                   // lent to a tree that the camera sees now. walkPlants takes all trees
@@ -216,14 +219,14 @@ bool walkPlants(std::vector<Draw>& out, unsigned int& visits)
     {
         const OverGrowthPatch& patch = plants->m_patches[g_walk.patch];
         if (patch.instances.empty()) continue;
-        if (++visits > kVisits) return false;
+        if (++visits > kVisits * g_walk.hurry) return false;
         const Vec3 &low = patch.bounds.min, &high = patch.bounds.max;
         const float middle[3] = { 0.5f * (low.x + high.x), 0.5f * (low.y + high.y), 0.5f * (low.z + high.z) };
         const double x = high.x - low.x, y = high.y - low.y, z = high.z - low.z;
         if (!reaches(middle, 0.5 * std::sqrt(x * x + y * y + z * z), place, half)) continue;
         for (; g_walk.plant < patch.instances.size(); ++g_walk.plant)
         {
-            if (++visits > kVisits || out.size() >= kDraws) return false;
+            if (++visits > kVisits * g_walk.hurry || out.size() >= kDraws * g_walk.hurry) return false;
             const OverGrowthInstance& plant = patch.instances[g_walk.plant];
             if (plant.geometryIndex < 0 || static_cast<std::size_t>(plant.geometryIndex) >= plants->m_geometries.size()) continue;
             const OverGrowthGeometryPair& kind = plants->m_geometries[plant.geometryIndex];
@@ -281,10 +284,27 @@ void enhancedSunMapFrame()
         g_again = false;
         g_wanted = true;
     }
+    const unsigned int size = wantedSize();
+    const auto lost = [](const Place& place, const Place& old, unsigned int range)
+    {
+        return std::fabs(place.u - old.u) >= kRange[range].lost || std::fabs(place.v - old.v) >= kRange[range].lost;
+    };
+    if (g_walk.on && g_walk.hurry == 1u)                                       // a picture in a hurry is ready soon. It must end, or a fast jet would never get one
+    {
+        const auto away = [&](unsigned int range)
+        {
+            return lost(placeFor(sky->getDirection(), &view->getViewMatrixPtr()->m[12], kRange[range], size), g_walk.made[range].place, range);
+        };
+        if (away(g_walk.range))                                                // the camera has jumped away from it: nobody needs it any more
+        {
+            g_walk.made[g_walk.range].on = g_walk.on = false;                  // its last slice was never given away, so only this thread waits for it. The next picture starts with an empty target
+            g_busy.store(false, std::memory_order_relaxed);
+        }
+        else if (g_walk.range && away(0)) g_walk.hurry = kHurry;               // the sharp one is needed at once, and it must wait for this one
+    }
     if (!g_walk.on)
     {
         if (g_busy.load(std::memory_order_acquire)) return;                    // the last one waits for the shaders
-        const unsigned int size = wantedSize();
         for (unsigned int i = 0; i < kRanges && !g_walk.on; ++i)
         {
             Walk::Made& made = g_walk.made[i];
@@ -293,6 +313,7 @@ void enhancedSunMapFrame()
             const bool sameSun = place.down[0] * old.down[0] + place.down[1] * old.down[1] + place.down[2] * old.down[2] > 0.999999;
             if (made.on && sameSun && size == made.size && std::fabs(place.u - old.u) < kRange[i].step && std::fabs(place.v - old.v) < kRange[i].step
                 && std::chrono::duration<double>(now - made.started).count() < kRange[i].again) continue;
+            g_walk.hurry = !made.on || lost(place, old, i) ? kHurry : 1u;
             made.on = g_walk.on = g_walk.first = true;
             made.size = size;
             made.place = place;
@@ -308,7 +329,7 @@ void enhancedSunMapFrame()
         g_busy.store(true, std::memory_order_relaxed);
     }
     Slice slice;
-    slice.draws.reserve(kDraws + 16);
+    slice.draws.reserve(kDraws * g_walk.hurry + 16);
     slice.last = walkOn(slice.draws);
     slice.frames = ++g_walk.frames;
     if (slice.last) g_walk.on = false;
