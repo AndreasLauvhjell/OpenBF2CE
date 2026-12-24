@@ -66,6 +66,21 @@ float2 obf2GrassLight(float height, float3 fromCamera)
 	return float2(shade, 1.0 + through * toSun * toSun * tip);
 }
 
+// Switch grassTufts. The byte with the row of the wind table (COLOR.b) also says in its upper four bits which side of the tuft a vertex is on: 1..15 = steps of 24 degrees from +x to +z, 0 = no tuft.
+// x = factor on the sun light: the side towards the sun is lighter, the other one darker, 1 in the mean. y = tone of this tuft, 1 in the mean of the sixteen rows.
+#define OBF2_TUFT_SIDE   0.35
+#define OBF2_TUFT_TONE   0.16
+float2 obf2GrassTuft(float packedRow)
+{
+	float value = floor(packedRow * 255.0 + 0.5);
+	float side = floor(value / 16.0);
+	if (side < 0.5) return float2(1.0, 1.0);
+	float turn = (side - 1.0) * (6.2831853 / 15.0);
+	float2 face = float2(cos(turn), sin(turn));
+	float row = value - side * 16.0;
+	return float2(1.0 - OBF2_TUFT_SIDE * dot(face, normalize(OBF2SunDirection.xyz).xz), 1.0 + OBF2_TUFT_TONE * (frac(row * 0.4375 + 0.03125) - 0.5));
+}
+
 // Switch grassBlend. Where a card of grass meets the ground there was a hard dark line, and the eye put the lines together to triangles and stars. The foot now goes over into the ground: the
 // colour that was drawn at that very place just before the grass, with its light and its shade (the program draws the ground with its colours first when the switch is on). That is also what happens in nature: a traced meadow gives the foot of the grass 0.57 of the light
 // of open ground, and the soil beside it 0.50. The shade follows the height above the foot, the same for all cards of a tuft: the place inside the tuft makes no difference in the trace.
@@ -156,10 +171,42 @@ struct APP2VS_Simple
     float4 TerrainLightmap : COLOR2;
 };
 
+// Row of the wind table. The upper four bits belong to the tufts (switch grassTufts); without them the row is read as in the original game.
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float obf2GrassRow(float packedRow) { float value = packedRow * 255; return value > 15.5 ? fmod(floor(value + 0.5), 16.0) + 0.01 : value; }
+	#define OBF2_GRASS_ROW(v) obf2GrassRow(v.Packed.z)
+#else
+	#define OBF2_GRASS_ROW(v) v.Packed.z*255
+#endif
+
 // Movement of a grass vertex. The gust is read at the foot of the plant (Pos.w holds only its height, so the place is the vertex itself: a plant is under 1 m wide, a gust 11 m or more).
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	#include "shaders/OpenBF2_Wind.hlsli"
+#if OBF2_TIER >= 2020
+	#include "shaders/OpenBF2_AirFlow.hlsli"
+	// Switch grassTufts: still air, with a weak movement that comes from the original one. The air of rotors, jets and explosions bends the blades: the foot stands, a tip leans up to 40 degrees, and it trembles.
+	// The blades keep their height, so a helicopter over the grass uncovers nobody.
+	#define OBF2_TUFT_CALM   0.30       // part of the movement of the original game
+	#define OBF2_TUFT_LEAN   0.85       // sideways in parts of the height, in very strong air
+	#define OBF2_TUFT_HALF   11.0       // m/s that give half of it
+	float2 obf2GrassSway(float2 old, float4 packedPos, float packedRow)
+	{
+		float3 local = packedPos.xyz / 32767 * posOffsetAndScale.w;
+		if (packedRow * 255 < 15.5) return OBF2_WindGrass(old, local + posOffsetAndScale.xyz);
+		float3 p = local + posOffsetAndScale.xyz + float3(0.0, packedPos.w / 32767 * posOffsetAndScale.w, 0.0);
+		float2 air = OBF2_AirFlow(p).xz;
+		float speed2 = dot(air, air), high = max(local.y, 0.0);
+		float lean = OBF2_TUFT_LEAN * speed2 / (speed2 + OBF2_TUFT_HALF * OBF2_TUFT_HALF) * high * high / (high + 0.15);
+		// 13 and 21 radians each second: whole numbers of turns in the 512 s of the shared time
+		float t = OBF2WindParams.y * OBF2_WIND_TURN, own = dot(p.xz, float2(2.3, 1.7));
+		float tremble = 0.12 * sin(t * 1060.0 + own) + 0.08 * sin(t * 1711.0 + own * 1.7);
+		float2 way = air / max(sqrt(speed2), 0.01);
+		return old * OBF2_TUFT_CALM + (way + float2(-way.y, way.x) * tremble) * (lean * (1.0 + tremble));
+	}
+	#define OBF2_GRASS_SWAY(old, v) obf2GrassSway(old, v.Pos, v.Packed.z)
+#else
 	#define OBF2_GRASS_SWAY(old, v) OBF2_WindGrass(old, v.Pos.xyz / 32767 * posOffsetAndScale.w + posOffsetAndScale.xyz)
+#endif
 #else
 	#define OBF2_GRASS_SWAY(old, v) old
 #endif
@@ -178,7 +225,7 @@ struct VS2PS
     float4 OBF2Clip : TEXCOORD5;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-    float2 OBF2Grass : TEXCOORD6;
+    float3 OBF2Grass : TEXCOORD6;       // shade, sun, tone of the tuft
     float4 OBF2Foot : TEXCOORD7;
 #endif
 };
@@ -197,7 +244,7 @@ struct VS2PS_Simple
     float4 OBF2Clip : TEXCOORD5;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-    float2 OBF2Grass : TEXCOORD6;
+    float3 OBF2Grass : TEXCOORD6;       // shade, sun, tone of the tuft
     float4 OBF2Foot : TEXCOORD7;
 #endif
 };
@@ -213,7 +260,7 @@ VS2PS_ZOnly VShader_ZOnly(APP2VS indata)
 	VS2PS_ZOnly outdata = (VS2PS_ZOnly)0;
 	
 	float4 pos = float4((indata.Pos.xyz / 32767 * posOffsetAndScale.w), 1.0);
-	pos.xz += OBF2_GRASS_SWAY(swayOffsets[indata.Packed.z*255].xy * indata.Packed.y * 3.0f, indata);
+	pos.xz += OBF2_GRASS_SWAY(swayOffsets[OBF2_GRASS_ROW(indata)].xy * indata.Packed.y * 3.0f, indata);
 	pos.xyz += posOffsetAndScale.xyz;
 
  	float3 vec = pos - cameraPos;
@@ -240,7 +287,7 @@ VS2PS VShader(
 	VS2PS outdata = (VS2PS)0;
 	
 	float4 pos = float4((indata.Pos.xyz / 32767 * posOffsetAndScale.w), 1.0);
-	pos.xz += OBF2_GRASS_SWAY(swayOffsets[indata.Packed.z*255].xy * indata.Packed.y * 3.0f, indata);
+	pos.xz += OBF2_GRASS_SWAY(swayOffsets[OBF2_GRASS_ROW(indata)].xy * indata.Packed.y * 3.0f, indata);
 	pos.xyz += posOffsetAndScale.xyz;
 
  	float3 vec = pos - cameraPos;
@@ -260,7 +307,10 @@ VS2PS VShader(
 	outdata.OBF2Clip = outdata.Pos;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	outdata.OBF2Grass = obf2GrassLight(indata.Pos.y / 32767 * posOffsetAndScale.w, pos.xyz - cameraPos);
+	outdata.OBF2Grass.xy = obf2GrassLight(indata.Pos.y / 32767 * posOffsetAndScale.w, pos.xyz - cameraPos);
+	float2 obf2Tuft = obf2GrassTuft(indata.Packed.z);
+	outdata.OBF2Grass.y *= obf2Tuft.x;
+	outdata.OBF2Grass.z = obf2Tuft.y;
 	outdata.OBF2Foot = obf2GrassFoot(pos, indata.Packed.x, worldViewProj);
 #endif
  	outdata.Tex0 = indata.TexCoord / 32767.0;
@@ -339,7 +389,7 @@ float4 PShader(
 	#endif
 	float obf2Shade = indata.OBF2Grass.x;
 	float4 obf2Soil = obf2GrassSoil(indata.OBF2Foot, obf2Shade);
-	terrainLight *= obf2Shade;
+	terrainLight *= obf2Shade * indata.OBF2Grass.z;
 #endif
 	terrainColor.rgb = base.rgb * terrainColor.rgb * terrainLight.rgb * 2;
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -360,7 +410,7 @@ VS2PS_Simple VShader_Simple(
 	VS2PS_Simple outdata = (VS2PS_Simple)0;
 	
 	float4 pos = float4((indata.Pos.xyz / 32767 * posOffsetAndScale.w) + posOffsetAndScale.xyz, 1.0);
-	pos.xz += OBF2_GRASS_SWAY(swayOffsets[indata.Packed.z*255].xy * indata.Packed.y * 3.0f, indata);
+	pos.xz += OBF2_GRASS_SWAY(swayOffsets[OBF2_GRASS_ROW(indata)].xy * indata.Packed.y * 3.0f, indata);
 
  	float3 vec = pos - cameraPos;
  	float dist = sqrt(dot(vec, vec));
@@ -377,7 +427,10 @@ VS2PS_Simple VShader_Simple(
 	outdata.OBF2Clip = outdata.Pos;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	outdata.OBF2Grass = obf2GrassLight(indata.Pos.y / 32767 * posOffsetAndScale.w, pos.xyz - cameraPos);
+	outdata.OBF2Grass.xy = obf2GrassLight(indata.Pos.y / 32767 * posOffsetAndScale.w, pos.xyz - cameraPos);
+	float2 obf2Tuft = obf2GrassTuft(indata.Packed.z);
+	outdata.OBF2Grass.y *= obf2Tuft.x;
+	outdata.OBF2Grass.z = obf2Tuft.y;
 	outdata.OBF2Foot = obf2GrassFoot(pos, indata.Packed.x, worldViewProj);
 #endif
  	outdata.Tex0 = indata.TexCoord / 32767.0;
@@ -431,7 +484,7 @@ VS2PS_ZOnly VShader_ZOnly_Simple(APP2VS_Simple indata)
 	VS2PS_ZOnly outdata = (VS2PS_ZOnly)0;
 	
 	float4 pos = float4((indata.Pos.xyz / 32767 * posOffsetAndScale.w) + posOffsetAndScale.xyz, 1.0);
-	pos.xz += OBF2_GRASS_SWAY(swayOffsets[indata.Packed.z*255].xy * indata.Packed.y * 3.0f, indata);
+	pos.xz += OBF2_GRASS_SWAY(swayOffsets[OBF2_GRASS_ROW(indata)].xy * indata.Packed.y * 3.0f, indata);
 
  	float3 vec = pos - cameraPos;
  	float dist = sqrt(dot(vec, vec));
@@ -479,7 +532,7 @@ float4 PShader_Simple(
 		OBF2_UseGroundLight(indata.OBF2Clip, float3(0.0, 1.0, 0.0));
 		light = OBF2_RealGround(light, terrainShadow.x * indata.OBF2Grass.y * obf2Lum(indata.SunLight.rgb) / max(2 * obf2Lum(vSunColor.rgb), 0.004), indata.LightAndScale.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
-		light *= obf2Shade;
+		light *= obf2Shade * indata.OBF2Grass.z;
 #endif
 		color = base * indata.TerrainColor * light * 2;
 	}
@@ -487,7 +540,7 @@ float4 PShader_Simple(
 	{
 		color = base * indata.TerrainColor * 2;
 #if OBF2_TIER >= 2020 && OBF2_SM5
-		color *= obf2Shade * indata.OBF2Grass.y;
+		color *= obf2Shade * indata.OBF2Grass.y * indata.OBF2Grass.z;
 #endif
 	}
 

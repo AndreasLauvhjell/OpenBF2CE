@@ -79,6 +79,7 @@ struct Switches {
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
+    std::atomic<int> grassTufts{0};        // grass: free-standing tufts in place of the wide cards. The same area of grass, the same height and places (tier 2020 and up, Geom/EnhancedGrassTufts.h)
     std::atomic<float> grassBlend{0.0f};           // ... the foot of the grass gets the colour of the ground, and its shade goes with the height, not with each card (tier 2020 and up). 0 = off, 1 = full
     std::atomic<int> groundTiling{0};      // the ground without a pattern that repeats: textures of the list common/groundpattern.csv are moved in cells, large light and dark patches, ragged edges between layers (tier 2020 and up)
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
@@ -193,6 +194,7 @@ inline Switches::Switches() {
     grassShade = envInt("BF2_GFX_ENHANCED_GRASSSHADE", 1);
     vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");
+    grassTufts = envFlag("BF2_GFX_ENHANCED_GRASSTUFTS");
     grassBlend = envFloat("BF2_GFX_ENHANCED_GRASSBLEND", 0.0f);
     groundTiling = envFlag("BF2_GFX_ENHANCED_GROUNDTILING");
     rockRelief = envFloat("BF2_GFX_ENHANCED_ROCKRELIEF", 0.0f);

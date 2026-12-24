@@ -1434,6 +1434,8 @@ float getGfx_vehicleShade() { return ::bf2gfx11::enhanced::get().vehicleShade.lo
 void setGfx_vehicleShade(float v) { ::bf2gfx11::enhanced::get().vehicleShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_grassShape() { return ::bf2gfx11::enhanced::get().grassShape.load() != 0; }
 void setGfx_grassShape(bool v) { ::bf2gfx11::enhanced::get().grassShape.store(v ? 1 : 0); }
+bool getGfx_grassTufts() { return ::bf2gfx11::enhanced::get().grassTufts.load() != 0; }
+void setGfx_grassTufts(bool v) { ::bf2gfx11::enhanced::get().grassTufts.store(v ? 1 : 0); }
 float getGfx_grassBlend() { return ::bf2gfx11::enhanced::get().grassBlend.load(); }
 void setGfx_grassBlend(float v) { ::bf2gfx11::enhanced::get().grassBlend.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_groundTiling() { return ::bf2gfx11::enhanced::get().groundTiling.load() != 0; }
@@ -1556,6 +1558,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLightStrength", float, true, g
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShade", int, true, getGfx_grassShade(), setGfx_grassShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vehicleShade", float, true, getGfx_vehicleShade(), setGfx_vehicleShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShape", bool, true, getGfx_grassShape(), setGfx_grassShape, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassTufts", bool, true, getGfx_grassTufts(), setGfx_grassTufts, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassBlend", float, true, getGfx_grassBlend(), setGfx_grassBlend, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundTiling", bool, true, getGfx_groundTiling(), setGfx_groundTiling, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.rockRelief", float, true, getGfx_rockRelief(), setGfx_rockRelief, kRendererConsoleTag)

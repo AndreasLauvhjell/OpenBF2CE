@@ -140,6 +140,8 @@ openbf2.gfx.enhanced.rockRelief 1
 rem ---- Plants and effects ----
 rem Grass without visible triangles and rows. As much grass and as high as before. 0 or 1. Default 0.
 openbf2.gfx.enhanced.grassShape 1
+rem Free-standing tufts of grass in place of wide cards. Read when a map is loaded. As much grass and as high as before. 0 or 1. Default 0.
+openbf2.gfx.enhanced.grassTufts 1
 rem The foot of the grass takes the colour of the ground. 0 to 1. Default 0.
 openbf2.gfx.enhanced.grassBlend 1
 rem Gusts in grass and trees, plants react to explosions. 0 or 1. Default 0.

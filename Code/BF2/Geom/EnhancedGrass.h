@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] Grass without visible polygons, rows and dark lines. Client only, renderer image.
 // Switches: openbf2.gfx.enhanced.grassShape (0 or 1): other shapes and places for the tufts, EnhancedGrassShapes.h.
 //           openbf2.gfx.enhanced.grassBlend (0..1): the foot of the grass gets the colour of the ground (obf2_bf2_Undergrowth.fx).
+//           openbf2.gfx.enhanced.grassTufts (0 or 1): free-standing tufts in place of the wide cards, EnhancedGrassTufts.h. DX11/DX12 with shaders of tier 2020 and up. What is no wall of grass
+//           (stones, ferns, single plants, planted rows) is drawn as with grassShape 1. Set it before a level is loaded: the buffers get their size there. Later on = coarser tufts.
 // Off = the grass of the original game, to the last bit. Both work at once in a running game: the cells near the camera are built again.
 // Not thread safe: load, clear and render of the one UndergrowthSystem.
 #pragma once
@@ -11,7 +13,7 @@ namespace dice { namespace hfe { namespace geom {
 // True once after a switch changed: the caller builds all cells again.
 bool enhancedGrassChanged();
 
-// grassShape is on for the cells that are built now.
+// grassShape or grassTufts is on for the cells that are built now.
 bool enhancedGrassScatters();
 
 // A level goes: the shapes belong to its meshes.
