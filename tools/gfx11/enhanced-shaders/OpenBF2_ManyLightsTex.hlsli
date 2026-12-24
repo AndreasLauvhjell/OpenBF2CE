@@ -135,6 +135,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
 				float3 lamp = 0;                                     // on the scale of real light
 				bool isBurst = false;
+				obf2LampSize = 0.06;                                  // a bulb, a shot
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
@@ -152,10 +153,12 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						lamp = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? 0.6 : saturate(dot(normal, dir))));
 #endif
 						amount = 0.0;
+						obf2LampSize = 0.25;                         // the glass
 					}
 					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. A ball of that size: near a surface, a part of it is still over the horizon when its middle is not (fire in a window lights the wall round it)
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x), edge = sqrt(wide), facing = dot(normal, dir);
+						obf2LampSize = min(sqrt(max(d.x, 0.0)), 1.5);       // the ball
 						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : facing > edge ? facing : pow(max(facing + edge, 0.0), 2.0) / (4.0 * max(edge, 1e-3))));
 						isBurst = d.w < -3.5;                          // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
 						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;

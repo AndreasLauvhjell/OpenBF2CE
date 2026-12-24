@@ -56,6 +56,8 @@ rem Small sharp shadows of soldiers and vehicles on themselves and on the ground
 openbf2.gfx.enhanced.thingShadows 1
 rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lampShadow -1
+rem The edges of these shadows are as soft as the light is wide. 0 or 1. Default 0. Needs lampShadow.
+openbf2.gfx.enhanced.lampShadowSoft 1
 rem Explosions, shots, rockets, headlights and new fires too, at once. -1 = all, 0 = off, a number = at most so many new pictures in one frame. Default 0. Needs lampShadow.
 openbf2.gfx.enhanced.lampShadowQuick -1
 rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Default 0. Needs lampShadow.
