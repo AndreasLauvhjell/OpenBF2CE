@@ -22,6 +22,8 @@
 #include <iterator>
 #include <mutex>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace bf2gfx11 {
 
@@ -170,16 +172,58 @@ int shareMode()
     return mode;
 }
 
+// The parts of a DXBC container that are not the same in both, e.g. " RDEF SHEX(1200/1234)". RDEF only holds names, SHEX is the program.
+std::string differentParts(const bf2fx::Bytes& a, const bf2fx::Bytes& b)
+{
+    struct Part { char name[5]; const uint8_t* data; uint32_t size; };
+    const auto parts = [](const bf2fx::Bytes& c) {
+        std::vector<Part> out;
+        uint32_t count = 0;
+        if (c.size() < 32) return out;
+        std::memcpy(&count, c.data() + 28, 4);
+        for (uint32_t i = 0; i < count && 32 + size_t(i) * 4 + 4 <= c.size(); ++i) {
+            uint32_t at = 0;
+            std::memcpy(&at, c.data() + 32 + size_t(i) * 4, 4);
+            if (size_t(at) + 8 > c.size()) break;
+            Part p = {};
+            std::memcpy(p.name, c.data() + at, 4);
+            std::memcpy(&p.size, c.data() + at + 4, 4);
+            p.data = c.data() + at + 8;
+            if (size_t(at) + 8 + p.size > c.size()) break;
+            out.push_back(p);
+        }
+        return out;
+    };
+    const std::vector<Part> left = parts(a), right = parts(b);
+    if (left.size() != right.size()) return " (another number of parts)";
+    std::string out;
+    for (size_t i = 0; i < left.size(); ++i) {
+        const Part& l = left[i];
+        const Part& r = right[i];
+        if (!std::memcmp(l.name, r.name, 4) && l.size == r.size && !std::memcmp(l.data, r.data, l.size)) continue;
+        out += std::string(" ") + l.name + "(" + std::to_string(l.size) + "/" + std::to_string(r.size) + ")";
+    }
+    return out;
+}
+
 void compareShared(const std::string& source, const std::string& entry, uint32_t stage, const bf2fx::Bytes& shared)
 {
     bf2fx::Bytes own;
     std::string error;
     const bool ok = runCompiler(source, entry, stage, own, error);
     if (ok && own == shared) return;
-    ++g_differences;
-    std::fprintf(stderr, "[shader share] DIFFERENCE %s %s: %u bytes shared, %u bytes alone %s\n", sm5Profile(stage),
-                 entry.c_str(), static_cast<unsigned>(shared.size()), static_cast<unsigned>(own.size()), error.c_str());
+    const unsigned number = ++g_differences;
+    std::fprintf(stderr, "[shader share] DIFFERENCE %s %s: %u bytes shared, %u bytes alone, parts that differ:%s\n", sm5Profile(stage),
+                 entry.c_str(), static_cast<unsigned>(shared.size()), static_cast<unsigned>(own.size()), ok ? differentParts(shared, own).c_str() : " (did not compile)");
     std::fflush(stderr);
+    if (number > 8) return;
+    // the first pairs are kept for a look at the instructions
+    const std::string folder = g_cache + "\\differences";
+    CreateDirectoryA(folder.c_str(), nullptr);
+    const std::string base = folder + "\\" + std::to_string(number) + "_" + entry;
+    std::ofstream(base + "_shared.dxbc", std::ios::binary).write(reinterpret_cast<const char*>(shared.data()), static_cast<std::streamsize>(shared.size()));
+    std::ofstream(base + "_alone.dxbc", std::ios::binary).write(reinterpret_cast<const char*>(own.data()), static_cast<std::streamsize>(own.size()));
+    std::ofstream(base + ".hlsl", std::ios::binary) << source;
 }
 
 } // namespace

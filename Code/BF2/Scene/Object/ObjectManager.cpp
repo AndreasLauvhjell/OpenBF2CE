@@ -2554,6 +2554,36 @@ IObject* ObjectManager::getRegisteredObject(int id)
     const auto found = m_allRegisteredObjects.find(static_cast<unsigned int>(id));
     return found == m_allRegisteredObjects.end() ? 0 : found->second;
 }
+namespace {
+
+// [CHOSEN, not recovered] Names the objects that a level unload could not destroy, before the shipped abort ends the process without a word. Reads only.
+void reportObjectsLeft(const std::map<unsigned int, IObject*>& left)
+{
+    std::fprintf(stderr, "[unload] %u object(s) are still registered after all were destroyed; the game stops here, as retail does\n",
+                 static_cast<unsigned>(left.size()));
+    unsigned int shown = 0;
+    for (std::map<unsigned int, IObject*>::const_iterator it = left.begin(); it != left.end() && shown < 32; ++it, ++shown)
+    {
+        IObject* const object = it->second;
+        if (!object)
+        {
+            std::fprintf(stderr, "[unload]   id %u: null\n", it->first);
+            continue;
+        }
+        IObjectTemplate* const from = object->getTemplate();
+        IObject* const parent = object_detail::LayoutAccess::parent(object);
+        object->addRef();
+        const int references = static_cast<int>(object->release());
+        std::fprintf(stderr, "[unload]   id %u \"%s\" template \"%s\" class %u flags %08X destroyed %d cache %u references %d parent %u networked %d\n",
+                     it->first, object->getName().c_str(), from ? from->getName().c_str() : "-", from ? static_cast<unsigned>(from->getClassID()) : 0u,
+                     object_detail::LayoutAccess::flags(object), object->isObjectDestroyed() ? 1 : 0, static_cast<unsigned>(object->getObjectCacheID()),
+                     references, parent ? object_detail::LayoutAccess::objectId(parent) : 0u, object->getNetworkable() ? 1 : 0);
+    }
+    std::fflush(stderr);
+}
+
+} // anonymous namespace
+
 // Destroys registered objects in ordered passes: cached objects, detached parents, then remaining roots.
 // Drain queued destruction between passes; registry iterators stay live during the walks.
 // A surviving parent or nonempty registry/update set/culler is fatal before reset completes.
@@ -2605,7 +2635,10 @@ void ObjectManager::deleteAllRegisteredObjects()
     destroyObjects();
 
     if (!m_allRegisteredObjects.empty())                                 // +0x98 - the binary aborts
+    {
+        reportObjectsLeft(m_allRegisteredObjects);
         std::abort();
+    }
 
     m_nameHashes.clear();                                                // +0x24
 
