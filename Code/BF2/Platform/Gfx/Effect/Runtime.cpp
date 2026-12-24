@@ -58,8 +58,23 @@ Runtime::Runtime(const Runtime& base,bool):dataOwner_(base.dataOwner_),data_(*da
     copyValuesFrom(base);
 }
 void Runtime::copyValuesFrom(const Runtime& base) {
-    values_=base.values_; versions_=base.versions_; clock_=base.clock_; logFloor_=clock_; textures_=base.textures_;
-    textureVersions_=base.textureVersions_; textureClock_=textureStart_=base.textureClock_;
+    const size_t n=base.values_.size();
+    if(values_.size()!=n || versions_.size()!=n || textures_.size()!=n || textureVersions_.size()!=n) {
+        values_=base.values_; versions_=base.versions_; textures_=base.textures_; textureVersions_=base.textureVersions_;
+    } else {
+        // An instance that is used again (BF2_DX_CTXLIVE) takes only what differs. A version is the number of one write on the clock of the shared effect: the same version is the same value,
+        // unless this instance wrote it itself (versions after logFloor_ are its own numbers).
+        for(size_t p=0;p<n;++p) if(versions_[p]!=base.versions_[p] || versions_[p]>logFloor_) {
+            values_[p]=base.values_[p]; versions_[p]=base.versions_[p];
+        }
+        for(size_t p=0;p<n;++p) if(textureVersions_[p]!=base.textureVersions_[p] || textureVersions_[p]>textureStart_) {
+            textures_[p]=base.textures_[p]; textureVersions_[p]=base.textureVersions_[p];
+        }
+    }
+    clock_=base.clock_; logFloor_=clock_; textureClock_=textureStart_=base.textureClock_;
+}
+void Runtime::dropTextures() {
+    for(size_t p=0;p<textures_.size();++p) for(auto& texture:textures_[p]) if(texture) {texture.reset();textureVersions_[p]=0;}   // 0: the next copy takes them again
 }
 void Runtime::collectWrites(Writes& out) const {
     out.clear(); out.base=logFloor_; out.textureBase=textureStart_;

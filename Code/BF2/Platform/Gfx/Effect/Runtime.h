@@ -69,7 +69,7 @@ public:
     };
     void collectWrites(Writes& out) const;
     bool adoptWrites(const Writes& writes);
-    void dropTextures() { for (auto& list : textures_) for (auto& texture : list) texture.reset(); }   // a twin that waits for its next use holds no texture alive
+    void dropTextures();   // a twin that waits for its next use holds no texture alive
     bool valid() const { return valid_; }
     const Description& description() const { return data_; }
     // Native deferred builds: the shader records arrive after construction (same objects).
