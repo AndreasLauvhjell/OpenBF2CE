@@ -983,6 +983,11 @@ bool drawLiveBlock(const LiveSide* sides, unsigned int count, unsigned int block
     lightManagerSetRenderTargetTexture(0, g_pictures.liveTarget);              // the shaders of the game can write a colour here too. It is not read
     dx9rend::stateManagerSetDepthStencilSurface(depth);
     dx9rend::flushRenderTargetsSeam();
+    // Clear keeps to the viewport and the scissor. When the same target stays set, they are still those of the last side of the block before
+    const D3DVIEWPORT9 full = { 0, 0, width, height, 0.0f, 1.0f };
+    const RECT all = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+    device->SetViewport(&full);
+    device->SetScissorRect(&all);
     device->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
     const float mapWidth = 1.0f / static_cast<float>(g_pictures.map->width), mapHeight = 1.0f / static_cast<float>(g_pictures.map->height);
     float parts[kSides][4] = {};
@@ -1007,8 +1012,7 @@ bool drawLiveBlock(const LiveSide* sides, unsigned int count, unsigned int block
     if (g_LightManager) { g_LightManager->setBundledMeshShadowLod(bundled); g_LightManager->setSkinnedMeshShadowLod(skinned); }
     dx9rend::stateManagerSetDepthStencilSurface(g_pictures.depth);             // liveDepth is read now
     dx9rend::flushRenderTargetsSeam();
-    const D3DVIEWPORT9 whole = { 0, 0, width, height, 0.0f, 1.0f };
-    device->SetViewport(&whole);
+    device->SetViewport(&full);
     const float size[4] = { static_cast<float>(texels), 0.0f, mapWidth, mapHeight };
     dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2LampLive"));
     dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LIVEPARTS"))->setValue(parts, 0);
