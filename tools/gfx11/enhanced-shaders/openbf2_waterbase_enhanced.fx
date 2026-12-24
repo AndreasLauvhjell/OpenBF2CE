@@ -80,6 +80,9 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values
 #include "shaders/OpenBF2_LampAir.hlsli"
 #endif
+#if OBF2_SHARP_SUN
+#include "shaders/OpenBF2_SunMap.hlsli"
+#endif
 #if (OBF2_REALISM || OBF2_TIER >= 2020) && OBF2_SM5
 #define OBF2_WATER_PLACE 1                               // the pixel shader knows its place in the picture
 struct OBF2_WATER_OUT { OPENBF2_VS_OUT Base; float3 Far : TEXCOORD9; };      // z = distance along the view, xy = place in the picture * z
@@ -203,9 +206,17 @@ in OPENBF2_VS_OUT VsData
 #endif
 
 	scalar shadFac = lightmap.g;
-#ifdef USE_SHADOWS
-	shadFac *= getShadowFactor(ShadowMapSampler, VsData.TexShadow);
+#if OBF2_SHARP_SUN
+	shadFac = OBF2_SunMapThing(shadFac, VsData.Position, VsData.Position, smoothstep(0.04, 0.35, lightmap.g));       // switch sunMap: no sun glints under a bridge, and a clear edge of its shadow
 #endif
+	scalar moving = 1;
+#ifdef USE_SHADOWS
+	moving = getShadowFactor(ShadowMapSampler, VsData.TexShadow);
+#endif
+#if OBF2_SHARP_SUN
+	moving = OBF2_ThingPlant(moving, VsData.Position);           // switch thingShadows: boats, helicopters and soldiers on the water
+#endif
+	shadFac *= moving;
 	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));
 
 #if defined(OBF2_WATER_LOOK)
