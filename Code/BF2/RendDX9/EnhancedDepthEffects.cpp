@@ -74,6 +74,13 @@ EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the pi
 EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
 EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
+unsigned int       g_deviceGeneration = 0;     // raised by enhancedSceneDepthRelease (device reset, render path change): what failed before may work now
+struct FailedWidth                             // a screen width for which a target could not be made, remembered until the next release
+{
+    unsigned int width = 0, generation = 0;
+    bool is(unsigned int w) const { return width == w && generation == g_deviceGeneration; }
+    void set(unsigned int w) { width = w; generation = g_deviceGeneration; }
+};
 
 bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
 
@@ -176,11 +183,15 @@ struct OptionalEffect
 {
     Effect* effect = 0;
     bool    tried = false;
+    unsigned int generation = 0;
     Effect* get(const char* file, const char* name)
     {
+        if (!effect && generation != g_deviceGeneration)       // a file that was missing is looked for again after a release, not in each frame
+            tried = false;
         if (!tried)
         {
             tried = true;
+            generation = g_deviceGeneration;
             if (effectSourceExists(file))      // a missing file would open the retail "not found" retry dialog
                 effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, name));
         }
@@ -367,25 +378,27 @@ bool isFullSize(const EngineTexture* scene, const ViewValues& view)
 // For the next frame: enhancedKeepDepthBeforeGrass must not make a texture or load a file, because draw lists are recorded on other threads at that time.
 void prepareNoGrass(Effect* effect, const ViewValues& view)
 {
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     g_noGrassUsable = ::bf2gfx11::enhanced::get().grassShade.load(std::memory_order_relaxed) < 2 && effectHasTechnique(effect, "OpenBF2KeepDepth");      // false: the zip is older than the program
     if (g_noGrass && (!g_noGrassUsable || g_noGrass->width != view.width || g_noGrass->height != view.height))
     {
         g_noGrassNow = false;
         textureReleaseRef(g_noGrass);
     }
-    if (g_noGrass || !g_noGrassUsable || failedWidth == view.width)
+    if (g_noGrass || !g_noGrassUsable || failedWidth.is(view.width))
         return;
     g_noGrass = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
-    failedWidth = g_noGrass ? 0u : view.width;
+    failedWidth.set(g_noGrass ? 0u : view.width);
     ::renddx9abi::logf("[enhanced depth] depth without grass %ux%u %s", view.width, view.height, g_noGrass ? "created" : "FAILED, the grass darkens the ground");
 }
 EngineTexture* depthWithoutGrass() { return g_noGrassNow && g_noGrass ? g_noGrass : g_texture; }
 bool sightWanted() { return ::bf2gfx11::enhanced::get().sightBlur.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
 EngineTexture* g_sight[2] = {};                // 1 x 1: 1 / distance of the front sight that the eye looks at, of this frame and of the one before
 EngineTexture* g_sightWorld = 0;               // the scene before a flat picture of a sight was drawn
+bool g_sightFailed = false;                    // the targets of the sight blur could not be made: asked again after a release, not in each frame
 void releaseSight()
 {
+    g_sightFailed = false;
     textureReleaseRef(g_sightWorld);
     for (EngineTexture*& t : g_sight)
         textureReleaseRef(t);
@@ -679,6 +692,7 @@ void enhancedSceneDepthBeginFrame()
 
 void enhancedSceneDepthRelease()
 {
+    ++g_deviceGeneration;
     releaseWorldTargets();                     // first: the renderer frees its textures next and must have its own ones
     g_world.failedWidth = 0;
     if (g_oldScene)
@@ -756,15 +770,15 @@ void drawSource(Effect* effect, EngineTexture* scene, EngineTexture* target, con
 // For the next frame, as prepareNoGrass.
 void prepareGround()
 {
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     ViewValues view;
     if (!g_texture || g_ground.texture || !groundWanted() || !g_sourceFile.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource") || !readView(view) || !isFullSize(rendererPostSceneTexture(), view))
         return;
     const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
-    if (failedWidth == width)
+    if (failedWidth.is(width))
         return;
     g_ground.texture = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
-    failedWidth = g_ground.texture ? 0u : width;
+    failedWidth.set(g_ground.texture ? 0u : width);
     ::renddx9abi::logf("[enhanced depth] ground for the foot of the grass %ux%u %s", width, height, g_ground.texture ? "created" : "FAILED, grassBlend does nothing");
 }
 
@@ -822,7 +836,7 @@ void enhancedKeepDepthBeforeGrass(bool grassFollows)
 
 void enhancedDrawContactShadow()
 {
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().ssao))
         return;
     Effect* const effect = g_contactFile.get("shaders/openbf2_gtao.fx", "shaders/openbf2_gtao");
@@ -837,10 +851,10 @@ void enhancedDrawContactShadow()
         textureReleaseRef(g_occlusion);
     if (!g_occlusion)
     {
-        if (failedWidth == width)
+        if (failedWidth.is(width))
             return;
         g_occlusion = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
-        failedWidth = g_occlusion ? 0u : width;
+        failedWidth.set(g_occlusion ? 0u : width);
         ::renddx9abi::logf("[enhanced depth] contact shadow target %ux%u %s", width, height, g_occlusion ? "created" : "FAILED");
         if (!g_occlusion)
             return;
@@ -889,7 +903,7 @@ void enhancedDrawContactShadow()
 
 bool enhancedDrawBounceLight()
 {
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     float real[geom::kRealSurfaceFloats];
     if (!g_raShaderConstants || !bounceWanted(real))
         return false;
@@ -904,14 +918,14 @@ bool enhancedDrawBounceLight()
         releaseBounceTargets();
     if (!g_bounce[0])
     {
-        if (failedWidth == width)
+        if (failedWidth.is(width))
             return false;
         g_bounce[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_bounce[1] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         g_bounce[2] = createTarget(view.width, view.height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_bounce[3] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         const bool made = g_bounce[0] && g_bounce[1] && g_bounce[2] && g_bounce[3];
-        failedWidth = made ? 0u : width;
+        failedWidth.set(made ? 0u : width);
         ::renddx9abi::logf("[enhanced depth] bounce light targets %ux%u %s", width, height, made ? "created" : "FAILED, the contact shadow is drawn instead");
         if (!made)
         {
@@ -1012,7 +1026,7 @@ void enhancedDrawSunHaze()
 void enhancedDrawVolumetricFog()
 {
     static OptionalEffect file;
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().volumetricFog))
         return;
     Effect* const effect = file.get("shaders/openbf2_fogvolume.fx", "shaders/openbf2_fogvolume");
@@ -1025,13 +1039,13 @@ void enhancedDrawVolumetricFog()
         releaseFogTargets();
     if (!g_fog[0])
     {
-        if (failedWidth == width)
+        if (failedWidth.is(width))
             return;
         g_fog[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_fog[1] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_fog[2] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         const bool made = g_fog[0] && g_fog[1] && g_fog[2];
-        failedWidth = made ? 0u : width;
+        failedWidth.set(made ? 0u : width);
         ::renddx9abi::logf("[enhanced depth] volumetric fog targets %ux%u %s", width, height, made ? "created" : "FAILED");
         if (!made)
         {
@@ -1115,7 +1129,7 @@ void mirrorRows(float out[12])
 
 void enhancedDrawWaterSource()
 {
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     prepareGround();
     if (!g_texture || (!waterPictureWanted() && !streetWanted()))
         return;
@@ -1130,10 +1144,10 @@ void enhancedDrawWaterSource()
         return;                                // the shaders of this view may hold it: enhancedSceneDepthBeginFrame frees it
     if (!picture.texture)
     {
-        if (failedWidth == width)
+        if (failedWidth.is(width))
             return;
         picture.texture = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
-        failedWidth = picture.texture ? 0u : width;
+        failedWidth.set(picture.texture ? 0u : width);
         ::renddx9abi::logf("[enhanced depth] picture for mirrors %ux%u %s", width, height, picture.texture ? "created" : "FAILED");
         if (!picture.texture)
             return;
@@ -1188,7 +1202,7 @@ void enhancedNoteOwnView()
 void enhancedKeepHandDepth()
 {
     static OptionalEffect file;
-    static unsigned int failedWidth = 0;
+    static FailedWidth failedWidth;
     if (!g_texture || !handWanted())
         return;
     // A weapon has a view of its own, a cockpit has that of the world. The mesh may be handed over a few stages before it is drawn here.
@@ -1206,10 +1220,10 @@ void enhancedKeepHandDepth()
         return;                                // the shaders of this view may hold it: enhancedSceneDepthBeginFrame frees it
     if (!g_hand)
     {
-        if (failedWidth == width)
+        if (failedWidth.is(width))
             return;
         g_hand = createTarget(width, height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
-        failedWidth = g_hand ? 0u : width;
+        failedWidth.set(g_hand ? 0u : width);
         ::renddx9abi::logf("[enhanced depth] distances of the weapon %ux%u %s", width, height, g_hand ? "created" : "FAILED");
         if (!g_hand)
             return;
@@ -1235,7 +1249,6 @@ void enhancedDrawSightBlur(bool afterGlass)
     static std::chrono::steady_clock::time_point last, noted;
     static unsigned int lastTick = 0, keptStage = 0;
     static float level = 0.0f, follow = 1.0f;  // level 0..1: how far the weapon is up at the eye
-    static bool failed = false;
     if (!g_texture || !sightWanted())
         return;
     const unsigned int stage = g_stage.load(std::memory_order_relaxed);
@@ -1255,7 +1268,7 @@ void enhancedDrawSightBlur(bool afterGlass)
         level = seconds > 0.5f ? 0.0f : aims ? (std::min)(level + seconds * 6.0f, 1.0f) : (std::max)(level - seconds * 8.0f, 0.0f);
     }
     const bool flat = afterGlass || enhancedfx::sightFlat();
-    if (!(level > 0.0f) || failed)
+    if (!(level > 0.0f) || g_sightFailed)
         return;
     IRenderView* const own = stage - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
     ViewValues view;
@@ -1287,9 +1300,9 @@ void enhancedDrawSightBlur(bool afterGlass)
         else
             for (EngineTexture*& t : g_sight)
                 if (!t) t = createTarget(1, 1, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
-        failed = flat ? !g_sightWorld : !g_sight[0] || !g_sight[1];
-        ::renddx9abi::logf("[enhanced depth] %s of the sight %s", flat ? "picture without the flat view" : "focus", failed ? "FAILED" : "created");
-        if (failed)
+        g_sightFailed = flat ? !g_sightWorld : !g_sight[0] || !g_sight[1];
+        ::renddx9abi::logf("[enhanced depth] %s of the sight %s", flat ? "picture without the flat view" : "focus", g_sightFailed ? "FAILED" : "created");
+        if (g_sightFailed)
             return;
     }
     IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);
