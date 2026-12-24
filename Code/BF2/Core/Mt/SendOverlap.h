@@ -64,10 +64,10 @@ public:
     /// Game thread. Returns when the send stage is done; its writes are visible then.
     void wait()
     {
-        unsigned int spins = 0;
+        unsigned int spins = 0, awake = 0;
         while (running())
         {
-            if (++spins > 64)
+            if (!waitTurn(m_running, true, awake) && ++spins > 64)
                 std::this_thread::yield();
         }
     }

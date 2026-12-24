@@ -8,8 +8,6 @@
 #ifndef CORE_MT_COREWAIT_H
 #define CORE_MT_COREWAIT_H
 
-#include "MtThread.h"       // cpuRelax
-
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +24,16 @@
 namespace dice {
 namespace hfe {
 namespace mt {
+
+// The pause of MtThread.h. Not included here: MtSwitches.h uses this file, and most of its readers do not want windows.h.
+inline void corePause()
+{
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_IX86) || defined(_M_X64))
+    _mm_pause();
+#elif defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
+    __builtin_ia32_pause();
+#endif
+}
 
 /// 0 when waiting threads only pause; 1 or 2 as described above.
 inline int coreWait()
@@ -91,8 +99,25 @@ inline bool restOn(const std::atomic<T>& word, T seen)
 #endif
     (void)word;
     (void)seen;
-    cpuRelax();
+    corePause();
     return false;
+}
+
+/// Waits of the game thread and the draw thread for each other: true when this turn waited awake for a change of `word` (it had the value `seen`),
+/// false when the caller must offer the processor. Those waits called SwitchToThread in a loop, a system call per turn that can also give the
+/// processor to another ready thread for a whole time slice. With BF2_MT_POOLFAST or BF2_MT_COREWAIT the first 0.1 to 0.4 ms are awake.
+template <class T>
+inline bool waitTurn(const std::atomic<T>& word, T seen, unsigned& turn)
+{
+    static const unsigned most = [] {
+        const char* const fast = std::getenv("BF2_MT_POOLFAST");
+        return coreWait() ? 100u : fast && std::atoi(fast) > 0 ? 8000u : 0u;
+    }();
+    if (turn >= most)
+        return false;
+    ++turn;
+    restOn(word, seen);
+    return true;
 }
 
 } // namespace mt

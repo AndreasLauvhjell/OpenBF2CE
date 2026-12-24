@@ -9,6 +9,7 @@
 #ifndef CORE_MT_MTSWITCHES_H
 #define CORE_MT_MTSWITCHES_H
 
+#include "CoreWait.h"     // waitTurn
 #include "WaitClock.h"    // [TEMP] BF2_STAGETIMES
 
 #include <atomic>
@@ -501,8 +502,10 @@ inline bool drawStandsAtGate()
 inline void waitAtDrawGate()
 {
 #if BF2_MT_SHARED
-    while (table().drawGate.load(std::memory_order_acquire) != 0)
-        SwitchToThread();
+    unsigned turn = 0;
+    while (const int gate = table().drawGate.load(std::memory_order_acquire))
+        if (!waitTurn(table().drawGate, gate, turn))
+            SwitchToThread();
 #endif
 }
 
@@ -534,8 +537,10 @@ inline void waitForDraw()
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
     const WaitScope waitScope("draw left the world");
+    unsigned turn = 0;
     while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && !waitGaveUp(start))
-        SwitchToThread();
+        if (!waitTurn(t.drawInFlight, 1, turn))
+            SwitchToThread();
 #endif
 }
 
@@ -562,9 +567,15 @@ inline void waitForDrawPhase(int phase)
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
     const WaitScope waitScope(phase >= 2 ? "draw phase 2" : "draw phase 1");
-    while (t.drawInFlight.load(std::memory_order_acquire) && t.drawPhase.load(std::memory_order_acquire) < phase
-           && !drawStandsAtGate() && !waitGaveUp(start))
-        SwitchToThread();
+    unsigned turn = 0;
+    for (;;)
+    {
+        const int now = t.drawPhase.load(std::memory_order_acquire);        // the end of the draw is seen after 4 us at most: it raises the phase before
+        if (!t.drawInFlight.load(std::memory_order_acquire) || now >= phase || drawStandsAtGate() || waitGaveUp(start))
+            break;
+        if (!waitTurn(t.drawPhase, now, turn))
+            SwitchToThread();
+    }
 #else
     (void)phase;
 #endif
