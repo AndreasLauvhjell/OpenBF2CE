@@ -39,7 +39,7 @@ void OBF2_SmokeLine(float4 clip, float phase, float radius, float behind)
 {
 	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 	float3 world = ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
-	obf2SmokeHill = OBF2_HillSun(world);
+	obf2SmokeHill = min(OBF2_HillSun(world), OBF2_FarSun(world, 0.0));      // far away the shade of houses and trees too (switch farShade)
 	if (!OBF2_SunMapOn()) return;
 	float sharp = obf2SunMapKnown(world, 0);
 	obf2AirPicture = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
@@ -73,16 +73,23 @@ void OBF2_SmokePlace()
 	obf2SmokeLit = obf2SmokeSeen;
 }
 
+// The side of the ball of smoke that this pixel sees: length 1, in the world. Also the way from the middle of the ball to that side, so smoke beside a fire is bright on the side of the fire.
+float3 OBF2_SmokeSide(float2 ball, float4 clip)
+{
+	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 along = ray * rsqrt(max(dot(ray, ray), 1e-6));
+	float3 right = float3(along.z, 0.0, -along.x) * rsqrt(max(along.x * along.x + along.z * along.z, 1e-6));
+	ball *= min(1.0, 0.9 * rsqrt(max(dot(ball, ball), 1e-6)));
+	return right * ball.x + cross(along, right) * ball.y - along * sqrt(1.0 - dot(ball, ball));
+}
+
 // Light of the sky and of the walls round this pixel, on maps that have a file for it: smoke in a shed is as dark as the shed.
 void OBF2_SmokeRoom(float2 ball, float4 clip)
 {
 	[branch] if (OBF2BouncePlace[0].w > 0.5 && OBF2RealLight[0].w > 0.0)
 	{
 		float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-		float3 along = ray * rsqrt(max(dot(ray, ray), 1e-6));
-		float3 right = float3(along.z, 0.0, -along.x) * rsqrt(max(along.x * along.x + along.z * along.z, 1e-6));
-		ball *= min(1.0, 0.9 * rsqrt(max(dot(ball, ball), 1e-6)));
-		float3 n = right * ball.x + cross(along, right) * ball.y - along * sqrt(1.0 - dot(ball, ball));
+		float3 n = OBF2_SmokeSide(ball, clip);
 		obf2SmokeAround = OBF2_BounceAir(ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), n);
 	}
 }

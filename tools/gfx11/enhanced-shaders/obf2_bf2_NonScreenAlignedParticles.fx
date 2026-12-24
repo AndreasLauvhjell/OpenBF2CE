@@ -168,12 +168,18 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 #else
 	const float3 obf2Ml = 0;
 #endif
+#if !(OBF2_REALISM && OBF2_SM5)
 	color.rgb *= 2*input.color.rgb + obf2Ml;
+#endif
 
 #if OBF2_REALISM && OBF2_SM5
 	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
 #endif
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb *= 2*input.color.rgb * (calcParticleLighting(1, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b) + obf2Ml);      // the light of fires comes on top, as in Particles.fx
+#else
 	color.rgb *= calcParticleLighting(1, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b);
+#endif
 	color.a *= input.animBFactor.a;
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
@@ -194,12 +200,18 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 #else
 	const float3 obf2Ml = 0;
 #endif
+#if !(OBF2_REALISM && OBF2_SM5)
 	color.rgb *= 2*input.color.rgb + obf2Ml;
+#endif
 
 #if OBF2_REALISM && OBF2_SM5
 	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
 #endif
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb *= 2*input.color.rgb * (calcParticleLighting(tLut.a, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b) + obf2Ml);      // the light of fires comes on top, as in Particles.fx
+#else
 	color.rgb *= calcParticleLighting(tLut.a, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b);
+#endif
 	color.a *= input.animBFactor.a;
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);

@@ -17,6 +17,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_AirFlow.hlsli` | own code (one format for the air of rotors, jets and explosions) |
 | `openbf2_fogvolume.fx` | own code (a march through the depth buffer towards the sun, an ordered 4x4 pattern and value noise, common techniques) |
 | `OpenBF2_Wind.hlsli` | own code (sums of sine waves, common technique) |
+| `OpenBF2_SmokeAir.hlsli` | own code |
 | `OpenBF2_Surface.hlsli` | own code after published formulas (GGX lobe, Schlick) |
 | `OpenBF2_WaterLook.fxh` | own code; it uses names of the original water shader |
 | `RaShaderLeafOGShadowed.fx` | own code: five settings and an include |

@@ -242,6 +242,8 @@
 #define OBF2_CLOUD_SMOKE         0.40                                              // ... switch smokeShape: the same for large smoke. Less than in dust: a thin place is a place to look through
 #define OBF2_CLOUD_LIGHT         0.32                                              // ... light on the side of a billow to the sun and shade on the other side. 0 on average
 #define OBF2_CLOUD_ROLL_DUST     2.0                                               // ... how often the billows of dust change in the life of a picture
+#define OBF2_SMOKE_AIR           1.2                                               // seconds: smoke and dust stand as far away as the air of a rotor or a jet carries them in this time (switch wind)
+#define OBF2_SMOKE_AIR_COVER     0.4                                               // ... large smoke moves at most this part of half its width, so it hides the same things as before
 #define OBF2_CLOUD_ROLL_SMOKE    5.0                                               // ... and of smoke, which lives longer
 #define OBF2_BARREL_ALPHA        0.22                                              // smoke of an overheated barrel (switch barrelSmoke): the most that it hides
 #define OBF2_BARREL_WHITE        0.55                                              // ... how light it is

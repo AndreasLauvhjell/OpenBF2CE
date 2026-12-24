@@ -54,6 +54,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_DepthLift.hlsli` | 2020+: less flicker where a part of a house lies on a wall (`depthLift`); `gen-depthlift.py` makes the list of the parts |
 | `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |
 | `OpenBF2_Wind.hlsli` | wind in grass, trees and tree shadows, push from explosions and helicopters |
+| `OpenBF2_SmokeAir.hlsli` | 2026 realistic: rotors and jets blow smoke and dust aside (`wind`) |
 | `OpenBF2_RoundEnds.hlsli` | switch roundEnds: flat ends of sandbag walls lit as round sacks |
 | `OpenBF2_Surface.hlsli` | roughness and metal for the sun highlight |
 | `openbf2_waterbase_enhanced.fx`, `OpenBF2_WaterLook.fxh` | water look; it includes `openbf2_waterwaves.fxh` from `Code/BF2/RendDX9/Shaders` |
