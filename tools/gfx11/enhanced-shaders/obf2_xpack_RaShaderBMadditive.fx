@@ -1,4 +1,4 @@
-// bf2ce-enhanced override of RaShaderBMadditive.fx (xpack): only the fog is changed (add-radial-fog.py --stock).
+// bf2ce-enhanced override of RaShaderBMadditive.fx (xpack): the fog (add-radial-fog.py --stock) and the edge of the glow round lamps.
 #define OBF2_KEEP_PS1 1   // see OpenBF2_Strength.fxh
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"
@@ -74,6 +74,11 @@ float4 ps(VS_OUT indata) : COLOR
 {
 	vec4 outCol = tex2D(DiffuseMapSampler, indata.Tex);
 	outCol.rgb *= Transparency;
+#if OBF2_REALISM && OBF2_SM5
+	// The glow round a lamp is still an eighth of white at 0.7 of its radius and falls to nothing within 15 cm: a disc with an edge. The dim part fades sooner here, the bright middle stays.
+	float glow = max(outCol.r, max(outCol.g, outCol.b));
+	outCol.rgb *= glow / (glow + 0.15) * 1.15;
+#endif
 	return outCol;
 }
 
