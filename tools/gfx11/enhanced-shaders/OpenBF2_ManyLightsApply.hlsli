@@ -35,6 +35,7 @@ float3 OBF2_ManyLightsAtWorld(float3 worldPos, float3 normal, float4 clip)
 	if (!OBF2_ManyLightsOn()) return float3(0, 0, 0);
 	float2 ndc = clip.xy / clip.w;
 	float2 pixel = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * OBF2ManyLightsParams.yz;
+	obf2LampSimpler = obf2SimplerAt(length(worldPos - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w)));
 	float nn = dot(normal, normal);   // zero normal = scatter mode of the light loop (no normalize: NaN)
 	return OBF2_ManyLightsDiffuse(worldPos, nn < 0.01 ? float3(0, 0, 0) : normal * rsqrt(nn), pixel, 0.0);
 }
@@ -45,6 +46,7 @@ float3 OBF2_FlashLightsAtWorld(float3 worldPos, float3 normal, float4 clip)
 	if (!OBF2_ManyLightsOn()) return float3(0, 0, 0);
 	float2 ndc = clip.xy / clip.w;
 	float2 pixel = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * OBF2ManyLightsParams.yz;
+	obf2LampSimpler = obf2SimplerAt(length(worldPos - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w)));
 	float nn = dot(normal, normal);
 	return OBF2_ManyLightsDiffuseEx(worldPos, nn < 0.01 ? float3(0, 0, 0) : normal * rsqrt(nn), pixel, 0.0, 1.0);
 }
@@ -60,6 +62,7 @@ float3 OBF2_ManyLights(float4 clip)
 	n *= rsqrt(max(dot(n, n), 1e-30));                                           // a long thin triangle can give 0 here: normalize() would make an invalid number
 	n = (dot(n, ray) > 0.0) ? -n : n;                                            // towards the camera
 	OBF2_MLView = -ray;                                                          // used by the tier 2026 sheen only
+	obf2LampSimpler = obf2SimplerAt(length(fromCam));
 	float2 ndc = clip.xy / clip.w;
 	float2 pixel = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * OBF2ManyLightsParams.yz;
 	return OBF2_ManyLightsDiffuse(worldPos, n, pixel, 0.0);

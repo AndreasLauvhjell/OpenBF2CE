@@ -13,6 +13,10 @@ static float obf2LampSize = 0.0;
 // Metres before a leaf or a trunk that throw no shadow on it: its own crown, which moves in the wind while the picture stands still. The caller sets it for plants, 0 = a surface.
 static float obf2LampLift = 0.0;
 
+// Metres that the mesh on the screen can lie inside the one in the picture: that is the finest one, and a round tank farther away has flat sides. The caller sets it from the distance to the camera.
+static float obf2LampSimpler = 0.0;
+float obf2SimplerAt(float metres) { return 0.12 * smoothstep(12.0, 45.0, metres); }       // as obf2SunMapSimpler
+
 static float3 obf2LampPlane = float3(0, 0, 0);     // the normal of the surface along the axes of the side: right, up, ahead. All zero = no surface
 static float obf2LampDepth = 0.0;                  // normal . way from the lamp, below 0
 
@@ -62,7 +66,7 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 		// The back of a wall gets no light through the wall, also not the little that the soft shading of the lights gives there. A wide fire reaches a little round the edge.
 		front = saturate((obf2LampSize - dot(normal, way)) / max(reach, 0.05) * 25.0);
 		if (front <= 0.0) return 0.0;
-		way += normal * (0.02 + reach * 1.5 / size);             // a texel is 2 / size of the way wide: a surface must not lie in its own shade
+		way += normal * (0.02 + reach * 1.5 / size + obf2LampSimpler);             // a texel is 2 / size of the way wide: a surface must not lie in its own shade
 		reach = length(way);
 	}
 	float3 a = abs(way);

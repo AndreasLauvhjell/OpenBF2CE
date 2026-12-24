@@ -26,7 +26,8 @@ float2 obf2SlopeLight(float3 normal, float3 rise)
 	float3 toSun = -normalize(OBF2SunDirection.xyz);
 	float flatSun = max(dot(normal, toSun), 0.25);                          // a sun that only touches the ground: no strong light on single stones
 	float sun = clamp(1.0 - dot(rise, toSun) / flatSun, 0.0, 2.2);          // up and down slopes cancel: the mean light stays
-	return float2(lerp(1.0, sun, saturate(dot(normal, toSun) * 12.0)), clamp(1.0 - rise.y / (1.15 + normal.y), 0.5, 1.6));
+	// 4: a slope that the sun only touches (Mashtuur City, the gravel behind the fuel tanks) gets no hard black and white stripes, half of the light and shade at 7 degrees
+	return float2(lerp(1.0, sun, saturate(dot(normal, toSun) * 4.0)), clamp(1.0 - rise.y / (1.15 + normal.y), 0.5, 1.6));
 }
 
 // Start of the wave of a corner of the grid. Integer arithmetic, so all graphics cards agree.
