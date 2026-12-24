@@ -3653,6 +3653,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         && (lists.hasGrass || !self->sw(1702) || !geom::g_UndergrowthSystem)
         && (lists.hasOvergrowth || !self->sw(1703) || !g_OverGrowth);     // editable roads are fixed once the map is loaded
     lists.ready.store(kListsDone, std::memory_order_release);
+    std::atomic_thread_fence(std::memory_order_seq_cst);   // objectsRead: this thread stores `ready` and reads the phase, the draw does the opposite; without it both could miss phase 2
     if (lists.complete && !::dice::hfe::mt::onGameThread() && (!lists.objectsRead || ::dice::hfe::mt::drawHasPassed(1)))
         ::dice::hfe::mt::setDrawPhase(2);
 
