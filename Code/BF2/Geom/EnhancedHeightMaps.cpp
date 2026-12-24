@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedHeightMaps.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedHeightMaps.h"
+#include "EnhancedModelNormals.h"           // enhancedNormalMapFromHeight
 #include "EnhancedShaderRedirect.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
@@ -357,7 +358,7 @@ void enhancedBindHeightMap(RaMaterialParameters& material)
     if (alongV <= 0.0f) alongV = normals->baseTexture && normals->height ? ratio * static_cast<float>(normals->width) / static_cast<float>(normals->height) : ratio;
     material.heightParams.value[0] = ratio;
     material.heightParams.value[1] = alongV;
-    material.heightParams.value[2] = 1.0f;
+    material.heightParams.value[2] = enhancedNormalMapFromHeight(normals->name) ? 2.0f : 1.0f;      // 2: the shader of vehicles takes the direction of the bumps from the height map
 }
 
 void* enhancedGroundLayerHandle(void* handle, void* effect) { return wrapLayer<GroundLayerParameter>(handle, effect); }

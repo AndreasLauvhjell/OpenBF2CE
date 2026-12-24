@@ -23,6 +23,7 @@ std::mutex g_lock;
 bool g_read = false;
 std::unordered_map<std::string, std::string> g_table;      // colour map (enhancedBaseName) -> path of the normal map
 std::unordered_set<std::string> g_turned;                  // normal maps (enhancedBaseName) with red the other way round
+std::unordered_set<std::string> g_fromHeight;              // normal maps with parts turned either way: the height map says which way a bump leans
 
 // The archives are mounted at the start of the game and stay, so the table is read once.
 void readTable()
@@ -39,7 +40,9 @@ void readTable()
             const std::string line = text.substr(from, to - from);
             from = to + 1;
             const std::size_t comma = line.find(',');
-            if (comma != std::string::npos && comma != 0 && line.compare(comma + 1, 1, "r") == 0) g_turned.insert(enhancedBaseName(line.substr(0, comma) + ".dds"));
+            if (comma == std::string::npos || comma == 0) continue;
+            if (line.compare(comma + 1, 1, "r") == 0) g_turned.insert(enhancedBaseName(line.substr(0, comma) + ".dds"));
+            else if (line.compare(comma + 1, 1, "h") == 0) g_fromHeight.insert(enhancedBaseName(line.substr(0, comma) + ".dds"));
         }
         ::renddx9abi::logf("[enhanced normals] objects/normals-turned.csv: red is turned back in %u normal map(s)", static_cast<unsigned int>(g_turned.size()));
     }
@@ -85,6 +88,14 @@ bool enhancedNormalMapTurned(const std::string& normalMap)
     std::lock_guard<std::mutex> guard(g_lock);
     readTable();
     return g_turned.count(enhancedBaseName(normalMap)) != 0;
+}
+
+bool enhancedNormalMapFromHeight(const std::string& normalMap)
+{
+    if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().modelNormals.load(std::memory_order_relaxed)) return false;
+    std::lock_guard<std::mutex> guard(g_lock);
+    readTable();
+    return g_fromHeight.count(enhancedBaseName(normalMap)) != 0;
 }
 
 } } }

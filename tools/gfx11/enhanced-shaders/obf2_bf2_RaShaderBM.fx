@@ -29,6 +29,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_CloseDetail.hlsli"
 #define OBF2_THINGRELIEF (_HASNORMALMAP_ && _HASPERPIXELLIGHTING_ && !_POINTLIGHT_ && !_HASDOT3ALPHATEST_)     // dents, plates and bolts with depth (switch parallax)
 #include "shaders/OpenBF2_Parallax.hlsli"
+#define OBF2_GREEN_WITH_HEIGHT 1.0      // green of a normal map that is right rises where the height rises downwards in the picture (as OBF2_ParallaxSide: the second tangent axis points against v)
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #define OBF2_SKYSHINE 1
@@ -439,6 +440,16 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		tanNormal.xyz = tanNormal.xyz * 2 - 1;
 	#if OBF2_TIER >= 2020 && OBF2_SM5
 		if (OBF2SurfaceRow.w < 0.0) tanNormal.x = -tanNormal.x;      // this normal map was made with red the other way round (switch modelNormals)
+	#endif
+	#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
+		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 1.5)
+		{	// Parts of this map lean the wrong way (a line "name,h" in normals-turned.csv): the height map was made with them turned back, so its slope says which way.
+			float2 obf2Step = max(abs(obf2RawDx) + abs(obf2RawDy), 1.0 / 1024.0);
+			float2 slope = float2(tex2Dgrad(OBF2HeightMapSampler, input.TexDiffuse.xy + float2(obf2Step.x, 0.0), obf2RawDx, obf2RawDy).a - tex2Dgrad(OBF2HeightMapSampler, input.TexDiffuse.xy - float2(obf2Step.x, 0.0), obf2RawDx, obf2RawDy).a,
+				tex2Dgrad(OBF2HeightMapSampler, input.TexDiffuse.xy + float2(0.0, obf2Step.y), obf2RawDx, obf2RawDy).a - tex2Dgrad(OBF2HeightMapSampler, input.TexDiffuse.xy - float2(0.0, obf2Step.y), obf2RawDx, obf2RawDy).a);
+			float2 wanted = float2(-slope.x, OBF2_GREEN_WITH_HEIGHT * slope.y);
+			tanNormal.xy = lerp(tanNormal.xy, abs(tanNormal.xy) * sign(wanted), saturate((abs(wanted) - 0.01) * 50.0));      // flat places keep the map
+		}
 	#endif
 		#if _USERENORMALIZEDTEXTURES_
 			tanNormal.xyz = normalize(tanNormal.xyz);

@@ -18,4 +18,7 @@ bool enhancedModelNormalMap(const std::string& diffuseMap, std::string& normalMa
 // True for a normal map of the second table, under the same switch.
 bool enhancedNormalMapTurned(const std::string& normalMap);
 
+// A line "<name>,h" in the same table: parts of the normal map lean the wrong way (red, green or both), and the height map of parallax says which way is right.
+bool enhancedNormalMapFromHeight(const std::string& normalMap);
+
 } } }
