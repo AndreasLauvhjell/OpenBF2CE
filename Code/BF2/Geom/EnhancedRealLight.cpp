@@ -150,11 +150,24 @@ float violetOfLevel(float height)
 
 // [CHOSEN] White balance, as eyes and cameras have it. The numbers of the study leave open sunny ground with 14 % more red than green. The textures of the game were painted for a sun that is a little
 // green, so ground and concrete got pink. With this gain open ground in the sun is nearly white, only a little yellow, and the shade is bluer. The brightness of open ground stays.
+// In thick yellow dust (Karkand: yellow sky, 40 % less blue in the light of the original game) all of the light is yellow, and eyes take only a part of that away. With the full gain the shade there was
+// blue-grey under a yellow sky. So the light keeps most of the yellow that its painter gave it, from 10 % less blue on.
+float yellowOfLevel(float height)      // 1 = not yellow, 0.72 on Karkand: how much of the blue is left
+{
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain) return 1.0f;
+    Vec3 sun, sky;
+    terrain->getSunColor(&sun);
+    terrain->getGIColorTimes2(&sky);
+    const float red = 0.75f * sun.x * height + sky.x, green = 0.75f * sun.y * height + sky.y, blue = 0.75f * sun.z * height + sky.z;      // as in violetOfLevel
+    if (!(red > 0.05f && green > 0.05f && blue > 0.05f)) return 1.0f;
+    return std::pow((std::min)((std::max)(blue / (0.9f * std::sqrt(red * green)), 0.5f), 1.0f), 0.8f);
+}
 void whiteBalance(const float* v, float height, float gain[3])
 {
     const Vec3 open = { v[0] * height + v[3], v[1] * height + v[4], v[2] * height + v[5] };
     const float warm = (std::min)((std::max)((open.x / open.z - 1.0f) / 0.29f, 0.0f), 1.0f);              // 0 = grey weather, 1 = a clear day
-    const Vec3 want = { 1.0f + 0.02f * warm, 1.0f, 1.0f - 0.07f * warm };
+    const Vec3 want = { 1.0f + 0.02f * warm, 1.0f, (1.0f - 0.07f * warm) * (1.0f + (yellowOfLevel(height) - 1.0f) * warm) };
     const float level = brightness(open) / brightness(want);
     gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
 }
@@ -293,9 +306,10 @@ bool enhancedRealFog(float out[16])
     out[15] = v[20];                    // dust in the air
     if (::bf2gfx11::enhanced::get().godRays.load(std::memory_order_relaxed) != 0)
     {
-        // [CHOSEN] More dust where the map itself has thick air: 2.1 times where its fog is complete at 90 m (Strike at Karkand: 100 m), 1.2 times from 210 m on.
+        // [CHOSEN] A little more dust than without godRays, 1.2 times, but not where the map itself has thick air: 0.9 times where its fog is complete at 90 m (Strike at Karkand: 100 m). It was 2.1 times
+        // there, and dark things 15 m away were milky.
         const float end = (1.0f - range[2]) / (std::max)(range[0], 1e-6f);
-        out[15] *= 2.1f - 0.9f * (std::min)((std::max)((end - 90.0f) / 120.0f, 0.0f), 1.0f);
+        out[15] *= 0.9f + 0.3f * (std::min)((std::max)((end - 90.0f) / 120.0f, 0.0f), 1.0f);
     }
     return true;
 }
