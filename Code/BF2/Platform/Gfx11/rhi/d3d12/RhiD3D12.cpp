@@ -504,7 +504,7 @@ public:
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     std::shared_ptr<HostMemory> createHostMemory(uint32_t size) override;
     BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) override;
-    uint64_t submittedTicket() override { return open_ || !mergePending_.empty() ? signalled_ + 1 : signalled_; }   // what is not executed yet ends before the next signal
+    uint64_t submittedTicket() override { return open_ || owesSignal_ || !mergePending_.empty() ? signalled_ + 1 : signalled_; }   // what is not executed yet ends before the next signal
     bool ticketDone(uint64_t ticket) override { return fence_->GetCompletedValue() >= ticket; }
     bool ticketWait(uint64_t ticket, uint32_t milliseconds) override
     {
@@ -570,7 +570,27 @@ public:
         countExecutes_.fetch_add(1, std::memory_order_relaxed);
         queue_->ExecuteCommandLists(count, lists);
     }
-    void sendHeld() override { if (draws_) execute(); }
+    // [CHOSEN, not recovered] BF2_DX12_SENDFEW=<n> (off by default, 1 = 3; needs EXECLAZY and QUEUETHREAD): the native lists of a frame, recorded ahead or by the submit thread, are collected and go
+    // to the graphics card in a few groups. Every ExecuteCommandLists and every Signal is a packet of its own for Windows and the card, and between two packets the card does nothing: 13 of them in a
+    // frame of 0.8 ms cost more than the drawing. A group goes out early only when the card has finished everything it was given, at most n - 1 times in a frame; the rest goes with the present, which
+    // also has the only signal for it. A list that copies into buffers is sent as a group of its own, because buffers go back to the common state only between groups.
+    static uint32_t sendFew()
+    {
+        static const uint32_t v = [] {
+            const char* e = std::getenv("BF2_DX12_SENDFEW");
+            const int n = e ? std::atoi(e) : 0;
+            const char* const q = std::getenv("BF2_DX12_QUEUETHREAD");
+            if (n <= 0 || !execLazy() || !q || std::atoi(q) <= 0) return 0u;
+            return n == 1 ? 3u : static_cast<uint32_t>(n);
+        }();
+        return v;
+    }
+    enum : size_t { FewMost = 32 };   // lists in one group; only reached without presents (loading)
+    void sendHeld() override
+    {
+        if (!sendFew()) { if (draws_) execute(); return; }
+        if (groups_ + 1 < sendFew() && (open_ || !mergePending_.empty()) && fence_->GetCompletedValue() >= signalled_) execute();
+    }
     void submitList(const CommandList& list, CommandList* owned);   // owned: the same list when its references may be taken
     void submitBatch(const CommandList* const* lists, size_t count) override;
     uint32_t parallelWorkers() const override { return parallelWorkers_; }
@@ -579,7 +599,13 @@ public:
     std::shared_ptr<RecordedList> recordAhead(const CommandList& list, uint64_t frame) override;
     bool submitRecorded(RecordedList& recorded, uint64_t frame) override { return submitRecordedImpl(recorded, frame, false); }
     bool submitRecordedMerge(RecordedList& recorded, uint64_t frame) override { return submitRecordedImpl(recorded, frame, true); }
-    void flushRecorded() override;
+    void flushRecorded() override { if (!sendFew()) flushCollected(); }   // SENDFEW: the caller's end of a batch is no reason to send
+    void flushCollected();
+    void sendCollected();       // without the signal: owesSignal_
+    void presentSignal() { if (owesSignal_) flushCollected(); else signal(); }
+    bool owesSignal_ = false;   // lists are sent and no signal follows them yet
+    uint32_t groups_ = 0;       // SENDFEW: groups sent in this frame
+    std::vector<std::shared_ptr<Object>> collectedQueries_;   // ended in collected lists: their fence number is that of the signal behind the group
     bool submitRecordedImpl(RecordedList& recorded, uint64_t frame, bool merge);
     std::vector<ID3D12CommandList*> mergePending_;   // BF2_DX12_EXECMERGE: recorded native lists collected for one ExecuteCommandLists (submit thread only)
     QueryRef createQuery(QueryKind kind) override;
@@ -624,7 +650,7 @@ private:
     Allocation allocate(uint32_t size, uint32_t alignment);
     void signal();
     void open();
-    void execute();
+    void execute(bool collect = false);   // collect: BF2_DX12_SENDFEW may keep the list for the next group
     void wait(uint64_t value);
     void waitIdle();
     void reclaim(Frame& frame);
@@ -1370,11 +1396,15 @@ void D3D12Device::open()
     for (const auto& q : running_) beginSegment(static_cast<D3D12Query&>(*q));
 }
 
-void D3D12Device::execute()
+void D3D12Device::execute(bool collect)
 {
-    if (!open_) return;
+    if (!open_) {
+        if (sendFew() && !collect) flushCollected();
+        return;
+    }
     for (const auto& q : running_) endSegment(static_cast<D3D12Query&>(*q));
     open_ = false;
+    const bool changesBuffers = !bufferStates_.empty();
     bufferStates_.clear();
     if (gpuTime_) {
         list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_ + 1);
@@ -1385,6 +1415,17 @@ void D3D12Device::execute()
     }
     { ListInfo& li = listInfo_[listSeq_ % 32]; li.seq = listSeq_; li.frame = frameNumber_; li.draws = draws_; }
     if (!check(list_->Close(), "command list Close")) return;
+    if (sendFew()) {
+        if (changesBuffers) sendCollected();
+        mergePending_.push_back(list_.Get());
+        sentLists_.emplace_back(std::move(list_), queueThread_.issued() + 1);   // the group is the next operation: whatever else goes to the queue sends it first
+        list_.Reset();
+        collectedQueries_.insert(collectedQueries_.end(), unexecuted_.begin(), unexecuted_.end());
+        unexecuted_.clear();
+        if (changesBuffers) sendCollected();
+        if (!collect || mergePending_.size() >= FewMost) flushCollected();
+        return;
+    }
     ID3D12CommandList* lists[] = { list_.Get() };
     send(1, lists);
     if (queueThread_.active()) { sentLists_.emplace_back(std::move(list_), queueThread_.issued()); list_.Reset(); }
@@ -1418,7 +1459,7 @@ void D3D12Device::wait(uint64_t value)
 
 void D3D12Device::waitIdle()
 {
-    flushRecorded();   // BF2_DX12_EXECMERGE: lists that were collected and not sent yet go first (the callers send them before; this is the guard)
+    flushCollected();   // BF2_DX12_EXECMERGE: lists that were collected and not sent yet go first (the callers send them before; this is the guard)
     settleCarried();
     execute();
     signal();
@@ -3506,7 +3547,7 @@ void D3D12Device::submitList(const CommandList& list, CommandList* owned)
         const char* chunk = std::getenv("BF2_DX_CHUNK");   // pieces of a frame are only worth it when each piece goes to the GPU at once: 1 unless set
         return chunk && std::atoi(chunk) > 0 ? 1u : static_cast<uint32_t>(DrawsPerExecute);
     }();
-    if (draws_ >= (execLazy() ? std::max(executeDraws, execLazy()) : executeDraws)) execute();
+    if (draws_ >= (execLazy() ? std::max(executeDraws, execLazy()) : executeDraws)) execute(true);
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
         if (sync) {
@@ -3755,7 +3796,7 @@ bool D3D12Device::frameSlotReady(uint64_t frame)
 void D3D12Device::settleCarried()
 {
     if (carried_.empty()) return;
-    flushRecorded();
+    flushRecorded();   // SENDFEW: the open list goes behind the collected ones anyway
     open();
     if (open_) {
         list_->ResourceBarrier(static_cast<UINT>(carried_.size()), carried_.data());
@@ -3784,12 +3825,23 @@ void D3D12Device::joinCarried(PassEdges& edges)
     carried_ = edges.exit;
 }
 
-void D3D12Device::flushRecorded()
+void D3D12Device::sendCollected()
 {
     if (mergePending_.empty()) return;
     send(static_cast<UINT>(mergePending_.size()), mergePending_.data());
-    signal();   // one signal for all of them: the fence number that submitRecordedImpl handed out (signalled_ + 1) is this one
     mergePending_.clear();
+    owesSignal_ = true;
+    ++groups_;
+}
+
+void D3D12Device::flushCollected()
+{
+    sendCollected();
+    if (!owesSignal_) return;
+    signal();   // one signal for all of them: the fence number that submitRecordedImpl handed out (signalled_ + 1) is this one
+    owesSignal_ = false;
+    for (const auto& q : collectedQueries_) static_cast<D3D12Query&>(*q).fence = signalled_;
+    collectedQueries_.clear();
 }
 
 bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, bool merge)
@@ -3798,12 +3850,12 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
     if (!aheadOn_ || !a.recorder || frameNumber_.load() != frame) return false;
     Frame* const current = &frames_[frameNumber_ % frameSlots()];
     if (a.edges.on) joinCarried(a.edges);
-    if (!mergePending_.empty()) {   // what the open list or the initial data below would send goes AFTER the collected lists: send those first
+    if (!sendFew() && !mergePending_.empty()) {   // what the open list or the initial data below would send goes AFTER the collected lists: send those first
         bool later = open_;
         if (!later) { std::lock_guard<std::mutex> lock(pendingLock_); later = !pending_.empty(); }
-        if (later) flushRecorded();
+        if (later) flushCollected();
     }
-    execute();   // what the open list holds goes first
+    execute(true);   // what the open list holds goes first
     {   // the initial data of static buffers goes first too (as in recordParallel)
         std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
         {
@@ -3818,7 +3870,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
                 init.updateBuffer(p.first.get(), 0, p.second.data(), static_cast<uint32_t>(p.second.size()), false);
                 current->retained.push_back(p.first);
             }
-            execute();
+            execute(true);
         }
     }
     if (!a.uploads.list.empty()) {   // the dynamic buffers this list renamed: their new memory is the current one from here on, the old one is retired as a serial discard does it
@@ -3833,12 +3885,12 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
             b.current = u.next;
         }
     }
-    if (merge) {
+    if (merge || sendFew()) {
         mergePending_.push_back(a.recorder->list.Get());
         if (queueThread_.active()) a.recorder->sentAt = queueThread_.issued() + 1;   // the collected lists are the next operation: everything else sends them first
-        if (mergePending_.size() >= 8) flushRecorded();   // the cap
+        if (mergePending_.size() >= (sendFew() ? size_t(FewMost) : size_t(8))) flushCollected();   // the cap
     } else {
-        flushRecorded();
+        flushCollected();
         ID3D12CommandList* lists[] = { a.recorder->list.Get() };
         send(1, lists);
         if (queueThread_.active()) a.recorder->sentAt = queueThread_.issued();
@@ -4106,13 +4158,14 @@ bool D3D12Device::present(uint32_t interval)
     if (!chain_ || !back_) return false;
     settleCarried();
     if (passCheck()) followedAtRest();
-    execute();
+    execute(true);
+    sendCollected();   // SENDFEW: the signal behind the present is the one for these lists too
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT shown;
     if (!queueThread_.active()) {
         { TimeInto time(timePresent_); shown = chain_->Present(interval, flags); }
         if (!check(shown, "Present")) return false;
-        signal();
+        presentSignal();
     } else {
         // The buffers of a flip chain take turns, so the next index is known before the present has run. The first presents of a chain are waited for and compared, and so are 64 more after any miss.
         backIndex_ = (backIndex_ + 1) % swapBuffers_;
@@ -4122,7 +4175,8 @@ bool D3D12Device::present(uint32_t interval)
         op.flags = flags;
         op.value = backIndex_;
         queueThread_.push();
-        signal();
+        presentSignal();
+        groups_ = 0;
         const bool missed = backMissed_.load(std::memory_order_acquire);
         if (missed || presentsInStep_ < 64) {
             queueThread_.drain();
