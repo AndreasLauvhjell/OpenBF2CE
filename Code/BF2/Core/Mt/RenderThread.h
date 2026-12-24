@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -158,6 +159,12 @@ private:
     RenderThread(const RenderThread&);
     RenderThread& operator=(const RenderThread&);
 
+    static bool listSplit()
+    {
+        static const bool on = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e && e[0] == '1'; }();
+        return on;
+    }
+
     void start()
     {
         if (m_started)
@@ -211,8 +218,9 @@ private:
                 continue;
             }
             // openbf2.mt.tailOverlap: a sleeping thread needs 50 to 100 us to wake, twice per frame. The hand-off is
-            // normally closer than that, so spin for up to 0.4 ms. Not on the menu (no frame ring) or for the extract thread.
-            if (m_longSpin && value(TailOverlap) && value(Render) >= 6)
+            // normally closer than that, so spin for up to 0.4 ms. Not on the menu (no frame ring), and for the extract thread
+            // only with BF2_DX_LISTSPLIT=1: the draw waits for the lists that it builds.
+            if ((m_longSpin || listSplit()) && value(TailOverlap) && value(Render) >= 6)
             {
                 if (spin == 2000)
                     spinStart = nowNs();

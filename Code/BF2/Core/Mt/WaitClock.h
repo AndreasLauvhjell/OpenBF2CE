@@ -51,7 +51,7 @@ public:
     }
 
 private:
-    enum { Places = 16 };
+    enum { Places = 24 };
     struct Place { const char* name; long long ns; unsigned calls; };
 
     void report(long long to)
