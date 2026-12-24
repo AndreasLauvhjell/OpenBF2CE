@@ -55,6 +55,8 @@ void enhancedKeepDepthBeforeGrass(bool grassFollows);
 /// Drawn in the call above. 0 when there is none for the current view (switch off, first frames). No reference is counted; it is made and freed as the depth is.
 /// params: strength 0..1, width, height, 0.
 IDirect3DBaseTexture9* enhancedGrassGround(float params[4]);
+/// True when the grass has to be drawn after the colours of the ground and the roads, not between the light and the colours of the ground as the original does (grassBlend). Ask once a frame, on the thread that draws.
+bool enhancedGrassAfterGround();
 /// Contact shadow: after the solid world, the sky and the fog pass; before decals, smoke, water, glass and the first person weapon. The scene must be drawn into
 /// the scene target (post-processing active).
 void enhancedDrawContactShadow();

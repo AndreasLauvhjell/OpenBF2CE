@@ -67,7 +67,7 @@ float2 obf2GrassLight(float height, float3 fromCamera)
 }
 
 // Switch grassBlend. Where a card of grass meets the ground there was a hard dark line, and the eye put the lines together to triangles and stars. The foot now goes over into the ground: the
-// colour that was drawn at that very place just before the grass, with its light and its shade. That is also what happens in nature: a traced meadow gives the foot of the grass 0.57 of the light
+// colour that was drawn at that very place just before the grass, with its light and its shade (the program draws the ground with its colours first when the switch is on). That is also what happens in nature: a traced meadow gives the foot of the grass 0.57 of the light
 // of open ground, and the soil beside it 0.50. The shade follows the height above the foot, the same for all cards of a tuft: the place inside the tuft makes no difference in the trace.
 // The alpha is not touched. Stones, rubbish and ferns stay as they are.
 float4 OBF2GrassParams;        // x = strength 0..1 (0 = off), y, z = size of the picture

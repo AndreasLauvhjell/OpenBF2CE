@@ -2925,6 +2925,28 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrain = geom::g_Terrain;
             }
 
+            const bool grassLate = sw(1693) && enhancedGrassAfterGround();
+            const auto drawGrass = [&]()
+            {
+                // dx12-enhanced: the corners get their shade from the world without the grass.
+                if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                    && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+                    enhancedKeepDepthBeforeGrass(sw(1702) && geom::g_UndergrowthSystem);
+
+                if (shouldToggleTransparencyAA())
+                    stateManagerSetTransparencyAA(true);
+
+                // Draw grass inside the transparency-AA bracket.
+                waitList(4);
+                if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
+                    playWorldList(g_drawFrame->lists->grass, 4, 0x2);
+                else if (sw(1702) && geom::g_UndergrowthSystem)
+                    static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
+
+                if (shouldToggleTransparencyAA())
+                    stateManagerSetTransparencyAA(false);
+            };
+
             stageMark("06 world pass");   // [TEMP] BF2_STAGETIMES
             // The world pass publishes the renderer-owned accumulation
             // target and its lazily initialized projection vectors, then the current base Hemi map
@@ -2994,23 +3016,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     }
                 }
 
-                // dx12-enhanced: the corners get their shade from the world without the grass.
-                if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
-                    && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
-                    enhancedKeepDepthBeforeGrass(sw(1702) && geom::g_UndergrowthSystem);
-
-                if (shouldToggleTransparencyAA())
-                    stateManagerSetTransparencyAA(true);
-
-                // Draw grass inside the transparency-AA bracket.
-                waitList(4);
-                if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
-                    playWorldList(g_drawFrame->lists->grass, 4, 0x2);
-                else if (sw(1702) && geom::g_UndergrowthSystem)
-                    static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
-
-                if (shouldToggleTransparencyAA())
-                    stateManagerSetTransparencyAA(false);
+                // [CHOSEN, not recovered] openbf2.gfx.enhanced.grassBlend: the foot of the grass takes the colour of the ground. Here the ground has only its light, the colours come with
+                // renderWorldPassEnd and the roads, so with that switch the grass is drawn after them. Everything it touches has a depth test, so the picture is the same otherwise.
+                if (!grassLate)
+                    drawGrass();
 
                 terrain = geom::g_Terrain;
             }
@@ -3051,6 +3060,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     static_cast<geom::IRoadEditableRenderer*>(geom::g_RoadEditableRenderer)->drawAll();
                 }
             }
+
+            if (grassLate)
+                drawGrass();
 
             if (sw(1714))
             {

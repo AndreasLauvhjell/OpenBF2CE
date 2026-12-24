@@ -753,6 +753,8 @@ void drawGround()
 }
 }
 
+bool enhancedGrassAfterGround() { return g_ground.texture && groundWanted(); }
+
 IDirect3DBaseTexture9* enhancedGrassGround(float params[4])
 {
     ViewValues view;
