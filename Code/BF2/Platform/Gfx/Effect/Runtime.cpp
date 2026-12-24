@@ -191,10 +191,17 @@ Handle Runtime::getParameterMember(Handle h,const std::string& name) const {
     return {};
 }
 // Storage words in D3DX's packed value order, with each component's numeric type.
-std::vector<Runtime::Component> Runtime::components(Handle h) const try {
+// The list belongs to the calling thread and stays right until its next call: the setters ask for one per struct parameter and draw, on several threads, and took a heap block each time.
+std::vector<Runtime::Component>& Runtime::components(Handle h) const {
+    static thread_local std::vector<Component> result;
+    result.clear();
+    try {listComponents(h,result);} catch(const Refused&) {result.clear();} // The typed accessors and Set/GetValue then fail.
+    return result;
+}
+void Runtime::listComponents(Handle h,std::vector<Component>& result) const {
     auto* v=value(h);
-    if(!v) return {};
-    const auto& t=v->type;std::vector<Component> result;
+    if(!v) return;
+    const auto& t=v->type;
     uint32_t first=h.element==UINT32_MAX?0:h.element,last=h.element==UINT32_MAX?elements(t):first+1;
     if(structType(t)) {
         checkStruct(t);
@@ -211,13 +218,12 @@ std::vector<Runtime::Component> Runtime::components(Handle h) const try {
             }
         }
     } else {
-        if(!numeric(t)) return {};
+        if(!numeric(t)) return;
         for(uint32_t e=first;e<last;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
             result.push_back({(e*t.rows+r)*4+c,t.type});
     }
     if(!result.empty() && result.back().word>=values_[h.parameter].size()) refuse("Runtime::components","Malformed numeric parameter storage");
-    return result;
-} catch(const Refused&) {return {};} // The typed accessors and Set/GetValue then fail.
+}
 static size_t parameterBytes(const Type& t) {
     if(numeric(t))return size_t(t.rows)*t.columns*4*elements(t);
     if(t.cls==5) {size_t count=0;for(const auto& member:t.members)count+=parameterBytes(member);return count*elements(t);}
@@ -294,13 +300,13 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             return true;
         }
     }
-    auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
+    const auto& indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
     auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];noteWrite(h.parameter);
     for(size_t i=0;i<n;++i) {uint32_t w;std::memcpy(&w,p+i*4,4);dst[indices[i].word]=word(number(w,type),indices[i].type);}return true;
 }
 bool Runtime::getNumeric(Handle h,uint32_t type,void* data,size_t n) const {
     if(!numeric(viewShape(h))) return false;
-    auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
+    const auto& indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
     auto* p=static_cast<uint8_t*>(data);const auto& src=values_[h.parameter];
     for(size_t i=0;i<n;++i) {auto w=word(number(src[indices[i].word],indices[i].type),type);std::memcpy(p+i*4,&w,4);}return true;
 }
@@ -377,15 +383,21 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
         m[e*16+(transpose?c*4+r:r*4+c)]=packed.data[i++];return true;
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
-    auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
-    noteWrite(h.parameter);
+    const auto& indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
+    auto& dst=values_[h.parameter];
+    const bool always=sameValueMode()!=1;
+    bool changed=false;
+    if(always) noteWrite(h.parameter);
     for(size_t i=0;i<indices.size();++i) {
         uint32_t w;std::memcpy(&w,static_cast<const uint8_t*>(data)+i*4,4);
-        values_[h.parameter][indices[i].word]=indices[i].type==Bool?uint32_t(w!=0):w;
-    }return true;
+        const uint32_t nw=indices[i].type==Bool?uint32_t(w!=0):w;
+        if(dst[indices[i].word]!=nw) {dst[indices[i].word]=nw;changed=true;}
+    }
+    if(!always && changed) noteWrite(h.parameter);
+    return true;
 }
 bool Runtime::getValue(Handle h,void* data,size_t bytes) const {
-    auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
+    const auto& indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
     for(size_t i=0;i<indices.size();++i)std::memcpy(static_cast<uint8_t*>(data)+i*4,&values_[h.parameter][indices[i].word],4);return true;
 }
 bool Runtime::setTexture(Handle h,std::shared_ptr<void> ptr) {

@@ -192,7 +192,8 @@ private:
     uint64_t textureClock_ = 1, textureStart_ = 1;   // textureStart_: the clock of the base when this twin copied it
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };
-    std::vector<Component> components(Handle) const;
+    std::vector<Component>& components(Handle) const;
+    void listComponents(Handle,std::vector<Component>&) const;
     Type viewType(Handle) const;
     // The numeric shape of viewType(h) without copying the name and the member list (setters call it for every parameter write).
     struct Shape { uint32_t type=0,cls=0,rows=0,columns=0,elements=0; };
