@@ -221,6 +221,15 @@ public:
         check(before, "drop");
         if (before == kHold) delete this;
     }
+    // Lets a hold go when something else keeps the object alive; false: it is the last one and stays with the caller (who lets another thread destroy the object).
+    bool dropUnlessLast()
+    {
+        for (uint64_t v = rc_.load(std::memory_order_relaxed); v != kHold;) {
+            check(v, "drop");
+            if (rc_.compare_exchange_weak(v, v - kHold, std::memory_order_acq_rel, std::memory_order_relaxed)) return true;
+        }
+        return false;
+    }
 
 protected:
     static constexpr uint64_t kHold = uint64_t(1) << 32;

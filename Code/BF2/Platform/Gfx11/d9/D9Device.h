@@ -827,6 +827,19 @@ private:
     void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host = nullptr);   // host: whose refStamp names the entry (BF2_DX_PACKREF)
     void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset, BufferData* host = nullptr);
     // BF2_DX_PACKREF: the entry of an object in the reference lists of the job being recorded (put there on first use in this job)
+    // BF2_DX_CTXOPENFAST=2
+    struct OpenSnap { State state; Target targets[4], depth; uint64_t registers = 0, frame = 0; std::atomic<int> users{ 0 }; };   // users: contexts that have not copied it yet
+    std::vector<std::unique_ptr<OpenSnap>> openSnaps_;   // owner
+    uint64_t openSnapSweep_ = 0;
+    OpenSnap* lastOpenSnap_ = nullptr;                   // owner: what a context that opens now may share when nothing changed
+    OpenSnap* openFrom_ = nullptr;                       // context: opened, not started
+    std::mutex lateMutex_;                               // owner: last holds that a worker found; the owner thread destroys the objects
+    std::vector<Held*> late_;
+    std::atomic<bool> lateDrops_{ false };
+    OpenSnap* takeOpenSnap();
+    void dropOpenSnaps();
+    void dropLate();
+    void startRecording();
     // BF2_DX_CTXPACK (D9Draw.cpp)
     struct LocalRef { const void* key = nullptr; uint64_t serial = 0; uint32_t index = 0; };
     static constexpr size_t kLocalRefs = 512, kHeldSeen = 64;
@@ -892,6 +905,7 @@ private:
     struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame; size_t bytes; uint64_t ticket; };   // ticket: see Job::gpuTicket
     std::deque<LimboEntry> limbo_;   // arena + the frame count and epoch at its push: released when 3 frames were presented since (or at once past the cap, see trimLimbo)
     std::deque<std::unique_ptr<FrameArena>> spare_;
+    std::vector<std::unique_ptr<Job>> jobStash_;   // owner thread: jobs taken from free_ and not used yet (takeJob)
     std::vector<std::unique_ptr<Job>> stock_;   // context: clean jobs for the pieces of one recording (filled by the owner at open, so the worker never touches free_)
     std::vector<std::unique_ptr<FrameArena>> arenaStock_;   // context: arenas for the pieces (from the owner's spare_ at open)
     size_t lastPieces_ = 0;                     // context: pieces the last recording used

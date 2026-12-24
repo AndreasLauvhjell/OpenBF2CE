@@ -478,17 +478,28 @@ void holdAll(State& s, bool hold)
 // (3) the stamps are stored only when the value changes (the shared cache lines are not dirtied again by every open of one set).
 bool openFast()
 {
-    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXOPENFAST"); return e && e[0] == '1'; }();
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXOPENFAST"); return e && (e[0] == '1' || e[0] == '2'); }();
+    return on;
+}
+
+// [CHOSEN, not recovered] BF2_DX_CTXOPENFAST=2: the owner thread only takes a picture of its state (Device::OpenSnap; the contexts that open while nothing changed share one) and fixes the place in the
+// order. The worker copies the state from it, when it binds the context, and cleans what the last recording left (Device::startRecording).
+bool openOnWorker()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXOPENFAST"); return e && e[0] == '2'; }();
     return on;
 }
 
 // Moves the holds of the context's state `from` to the owner's state `to` slot by slot: the new object is held before the old one is dropped. The pointers themselves are copied afterwards by the caller.
-void holdMove(const State& from, const State& to)
+// `late`: takes the last holds instead of destroying the object here.
+void holdMove(const State& from, const State& to, std::vector<Held*>* late = nullptr)
 {
-    auto swap1 = [](Held* oldOne, Held* newOne) {
+    auto swap1 = [late](Held* oldOne, Held* newOne) {
         if (oldOne == newOne) return;
         if (newOne) newOne->hold();
-        if (oldOne) oldOne->drop();
+        if (!oldOne) return;
+        if (!late) oldOne->drop();
+        else if (!oldOne->dropUnlessLast()) late->push_back(oldOne);
     };
     for (size_t i = 0; i < kStages; ++i)
         if (from.textures[i] != to.textures[i]) swap1(heldOfTexture(from.textures[i]), heldOfTexture(to.textures[i]));
@@ -824,7 +835,109 @@ Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&o
     defaults();
 }
 
-void Device::bindContext(Device* context) { t_context_ = context; setContextLock(context ? &context->lock_ : nullptr); }
+void Device::bindContext(Device* context)
+{
+    t_context_ = context;
+    setContextLock(context ? &context->lock_ : nullptr);
+    if (context && context->openFrom_) context->startRecording();
+}
+
+// Owner thread. The picture of the owner's state for the contexts that open now.
+Device::OpenSnap* Device::takeOpenSnap()
+{
+    const size_t first = offsetof(State, vertexF), last = offsetof(State, viewport), maps = offsetof(State, transforms);
+    auto targetsSame = [this](const OpenSnap& s) {
+        for (uint32_t i = 0; i < 4; ++i) if (s.targets[i].surface != targets_[i].surface) return false;
+        return s.depth.surface == depth_.surface;
+    };
+    if (OpenSnap* const s = lastOpenSnap_) {
+        const char* const a = reinterpret_cast<const char*>(&s->state);
+        const char* const b = reinterpret_cast<const char*>(&state);
+        if (s->registers == registerVersion_ && targetsSame(*s) && !std::memcmp(a, b, first) && !std::memcmp(a + last, b + last, maps - last) && sameMap(s->state.transforms, state.transforms)
+            && sameMap(s->state.lights, state.lights) && sameMap(s->state.lightEnabled, state.lightEnabled)) {
+            s->users.fetch_add(1, std::memory_order_relaxed);
+            return s;
+        }
+    }
+    const uint64_t now = presentsEnqueued_;
+    if (now >= openSnapSweep_) {   // a picture nobody took for a while must not keep textures of an old map alive
+        openSnapSweep_ = now + 64;
+        for (auto& s : openSnaps_)
+            if (s.get() != lastOpenSnap_ && s->frame + 64 < now && !s->users.load(std::memory_order_acquire)) {
+                holdAll(s->state, false);
+                s->state = State();
+                s->registers = 0;
+                for (Target& t : s->targets) setTarget(t, nullptr);
+                setTarget(s->depth, nullptr);
+                s->frame = now;
+            }
+    }
+    OpenSnap* found = nullptr;
+    for (auto& s : openSnaps_) if (!s->users.load(std::memory_order_acquire)) { found = s.get(); break; }
+    if (!found) { openSnaps_.emplace_back(new OpenSnap); found = openSnaps_.back().get(); }
+    holdMove(found->state, state);
+    copyStateFast(found->state, state, found->registers != registerVersion_);
+    found->registers = registerVersion_;
+    found->frame = now;
+    for (uint32_t i = 0; i < 4; ++i) setTarget(found->targets[i], targets_[i].surface);
+    setTarget(found->depth, depth_.surface);
+    found->users.store(1, std::memory_order_relaxed);
+    lastOpenSnap_ = found;
+    return found;
+}
+
+// Owner thread, no context records: the pictures let go of what they hold.
+void Device::dropOpenSnaps()
+{
+    lastOpenSnap_ = nullptr;
+    for (auto& s : openSnaps_) {
+        holdAll(s->state, false);
+        for (Target& t : s->targets) setTarget(t, nullptr);
+        setTarget(s->depth, nullptr);
+    }
+    openSnaps_.clear();
+    dropLate();
+}
+
+void Device::dropLate()
+{
+    if (!lateDrops_.load(std::memory_order_acquire)) return;
+    std::vector<Held*> late;
+    { std::lock_guard<std::mutex> lock(lateMutex_); late.swap(late_); lateDrops_.store(false, std::memory_order_release); }
+    for (Held* h : late) h->drop();
+}
+
+// Worker thread, at its first bind after the open: the part of beginChildFrame that needs nothing of the owner thread.
+void Device::startRecording()
+{
+    D9_DEVICE_LOCK();   // the context's own lock
+    OpenSnap& from = *openFrom_;
+    openFrom_ = nullptr;
+    constantSlots_.clear();
+    dropLocals();
+    std::vector<Held*> late;
+    holdMove(state, from.state, &late);
+    copyStateFast(state, from.state, registersFrom_ != from.registers || registersOwn_ != registerVersion_);
+    registersFrom_ = from.registers;
+    stateReplaced();
+    registersOwn_ = registerVersion_;
+    for (uint32_t i = 0; i < 4; ++i) if (targets_[i].surface != from.targets[i].surface || targets_[i].image != from.targets[i].image) setTarget(targets_[i], from.targets[i].surface);
+    if (depth_.surface != from.depth.surface || depth_.image != from.depth.image) setTarget(depth_, from.depth.surface);
+    from.users.fetch_sub(1, std::memory_order_release);
+    list_.reset();
+    resetEmitted();
+    items_.clear();
+    passes_.clear();
+    packetCount_ = 0;
+    for (Held* h : held_) if (!h->dropUnlessLast()) late.push_back(h);
+    held_.clear();
+    resetRefs();
+    if (!late.empty()) {
+        std::lock_guard<std::mutex> lock(owner_->lateMutex_);
+        owner_->late_.insert(owner_->late_.end(), late.begin(), late.end());
+        owner_->lateDrops_.store(true, std::memory_order_release);
+    }
+}
 
 Device* Device::context(uint32_t slot)
 {
@@ -901,10 +1014,11 @@ void Device::trimFree()
 std::unique_ptr<Device::Job> Device::takeJob()
 {
     std::unique_ptr<Job> job;
-    {
+    if (jobStash_.empty()) {   // four at a time: one lock for several opens
         std::lock_guard<std::mutex> lock(queueMutex_);
-        if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
+        for (int i = 0; i < 4 && !free_.empty(); ++i) { jobStash_.push_back(std::move(free_.back())); free_.pop_back(); }
     }
+    if (!jobStash_.empty()) { job = std::move(jobStash_.back()); jobStash_.pop_back(); }
     if (!job) job.reset(new Job);
     recycleJob(*job);
     return job;
@@ -931,11 +1045,17 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
     D9_DEVICE_LOCK();   // the owner thread: the owner's lock
     Device& o = *owner_;
     if (!o.deferred_) o.resetEmitted();   // deferred: the translate thread owns the owner's emitted_ state and starts every job with resetEmitted() itself; resetting its shared_ptrs here raced with it (found 2026-12-23). [CHOSEN, not recovered] the context changes what the GPU holds between two owner jobs: the owner must not elide against what it emitted before
-    constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
-    dropLocals();               // the effect instances of the last recording end with it
+    const bool light = openOnWorker();   // startRecording does what is skipped here
+    if (!light) {
+        constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
+        dropLocals();               // the effect instances of the last recording end with it
+    }
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
     g_openEpochs[slot_ % kContextSlots].store(epoch_, std::memory_order_release);
-    if (openFast()) {
+    if (light) {
+        o.dropLate();
+        openFrom_ = o.takeOpenSnap();
+    } else if (openFast()) {
         holdMove(state, o.state);
         const bool registers = registersFrom_ != o.registerVersion_ || registersOwn_ != registerVersion_;
         copyStateFast(state, o.state, registers);
@@ -946,17 +1066,21 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
         holdAll(state, true);
         registersFrom_ = o.registerVersion_;
     }
-    stateReplaced();
-    registersOwn_ = registerVersion_;
-    for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
-    setTarget(depth_, o.depth_.surface);
+    if (!light) {
+        stateReplaced();
+        registersOwn_ = registerVersion_;
+        for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
+        setTarget(depth_, o.depth_.surface);
+    }
     if (frameMem_) {   // owner thread: an arena from the owner's spare ones (or a new one) for this recording
         if (!o.spare_.empty()) { arena_ = std::move(o.spare_.front()); o.spare_.pop_front(); }
         else if (!arena_) arena_ = newArena();
         ++frameEpoch_;
     }
-    list_.reset();
-    resetEmitted();
+    if (!light) {
+        list_.reset();
+        resetEmitted();
+    }
     std::unique_ptr<Job> reserved;   // ordered: the place in the owner's queue (below)
     {
         static const bool off = std::getenv("BF2_DX_NOJOBPOOL") != nullptr;
@@ -984,12 +1108,14 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
             std::fprintf(stderr, "[ctx] pool: free_ %zu, limbo_ %zu, spare_ %zu, stock %zu, arena bytes %zu, job bytes %zu\n", freeCount, o.limbo_.size(), o.spare_.size(), stock_.size(), bytes, jobBytes);
         }
     }
-    items_.clear();
-    passes_.clear();
-    packetCount_ = 0;
-    for (Held* h : held_) h->drop();
-    held_.clear();
-    resetRefs();
+    if (!light) {
+        items_.clear();
+        passes_.clear();
+        packetCount_ = 0;
+        for (Held* h : held_) h->drop();
+        held_.clear();
+        resetRefs();
+    }
     pending_ = nullptr;
     queriesOpen_ = 0;
     chunkCount_ = 0;
@@ -1006,9 +1132,9 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
         const uint64_t gen = g_openGeneration.load(std::memory_order_acquire);
         const bool fast = openFast();   // stores only when the value changes
         auto stamp = [gen, fast](std::atomic<uint64_t>& v) { if (fast && v.load(std::memory_order_acquire) == gen) return; v.store(gen, std::memory_order_release); };
-        for (IDirect3DBaseTexture9* t : state.textures) if (BaseTexture* b = fromInterface(t)) if (b->image) stamp(b->image->ctxStamp.v);
-        for (VertexBuffer* v : state.streams) if (v) stamp(v->data.ctxStamp.v);
-        if (state.indices) stamp(state.indices->data.ctxStamp.v);
+        for (IDirect3DBaseTexture9* t : o.state.textures) if (BaseTexture* b = fromInterface(t)) if (b->image) stamp(b->image->ctxStamp.v);
+        for (VertexBuffer* v : o.state.streams) if (v) stamp(v->data.ctxStamp.v);
+        if (o.state.indices) stamp(o.state.indices->data.ctxStamp.v);
     }
     o.ordered_ = ordered;
     placeFrame_ = o.presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame this place belongs to (the owner thread opens it)
@@ -1029,10 +1155,7 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
 void Device::placeContext(uint32_t slot)
 {
     if (owner_ || slot >= kContextSlots) return;
-    {
-        std::lock_guard<std::mutex> lock(queueMutex_);
-        if (!unplaced_[slot].waiting) return;
-    }
+    if (!unplaced_[slot].waiting) return;   // no lock: only this thread, the owner's, writes it (the translate and submit threads take the queue lock often, and this runs for every open)
     {   // what the owner has recorded since the open goes first
         D9_DEVICE_LOCK();
         if (!items_.empty() || !list_.empty()) enqueue(false, 0);
@@ -1054,9 +1177,7 @@ void Device::placeAllContexts()
 {
     if (owner_) return;
     for (uint32_t slot = 0; slot < kContextSlots; ++slot) {
-        bool waiting;
-        { std::lock_guard<std::mutex> lock(queueMutex_); waiting = unplaced_[slot].waiting; }
-        if (!waiting) continue;
+        if (!unplaced_[slot].waiting) continue;   // as in placeContext
         static std::atomic<int> noted{ 0 };
         if (noted.fetch_add(1) < 6) log("[ctx] slot %u had no place yet at a join; it is placed here", slot);
         placeContext(slot);
@@ -1357,6 +1478,8 @@ Device::~Device()
     }
     for (Held* h : held_) h->drop();
     held_.clear();
+    for (auto& j : jobStash_) free_.push_back(std::move(j));
+    jobStash_.clear();
     for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }
     holdAll(state, false);
     state = State();
@@ -1366,6 +1489,7 @@ Device::~Device()
     for (auto& v : fixedVertex_) v.second->Release();
     for (auto& v : fixedPixel_) v.second->Release();
     contexts_.clear();
+    dropOpenSnaps();
     if (swapChain_) swapChain_->Release();
     if (backBuffer_) backBuffer_->Release();
     if (autoDepth_) autoDepth_->Release();
@@ -2544,6 +2668,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (!p) { log("[TEMP reset] Reset without parameters"); return D3DERR_INVALIDCALL; }
     flush("debug read-back");
     syncGpu();
+    dropOpenSnaps();
     for (auto& c : contexts_) if (c) c->releaseForReset();   // audit G: idle contexts let go of the old back buffer and bound objects
     resetEmitted();
     if (deferred_) {   // nothing recorded may keep the old back buffer alive through the resize
@@ -2562,6 +2687,8 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
         pending_ = nullptr;
         for (Held* h : held_) h->drop();
         held_.clear();
+        for (auto& j : jobStash_) free_.push_back(std::move(j));
+        jobStash_.clear();
         for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }
         list_.reset();
     }

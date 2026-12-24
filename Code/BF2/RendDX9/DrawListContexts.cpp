@@ -7,6 +7,8 @@
 #if defined(BF2_GFX_DX11) && defined(BF2_IMAGE_RENDDX9)
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -36,7 +38,7 @@ namespace {
 
 const unsigned kSlots = 24;     // as kContextSlots of the layer (Platform/Gfx11/d9/D9Device.h)
 
-// One thread per slot, so the context's StateManager and its thread-local constant files stay with one thread. Never destroyed: a thread that waits
+// One thread per slot, or (BF2_DX_CTXPOOL) no thread of its own: stateManagerContextBegin binds the context's StateManager and constant files to the thread that plays the list. Never destroyed: a thread that waits
 // on its condition variable at process exit must not find the object gone.
 struct Worker
 {
@@ -148,11 +150,103 @@ void waitForWorker(Worker& w)
     w.finished.wait(lock, ownerSpinUs(), [&w] { return !w.busy; });
 }
 
-void run(Worker* w)
+// [CHOSEN, not recovered] BF2_DX_CTXPOOL=<threads> (off by default; 1 = as many as BF2_DX_CTXMAX allows, 3 to 8): the lists wait in one queue and a few threads take them in order. With a thread per
+// slot a frame of 16 lists wakes 16 threads (a system call each on the draw thread, 20 to 60 us until the list starts) and more of them want to run than there are free processors, so
+// some lists went back to the draw thread (BF2_DX_CTXMAX). A thread of the pool that is done takes the next list at once.
+unsigned poolThreads()
 {
-    ::dice::hfe::mt::setThreadName(("ctx-" + std::to_string(w->slot)).c_str());
+    static const unsigned n = [] {
+        const char* e = std::getenv("BF2_DX_CTXPOOL");
+        const unsigned v = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u;
+        const unsigned room = v == 1u ? maxBusyWorkers() : v;
+        return v == 1u ? (room < 3u ? 3u : room > 8u ? 8u : room) : room > 16u ? 16u : room;
+    }();
+    return n;
+}
+
+struct ListPool                             // never destroyed, as Worker
+{
+    std::mutex              mutex;
+    std::condition_variable wake;
+    std::deque<Worker*>     ready;          // lists that no thread has taken, in the order of the hand-over
+    std::atomic<unsigned>   posts;          // moves with every hand-over: what a thread that looks for work reads without the mutex
+    unsigned                looking = 0, asleep = 0, threads = 0;   // mutex
+    ListPool() : posts(0) {}
+};
+ListPool& pool() { static ListPool* const p = new ListPool; return *p; }
+
+Worker* poolTake()
+{
+    ListPool& p = pool();
+    static const unsigned spinUs = std::getenv("BF2_DX_CTXSPIN") ? workerSpinUs() : 50u;
+    std::unique_lock<std::mutex> lock(p.mutex);
+    while (p.ready.empty())
+    {
+        ++p.looking;
+        const unsigned seen = p.posts.load(std::memory_order_relaxed);
+        lock.unlock();
+        const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::microseconds(spinUs);
+        bool changed = false, late = spinUs == 0;
+        for (unsigned turn = 1; !changed && !late; ++turn)
+        {
+            ::dice::hfe::mt::cpuRelax();
+            changed = p.posts.load(std::memory_order_relaxed) != seen;
+            late = (turn & 31u) == 0 && std::chrono::steady_clock::now() >= end;
+        }
+        lock.lock();
+        --p.looking;
+        if (!p.ready.empty() || changed)
+            continue;
+        ++p.asleep;
+        p.wake.wait(lock, [&p] { return !p.ready.empty(); });
+        --p.asleep;
+    }
+    Worker* const w = p.ready.front();
+    p.ready.pop_front();
+    return w;
+}
+
+void run(Worker* own);
+void poolRun(unsigned number)
+{
+    ::dice::hfe::mt::setThreadName(("ctx-pool-" + std::to_string(number)).c_str());
+    run(0);
+}
+
+void poolPost(Worker* w)
+{
+    ListPool& p = pool();
+    bool wake;
+    {
+        std::lock_guard<std::mutex> lock(p.mutex);
+        p.ready.push_back(w);
+        p.posts.fetch_add(1, std::memory_order_relaxed);
+        while (p.threads < poolThreads())
+        {
+            ++p.threads;
+            std::thread(poolRun, p.threads).detach();
+        }
+        wake = p.asleep && p.ready.size() > p.looking;     // a thread that looks for work already needs no system call
+    }
+    if (wake)
+        p.wake.notify_one();
+}
+
+// The most lists that may be with the workers at the same time.
+bool roomForList()
+{
+    return poolThreads() || busyWorkers() < maxBusyWorkers() + (lateMask() ? 4u : 0u);
+}
+
+// A thread of one slot, or (own = 0) of the pool.
+void run(Worker* own)
+{
+    if (own)
+        ::dice::hfe::mt::setThreadName(("ctx-" + std::to_string(own->slot)).c_str());
+    std::vector<double> mine;       // changes places with Worker::constants, so neither thread allocates
     for (;;)
     {
+        Worker* const w = own ? own : poolTake();
         const DrawList* list = 0;
         void* context = 0;
         DrawThreadState state{};
@@ -178,7 +272,6 @@ void run(Worker* w)
                 DrawThreadState threadCopy = state; threadCopy.worker = true;
                 const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
 
-                std::vector<double> mine;
                 { std::lock_guard<std::mutex> lock(w->mutex); mine.swap(w->constants); }
                 if (mine.empty())
                 {
@@ -265,7 +358,7 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
         list.play();
         return;
     }
-    if (busyWorkers() >= maxBusyWorkers() + (lateMask() ? 4u : 0u))   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
+    if (!roomForList())   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
     {
         if (ctxLog()) { ++g_owner.calls; ++g_owner.plainBusy; }
         list.play();
@@ -291,8 +384,11 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
     {
         slotWorker = new Worker;
         slotWorker->slot = slot;
-        slotWorker->thread = std::thread(run, slotWorker);
-        slotWorker->thread.detach();
+        if (!poolThreads())
+        {
+            slotWorker->thread = std::thread(run, slotWorker);
+            slotWorker->thread.detach();
+        }
         g_worker[slot] = slotWorker;
     }
     Worker& w = *slotWorker;
@@ -301,13 +397,13 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
         w.context = context;
         w.state = drawThreadStateCapture();
         stateManagerSnapshotRenderStates(w.states);
-        if (world) w.constants = RaConstantsImage::snapshot(); else w.constants.clear();
+        if (world) RaConstantsImage::snapshot(w.constants); else w.constants.clear();
         w.list = &list;
         w.frame = g_frame;
         w.busy = true;
         g_busyWorkers.fetch_add(1, std::memory_order_acq_rel);
     }
-    w.posted.notify();
+    if (poolThreads()) poolPost(&w); else w.posted.notify();
     if (ctxLog()) { ++g_owner.calls; ++g_owner.opened; g_owner.openMs += msSince(openStart); }
     return true;
 }
@@ -325,7 +421,7 @@ bool playListSlotIdle(unsigned slot)
 {
     namespace mt = ::dice::hfe::mt;
     if (slot >= kSlots || mt::value(mt::DrawContexts) < 3 || mt::value(mt::Render) < 4 || !::bf2gfx11::active()) return false;
-    if (busyWorkers() >= maxBusyWorkers() + (lateMask() ? 4u : 0u)) return false;
+    if (!roomForList()) return false;
     Worker* const w = g_worker[slot];
     if (!w) return true;
     std::lock_guard<std::mutex> lock(w->mutex);

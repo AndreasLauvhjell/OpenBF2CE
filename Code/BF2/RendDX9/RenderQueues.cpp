@@ -2398,11 +2398,10 @@ RaConstantsImage::RaConstantsImage(const void* source) : m_previous(t_raConstant
     t_raConstantsImage = image.data();
 }
 
-std::vector<double> RaConstantsImage::snapshot()
+void RaConstantsImage::snapshot(std::vector<double>& out)
 {
-    std::vector<double> copy((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
-    std::memcpy(copy.data(), g_raShaderConstants, sizeof(RaShaderConstants));
-    return copy;
+    out.resize((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
+    std::memcpy(out.data(), g_raShaderConstants, sizeof(RaShaderConstants));
 }
 
 void RaConstantsImage::recordValue(DrawList& list, unsigned int retailByteOffset)
