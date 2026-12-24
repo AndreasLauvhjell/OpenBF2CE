@@ -79,7 +79,7 @@ static float obf2FogWay = 1.0;      // metres to the camera for one metre straig
 void fogWayAt(float2 uv) { obf2FogWay = HazeForward.w > 0.5 ? length((uv.x * 2.0 - 1.0) * HazeRight.xyz + (1.0 - uv.y * 2.0) * HazeUp.xyz + HazeForward.xyz) : 1.0; }
 float clearAt(float z)      // calcFog: 1 = no fog
 {
-	float2 v = z * obf2FogWay * HazeFog.xy + HazeFog.zw;
+	float2 v = OBF2_RADIAL_WAY(z, z * obf2FogWay, HazeFog) * HazeFog.xy + HazeFog.zw;
 	return saturate(max(v.y, HazeFogColor.w) - v.x * v.x * v.x);
 }
 float3 viewRay(float2 uv)   // world direction with a length of 1 along the view, so ray * z is the place at view depth z
@@ -198,7 +198,7 @@ float4 lightPS(VS_OUT i) : COLOR
 	float2 cell = fmod(own, 4.0);
 	float jitter = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
 	float jitter2 = frac(jitter * 4.0 + 0.37);
-	float end = min(z, (1.0 - HazeFog.z) / max(HazeFog.x * obf2FogWay, 1e-6));                          // where the fog is complete nothing more can be added
+	float end = min(z, (1.0 - HazeFog.z) / max(HazeFog.x, 1e-6));                          // where the fog is complete nothing more can be added
 	float3 sun = HazeSun.xyz;
 	// Towards the sun the fog is brighter: a third power on the compass, average 5/16 round the horizon taken off (as in openbf2_sunhaze.fx).
 	float2 flat = direction.xz * rsqrt(max(dot(direction.xz, direction.xz), 1e-6));
@@ -346,7 +346,7 @@ float4 lightPS(VS_OUT i) : COLOR
 	const int steps = OBF2_FOGR_STEPS;
 	float full = (1.0 - HazeFog.z) / max(HazeFog.x, 1e-6);                                 // distance where the fog of the map is complete
 	fogWayAt(uv);
-	float end = min(z, full / obf2FogWay);
+	float end = min(z, full);
 	float mist = FogvGround.y > 0.5 ? OBF2_FOGR_MIST * saturate((600.0 - full) / 300.0) / full : 0.0;      // extra fog per metre
 	float drift = FogvCamera.w * 0.02;
 	float through = 1.0;                                                                   // light of the scene that gets through the extra fog
@@ -442,7 +442,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part);
 	// Lamps, flashes and explosions in the air before this pixel. A small thing that the fog hides gets the light of the way to the background, as above.
 	[branch] if (OBF2_LampAirOn())
-		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, uv * OBF2ManyLightsParams.yz, HazeFog, HazeFogColor.w, obf2FogWay / metres, fog[3].w));
+		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, uv * OBF2ManyLightsParams.yz, HazeFog, HazeFogColor.w, lerp(1.0, obf2FogWay, OBF2_RADIAL_PART) / metres, fog[3].w));
 	return float4(max(colour, 0.0), scene.a);                                              // light above white stays for the float scene
 }
 #endif

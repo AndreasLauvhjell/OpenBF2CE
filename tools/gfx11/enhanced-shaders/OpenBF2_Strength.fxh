@@ -141,11 +141,16 @@
 #define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
 
 // "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there.
+#define OBF2_RADIAL_PART         0.35                                              // switch radialFog: part of the extra fog at the sides of the picture, 0 = as in the original game
+// The distance that counts for the fog: ahead = straight ahead, real = to the camera, range = FogRange of calcFog. At least 65 % of what the original game leaves of a thing in the fog stays, at each distance and
+// everywhere in the picture, and the fog is complete at the same distance straight ahead as there.
+#define OBF2_RADIAL_WAY(ahead, real, range) min(lerp((ahead), (real), OBF2_RADIAL_PART), lerp((ahead), max((ahead), (1.0 - (range).z) / max((range).x, 1e-6)), OBF2_RADIAL_PART))
 #define OBF2_FOGR_GLOW           0.30                                              // most light that the fog gets on top of its own colour towards the sun, 0..1 on the screen
+#define OBF2_FOGR_SHADE          0.70                                              // least light of fog in the shade, as a part of the fog colour of the map. Less made dark leaves of palms before a bright sky
 #define OBF2_FOGR_BEHIND         0.85                                              // how far complete haze over the horizon goes to the colour of the sky behind it (switches volumetricFog and skyMirror)
 #define OBF2_SKY_DEPTH           (1.0 - 4e-7)                                      // depth of the sky dome in "2026 realistic" (obf2_bf2_SkyDome.fx)
 #define OBF2_IS_SKY(raw)         ((raw) > 1.0 - 1e-6)                              // raw = depth as it is stored. Also true where nothing is drawn
-#define OBF2_FOGR_MIST           0.30                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
+#define OBF2_FOGR_MIST           0.04                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
 #define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place
 #define OBF2_DUST_REACH          60.0                                              // dust that shows the rays of the sun: metres until it counts only a third. The amount for each map: column dust of realistic-maps.csv

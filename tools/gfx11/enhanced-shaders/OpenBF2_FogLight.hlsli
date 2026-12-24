@@ -48,7 +48,7 @@ float3 OBF2_FogOnScreen(float4 fog[4], float c, float up, float lit)
 float3 OBF2_FogGlow(float3 light, float3 map)
 {
 	float3 more = max(light - map, 0.0);
-	return min(light, map) + OBF2_FOGR_GLOW * (1.0 - exp(-more / OBF2_FOGR_GLOW));
+	return max(min(light, map), OBF2_FOGR_SHADE * map) + OBF2_FOGR_GLOW * (1.0 - exp(-more / OBF2_FOGR_GLOW));
 }
 
 // Thin dust that the sun shines on. `picture` = the finished colour behind it, c = cosine between the view and the direction to the sun, dust = 0..1, part of the reach of the dust that is in the sun.

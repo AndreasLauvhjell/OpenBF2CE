@@ -80,7 +80,7 @@ float viewZ(float2 uv) { return distanceIn(DepthSampler, uv); }
 float3 viewRay(float2 uv) { return (uv.x * 2.0 - 1.0) * HazeRight.xyz + (1.0 - uv.y * 2.0) * HazeUp.xyz + HazeForward.xyz; }      // times z = place relative to the camera
 float clearAt(float z, float2 uv)      // calcFog: 1 = no fog
 {
-	if (HazeForward.w > 0.5) z *= length(viewRay(uv));      // switch radialFog
+	if (HazeForward.w > 0.5) z = OBF2_RADIAL_WAY(z, z * length(viewRay(uv)), HazeFog);      // switch radialFog
 	float2 v = z * HazeFog.xy + HazeFog.zw;
 	return saturate(max(v.y, HazeFogColor.w) - v.x * v.x * v.x);
 }
