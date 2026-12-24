@@ -4,12 +4,16 @@
 // shaders compare that with the way to the pixel (OpenBF2_LampShadow.hlsli). All pictures lie in one texture, one block of 3 x 2 sides for each lamp.
 //
 // Lamps, fires and every other light that has stood at one place for a second get a picture, the nearest first, one at a time and spread over some frames. A light without a picture lights as
-// before. Explosions, shots and lights that move are too short or too fast for one. The pictures are made again one after the other, so a wall that was blown up lets the light through soon after.
+// before. Explosions, shots, rockets and lights that move are too short or too fast to wait: see lampShadowQuick below. The pictures are made again one after the other, so a wall that was blown up lets the light through soon after.
 // Not in the picture: trees of the overgrowth, the ground.
 //
 // Soldiers and vehicles (openbf2.gfx.enhanced.lampShadowMoving): in each frame, the sides of a lamp that have one are drawn again with the shadow passes of the game and put together with the still
 // picture, into blocks behind those of the lamps. The light list says for each side which picture counts, so a pixel reads no more than before, but for one texel of the list.
 // Four lamps round a soldier give four shadows. As with the sun, the player's own soldier or vehicle has none while the view is that from inside.
+//
+// Explosions, shots, rockets, fires that begin (openbf2.gfx.enhanced.lampShadowQuick): such a light gets its whole picture in the very frame in which it is first seen, and a new one when it has moved
+// 0.5 m. The list goes to the draw thread before the picture is made, so it says only which block will hold it; enhancedLampShadowLive looks whether it does. The objects near a light come from an
+// index of the level by place, which is made anew every two seconds, some objects in each frame. A light that nobody can see gets none.
 //
 // Threads: as EnhancedSunMap.h. The first two on the game thread, the others on the draw thread, enhancedLampShadowBuffersGo on any.
 #pragma once
@@ -24,9 +28,12 @@ class Mat4;
 
 namespace geom {
 
+/// What kind of light it is. quick = short, moving or just begun, and in the picture. fire = it burns in things that must not stop it. sway = metres that it may move to and fro and still be at one place.
+struct LampShadowWish { bool quick; bool fire; float sway; };
 /// Game thread, for each light of the list of this frame. `key` is the same for the same light in all frames. `out` gets the place from which the picture was taken and the number of its block; the
-/// number is -1 while there is none. distance2 = to the camera, squared; the nearest lights come first.
-void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4]);
+/// number is -1 while there is none, -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
+/// ones, those asked for first come first.
+void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4], const LampShadowWish& wish);
 /// Game thread, once per frame after the list was made: finds the next lamp and the walls round it.
 void enhancedLampShadowFrame();
 
@@ -37,7 +44,7 @@ void enhancedLampShadowBuffersGo();
 
 /// Draw thread. The pictures and OBF2LampShadowParams (OpenBF2_LampShadow.hlsli); null and all zero while there is none.
 const dx9rend::EngineTexture* enhancedLampShadow(float (&values)[4]);
-/// Draw thread, for each light that is sent to the shaders. `shadow` = what enhancedLampShadowOf gave. True when things that move stand in the light: then `shadow` gets the mark for the shaders and
+/// Draw thread, for each light that is sent to the shaders, also those without a picture. `shadow` = what enhancedLampShadowOf gave. True when things that move stand in the light: then `shadow` gets the mark for the shaders and
 /// `live` the numbers of its sides. The serial is new when one of these answers can be new.
 bool enhancedLampShadowLive(float (&shadow)[4], float (&live)[4]);
 unsigned int enhancedLampShadowLiveSerial();

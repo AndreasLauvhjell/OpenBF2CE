@@ -49,6 +49,13 @@ constexpr double kAgainPause = 1.0;                // ... and between two of tho
 constexpr unsigned int kVisits = 1500;             // templates and objects that are looked at in one frame
 constexpr std::size_t kDraws = 48;                 // draws that are given away in one frame
 constexpr std::size_t kWaiting = 4;                // slices that nobody has drawn: the draw does not run, start again later
+constexpr double kQuickGone = 0.2;                 // seconds out of the list before a short light gives its block away
+constexpr double kQuickAsk = 0.25;                 // seconds before a picture that did not come is asked for again
+constexpr double kIndexPause = 2.0;                // seconds between two walks through the level for the index
+constexpr float kCell = 32.0f;                     // metres: a square of the index
+constexpr float kNearly = 3.0f;                    // metres that a rocket flies in one frame
+constexpr float kSmallCaster = 0.9f;               // metres: a rocket or a rifle that the light sits on does not stop it. A soldier is larger
+constexpr float kBurning = 9.0f;                   // metres: the longest vehicle that a fire can sit in
 constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded. All lamps are new
 
 struct Slice                                       // the work of one frame
@@ -57,6 +64,7 @@ struct Slice                                       // the work of one frame
     unsigned int      block = 0;
     unsigned int      blocks = 0, side = 0;        // of the texture: number of blocks, texels on a side
     bool              first = false, last = false;
+    float             own = 0.35f;                 // metres: what lies nearer does not stop the light. The glass and the shade of a lamp
     float             place[3] = { 0, 0, 0 };
     float             reach = 0.0f;                // metres
     std::vector<Draw> draws;
@@ -67,14 +75,18 @@ struct Lit                                         // a lamp in the picture that
     unsigned int lamp = 0, block = 0;
     float        place[3] = { 0, 0, 0 };
     float        reach = 0.0f, distance2 = 0.0f;
+    bool         quick = false, fire = false;
 };
 
-std::mutex                g_mutex;                 // guards the next four
+std::mutex                g_mutex;                 // guards the next six
 std::vector<Slice>        g_slices;                // from the game thread to the draw thread
+std::vector<Slice>        g_quick;                 // whole pictures of short lights, the same way
+unsigned int              g_quickFrames = 0;       // frames whose work is in g_quick
 std::vector<Lit>          g_lit;                   // the same way, the newest
 bool                      g_wanted = false;
 bool                      g_again = false;         // to the game thread: work or finished pictures were lost
 constexpr unsigned int    kMostBlocks = 1024;      // as many as there are lights in the list (kTexMaxLights)
+std::atomic<bool>         g_indexOld(false);       // buffers of a template go: the index must not be used
 std::atomic<unsigned int> g_owner[kMostBlocks];    // lamp whose finished picture lies in the block, 0 = none. Written by the draw thread
 
 typedef std::chrono::steady_clock Clock;
@@ -87,6 +99,10 @@ struct Lamp                                        // game thread only
     float             reach = 0.0f;                // the picture has all within this way
     float             distance2 = 0.0f;
     int               block = -1;
+    bool              quick = false;               // does not wait: its picture is made in the frame that asks
+    bool              fire = false;
+    unsigned int      litFrame = 0;                // number of the frame in whose picture it is, for short lights
+    Clock::time_point asked;
     Clock::time_point since, seen, made, lit;      // lit = in the picture, with a finished picture of its own
 };
 struct Work
@@ -101,7 +117,82 @@ struct Work
     std::string       name;                        // template that is looked at now
     const StaticMesh* mesh = 0;                    // the last object of it that was looked at. Only its address is used
     Clock::time_point lastFrame, lastAgain;
+    std::vector<std::uintptr_t> asked;             // short lights that want a picture in this frame
+    int               quick = 0;                   // the most of them in one frame, below 0 = no limit
+    unsigned int      frame = 1;
+    bool              full = false;                // one of them found no block
 } g_work;
+
+// Where the still objects of the level are, for lights that cannot wait for a walk. Game thread only. An object can go at any time: `gather` asks its template whether it is still there.
+struct Placed { StaticMeshTemplate* mesh; StaticMesh* object; };
+struct Index
+{
+    std::unordered_map<std::uint64_t, std::vector<Placed>> cells;
+    std::vector<Placed> large;                     // wider than a cell
+    void clear() { cells.clear(); large.clear(); }
+};
+struct IndexWork
+{
+    Index       now, next;
+    bool        whole = false;                     // `now` holds the level
+    bool        walking = false;
+    std::string name;
+    const StaticMesh* mesh = 0;
+    Clock::time_point done;
+} g_index;
+
+std::uint64_t cellOf(int x, int z) { return static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32 | static_cast<std::uint32_t>(z); }
+int cellAt(float metres) { return static_cast<int>(std::floor(metres / kCell)); }
+
+void forgetIndex()
+{
+    g_index.now.clear(); g_index.next.clear();
+    g_index.whole = g_index.walking = false;
+    g_index.done = Clock::time_point();
+}
+
+// One part of the walk that makes the index.
+void walkIndex(Clock::time_point now)
+{
+    if (g_indexOld.exchange(false, std::memory_order_acq_rel)) forgetIndex();
+    if (!g_index.walking)
+    {
+        if (g_index.whole && seconds(g_index.done, now) < kIndexPause) return;
+        g_index.next.clear();
+        g_index.name.clear();
+        g_index.mesh = 0;
+        g_index.walking = true;
+    }
+    unsigned int visits = 0;
+    const unsigned int most = g_index.whole ? kVisits / 3 : kVisits * 4;       // the first one of a level is needed soon
+    GeometryTemplateRegistry* const registry = static_cast<IGeometryTemplateManager*>(g_GeometryTemplateManager)->getTemplateRegistry();
+    const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
+    GeometryTemplateRegistry::const_iterator at = g_index.name.empty() ? registry->begin() : registry->lower_bound(g_index.name);
+    for (; at != registry->end(); ++at)
+    {
+        if (at->first != g_index.name) { g_index.name = at->first; g_index.mesh = 0; }
+        if (++visits > most) return;
+        StaticMeshTemplate* const mesh = drawable(at->second);
+        if (!mesh) continue;
+        StaticMeshTemplate::InstanceSet::const_iterator object = mesh->m_instances.upper_bound(const_cast<StaticMesh*>(g_index.mesh));     // 0 lies before all
+        for (; object != mesh->m_instances.end(); ++object)
+        {
+            if (++visits > most) return;
+            g_index.mesh = *object;
+            const StaticMesh& it = **object;
+            if (it.m_ofOverGrowth || !it.m_transform) continue;
+            float middle[3];
+            const Placed placed = { mesh, *object };
+            if (ballOf(mesh->m_bounds, *it.m_transform, middle) > 0.5 * kCell) g_index.next.large.push_back(placed);
+            else g_index.next.cells[cellOf(cellAt(middle[0]), cellAt(middle[2]))].push_back(placed);
+        }
+    }
+    std::swap(g_index.now, g_index.next);
+    g_index.next.clear();
+    g_index.whole = true;
+    g_index.walking = false;
+    g_index.done = now;
+}
 
 void dropWork()                                    // the picture that is being made. A finished one of the same lamp stays
 {
@@ -116,8 +207,13 @@ void forgetLamps()
     g_work.lamps.clear();
     g_work.blocks.clear();
     g_work.current = 0;
+    g_work.asked.clear();
+    g_work.full = false;
+    forgetIndex();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.clear();
+    g_quick.clear();
+    g_quickFrames = 0;
 }
 
 unsigned int wantedSide()
@@ -149,7 +245,7 @@ int blockFor(const Lamp& wants, Clock::time_point now)
     {
         const auto it = g_work.blocks[i] ? g_work.lamps.find(g_work.blocks[i]) : g_work.lamps.end();
         if (it == g_work.lamps.end()) return static_cast<int>(i);
-        const float distance2 = seconds(it->second.seen, now) > kGone ? 1e30f : it->second.distance2;
+        const float distance2 = seconds(it->second.seen, now) > (it->second.quick ? kQuickGone : kGone) ? 1e30f : it->second.distance2;
         if (distance2 > farthest) { farthest = distance2; best = static_cast<int>(i); }
     }
     return best;
@@ -206,6 +302,23 @@ unsigned int sidesOf(const float* middle, double radius)
     return sides;
 }
 
+// A car that burns does not stop the light of its own fire. A trailer beside a fire does.
+bool burnsIn(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
+{
+    if (!lamp.fire) return false;
+    const float* const m = world.m;
+    const float low[3] = { mesh.m_bounds.min.x, mesh.m_bounds.min.y, mesh.m_bounds.min.z }, high[3] = { mesh.m_bounds.max.x, mesh.m_bounds.max.y, mesh.m_bounds.max.z };
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        if (high[axis] - low[axis] > kBurning) return false;                   // a house round a fire keeps its walls
+        float at = 0.0f, size2 = 0.0f;
+        for (int i = 0; i < 3; ++i) { at += (lamp.place[i] - m[12 + i]) * m[4 * axis + i]; size2 += m[4 * axis + i] * m[4 * axis + i]; }
+        at /= (std::max)(size2, 1e-12f);
+        if (at < low[axis] || at > high[axis]) return false;
+    }
+    return true;
+}
+
 // True when all objects of the level were looked at. As walkObjects in EnhancedSunMap.cpp.
 bool walk(const Lamp& lamp, std::vector<Draw>& out)
 {
@@ -231,16 +344,70 @@ bool walk(const Lamp& lamp, std::vector<Draw>& out)
             const double radius = ballOf(mesh->m_bounds, *it.m_transform, middle);
             double way2 = 0.0;
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
-            if (way2 > (radius + lamp.reach) * (radius + lamp.reach)) continue;
+            if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *mesh, *it.m_transform)) continue;
             addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sidesOf(middle, radius));
         }
     }
     return true;
 }
 
+// All still objects in the light of a lamp, from the index.
+void gather(const Lamp& lamp, std::vector<Draw>& out)
+{
+    const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
+    const double texels = static_cast<double>(g_work.side);
+    const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
+    const auto add = [&](const std::vector<Placed>& list)
+    {
+        for (const Placed& placed : list)
+        {
+            if (!drawable(placed.mesh) || !placed.mesh->m_instances.count(placed.object)) continue;            // it is gone
+            const StaticMesh& it = *placed.object;
+            if (!it.m_transform) continue;
+            float middle[3];
+            const double radius = ballOf(placed.mesh->m_bounds, *it.m_transform, middle);
+            double way2 = 0.0;
+            for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
+            if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *placed.mesh, *it.m_transform)) continue;
+            if (radius * radius * texels * texels < way2) continue;            // narrower than a texel
+            addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sidesOf(middle, radius));
+        }
+    };
+    add(g_index.now.large);
+    const float around = lamp.reach + 0.5f * kCell;
+    for (int x = cellAt(lamp.place[0] - around); x <= cellAt(lamp.place[0] + around); ++x)
+        for (int z = cellAt(lamp.place[2] - around); z <= cellAt(lamp.place[2] + around); ++z)
+        {
+            const auto cell = g_index.now.cells.find(cellOf(x, z));
+            if (cell != g_index.now.cells.end()) add(cell->second);
+        }
+}
+
+// A short light wants its picture now. False when it gets none in this frame.
+bool askQuick(std::uintptr_t key, Lamp& lamp, Clock::time_point now)
+{
+    lamp.quick = true;
+    if (ready(lamp)) return true;
+    if (lamp.block >= 0 && lamp.asked != Clock::time_point() && seconds(lamp.asked, now) < kQuickAsk) return true;      // on its way
+    if (!g_index.whole || (g_work.quick >= 0 && g_work.asked.size() >= static_cast<std::size_t>(g_work.quick))) return false;
+    if (lamp.block < 0)
+    {
+        const int block = blockFor(lamp, now);
+        if (block < 0) { g_work.full = true; return false; }
+        const auto before = g_work.blocks[block] ? g_work.lamps.find(g_work.blocks[block]) : g_work.lamps.end();
+        if (before != g_work.lamps.end()) before->second.block = -1;
+        if (g_work.current && g_work.current == g_work.blocks[block]) g_work.current = 0;
+        g_work.blocks[block] = key;
+        lamp.block = block;
+    }
+    lamp.asked = lamp.made = now;
+    g_work.asked.push_back(key);
+    return true;
+}
+
 } // namespace
 
-void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4])
+void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4], const LampShadowWish& wish)
 {
     out[0] = position[0]; out[1] = position[1]; out[2] = position[2]; out[3] = -1.0f;
     if (!g_work.on || !key || !(range > 0.0f)) return;
@@ -248,7 +415,7 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     Lamp& lamp = g_work.lamps[key];
     const float x = position[0] - lamp.place[0], y = position[1] - lamp.place[1], z = position[2] - lamp.place[2];
     const float reach = (std::min)(range, kLongest);
-    if (!lamp.number || x * x + y * y + z * z > kMoves * kMoves || reach > lamp.reach)             // new, moved, or stronger than its picture is deep
+    if (!lamp.number || x * x + y * y + z * z > (std::max)(wish.sway * wish.sway, kMoves * kMoves) || reach > lamp.reach)             // new, moved, or stronger than its picture is deep
     {
         const int block = lamp.block;
         if (g_work.current == key) g_work.current = 0;
@@ -261,6 +428,15 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     }
     lamp.seen = now;
     lamp.distance2 = distance2;
+    lamp.fire = wish.fire;
+    if (wish.quick && g_work.quick && askQuick(key, lamp, now))
+    {
+        lamp.lit = now;
+        lamp.litFrame = g_work.frame;
+        out[0] = lamp.place[0]; out[1] = lamp.place[1]; out[2] = lamp.place[2];
+        out[3] = -2.0f - static_cast<float>(lamp.block);
+        return;
+    }
     if (!ready(lamp)) return;
     lamp.lit = now;
     out[0] = lamp.place[0]; out[1] = lamp.place[1]; out[2] = lamp.place[2];
@@ -273,6 +449,9 @@ void enhancedLampShadowFrame()
     const Clock::time_point now = Clock::now();
     if (!most != !g_work.on || most < g_work.blocks.size() || side != g_work.side || seconds(g_work.lastFrame, now) > kPause) forgetLamps();
     g_work.on = most != 0;
+    g_work.quick = most ? ::bf2gfx11::enhanced::get().lampShadowQuick.load(std::memory_order_relaxed) : 0;
+    if (g_work.quick) walkIndex(now);
+    else if (g_index.whole || g_index.walking) forgetIndex();
     g_work.side = side;
     g_work.lastFrame = now;
     if (most > g_work.blocks.size())                                           // room for every light that stands still, in full rows. The pictures that are there stay
@@ -280,14 +459,39 @@ void enhancedLampShadowFrame()
         unsigned int need = 0;
         for (const auto& entry : g_work.lamps)
             if (seconds(entry.second.seen, now) < kGone && seconds(entry.second.since, now) >= kStandsStill) ++need;
+        const unsigned int columns = columnsOf(side);
+        if (g_work.quick) need = (std::max)(need, (std::min)(2u * columns, most));                     // short lights find free blocks
+        if (g_work.full) need = (std::max)(need, static_cast<unsigned int>(g_work.blocks.size()) + 1u);
         if (need > g_work.blocks.size())
         {
-            const unsigned int columns = columnsOf(side), rows = (need + columns - 1) / columns;
+            const unsigned int rows = (need + columns - 1) / columns;
             const unsigned int before = static_cast<unsigned int>(g_work.blocks.size());
             g_work.blocks.resize((std::min)((std::max)(rows * columns, before * 2u), most), std::uintptr_t(0));
         }
     }
+    g_work.full = false;
     const unsigned int blocks = static_cast<unsigned int>(g_work.blocks.size());
+    static std::vector<Slice> quick;                                           // whole pictures for this frame
+    quick.clear();
+    for (const std::uintptr_t key : g_work.asked)
+    {
+        const auto it = g_work.lamps.find(key);
+        if (it == g_work.lamps.end() || it->second.block < 0) continue;        // a nearer light took its block
+        const Lamp& lamp = it->second;
+        Slice slice;
+        gather(lamp, slice.draws);
+        slice.lamp = lamp.number;
+        slice.block = static_cast<unsigned int>(lamp.block);
+        slice.blocks = blocks;
+        slice.side = side;
+        slice.first = slice.last = true;
+        slice.own = 0.06f;                                                     // a shell bursts on the wall: the wall counts
+        slice.reach = lamp.reach;
+        for (int i = 0; i < 3; ++i) slice.place[i] = lamp.place[i];
+        quick.push_back(std::move(slice));
+    }
+    g_work.asked.clear();
+    const unsigned int frame = g_work.frame++;
     static std::vector<Lit> lit;                                               // keeps its memory
     lit.clear();
     if (const int moving = most ? ::bf2gfx11::enhanced::get().lampShadowMoving.load(std::memory_order_relaxed) : 0)
@@ -295,11 +499,11 @@ void enhancedLampShadowFrame()
         for (const auto& entry : g_work.lamps)
         {
             const Lamp& lamp = entry.second;
-            if (seconds(lamp.lit, now) > 0.1 || !ready(lamp)) continue;
+            if (lamp.block < 0 || (lamp.litFrame != frame && (seconds(lamp.lit, now) > 0.1 || !ready(lamp)))) continue;       // for short lights the draw thread looks whether the picture came
             Lit one;
             one.lamp = lamp.number; one.block = static_cast<unsigned int>(lamp.block);
             for (int i = 0; i < 3; ++i) one.place[i] = lamp.place[i];
-            one.reach = lamp.reach; one.distance2 = lamp.distance2;
+            one.reach = lamp.reach; one.distance2 = lamp.distance2; one.quick = lamp.quick; one.fire = lamp.fire;
             lit.push_back(one);
         }
         std::sort(lit.begin(), lit.end(), [](const Lit& a, const Lit& b) { return a.distance2 < b.distance2; });
@@ -310,6 +514,8 @@ void enhancedLampShadowFrame()
         g_wanted = most != 0;
         g_lit = lit;
         if (!blocks) return;
+        if (++g_quickFrames > kWaiting) { g_quick.clear(); g_quickFrames = 1; }                    // as below
+        for (Slice& slice : quick) g_quick.push_back(std::move(slice));
         if (g_slices.size() >= kWaiting) { g_slices.clear(); g_again = true; }                      // no frame was drawn: the pointers must not grow old
         if (g_again)                                                          // every picture that is not finished starts again
         {
@@ -345,7 +551,9 @@ void enhancedLampShadowFrame()
 
 void enhancedLampShadowBuffersGo()
 {
+    g_indexOld.store(true, std::memory_order_release);
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_quick.clear();
     if (g_slices.empty()) return;
     g_slices.clear();
     g_again = true;
@@ -359,6 +567,8 @@ struct Pictures                                    // draw thread only
     dx9rend::EngineTexture* target = 0;            // the block that is being made
     dx9rend::EngineTexture* before = 0;            // the smaller `map` of this frame: the effects still have it. It goes when the next view begins
     IDirect3DSurface9*      depth = 0;
+    dx9rend::EngineTexture* quickTarget = 0;       // the same for short lights: `target` holds a picture that is made over some frames
+    IDirect3DSurface9*      quickDepth = 0;
     dx9rend::EngineTexture* liveDepth = 0;         // things that move, six sides of any lamps
     dx9rend::EngineTexture* liveTarget = 0;        // the same sides together with the still world
     unsigned int            blocks = 0, side = 0;
@@ -368,6 +578,7 @@ struct Pictures                                    // draw thread only
     unsigned int            finished = 0;          // for the log
     bool                    drop = false;          // the textures go when the next view begins: the effects of this frame still have `map`
 } g_pictures;
+float g_place[kMostBlocks][3];                     // draw thread: from where the picture in the block was taken
 
 dx9rend::EngineTexture* emptyMap(unsigned int blocks, unsigned int side)
 {
@@ -453,11 +664,11 @@ dx9rend::Effect* lampEffect()
     return effect;
 }
 
-void drawSlice(const Slice& slice, dx9rend::Effect* effect)
+void drawSlice(const Slice& slice, dx9rend::Effect* effect, dx9rend::EngineTexture* target, IDirect3DSurface9* depth)
 {
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
-    lightManagerSetRenderTargetTexture(0, g_pictures.target);
-    dx9rend::stateManagerSetDepthStencilSurface(g_pictures.depth);
+    lightManagerSetRenderTargetTexture(0, target);
+    dx9rend::stateManagerSetDepthStencilSurface(depth);
     dx9rend::flushRenderTargetsSeam();                                         // sets the viewport to all sides
     if (slice.first) device->Clear(0, 0, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0);        // 1 = the light meets nothing
     if (slice.draws.empty()) return;
@@ -480,6 +691,7 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
         axes[8 + axis] = side & 1u ? -1.0f : 1.0f;
         axes[3] = (texels - 4.0f) / texels;
         axes[7] = 1.0f / texels;
+        axes[11] = slice.own;
         bool chosen = false;
         for (unsigned int pass = 0; pass < 2u; ++pass)                         // closed materials, then those with holes
         {
@@ -509,10 +721,32 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
 }
 
 // The finished picture goes into its block.
-bool takeOver(unsigned int block)
+bool takeOver(unsigned int block, dx9rend::EngineTexture& target)
 {
     const unsigned int columns = columnsOf(g_pictures.side);
-    return copyInto(*g_pictures.map, *g_pictures.target, static_cast<LONG>(block % columns * g_pictures.side * 3), static_cast<LONG>(block / columns * g_pictures.side * 2));
+    return copyInto(*g_pictures.map, target, static_cast<LONG>(block % columns * g_pictures.side * 3), static_cast<LONG>(block / columns * g_pictures.side * 2));
+}
+
+bool makeQuickTargets()
+{
+    if (g_pictures.quickTarget && g_pictures.quickDepth) return true;
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+    const unsigned int width = g_pictures.side * 3, height = g_pictures.side * 2;
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    if (!g_pictures.quickTarget) g_pictures.quickTarget = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(width, height, D3DFMT_R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    if (!g_pictures.quickDepth && FAILED(device->CreateDepthStencilSurface(width, height, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &g_pictures.quickDepth, 0))) g_pictures.quickDepth = 0;
+    return g_pictures.quickTarget && g_pictures.quickDepth;
+}
+
+void finish(const Slice& slice, dx9rend::EngineTexture& target)
+{
+    const bool good = takeOver(slice.block, target);
+    for (int i = 0; i < 3; ++i) g_place[slice.block][i] = slice.place[i];
+    g_owner[slice.block].store(good ? slice.lamp : 0u, std::memory_order_release);
+    ++g_pictures.finished;
+    if ((g_pictures.finished & (g_pictures.finished - 1)) == 0)                // 1, 2, 4, 8 ...
+        ::renddx9abi::logf("[enhanced light] lamp shadows: %u pictures made", g_pictures.finished);
 }
 
 } // namespace
@@ -632,6 +866,8 @@ void drawLive(const std::vector<Lit>& lit, dx9rend::Effect* effect)
             float way2 = 0.0f;
             for (int i = 0; i < 3; ++i) { middle[i] = caster.middle[i] - lamp.place[i]; way2 += middle[i] * middle[i]; }
             if (way2 > (caster.radius + lamp.reach) * (caster.radius + lamp.reach)) continue;
+            if (lamp.quick && caster.radius < kSmallCaster && way2 < caster.radius * caster.radius) continue;
+            if (lamp.fire && caster.radius < 0.5f * kBurning && way2 < 0.36f * caster.radius * caster.radius) continue;        // a vehicle that burns
             const unsigned int touched = sidesOf(middle, caster.radius);
             for (unsigned int side = 0; side < kSides; ++side)
                 if (touched >> side & 1u) own[side].casters.push_back(&caster);
@@ -668,21 +904,27 @@ void drawLive(const std::vector<Lit>& lit, dx9rend::Effect* effect)
 
 void enhancedLampShadowDraw()
 {
-    static std::vector<Slice> mine;                                            // both keep their memory
+    static std::vector<Slice> mine;                                            // all three keep their memory
+    static std::vector<Slice> quick;
     static std::vector<Lit> lit;
     mine.clear();
+    quick.clear();
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         mine.swap(g_slices);
+        quick.swap(g_quick);
+        g_quickFrames = 0;
         lit = g_lit;
         if (!g_wanted) { g_pictures.drop = g_pictures.blocks != 0; return; }
     }
-    if (mine.empty() && lit.empty() && g_live.sides.empty()) return;
+    if (mine.empty() && quick.empty() && lit.empty() && g_live.sides.empty()) return;
     dx9rend::playListsJoin();                                                  // openbf2.mt.drawContexts: the shadow list uses the same effects on a worker
     dx9rend::Effect* const effect = lampEffect();
-    if (!effect || (mine.empty() ? !g_pictures.blocks || g_pictures.drop : !makeTextures(mine.back().blocks, mine.back().side)))
+    const Slice* const newest = !quick.empty() && (mine.empty() || quick.back().blocks >= mine.back().blocks) ? &quick.back() : mine.empty() ? 0 : &mine.back();
+    if (!effect || (!newest ? !g_pictures.blocks || g_pictures.drop : !makeTextures(newest->blocks, newest->side)))
     {
         mine.clear();
+        quick.clear();
         if (!g_pictures.drop) return;                                          // no file or no memory: the game thread asks again after kAgain
         std::lock_guard<std::mutex> lock(g_mutex);
         g_again = true;
@@ -700,13 +942,20 @@ void enhancedLampShadowDraw()
     {
         if (slice.first) g_pictures.drawing = slice.lamp;
         if (slice.lamp != g_pictures.drawing || slice.side != g_pictures.side || slice.block >= g_pictures.blocks) continue;      // its first part was dropped
-        drawSlice(slice, effect);
+        drawSlice(slice, effect, g_pictures.target, g_pictures.depth);
         if (!slice.last) continue;
         g_pictures.drawing = 0;
-        g_owner[slice.block].store(takeOver(slice.block) ? slice.lamp : 0u, std::memory_order_release);
-        ++g_pictures.finished;
-        if ((g_pictures.finished & (g_pictures.finished - 1)) == 0)            // 1, 2, 4, 8 ...
-            ::renddx9abi::logf("[enhanced light] lamp shadows: %u pictures made", g_pictures.finished);
+        finish(slice, *g_pictures.target);
+    }
+    if (!quick.empty() && makeQuickTargets())
+    {
+        for (const Slice& slice : quick)
+        {
+            if (slice.side != g_pictures.side || slice.block >= g_pictures.blocks) continue;
+            drawSlice(slice, effect, g_pictures.quickTarget, g_pictures.quickDepth);
+            finish(slice, *g_pictures.quickTarget);
+        }
+        ++g_live.serial;                                                       // enhancedLampShadowLive knows more now
     }
     drawLive(lit, effect);                                                     // after the still pictures: it reads them
     dx9rend::stateManagerPop();
@@ -716,6 +965,7 @@ void enhancedLampShadowDraw()
     device->SetViewport(&viewport);
     if (target) target->Release();
     mine.clear();
+    quick.clear();
 }
 
 const dx9rend::EngineTexture* enhancedLampShadow(float (&values)[4])
@@ -735,6 +985,16 @@ unsigned int enhancedLampShadowLiveSerial() { return g_live.serial; }
 
 bool enhancedLampShadowLive(float (&shadow)[4], float (&live)[4])
 {
+    if (shadow[3] < -1.5f)                                                     // a short light: is the picture there, or one from close by (the draw can be a frame ahead or behind)?
+    {
+        const unsigned int block = static_cast<unsigned int>(-2.0f - shadow[3] + 0.5f);
+        shadow[3] = -1.0f;
+        if (block >= g_pictures.blocks || !g_owner[block].load(std::memory_order_relaxed)) return false;
+        const float x = g_place[block][0] - shadow[0], y = g_place[block][1] - shadow[1], z = g_place[block][2] - shadow[2];
+        if (x * x + y * y + z * z > kNearly * kNearly) return false;
+        for (int i = 0; i < 3; ++i) shadow[i] = g_place[block][i];
+        shadow[3] = static_cast<float>(block);
+    }
     if (shadow[3] < 0.0f || !g_pictures.blocks || !::bf2gfx11::enhanced::get().lampShadow.load(std::memory_order_relaxed)) return false;
     const std::size_t at = static_cast<std::size_t>(shadow[3]) * kSides;
     if (at + kSides > g_live.sides.size()) return false;
@@ -755,6 +1015,8 @@ void enhancedLampShadowRelease()
     if (g_pictures.before) dx9rend::textureReleaseRef(g_pictures.before);
     if (g_pictures.target) dx9rend::textureReleaseRef(g_pictures.target);
     if (g_pictures.depth) g_pictures.depth->Release();
+    if (g_pictures.quickTarget) dx9rend::textureReleaseRef(g_pictures.quickTarget);
+    if (g_pictures.quickDepth) g_pictures.quickDepth->Release();
     if (g_pictures.blocks)
     {
         for (std::atomic<unsigned int>& owner : g_owner) owner.store(0u, std::memory_order_release);

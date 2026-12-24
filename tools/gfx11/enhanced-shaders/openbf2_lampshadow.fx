@@ -3,7 +3,7 @@
 // Writes the way from the lamp to the wall as a share of 256 m. 1 = the light meets nothing.
 // Inputs by SEMANTIC (Geom/EnhancedLampShadow.cpp):
 //   LAMPPLACE   xyz = the lamp, w = metres that the picture is deep
-//   LAMPSIDE    [0] right, w = part of the picture that shows the 90 degrees   [1] up, w = 1 / texels on a side   [2] ahead
+//   LAMPSIDE    [0] right, w = part of the picture that shows the 90 degrees   [1] up, w = 1 / texels on a side   [2] ahead, w = metres: what lies nearer does not stop the light
 //   LAMPWORLD, LAMPUNPACK, TEXLAYER0   as in openbf2_sunmap.fx
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -16,7 +16,6 @@ texture HoleTex : TEXLAYER0;
 sampler HoleSampler = sampler_state { Texture = (HoleTex); MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
 
 #define LAMP_NEAR 0.05      // metres, first plane of the depth buffer
-#define LAMP_OWN  0.35      // metres: the glass and the shade of the lamp itself lie nearer and do not stop its light
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; float3 Way : TEXCOORD1; };
 
@@ -35,7 +34,7 @@ VS_OUT lampVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 float4 wayOf(float3 way)
 {
 	float l = length(way);
-	clip(l - LAMP_OWN);
+	clip(l - LampSide[2].w);      // 0.35 for a lamp: its glass and its shade. 0.06 for an explosion
 	return l * (1.0 / 256.0);
 }
 

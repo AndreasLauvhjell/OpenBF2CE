@@ -21,7 +21,7 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 	reach = length(way);
 	float3 a = abs(way);
 	float ahead = max(a.x, max(a.y, a.z));
-	if (reach < 0.4) return 1.0;                                  // LAMP_OWN in openbf2_lampshadow.fx
+	if (reach < 0.4) return 1.0;                                  // the glass of a lamp, Slice::own in EnhancedLampShadow.cpp
 	// The sides and their axes as in drawSlice of EnhancedLampShadow.cpp
 	float side;
 	float2 at;
