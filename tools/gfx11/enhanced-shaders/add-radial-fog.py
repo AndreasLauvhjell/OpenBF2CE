@@ -46,6 +46,44 @@ def far_ring(text, name):
         text = text.replace(old, put)
     return text.replace('only the fog is changed (add-radial-fog.py --stock)', 'the fog, and the hills round the level (add-radial-fog.py)')
 
+RING_LIGHT = '''#if OBF2_TIER >= 2020 && OBF2_SM5
+// The ground of the level ends in a straight line, and the hills round it are another mesh. What the switches do to the light of the ground goes on here: else that line shows. 1 = as before.
+// The colours of the hills are the colours of the ground times the light of the level, sky + sun * N.L. Checked in the files of ten levels: along the line the relation of the two pictures is that light, and in
+// the rings of eight levels the paint follows N.L with the relation of sun and sky of the level (2026-12-24).
+float3 obf2RingLight(float3 world, float3 normal)
+{
+	float3 look = float3(1.0, 1.0, 1.0);
+#if HIGHTERRAIN
+	// Large light and dark patches (switch groundTiling): obf2PatchLight of TerrainShader_Hi.fx for this place of the world. The scale of the level is there after its first frame.
+	float2 at = world.xz * float2(vTexScale.x, vTexScale.z) / max(vScaleTransXZ.xy, 1.0) * (vFarTexTiling.z * 0.0713);
+	float patches = 0.7 * (tex2D(sampler4Wrap, at).x - tex2D(sampler4Wrap, at + float2(0.37, 0.53)).x);
+	if (OBF2GroundLook.x > 0.5) look *= clamp(1.0 + OBF2_GROUND_MACRO * patches, 0.82, 1.18);
+#endif
+	// Cloud shadows, and the light of sun and sky as on the ground (switches cloudShadows and realLight): the painted light goes out, the new one comes in.
+	float lit = saturate(dot(normal, -normalize(OBF2SunDirection.xyz))), sun = lit * OBF2_CloudShade(world);
+	float3 painted = 2 * lit * vSunColor.rgb + vGIColor.rgb, light = 2 * sun * vSunColor.rgb + vGIColor.rgb;
+#if OBF2_REALISM
+	[branch] if (OBF2RealLight[0].w > 0.0) light = OBF2_RealGround(light, sun, vGIColor.rgb, vSunColor.rgb, vGIColor.rgb);
+#endif
+	return look * (light + 0.001) / (painted + 0.001);
+}
+#endif
+
+'''
+
+def ring_light(text, name):
+    """The light of the ground goes on over the hills. Only in the file of bf2."""
+    if 'obf2RingLight' in text: return text
+    nl = '\r\n' if '\r\n' in text else '\n'
+    more = '\n#include "shaders/OpenBF2_CloudShade.hlsli"\n#if OBF2_REALISM\n#include "shaders/OpenBF2_RealLight.hlsli"\n#endif'
+    for old, put in (('#include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief', '#include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief' + more),
+                     ('vec4 Shared_PS_STNormal(', RING_LIGHT + 'vec4 Shared_PS_STNormal('),
+                     ('lowComponent.z);      // switch farRelief\n', 'lowComponent.z);      // switch farRelief\n\toutColor.rgb *= obf2RingLight(indata.OBF2WPos, normalize(indata.OBF2Nrm));\n')):
+        old, put = old.replace('\n', nl), put.replace('\n', nl)
+        assert text.count(old) == 1, (name, old)
+        text = text.replace(old, put)
+    return text
+
 p = argparse.ArgumentParser()
 p.add_argument('--stock')
 p.add_argument('--game', choices=['bf2', 'xpack'], default='bf2')
@@ -61,7 +99,7 @@ if args.stock:
                 '#define OBF2_KEEP_PS1 1   // see OpenBF2_Strength.fxh', '#include "shaders/RaDefines.fx"', '#include "shaders/OpenBF2_Tier.fxh"', '']
         text, count = change(nl.join(head) + text, name)
         if not count: print('no fog in ', name); continue
-        if name == RING and args.game == 'bf2': text = far_ring(text, name)
+        if name == RING and args.game == 'bf2': text = ring_light(far_ring(text, name), name)
         open(os.path.join(here, 'obf2_%s_%s' % (args.game, name)), 'w', encoding='latin-1', newline='').write(text)
         print('made   %d ' % count, name)
 else:
@@ -69,7 +107,7 @@ else:
         text = open(path, encoding='latin-1', newline='').read()
         new, count = change(text, os.path.basename(path))
         if os.path.basename(path) in ROADS: new = per_pixel(new, os.path.basename(path))
-        if os.path.basename(path) == 'obf2_bf2_' + RING: new = far_ring(new, os.path.basename(path))
+        if os.path.basename(path) == 'obf2_bf2_' + RING: new = ring_light(far_ring(new, os.path.basename(path)), os.path.basename(path))
         if new != text:
             open(path, 'w', encoding='latin-1', newline='').write(new)
             print('changed %d ' % count, os.path.basename(path))

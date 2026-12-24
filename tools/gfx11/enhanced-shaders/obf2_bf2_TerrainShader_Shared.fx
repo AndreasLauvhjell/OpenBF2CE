@@ -8,6 +8,10 @@ int OBF2_Active_bf2_TerrainShader_Shared = OBF2_TIER;   // proof marker, read by
 #include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief
+#include "shaders/OpenBF2_CloudShade.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #line 2 "TerrainShader_Shared.fx"
 //
@@ -507,6 +511,29 @@ Shared_VS2PS_STNormal Shared_VS_STNormal(Shared_APP2VS_STNormal indata)
 	return outdata;
 }
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+// The ground of the level ends in a straight line, and the hills round it are another mesh. What the switches do to the light of the ground goes on here: else that line shows. 1 = as before.
+// The colours of the hills are the colours of the ground times the light of the level, sky + sun * N.L. Checked in the files of ten levels: along the line the relation of the two pictures is that light, and in
+// the rings of eight levels the paint follows N.L with the relation of sun and sky of the level (2026-12-24).
+float3 obf2RingLight(float3 world, float3 normal)
+{
+	float3 look = float3(1.0, 1.0, 1.0);
+#if HIGHTERRAIN
+	// Large light and dark patches (switch groundTiling): obf2PatchLight of TerrainShader_Hi.fx for this place of the world. The scale of the level is there after its first frame.
+	float2 at = world.xz * float2(vTexScale.x, vTexScale.z) / max(vScaleTransXZ.xy, 1.0) * (vFarTexTiling.z * 0.0713);
+	float patches = 0.7 * (tex2D(sampler4Wrap, at).x - tex2D(sampler4Wrap, at + float2(0.37, 0.53)).x);
+	if (OBF2GroundLook.x > 0.5) look *= clamp(1.0 + OBF2_GROUND_MACRO * patches, 0.82, 1.18);
+#endif
+	// Cloud shadows, and the light of sun and sky as on the ground (switches cloudShadows and realLight): the painted light goes out, the new one comes in.
+	float lit = saturate(dot(normal, -normalize(OBF2SunDirection.xyz))), sun = lit * OBF2_CloudShade(world);
+	float3 painted = 2 * lit * vSunColor.rgb + vGIColor.rgb, light = 2 * sun * vSunColor.rgb + vGIColor.rgb;
+#if OBF2_REALISM
+	[branch] if (OBF2RealLight[0].w > 0.0) light = OBF2_RealGround(light, sun, vGIColor.rgb, vSunColor.rgb, vGIColor.rgb);
+#endif
+	return look * (light + 0.001) / (painted + 0.001);
+}
+#endif
+
 vec4 Shared_PS_STNormal(Shared_VS2PS_STNormal indata) : COLOR
 {
 	vec4 colormap = tex2D(sampler0Clamp, indata.ColorLightTex);
@@ -529,6 +556,7 @@ vec4 Shared_PS_STNormal(Shared_VS2PS_STNormal indata) : COLOR
 	vec4 outColor = lowDetailmap * colormap * 4;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	outColor.rgb *= OBF2_FarRing(indata.OBF2WPos, normalize(indata.OBF2Nrm), max(length(ddx(indata.OBF2WPos.xz)), length(ddy(indata.OBF2WPos.xz))), lowComponent.z);      // switch farRelief
+	outColor.rgb *= obf2RingLight(indata.OBF2WPos, normalize(indata.OBF2Nrm));
 #endif
 
 	return outColor;
