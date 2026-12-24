@@ -47,11 +47,11 @@ inline void addMaterials(const StaticMeshTemplate& mesh, int geom, const Mat4& p
         d.vertices = mesh.m_vertexStream;
         d.indices = mesh.m_indexBuffer;
         d.declaration = mesh.m_compressVertexData ? renderer.m_decl34 : renderer.m_decl2C;
-        if (material.m_alphaMode == 2u)                                        // leaves, wire fences: as StaticMesh::drawShadowMap
+        if (material.m_alphaMode == 2u)                                        // leaves, wire fences: coordinates as StaticMesh::drawShadowMap
         {
             const ShaderMaterial& shader = *material.m_shaderMaterial;
             const bool ownCoordinates = !mesh.m_isVegetation && shader.shaderCombo != 10u && shader.shaderCombo != 0u;
-            if (shader.textures[ownCoordinates ? 2 : 1]) d.holes = shader.textures[1];
+            d.holes = shader.textures[ownCoordinates ? 2 : 1];                 // the wire of a fence is in the detail picture, and its coordinates too. The game takes [1] here: the fence is then a closed wall
             if (d.holes && ownCoordinates)
             {
                 d.leafCoordinates = mesh.m_streamIndexA >= 0 && mesh.m_streamIndexA < 5 ? mesh.m_uvStreams[mesh.m_streamIndexA] : 0;
