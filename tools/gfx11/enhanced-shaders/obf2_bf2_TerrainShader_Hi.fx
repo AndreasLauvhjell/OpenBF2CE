@@ -1128,7 +1128,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 		[branch] if (OBF2LocalMirror[0].w > 0.5)      // switch localMirror: houses and walls that are not in the picture on the screen
 		{
 			float4 here = OBF2_LocalMirror(indata.OBF2WPos + float3(0.0, 0.4, 0.0), normalize(float3(-obf2Look.x, max(obf2Look.y, 0.01), -obf2Look.z)), 0.1);
-			obf2Near = float4(obf2Film(here.rgb), here.a * obf2LocalThing * OBF2RealLight[0].w);
+			obf2Near = float4(obf2Film(here.rgb), obf2LocalKnown * obf2LocalThing * OBF2RealLight[0].w);
 		}
 #endif
 		outColor = 0.5 * obf2WetColour(2.0 * outColor, obf2Wet, indata.OBF2WPos, obf2Look, obf2Around, obf2Near, FogColor.rgb, saturate(indata.FogAndFade2.x));

@@ -17,6 +17,7 @@ texture OBF2MirrorAtlas;
 sampler OBF2MirrorAtlasSampler = sampler_state { Texture = (OBF2MirrorAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2LocalMirror[4];
 static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky
+static float obf2LocalKnown = 0.0;        // after OBF2_LocalMirror: how well the pictures know this place, also where no picture is sure of the point that the ray meets
 
 // The pictures hold no fog. Without it a hill on the far side of a misty river stood dark and clear in glass and water. metres = from the surface to the wall. 1 = no fog. The fog gives the light of the sky.
 #ifndef OBF2_LOCAL_CLEAR
@@ -128,6 +129,8 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		first = second;
 	}
 	obf2LocalThing = things / sum;
-	return float4(seen / sum, known * saturate(3.0 * sure / all));
+	obf2LocalKnown = known;
+	// A dull surface (a floor) keeps the blurred picture where no point is sure: the open sky in its place drew pale streaks along the edge of a hangar opening.
+	return float4(seen / sum, known * max(saturate(3.0 * sure / all), saturate(level - 1.0)));
 }
 #endif

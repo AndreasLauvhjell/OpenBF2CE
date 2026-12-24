@@ -203,7 +203,8 @@ in OPENBF2_VS_OUT VsData
 		[branch] if (OBF2LocalMirror[0].w > 0.5 && OBF2RealLight[0].w > 0.0 && white.g > 0.0)
 		{
 			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, OBF2_SpecRough(0.1, rippled));
-			envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), here.a * obf2LocalThing * (1.0 - obf2FarKnown) * OBF2RealLight[0].w);
+			// Not here.a: where no picture is sure of the point, the ray still meets the bridge. The sky came in there, as white torn patches in the water under it.
+			envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), obf2LocalKnown * obf2LocalThing * (1.0 - obf2FarKnown) * OBF2RealLight[0].w);
 		}
 	}
 	#endif
