@@ -1,0 +1,63 @@
+// [CHOSEN, not recovered] See EnhancedLamps.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "EnhancedLamps.h"
+#include "EnhancedShaderRedirect.h"            // enhancedTierRealism
+#include "../Game/Objects/Visual/LightSourceTemplate.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <vector>
+
+namespace dice { namespace hfe { namespace geom {
+
+namespace {
+
+struct Lamp { float x, y, z; float toX, toY, toZ; int glass; };
+
+// The map has only the light, without a direction: the pictures of a glow that many of them hang in are often not turned. So this list says where a lamp looks, in the world: the way its glass looks, or
+// away from the wall or the ceiling that it hangs on.
+const Lamp kLamps[] =
+{
+#include "EnhancedLamps.inl"
+};
+
+// The cone: full light up to 57 degrees from the middle, none from 104 degrees on (cosine 0.55 and -0.25). The shader reads from the cosine what kind of lamp it is (OpenBF2_ManyLightsTex.hlsli):
+// -0.25 = a lamp with a glass in the mesh, -0.26 = another lamp, under -2 = all round, as the original game has it.
+const float kConeGlass = -0.25f, kConeOther = -0.26f, kConeRound = -1001.0f;
+const float kSame = 0.1f;                               // metres: the light of the list and the light of the map are the same
+const float kSoft = 1.25f;                              // 1 / (0.55 + 0.25)
+const float kReachGlass = 3.0f, kReachOther = 2.0f;     // times the reach of the original: 9 and 10 m. The shader knows these numbers too
+const float kColour[3] = { 0.70f, 0.65f, 0.55f };       // Lightmanager.singlePointColor of the maps: the colour of the same lamps in the light maps
+
+} // namespace
+
+bool enhancedLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light, float& range)
+{
+    if (kind.getLightTypeEnum() != 1 || !kind.getCastsStaticShadow() || kind.getAffectLightmappedObjects()) return false;      // 1 = point
+    light.direction[0] = light.direction[1] = light.direction[2] = 0.0f;
+    light.spotCosOuter = kConeRound;
+    light.spotScale = 0.001f;                           // (cosine + 1001) * 0.001: full light on all sides
+    if (::bf2gfx11::enhanced::get().lampDirection.load(std::memory_order_relaxed) == 0 || enhancedTierRealism() == 0) return true;
+
+    static const std::vector<Lamp> lamps = []
+    {
+        std::vector<Lamp> all(std::begin(kLamps), std::end(kLamps));
+        std::sort(all.begin(), all.end(), [](const Lamp& a, const Lamp& b) { return a.x < b.x; });
+        return all;
+    }();
+    const float* const at = light.position;
+    auto lamp = std::lower_bound(lamps.begin(), lamps.end(), at[0] - kSame, [](const Lamp& a, float x) { return a.x < x; });
+    while (lamp != lamps.end() && lamp->x < at[0] + kSame && !(std::fabs(lamp->y - at[1]) < kSame && std::fabs(lamp->z - at[2]) < kSame)) ++lamp;
+    if (lamp == lamps.end() || lamp->x >= at[0] + kSame) return true;      // nothing says where it looks
+    light.direction[0] = lamp->toX; light.direction[1] = lamp->toY; light.direction[2] = lamp->toZ;
+    light.spotCosOuter = lamp->glass ? kConeGlass : kConeOther;
+    range *= lamp->glass ? kReachGlass : kReachOther;
+    light.spotScale = kSoft;
+    light.invRangeSq = 1.0f / (range * range);
+    for (int i = 0; i < 3; ++i) light.color[i] *= kColour[i];
+    return true;
+}
+
+} } } // namespace dice::hfe::geom
+#endif // BF2_IMAGE_RENDDX9

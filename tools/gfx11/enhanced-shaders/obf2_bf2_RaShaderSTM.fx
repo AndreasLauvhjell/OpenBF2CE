@@ -806,7 +806,13 @@ obf2WallColour(VS_OUT indata)
 		#endif
 		
 #if OBF2_TIER >= 2015 && OBF2_SM5
+	#if _LIGHTMAP_
+		obf2LampsBaked = 1.0;
+	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
+	#if OBF2_REALISM && _LIGHTMAP_
+		diffuse = max(diffuse - obf2LampsTaken * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself
+	#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		vec3 obf2Albedo = FinalColor.rgb;
@@ -886,7 +892,13 @@ obf2WallColour(VS_OUT indata)
 		#endif
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
+	#if _LIGHTMAP_
+		obf2LampsBaked = 1.0;
+	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
+	#if OBF2_REALISM && _LIGHTMAP_
+		diffuse = max(diffuse - obf2LampsTaken * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself
+	#endif
 #endif
 		FinalColor.rgb *= 2 * diffuse;
 

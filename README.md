@@ -38,6 +38,7 @@ Work in progress. State on 2026-12-23:
 - `vehicleShade`: soft dark shade on the ground under and beside vehicles, also under a grey sky.
 - `groundTiling`: ground without a pattern that repeats. Fields, wheel tracks and paving stay as they are.
 - `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
+- `lampDirection`: lamps light forward in a wide cone and not the wall behind them.
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
 - `weaponLights` and `tracerLights`: shots of ordinary weapons and their tracers give light. Off in the settings files.

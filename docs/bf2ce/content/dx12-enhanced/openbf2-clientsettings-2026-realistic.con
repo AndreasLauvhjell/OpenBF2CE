@@ -66,6 +66,8 @@ rem Light, shade and beams in the fog. 0 or 1. Default 0. Takes the place of sun
 openbf2.gfx.enhanced.volumetricFog 1
 rem Lamps, fires and explosions light the fog. 0 or 1. Default 0. Needs manyLights and volumetricFog.
 openbf2.gfx.enhanced.lampFog 1
+rem Lamps of the map light forward in a wide cone and not the wall behind them. 0 or 1. Default 0.
+openbf2.gfx.enhanced.lampDirection 1
 
 rem ---- Surfaces ----
 rem Roughness and metal of walls and vehicles. 0 or 1. Default 0. Needs the zip with objects/surface.csv.

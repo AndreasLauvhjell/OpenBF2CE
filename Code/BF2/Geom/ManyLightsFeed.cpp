@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "ManyLightsFeed.h"
 #include "EffectFlashLights.h"
+#include "EnhancedLamps.h"
 #include "WeaponLights.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
@@ -114,9 +115,10 @@ void manyLightsFrame()
             it.light.spotCosOuter = 0.0f;
             it.light.spotScale = 0.0f;
         }
+        it.importance = (c.x + c.y + c.z) * intensity * range * range;
+        if (templ) enhancedLamp(*templ, it.light, range);           // openbf2.gfx.enhanced.lampDirection
         it.range = range;
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
-        it.importance = (c.x + c.y + c.z) * intensity * range * range;
         items.push_back(it);
     }
     L::Frame frame;

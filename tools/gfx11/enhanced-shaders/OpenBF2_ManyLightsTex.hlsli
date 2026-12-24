@@ -25,6 +25,11 @@ float4 OBF2_FetchMasks(float texel)  { return tex2Dlod(OBF2MasksSampler,  float4
 // stays within a few percent and the colour stays the light's colour. Tier 2015/2020 keep the plain Lambert sum of the retail units.
 static float3 OBF2_MLView = float3(0, 0, 0);
 
+// Placed lamps (Geom/EnhancedLamps.cpp). Their light is in the red of the light maps already, so a house with a light map sets obf2LampsBaked = 1. A lamp that lights all round is then left out, as in the
+// original game. A lamp with a direction (switch lampDirection) lights the house, and obf2LampsTaken says which part of the red has to go away: all inside the reach of the original lamp.
+static float obf2LampsBaked = 0.0;
+static float obf2LampsTaken = 0.0;
+
 float4 OBF2ManyLightsParams;   // x on flag (1 = surfaces, 2 = the air too, see OpenBF2_LampAir.hlsli), y/z view size in pixels, w = 1 when openbf2.gfx.enhanced.lightFalloff is on
 
 // Range falloff. w = 0: the retail per-vertex curve (1 - d^2 / range^2, clamped), same look with more lights.
@@ -92,12 +97,21 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				float ndl = scatter ? 0.6 : saturate(dot(normal, dir));
 				amount = att * ndl;
 #endif
-				if (amount <= 0.0) continue;                         // the surface looks away: its colour is not needed
+				if (amount <= 0.0 && obf2LampsBaked < 0.5) continue; // the surface looks away: its colour is not needed
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
 					amount *= saturate((dot(-dir, d.xyz) - d.w) * b.w);
+					if (obf2LampsBaked > 0.5 && d.w < -0.2)          // no light of a gun or a vehicle has such a wide cone
+					{
+						if (d.w < -2.0) continue;
+						float own = d.w > -0.255 ? 1.0 / 9.0 : 1.0 / 4.0;          // reach of the original lamp against the one here, squared (kReachGlass and kReachOther in EnhancedLamps.cpp)
+						float taken = saturate((1.5 * own - distSq * a.w) / (0.4 * own));
+						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
+						if (d.w > -0.255 && ahead > -0.32 && ahead < -0.14 && distSq < 0.9 && dot(normal, d.xyz) > 0.9) taken = 0.0;
+						obf2LampsTaken = max(obf2LampsTaken, taken);
+					}
 				}
 				if (isFlash) flash += b.xyz * amount;
 				else sum += b.xyz * amount;
