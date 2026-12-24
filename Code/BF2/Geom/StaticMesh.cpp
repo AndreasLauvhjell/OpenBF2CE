@@ -2535,11 +2535,28 @@ void StaticMesh::drawVanilla()
         }
     }
 
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade: while a change between two lods runs, a second pass draws the lod that goes away. Not for a lod that somebody has set by hand.
+    const bool softLod = EnhancedLodFade::on() && !transparent && !t->m_isRoad && !t->m_isWater && !t->m_isVegetation;
+    const int shownLod = static_cast<int>(m_dword318);
+    const int goingLod = softLod && !m_byte357
+        ? m_lodFade.step(static_cast<int>(m_dword314), shownLod, dx9rend::rendererFrameOrdinal(), dx9rend::rendererPostTime()) : -1;
+
     // 7. the materials
-    if (!m_byte356)
+    for (int pass = 0; pass < (m_byte356 ? 0 : goingLod >= 0 ? 2 : 1); ++pass)
     {
+        if (pass == 1)
+        {
+            setLod(goingLod);
+            m_byte357 = 0;
+            if (!m_dword26C && !m_byte35A)
+                loadLightmap();
+        }
         unsigned int maskIndex = rendererDword(0x6CC);
-        if (rendererByte(0x6D0))
+        if (softLod)
+        {
+            // the shading does not get simpler at a distance: that would be a jump of its own
+        }
+        else if (rendererByte(0x6D0))
         {
             const unsigned int maskCount = static_cast<unsigned int>(g_staticMeshQualityMasks.size());
             // `count` when the lod is past the end - one element past the vector.  Shipped.
@@ -2567,7 +2584,7 @@ void StaticMesh::drawVanilla()
             if (smr->m_flags60[0])
             {
                 bool outside;
-                if (prepared && i < prepared->tested)
+                if (prepared && pass == 0 && i < prepared->tested)
                 {
                     outside = ((prepared->outside >> i) & 1u) != 0;            // tested on a job worker
                 }
@@ -2595,6 +2612,8 @@ void StaticMesh::drawVanilla()
             entry->materialParameters = material->m_parameters;              // +0x2C
             entry->material           = material;
             entry->objectParameters   = &op;
+            if (goingLod >= 0)
+                m_lodFade.give(entry->lighting, pass == 1);
 
             dx9rend::Ra::RaLightRecord* const sun =
                 static_cast<dx9rend::Ra::RaLightRecord*>(entry->lightArray.lights.value);
@@ -2746,6 +2765,8 @@ void StaticMesh::drawVanilla()
                     staticMeshStoreLightMapOffset(entry, this);
                 }
 
+                if (pass == 1 && !EnhancedLodFade::knownBy(shader))
+                    continue;                                                // lodFade; the entry stays unused until the pool starts again
                 staticMeshStoreMaterialShader(material, shader);
                 entry->shader = shader;
                 dx9rend::renderQueueEnqueue(entry, transparent, false, false);
@@ -2791,10 +2812,17 @@ void StaticMesh::drawVanilla()
                         lightEntry->objectParameters   = &op;
                         lightEntry->shader             = pointShader;
                         *destination = m_vector2E0[k];
+                        if (goingLod >= 0)
+                            m_lodFade.give(lightEntry->lighting, pass == 1);
                         dx9rend::renderQueueEnqueue(lightEntry, transparent, false, true);
                     }
                 }
             }
+        }
+        if (pass == 1)
+        {
+            setLod(shownLod);
+            m_byte357 = 0;
         }
     }
 

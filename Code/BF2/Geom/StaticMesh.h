@@ -11,6 +11,7 @@
 #include <string>
 #include "../Core/IBase.h"
 #include "GeometryInstanceData.h"
+#include "EnhancedLodFade.h"
 #include "../Math/Mat4.h"
 #include "../Math/Plane3.h"
 #include "../Math/Vec3.h"
@@ -343,6 +344,7 @@ public:
     // Parallel per-geometry bounds radii and LOD-distance counts.
     std::vector<float>        m_geomRadii;              // +0x35C
     std::vector<unsigned int> m_geomLodDistanceCounts;  // +0x36C - its +0x378 is the last ctor store
+    EnhancedLodFade           m_lodFade;                // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade, 2026 realistic. Behind the retail fields
 };
 
 // Two helpers StaticMesh.cpp defines and StaticMeshLightmapGeneration.cpp (the attested TU of

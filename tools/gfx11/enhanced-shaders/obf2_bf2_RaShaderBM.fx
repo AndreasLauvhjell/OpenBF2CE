@@ -39,6 +39,9 @@ scalar obf2Ggx(scalar nh, scalar power)
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
+#if OBF2_REALISM && OBF2_SM5
+#include "shaders/OpenBF2_LodFade.hlsli"   // switch lodFade
+#endif
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SkyShine.hlsli"
@@ -369,6 +372,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 {
 #if _FINDSHADER_
 	return 1;
+#endif
+#if OBF2_REALISM && OBF2_SM5 && !_HASCOCKPIT_
+	OBF2_LodFadeCut(input.OBF2Clip, OBF2SoftShadowParams.zw);      // switch lodFade
 #endif
 #if _POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	if (OBF2_ManyLightsOn()) return 0;   // the many-lights path lights this light already (no double lighting)

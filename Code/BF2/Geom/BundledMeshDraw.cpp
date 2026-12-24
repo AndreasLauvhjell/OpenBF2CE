@@ -379,7 +379,16 @@ void BundledMesh::draw(void*,void*,void*)
             }
         }
     }
-    const unsigned int materialCount=static_cast<unsigned int>(m_lodMaterials->size());
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade: while a change between two lods runs, a second pass draws the lod that goes away. Not for the vehicle or weapon of the player.
+    const bool softLod=EnhancedLodFade::on() && !firstPerson && !(m_parameters.transparency.value<1.0f);
+    const unsigned int shownLod=m_lodIndex;
+    const int goingLod=softLod && !m_lodExplicit ? m_lodFade.step(static_cast<int>(m_geomIndex),static_cast<int>(shownLod),frame,now) : -1;
+    unsigned int partCount=m_lodRecord->partCount;              // the parts are handed to both lods through one pointer
+    if(goingLod>=0)
+    {
+        const unsigned int other=m_template->m_geoms[m_geomIndex].lods[goingLod].partCount;
+        if(other>partCount)partCount=other;
+    }
     const Mat4& animationCamera=slot<const Mat4&>(slot<void*>(dx9rend::g_rendererBase,0x50),0x64);
     const unsigned int animation=animationIndex(position(animationCamera));
     const float heightScale=2.0f/worldHeight(m_template->m_bounds,*m_partTransforms[0]);
@@ -389,14 +398,19 @@ void BundledMesh::draw(void*,void*,void*)
     typedef unsigned int(__thiscall* Caps)(void*,int);
     const unsigned int caps=reinterpret_cast<Caps>((*reinterpret_cast<void***>(video))[1])(video,4);
 
+    for(int pass=0;pass<(goingLod>=0?2:1);++pass)
+    {
+    if(pass==1){ m_lodIndex=static_cast<unsigned int>(goingLod);setGeomIndex(static_cast<int>(m_geomIndex)); }
+    const unsigned int materialCount=static_cast<unsigned int>(m_lodMaterials->size());
     for(unsigned int index=0;index<materialCount;++index)
     {
         BundledMeshMaterial* const material=(*m_lodMaterials)[index];
         BundledMeshState* const state=material->m_state;
+        if(pass==1 && (state->m_alphaOne || material->m_kind==1))continue;             // lodFade: glows and glass change at once, they are not solid
         unsigned int mask=materialFeatures(material,false,caps);
         if(inside && !(mask&0x1000))mask=(mask&~0x100u)|0x200u;
         unsigned int quality=dx9rend::rendererRaPath();                         // +0x6CC
-        if(dx9rend::rendererTailByte(0x708) && m_shaderLod>quality)quality=m_shaderLod;
+        if(!softLod && dx9rend::rendererTailByte(0x708) && m_shaderLod>quality)quality=m_shaderLod;
         const unsigned int qualityMask=bundledMeshQualityMask(quality);
         mask&=qualityMask;if(!(mask&0x5F))mask|=1;
         RenderQueueEntry* const entry=dx9rend::renderEntryPoolAcquire();
@@ -429,6 +443,7 @@ void BundledMesh::draw(void*,void*,void*)
         configureAlpha(material,mask);
         RaMaterialParameters& params=materialParams(material);
         dx9rend::Ra::RaShader* const materialShader=bundledMeshShaderForBits(mask);
+        if(pass==1 && !EnhancedLodFade::knownBy(materialShader))continue;              // lodFade
         dx9rend::passjobs::writePointer(&raMaterialShaderSlot(params),materialShader);           // +0x15C
         dx9rend::passjobs::write(params.specularPower.value,static_cast<float>(m_template->getMaterialValue100(  // +0x94
             m_geomIndex,m_lodIndex,static_cast<unsigned char>(index))));
@@ -451,7 +466,7 @@ void BundledMesh::draw(void*,void*,void*)
             dx9rend::enhancedNoteOwnView();                                           // [CHOSEN, not recovered] dx12-enhanced: handShade
         // A pointer in the holder's first word: RaParamPair must be pointer-sized on x64.
         m_parameters.geomBones.a=reinterpret_cast<uintptr_t>(m_partTransforms);
-        m_parameters.geomBones.b=m_lodRecord->partCount;
+        m_parameters.geomBones.b=partCount;
         std::memcpy(&m_parameters.viewProjection.value,
                     &slot<const Mat4&>(projectionView,0x84),sizeof(Mat4));
         if(state->m_animated)
@@ -485,6 +500,7 @@ void BundledMesh::draw(void*,void*,void*)
         configureAlpha(material,mask);                    // repeated in the shipped draw
         dx9rend::passjobs::write(params.invHemiHeightScale.value,heightScale);                  // +0x114
         setEntry(entry,material,&m_parameters,materialShader);                         // +0x15C
+        if(goingLod>=0 && !state->m_alphaOne && material->m_kind!=1)m_lodFade.give(entry->lighting,pass==1);
         if(material->m_kind==1)
         {
             if(m_template->m_primitiveType==4)entry->lighting.tail10C=3*animation*material->m_primitiveCount;
@@ -585,6 +601,8 @@ void BundledMesh::draw(void*,void*,void*)
                 }
             }
         }
+    }
+    if(pass==1){ m_lodIndex=shownLod;setGeomIndex(static_cast<int>(m_geomIndex)); }
     }
     m_drawFrame=frameOrdinal();
 }

@@ -1715,6 +1715,18 @@ bool RaShader::build()
         raProbeRegistry(raMaterialParameterNames(), 0, name, shaderModel, record, blockIndex);
         if (!record.name.empty()) m_templateParameters[0].push_back(record);
     }
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade: the same for a value of each draw. Houses and vehicles do not use the light of the overgrowth, so its place in the block carries the state
+    // of the change between two lods (Geom/EnhancedLodFade.h). The name is another one, because the shader reads it in another way.
+    if (const D3DXHANDLE lodFade = effect->GetParameterByName(0, "OBF2LodFade"))
+    {
+        RaBoundParameter record;
+        unsigned int     blockIndex = 0;
+        record.offset = 0;
+        record.handle = ::renddx9abi::d3dxHandleValue(lodFade);
+        effect->GetParameterDesc("OBF2LodFade", &record.desc);
+        raProbeRegistry(g_raLightingNames, 3, "OverGrowthAmbient", shaderModel, record, blockIndex);
+        if (!record.name.empty()) m_instanceParameters[3].push_back(record);
+    }
 
     // Publish the built flag and serial before the local vector is destroyed on return.
     std::atomic_thread_fence(std::memory_order_release);   // open point N6: every member the build wrote is visible before the flag

@@ -128,6 +128,8 @@ rem Shiny vehicles, windows and metal show the surroundings. 0 or 1. Default 0.
 openbf2.gfx.enhanced.mirror 1
 rem Less flicker where a window frame or a sign lies on a wall. 0 or 1. Default 0.
 openbf2.gfx.enhanced.depthLift 1
+rem Houses and vehicles change softly to their simpler shape at a distance. 0 or 1. Default 0.
+openbf2.gfx.enhanced.lodFade 1
 
 rem ---- Water ----
 rem The water of this zip. 0 or 1. Default 0. A change makes the game compile its effects again.

@@ -9,6 +9,7 @@
 #include "GeometryInstanceData.h"
 #include "EnhancedRoofShade.h"
 #include "EnhancedStand.h"
+#include "EnhancedLodFade.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include <cstddef>
 #include <vector>
@@ -119,6 +120,7 @@ public:
     HeightProbeClock m_heightClock;                      // [CHOSEN, not recovered] openbf2.mt.heightClock, behind the retail fields
     EnhancedRoofShade m_roofShade;                         // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight, 2026 realistic
     EnhancedStand m_stand;                                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.groundShadows and sunMap, both versions of 2026
+    EnhancedLodFade m_lodFade;                             // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade, 2026 realistic
 };
 extern void* const g_bundledMeshVtable[62];
 enum JobDraw : int;                                       // openbf2.mt.objectJobs, see StaticMesh.h

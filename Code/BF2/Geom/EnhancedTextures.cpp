@@ -503,6 +503,11 @@ void fillValues(Values& v, unsigned width, unsigned height)
         v.softShadow[2] = static_cast<float>(width);
         v.softShadow[3] = static_cast<float>(height);
     }
+    else if (::bf2gfx11::enhanced::get().lodFade.load(std::memory_order_relaxed))      // the size of the view alone, for OpenBF2_LodFade.hlsli; [0] = 0 keeps the shadow edges as they are
+    {
+        v.softShadow[2] = static_cast<float>(width);
+        v.softShadow[3] = static_cast<float>(height);
+    }
     if (::bf2gfx11::enhanced::get().surface.load(std::memory_order_relaxed))
     {
         v.surface[0] = 1.0f;

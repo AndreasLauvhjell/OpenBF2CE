@@ -114,6 +114,7 @@ struct Switches {
     std::atomic<int> glare{0};             // the sun is a real, very bright disc, and light that is too bright for the screen spreads as in the eye (only with the zip "2026 realistic"; takes the place of bloom)
     std::atomic<float> glareStrength{1.0f};        // ... 1 = as measured for the eye, 0..2
     std::atomic<int> depthLift{0};         // less flicker where a window frame, a sign or dirt lies on a wall (tier 2020 and up). Read when a level loads; off works at once
+    std::atomic<int> lodFade{0};           // houses and vehicles change softly to their simpler mesh and back, in 0.3 seconds, and keep the same shading at each distance (only with the zip "2026 realistic")
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
@@ -236,6 +237,7 @@ inline Switches::Switches() {
     handShade = envFloat("BF2_GFX_ENHANCED_HANDSHADE", 0.0f);
     localExposure = envFloat("BF2_GFX_ENHANCED_LOCALEXPOSURE", 0.0f);
     depthLift = envFlag("BF2_GFX_ENHANCED_DEPTHLIFT");
+    lodFade = envFlag("BF2_GFX_ENHANCED_LODFADE");
     timing = envFlag("BF2_GFX_ENHANCED_TIMING");
     temporalAA = envFlag("BF2_GFX_ENHANCED_TEMPORALAA");
     temporalScale = envFloat("BF2_GFX_ENHANCED_TEMPORALSCALE", 1.0f);

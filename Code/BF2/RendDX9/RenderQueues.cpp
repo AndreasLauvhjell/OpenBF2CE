@@ -2932,6 +2932,7 @@ RenderQueueEntry* renderEntryPoolAcquire()
     RenderQueueEntry* const entry = entries[pool->next];
     entry->lighting.tail10C = 0;
     entry->techniqueKey     = 0;
+    entry->lighting.overGrowthAmbient.value[3] = 1.0f;       // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade: all pixels. Overgrowth writes its own four values
     ++pool->next;
     return entries[pool->next - 1];
 }
