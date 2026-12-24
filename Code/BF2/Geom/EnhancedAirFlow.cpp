@@ -28,6 +28,7 @@ namespace {
 constexpr float kRotorAir = 18.0f;          // m/s under the rotor of a helicopter that flies. From its weight and the area of the rotor: 8 t on 210 m2 give 12 m/s in the rotor and up to twice that below
 constexpr float kRotorSlow = 3.0f, kRotorFast = 8.0f;           // radians each second: from here the air starts, from there it is full
 constexpr float kJetSlow = 30.0f, kJetFast = 90.0f;             // m/s, the same for a jet
+constexpr float kLookFar = 120.0f;          // metres from the camera. Without it the list ends where the shadows of the game end (40 m), and a jet or a landing helicopter was hardly ever in it
 constexpr double kWarm = 6.0;               // seconds that hot gas is seen after a tank or a jet stopped
 constexpr double kKept = 2.0;               // seconds that a machine counts after it went out of sight: the air behind a jet comes after it has passed
 
@@ -188,7 +189,7 @@ void enhancedAirFlowFrame()
     dx9rend::playListsJoin();
     static std::vector<MovingCaster> things;            // keeps its memory
     things.clear();
-    lightManagerMovingCasters(things);
+    lightManagerMovingCasters(things, kLookFar);
     g_now = nowSeconds();
     for (const MovingCaster& thing : things)
         if (thing.radius > 3.0f && lightManagerIsBundledMesh(thing)) look(*static_cast<const BundledMesh*>(thing.geometry), g_now);
