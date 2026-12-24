@@ -99,6 +99,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.lampGlow 1..8` | 1 | The bright spot of a lamp is seen this many times farther away. In the original it goes out at 80 to 190 m. 6 = 380 to 1140 m. |
 | `openbf2.gfx.enhanced.flameLight 0..4` | 0 | Flames of the map light what is round them and flicker with their animation. 1 = usual. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.realFlash 0..4` | 0 | Shots, explosions and launches give the light of real ones: strength, colour and time. 1 = usual. 2026 realistic, with `manyLights 1`. |
+| `openbf2.gfx.enhanced.fireSize 0/1` | 1 | The light of flames, shots and explosions has the size of the flame. 0 = each is a ball of 1 m. Needs `flameLight` or `realFlash`. |
 | `openbf2.gfx.enhanced.realGloss 0..1` | 0 | Vehicles, weapons, crates and houses mirror sky, ground and street as their paint, rubber or metal does. Replaces `mirror` and `skyShine` on them. 2026 realistic, with `realLight 1`. |
 | `openbf2.gfx.enhanced.specularAA 0..1` | 0 | No glittering pixels on metal, glass, walls and water far away. Tier 2020+. |
 | `openbf2.gfx.enhanced.wetGround 0..1` | 0 | Puddles mirror the sky and the houses, the mud round them is wet. 2020 and 2026. Only on ground that has puddles in the original game. |

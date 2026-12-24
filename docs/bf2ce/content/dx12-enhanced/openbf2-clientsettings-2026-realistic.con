@@ -98,6 +98,8 @@ rem Flames light what is round them and flicker with their animation. 0 to 4, 1 
 openbf2.gfx.enhanced.flameLight 1
 rem Shots, explosions and rocket launches give the light of real ones: strength, colour and time. 0 to 4, 1 = usual strength. Default 0. Needs manyLights and effectLights or weaponLights.
 openbf2.gfx.enhanced.realFlash 1
+rem The light of flames, shots and explosions has the size of the flame. 0 = each is a ball of 1 m, 1 = real size. Default 1. Needs flameLight or realFlash.
+openbf2.gfx.enhanced.fireSize 1
 rem Vehicles, weapons, crates and houses mirror sky, ground and street as their paint, rubber or metal does. 0 to 1. Default 0. Needs realLight 1, best with surface 1.
 openbf2.gfx.enhanced.realGloss 1
 rem No glittering pixels on metal, glass, walls and water far away. 0 to 1. Default 0.

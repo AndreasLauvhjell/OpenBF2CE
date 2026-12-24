@@ -99,6 +99,7 @@ struct Switches {
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
     std::atomic<float> flameLight{0.0f};           // the flames of the map light what is round them and flicker as their pictures do. 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
     std::atomic<float> realFlash{0.0f};            // shots, explosions and launches give as much light, for as long and in the colour, as real ones (Geom/EnhancedRealFlash.h). 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
+    std::atomic<int> fireSize{1};                 // the light of flames, shots and explosions has the size of the flame. 0 = each is a ball of 1 m, to compare (needs flameLight or realFlash)
     std::atomic<float> lampGlow{1.0f};             // the glow of a lamp of the map is seen this many times farther away, 1 = as in the original, 1..8
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with the zip "2026 realistic", needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
@@ -178,6 +179,7 @@ inline Switches::Switches() {
     flameLight = envFloat("BF2_GFX_ENHANCED_FLAMELIGHT", 0.0f);
     lampGlow = envFloat("BF2_GFX_ENHANCED_LAMPGLOW", 1.0f);
     realFlash = envFloat("BF2_GFX_ENHANCED_REALFLASH", 0.0f);
+    fireSize = envInt("BF2_GFX_ENHANCED_FIRESIZE", 1);
     lampDirection = envFlag("BF2_GFX_ENHANCED_LAMPDIRECTION");
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");

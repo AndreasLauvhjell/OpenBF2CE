@@ -299,10 +299,12 @@ void manyLightsFrame()
     const unsigned int pictures = enhancedLampShadowOn();
     if (pictures != g_picturedLevel) { g_pictured.clear(); g_picturedLevel = pictures; }
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const bool realSize = ::bf2gfx11::enhanced::get().fireSize.load(std::memory_order_relaxed) != 0;
     for (size_t i = 0; i < count; ++i)
     {
         const Item& it = items[i];
         frame.lights.push_back(it.light);
+        if (!realSize && it.light.spotScale > 0.0f && it.light.spotCosOuter < -2.0f) frame.lights.back().direction[0] = 1.0f;      // flames, shots and explosions: a ball of 1 m, to compare. The shadow keeps the real size
         frame.range.push_back(it.range);
         const float dx = it.light.position[0] - cam[0], dy = it.light.position[1] - cam[1], dz = it.light.position[2] - cam[2];
         float shadow[4];

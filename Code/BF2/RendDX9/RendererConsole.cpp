@@ -1362,6 +1362,8 @@ bool getGfx_volumetricFog() { return ::bf2gfx11::enhanced::get().volumetricFog.l
 void setGfx_volumetricFog(bool v) { ::bf2gfx11::enhanced::get().volumetricFog.store(v ? 1 : 0); }
 bool getGfx_lampFog() { return ::bf2gfx11::enhanced::get().lampFog.load() != 0; }
 void setGfx_lampFog(bool v) { ::bf2gfx11::enhanced::get().lampFog.store(v ? 1 : 0); }
+bool getGfx_fireSize() { return ::bf2gfx11::enhanced::get().fireSize.load() != 0; }
+void setGfx_fireSize(bool v) { ::bf2gfx11::enhanced::get().fireSize.store(v ? 1 : 0); }
 float getGfx_flameLight() { return ::bf2gfx11::enhanced::get().flameLight.load(); }
 float getGfx_realFlash() { return ::bf2gfx11::enhanced::get().realFlash.load(); }
 float getGfx_realGloss() { return ::bf2gfx11::enhanced::get().realGloss.load(); }
@@ -1559,6 +1561,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.volumetricFog", bool, true, getGfx_v
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.flameLight", float, true, getGfx_flameLight(), setGfx_flameLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realFlash", float, true, getGfx_realFlash(), setGfx_realFlash, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fireSize", bool, true, getGfx_fireSize(), setGfx_fireSize, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realGloss", float, true, getGfx_realGloss(), setGfx_realGloss, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.specularAA", float, true, getGfx_specularAA(), setGfx_specularAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.godRays", bool, true, getGfx_godRays(), setGfx_godRays, kRendererConsoleTag)
