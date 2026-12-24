@@ -17,6 +17,9 @@
 float4 OBF2CloseDetail;
 
 static float3 obf2Grain = float3(0.0, 0.0, 0.0);       // of this pixel: height, slope along u and v. About -2..2, mean 0
+// Where the picture is pulled wider on the surface in one direction than in the other: the part of its texels that the grains count in that direction (1 = no pull).
+// The other direction counts fewer, so the grains are as long as wide on the surface and fill the blur along the pulled direction. Set by OBF2_CloseStretch.
+static float2 obf2Stretch = float2(1.0, 1.0);
 
 // Four numbers -1..1 for the corners of a cell: (0,0) (1,0) (0,1) (1,1)
 float4 obf2GrainCorners(float2 cell)
@@ -60,20 +63,35 @@ float2 obf2SizeOf(float sizes)
 	return 4.0 * float2(sizes - 4096.0 * high, high);
 }
 
+// place = position of the pixel in the world (from anywhere), uv and sizes as in OBF2_CloseMove. Pulls under 1.5 times are left alone.
+void OBF2_CloseStretch(float3 place, float2 uv, float2 dx, float2 dy, float sizes)
+{
+	float2 size = obf2SizeOf(sizes);
+	float3 px = ddx(place), py = ddy(place);
+	float det = dx.x * dy.y - dx.y * dy.x;
+	obf2Stretch = float2(1.0, 1.0);
+	if (sizes <= 0.5 || abs(det) < 1e-14) return;
+	float2 texel = float2(length(px * dy.y - py * dx.y), length(py * dx.x - px * dy.x)) / (abs(det) * size);      // world length of one texel along u and v
+	float longest = max(texel.x, texel.y);
+	if (longest <= 0.0 || longest > 1e6 || min(texel.x, texel.y) >= longest / 1.5) return;
+	obf2Stretch = max(texel / longest, 0.25);
+}
+
 // How far the texture coordinates move here. uv, dx, dy = coordinates and size of the pixel in them, amount = 0 smooth .. 1 rough: straight lines on a smooth thing stay straight. Fills obf2Grain.
 float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount)
 {
 	float2 move = float2(0.0, 0.0);
 	float2 size = obf2SizeOf(sizes);
-	float texels = max(length(dx * size), length(dy * size));            // that one pixel covers
+	float2 virtualSize = size * obf2Stretch;
+	float texels = max(length(dx * virtualSize), length(dy * virtualSize));            // that one pixel covers
 	float close = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.x : 0.0;
 	[branch] if (close > 0.0)
 	{
 		float2 at = uv * size - 0.5;
 		float2 f = frac(at);
-		obf2Grain = obf2Grains(uv * size * 0.5, 0.5 * texels, 0.8) * close;
+		obf2Grain = obf2Grains(uv * virtualSize * 0.5, 0.5 * texels, 0.8) * close;
 		float2 steep = f * f * f * (f * (f * 6.0 - 15.0) + 10.0) - f;
-		move = (obf2Grain.yz * (OBF2_CLOSE_WARP * amount) + steep * (OBF2_CLOSE_STEEP * close)) / size;
+		move = obf2Grain.yz * (OBF2_CLOSE_WARP * amount) / virtualSize + steep * (OBF2_CLOSE_STEEP * close) / size;
 	}
 	return move;
 }
