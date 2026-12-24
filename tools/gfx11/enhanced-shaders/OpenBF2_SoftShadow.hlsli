@@ -4,7 +4,7 @@
 //
 //   - Only the reading of the shadow map changes. What throws a shadow, the size of the map and its distance belong to the engine.
 //   - The same amount of light is taken away as before: an edge gets as much lighter inside as it gets darker outside.
-//   - For ground and houses. Vehicles and soldiers keep the original reading: they throw shadows on themselves, and a wide search would give them spots.
+//   - For ground and houses. Vehicles and soldiers throw shadows on themselves, and a wide search would give them spots: they get OBF2_ThingShadow, which only takes the steps of the map out.
 //
 //   OBF2SoftShadowParams (Geom/EnhancedTextures.cpp, per view): x = strength (0 = off, 1 = normal), y = 1 / size of the shadow map, z, w = size of the view in pixels
 #ifndef OBF2_SOFTSHADOW_HLSLI
@@ -67,6 +67,29 @@ float OBF2_SoftShadow(sampler2D map, float4 at, float4x4 trap, float4x4 ortho, f
 		lit += tex2Dlod(map, float4(uv + mapA * d.x + mapB * d.y, 0, 0)).r >= depth - length(d) * OBF2_SHADOW_CONE * perMetre ? 1.0 : 0.0;
 	}
 	return lit / OBF2_SHADOW_TAPS;
+}
+
+// Vehicles and soldiers. The original compares four places half a texel apart, so where the sun comes in low over a wing the edge of a shadow has teeth of a decimetre. Here 16 texels count, with the weights
+// of a cubic spline: no steps, no pattern of dots. The surface may rise towards the light beside this place as its own slope says, or it would throw spots on itself. stock = the original reading.
+float OBF2_ThingShadow(sampler2D map, float4 at, float stock)
+{
+	float2 uv = at.xy / at.w, ux = ddx(uv), uy = ddy(uv);
+	float zx = ddx(at.z), zy = ddy(at.z), texel = OBF2SoftShadowParams.y;
+	[branch] if (OBF2SoftShadowParams.x <= 0.0 || texel <= 0.0) return stock;
+	float area = ux.x * uy.y - ux.y * uy.x;
+	float2 slope = abs(area) > 1e-16 ? float2(zx * uy.y - zy * ux.y, zy * ux.x - zx * uy.x) / area * texel : float2(0.0, 0.0);      // depth for each texel
+	slope *= min(1.0, 0.004 / max(length(slope), 1e-9));                 // at the outline of a thing the two pixels lie on different parts
+	float2 p = uv / texel - 0.5, first = floor(p), f = p - first, g = 1.0 - f;
+	float4 wx = float4(g.x * g.x * g.x, 4.0 - 6.0 * f.x * f.x + 3.0 * f.x * f.x * f.x, 4.0 - 6.0 * g.x * g.x + 3.0 * g.x * g.x * g.x, f.x * f.x * f.x);
+	float4 wy = float4(g.y * g.y * g.y, 4.0 - 6.0 * f.y * f.y + 3.0 * f.y * f.y * f.y, 4.0 - 6.0 * g.y * g.y + 3.0 * g.y * g.y * g.y, f.y * f.y * f.y);
+	float depth = at.z, lit = 0.0;
+	[unroll] for (int y = 0; y < 4; ++y)
+		[unroll] for (int x = 0; x < 4; ++x)
+		{
+			float2 cell = first + float2(x - 1, y - 1);
+			lit += tex2Dlod(map, float4((cell + 0.5) * texel, 0, 0)).r >= saturate(depth + dot(slope, cell - p)) ? wx[x] * wy[y] : 0.0;
+		}
+	return lit * (1.0 / 36.0);
 }
 
 // The same for a surface that gets only the share `sun` of the sun: where there is none, nothing is looked for.

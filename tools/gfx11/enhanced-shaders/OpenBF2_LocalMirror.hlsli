@@ -16,6 +16,7 @@
 texture OBF2MirrorAtlas;
 sampler OBF2MirrorAtlasSampler = sampler_state { Texture = (OBF2MirrorAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2LocalMirror[4];
+static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky
 
 // A direction to -1..1: an octahedron laid flat, up in the middle, down in the corners
 float2 obf2MirrorOct(float3 d)
@@ -35,8 +36,8 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 	return tex2Dlod(OBF2MirrorAtlasSampler, float4(at * OBF2LocalMirror[1].zw, 0, 0));
 }
 
-// Light in the direction dir from one picture. from = the place, seen from the middle of the picture. a = 1 where the picture really sees the wall that is mirrored, near 0 where something hides it
-float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level)
+// Light in the direction dir from one picture. thing = 1 at a wall, 0 at the sky (its distance is 1000). from = the place, seen from the middle of the picture. a = 1 where the picture really sees the wall that is mirrored, near 0 where something hides it
+float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing)
 {
 	// Where does the ray meet the wall? The picture knows the distance of the wall from its middle, for each direction. Start with the far one and correct twice.
 	float metres = obf2MirrorRead(number, dir, 1.0).a;
@@ -47,7 +48,8 @@ float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level)
 		metres = max(metres + (obf2MirrorRead(number, seen, 1.0).a - length(to)) / max(dot(seen, dir), 0.35), 0.05);
 		to = from + dir * metres;
 	}
-	float low = min(floor(level), 3.0), reach = length(to), miss = (obf2MirrorRead(number, to, 1.0).a - reach) / (0.3 + 0.1 * reach);
+	float low = min(floor(level), 3.0), reach = length(to), wall = obf2MirrorRead(number, to, 1.0).a, miss = (wall - reach) / (0.3 + 0.1 * reach);
+	thing = saturate(3.0 - wall / 300.0);
 	return float4(lerp(obf2MirrorRead(number, to, low).rgb, obf2MirrorRead(number, to, low + 1.0).rgb, level - low), 1.0 / (1.0 + miss * miss));
 }
 
@@ -79,9 +81,12 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 	}
 	if (known <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 	float level = clamp((rough - 0.1) / 0.225, 0.0, 4.0);
-	float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level), two = one;
-	[branch] if (next > third) two = obf2MirrorFrom(second.w, second.xyz, dir, level);
+	float thing, other;
+	float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing), two = one;
+	other = thing;
+	[branch] if (next > third) two = obf2MirrorFrom(second.w, second.xyz, dir, level, other);
 	float a = (best - third + 1e-6) * one.a, b = (next - third) * two.a;
+	obf2LocalThing = (thing * a + other * b) / (a + b);
 	return float4((one.rgb * a + two.rgb * b) / (a + b) * OBF2LocalMirror[3].rgb, known * saturate(3.0 * max(one.a, two.a)));
 }
 #endif

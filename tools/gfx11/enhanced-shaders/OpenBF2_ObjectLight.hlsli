@@ -5,6 +5,18 @@
 #ifndef OBF2_OBJECTLIGHT_HLSLI
 #define OBF2_OBJECTLIGHT_HLSLI
 
+// The pages are compressed: green has steps of 1/63 and blue of 1/31, and each block of 4 x 4 texels (20 cm) chooses its own. In the sun a smooth white door showed them as a pattern of small squares. The light of
+// the sky and of the walls is soft, so where the third mip level (one texel for each such block, made from the light before it was compressed) says nearly the same, that one counts.
+float2 OBF2_ObjectLightEven(sampler2D map, float2 uv, float2 light)
+{
+	float2 size = 8192.0 / 4.0;                                        // texels of that level. A page may be less high: then the level is chosen a little early
+	float2 dx = ddx(uv) * size, dy = ddy(uv) * size;
+	float level = 2.0 + max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-12)), 0.0);
+	float2 even = tex2Dlod(map, float4(uv, 0, level)).gb;
+	const float2 steps = float2(0.020, 0.040);
+	return lerp(even, light, smoothstep(1.0, 2.5, abs(even - light) / steps));
+}
+
 // texel to the meaning of the original light map: r = lamps, g = sun, b = sky. side = the side of the flat wall (OBF2_FlatNormal).
 // The original blue does not know the angle: a wall that sees all of its half of the sky has the same blue as the open ground. It is also lifted, and obf2BakedOpen takes that away again. So here comes
 // the blue that obf2BakedOpenWall turns into the right number, and everything that reads blue goes on as before. obf2SkyKnown and obf2BackKnown hold the exact light for OBF2_RealWall

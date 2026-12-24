@@ -48,6 +48,10 @@
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_WaterMirror.hlsli"
 #include "shaders/OpenBF2_WaterFoam.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#include "shaders/OpenBF2_LocalMirror.hlsli"
+#endif
 #endif
 
 #ifdef OPENBF2_WATER
@@ -163,6 +167,20 @@ in OPENBF2_VS_OUT VsData
 	vec3 reflection = reflect(lookup, TN);
 	vec3 envcol = texCUBE(CubeMapSampler, reflection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
+	#if OBF2_REALISM
+	{
+		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
+		// stays the one of the sky map: it has the clouds.
+		float3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;      // a white thing in the sun
+		[branch] if (OBF2LocalMirror[0].w > 0.5 && OBF2RealLight[0].w > 0.0 && white.g > 0.0)
+		{
+			float3 way = reflect(normalize(lookup), normalize(obf2Calmer(TN, OBF2_MIRROR_RIPPLE)));
+			way.y = max(way.y, 0.02);
+			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), normalize(way), 0.1);
+			envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), here.a * obf2LocalThing * OBF2RealLight[0].w);
+		}
+	}
+	#endif
 	envcol = OBF2_WaterMirrorColour(envcol, VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x);   // what stands on the bank, 0 change while the switch is off
 #endif
 

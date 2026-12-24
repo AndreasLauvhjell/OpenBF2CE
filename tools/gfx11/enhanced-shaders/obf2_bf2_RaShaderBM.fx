@@ -37,6 +37,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SkyShine.hlsli"
@@ -512,6 +513,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 #if _HASSHADOW_
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX]);
+#if OBF2_SHARP_SUN && OBF2_SM5
+	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX], dirShadow);      // switch softShadows: no teeth at the edge
+#endif
 #else
 	scalar dirShadow = 1.f;
 #endif

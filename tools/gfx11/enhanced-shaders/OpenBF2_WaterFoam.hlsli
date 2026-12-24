@@ -14,6 +14,7 @@
 texture OBF2WaterFoamMap;
 sampler OBF2WaterFoamSampler = sampler_state { Texture = (OBF2WaterFoamMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2WaterFoam[3];
+static float obf2FoamSea = 0.0;           // 1 = open sea, 0 = lake or river. OBF2_WaterFoamOver finds it for each place: on a level with a sea its rivers have the same water
 
 float2 obf2FoamRandom(float2 cell)
 {
@@ -48,7 +49,7 @@ float obf2FoamHills(float2 at)
 // How much foam lies at a depth (metres), 0..1, without the holes. place = world x, z.
 float obf2FoamAmount(float2 place, float deep)
 {
-	float sea = OBF2WaterFoam[0].w;
+	float sea = obf2FoamSea;
 	float reach = lerp(OBF2_FOAM_LAKE, OBF2_FOAM_SEA, sea);
 	float way = sqrt(saturate(deep / reach));                                     // even in time, because waves slow down
 	float uneven = obf2FoamHills(place * 0.045);                                  // the waves do not come in one straight line
@@ -73,6 +74,15 @@ float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metr
 		float deep = world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv, 0, 0)).y;
 		[branch] if (deep > -0.3 && deep < OBF2_FOAM_SEA)
 		{
+			// Waves need room. By the sea nearly half of the places 45 m round here lie in deep water, in a river two of eight at most: up and down the river. (Two lines of foam lay in the narrow river of Clean Sweep.)
+			obf2FoamSea = OBF2WaterFoam[0].w;
+			[branch] if (obf2FoamSea > 0.0)
+			{
+				const float2 round8[8] = { float2(1, 0), float2(0.71, 0.71), float2(0, 1), float2(-0.71, 0.71), float2(-1, 0), float2(-0.71, -0.71), float2(0, -1), float2(0.71, -0.71) };
+				float wet = 0.0;
+				[loop] for (int k = 0; k < 8; ++k) wet += saturate(world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv + round8[k] * 45.0 * OBF2WaterFoam[0].x, 0, 0)).y - 0.5);
+				obf2FoamSea *= smoothstep(2.0, 3.2, wet);
+			}
 			float amount = obf2FoamAmount(world.xz, max(deep, 0.0));
 			float2 at = world.xz + clamp(normal.xz, -1.0, 1.0) * 0.12;            // the ripples carry it
 			float2 bend = float2(obf2FoamHills(at * 1.9), obf2FoamHills(at * 1.9 + 31.4)) - 0.5;

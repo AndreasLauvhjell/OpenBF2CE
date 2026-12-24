@@ -31,6 +31,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
 #include "shaders/RaShaderSMCommon.fx"
 
@@ -367,6 +368,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 // Remember, optimize for HWSM and ps1.3 (yes, it can be done!)
 #if _HASSHADOW_
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.ShadowMat);
+#if OBF2_SHARP_SUN && OBF2_SM5
+	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.ShadowMat, dirShadow);      // switch softShadows: no teeth at the edge
+#endif
 #else
 	scalar dirShadow = 1.0;
 #endif

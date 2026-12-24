@@ -505,6 +505,7 @@ getLightmap(VS_OUT indata)
 	#if OBF2_REALISM
 		float4 obf2Texel = tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
 		vec3 obf2Lm = obf2Texel.rgb;
+		if (LightMapOffset.x < 0.0) obf2Texel.gb = OBF2_ObjectLightEven(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy, obf2Texel.gb);
 		if (LightMapOffset.x < 0.0) obf2Lm = OBF2_ObjectLight(obf2Texel, OBF2_FlatNormal(indata.OBF2Clip));      // switch objectLight
 		if (OBF2RealLight[0].w <= 0.0 && OBF2SwitchState.x < 0.5)      // OBF2_RealWall reads the light map as it is, and the contact shadow draws the corners itself
 	#else
@@ -821,7 +822,7 @@ obf2WallColour(VS_OUT indata)
 	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
 	#if OBF2_REALISM && _LIGHTMAP_
-		diffuse = max(diffuse - obf2LampsTaken * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself
+		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -904,7 +905,7 @@ obf2WallColour(VS_OUT indata)
 	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
 	#if OBF2_REALISM && _LIGHTMAP_
-		diffuse = max(diffuse - obf2LampsTaken * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself
+		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 #endif
 		FinalColor.rgb *= 2 * diffuse;
