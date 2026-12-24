@@ -139,7 +139,8 @@ VS_OUTPUT basicVertexShader
 		obf2Crown.x = lerp(obf2Crown.x, 1.0, OBF2_SunMapCovers(Out.OBF2World));      // where the sun map knows the leaves over the trunk, their shade is in it already
 	#endif
 	LdotN *= obf2Crown.x;
-	obf2Crown.y *= OBF2_TRUNK_SKY;
+	float obf2Place = OBF2_TreePlace(OverGrowthAmbient);
+	obf2Crown.y *= OBF2_TRUNK_SKY * obf2Place;
 	OBF2_TrunkGround();
 	#if _HASSHADOW_
 		Out.OBF2Sky = obf2Crown.y;
@@ -156,9 +157,9 @@ VS_OUTPUT basicVertexShader
 #else
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
 	#if OBF2_REALISM && OBF2_SM5
-		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
+		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place) / CEXP(1);
 		// Switch realLight. The trunk has no light map: the sky is what the crown leaves.
-		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * OBF2_CloudShadeClip(Out.Pos), obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb) / CEXP(1);
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * obf2Place * obf2Place * OBF2_CloudShadeClip(Out.Pos), obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place) / CEXP(1);
 	#elif OBF2_SHARP_SUN
 		Out.OBF2Shade = 0.5 * OverGrowthAmbient.rgb / CEXP(1);
 	#endif
@@ -200,7 +201,8 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	vertexColor.rgb += OverGrowthAmbient/2;
 	#if OBF2_REALISM && OBF2_SM5
 		OBF2_TrunkGround();
-		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart, VsOut.OBF2Sky, obf2SunFull * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
+		scalar obf2Place = OBF2_TreePlace(OverGrowthAmbient);
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart * obf2Place * obf2Place, VsOut.OBF2Sky, obf2SunFull * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place);      // switch realLight
 	#endif
 #endif
 

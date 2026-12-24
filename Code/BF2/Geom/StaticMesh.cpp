@@ -47,6 +47,7 @@
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
 #include "EnhancedObjectLight.h"              // [CHOSEN, not recovered]
+#include "EnhancedCrown.h"                    // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
 #include "Terrain.h"                          // the water arm's techniques and envmap
 #include "XpLightManager.h"                   // the light gather and the five colour getters
@@ -2732,7 +2733,7 @@ void StaticMesh::drawVanilla()
                     entry->lighting.overGrowthAmbient.value[0] = scaled[0];
                     entry->lighting.overGrowthAmbient.value[1] = scaled[1];
                     entry->lighting.overGrowthAmbient.value[2] = scaled[2];
-                    entry->lighting.overGrowthAmbient.value[3] = 1.0f;
+                    entry->lighting.overGrowthAmbient.value[3] = enhancedCrownPacked() ? f : 1.0f;      // [CHOSEN, not recovered] OBF2_TreePlace in OpenBF2_Crown.hlsli
 
                     world::WindManager* const wind = staticMeshWindManager();
                     op.windSpeed.value = wind->getWindSpeed(
@@ -2757,7 +2758,7 @@ void StaticMesh::drawVanilla()
                     entry->lighting.overGrowthAmbient.value[0] = scaled[0];
                     entry->lighting.overGrowthAmbient.value[1] = scaled[1];
                     entry->lighting.overGrowthAmbient.value[2] = scaled[2];
-                    entry->lighting.overGrowthAmbient.value[3] = 1.0f;
+                    entry->lighting.overGrowthAmbient.value[3] = enhancedCrownPacked() ? f : 1.0f;      // [CHOSEN, not recovered] OBF2_TreePlace in OpenBF2_Crown.hlsli
                 }
 
                 dx9rend::EngineTexture* const lightmap =
@@ -3537,7 +3538,7 @@ void staticMeshDrawExpansion(void* self)
                             static_cast<float>(ExpansionReal(ambientScale) * ExpansionReal(ambient.y)),
                             static_cast<float>(ExpansionReal(ambientScale) * ExpansionReal(ambient.z))
                         };
-                        std::memcpy(entry->lighting.overGrowthAmbient.value, staticMeshPackVec4(scaled,1.0f),
+                        std::memcpy(entry->lighting.overGrowthAmbient.value, staticMeshPackVec4(scaled,enhancedCrownPacked() ? ambientScale : 1.0f),
                                     sizeof(entry->lighting.overGrowthAmbient.value));
                         op.windSpeed.value = staticMeshWindManager()
                             ->getWindSpeed(*reinterpret_cast<const Vec3*>(&mesh.m_transform->m[12]));
@@ -3577,7 +3578,7 @@ void staticMeshDrawExpansion(void* self)
                             static_cast<float>(ExpansionReal(ambientScale) * ExpansionReal(ambient.y)),
                             static_cast<float>(ExpansionReal(ambientScale) * ExpansionReal(ambient.z))
                         };
-                        std::memcpy(entry->lighting.overGrowthAmbient.value, staticMeshPackVec4(scaled,1.0f),
+                        std::memcpy(entry->lighting.overGrowthAmbient.value, staticMeshPackVec4(scaled,enhancedCrownPacked() ? ambientScale : 1.0f),
                                     sizeof(entry->lighting.overGrowthAmbient.value));
                     }
                 }

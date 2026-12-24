@@ -48,6 +48,11 @@ float OBF2_CrownDepth() { return 4.0; }
 float4 OBF2CrownCentre;      // place in the tree, w = density for each metre
 float4 OBF2CrownSize;        // 1 / half size, w = thickness, 0 = no crown
 
+// Shade of the level at the foot of a tree close by, 1 = in the sun. ambient = OverGrowthAmbient, w = this number (Geom/StaticMesh.cpp). The engine has it in both colours already: once in the light of the
+// sky, twice in that of the sun. The scale of the picture (`open` of OBF2_RealLight) must be that of open ground, as it is for distant trees. With the shaded colours there, the shade counted twice, and
+// trees in the shade of a mountain were black (Fushe Pass, 2026-12-24).
+float OBF2_TreePlace(float4 ambient) { return OBF2RealLight[0].w > 0.0 ? clamp(ambient.w, 0.05, 1.0) : 1.0; }
+
 // Metres of its own leaves that can lie before a leaf: the mean half size of the crown. For the reader of the sun map.
 float OBF2_CrownDepth() { return OBF2CrownSize.w > 0.0 ? max(1.2 * OBF2CrownSize.w / max(OBF2CrownCentre.w, 1e-3), 0.5) : 0.5; }
 

@@ -208,7 +208,7 @@ VS_OUTPUT basicVertexShader
 		inPos.w = obf2Baked * 32767;
 		float obf2HasCrown = obf2CrownStrength() * OBF2RealLight[4].z;
 	#else
-		float obf2Baked = 1.0;
+		float obf2Baked = OBF2_TreePlace(OverGrowthAmbient);
 		float2 obf2Crown = OBF2_Crown(inPos.xyz, obf2ToSun);
 		float obf2HasCrown = OBF2CrownSize.w > 0.0 ? obf2CrownStrength() : 0.0;
 	#endif
@@ -218,6 +218,9 @@ VS_OUTPUT basicVertexShader
 #else
 	// Light of the original game on open ground, and the parts of sun and sky at this leaf.
 	vec3 obf2Open = CEXP(Lights[0].color.rgb) * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + OverGrowthAmbient.rgb;
+	#ifndef OVERGROWTH
+		obf2Open = CEXP(Lights[0].color.rgb) * saturate((OBF2RealLight[1].w + 0.6) / 1.4) / (obf2Baked * obf2Baked) + OverGrowthAmbient.rgb / obf2Baked;
+	#endif
 	float obf2SunPart = LdotN * obf2Baked * obf2Baked * OBF2_CloudShadeClip(Out.Pos);
 	OBF2_CrownGround(normal.y, obf2Baked, obf2HasCrown);
 #endif
@@ -318,10 +321,16 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	{
 		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
 		vec3 obf2SkyFull = CEXP(OverGrowthAmbient.rgb);
-		float obf2SkyPart = obf2Lum(obf2Sky) / max(obf2Lum(obf2SkyFull), 0.004);
+		float obf2SkyPart = obf2Lum(obf2Sky) / max(obf2Lum(obf2SkyFull), 0.004), obf2SunHere = 1.0;
+	#ifndef OVERGROWTH
+		float obf2Place = OBF2_TreePlace(OverGrowthAmbient);
+		obf2SkyPart *= obf2Place;
+		obf2SunHere = obf2Place * obf2Place;
+		obf2SkyFull /= obf2Place;
+	#endif
 		OBF2_CrownGround(VsOut.OBF2Crown.y, obf2SkyPart, VsOut.OBF2Crown.y < 1.0 ? obf2CrownStrength() : 0.0);
-		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2 * obf2Sunlit + obf2Sky, 2 * obf2Sunlit * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004),
-			obf2SkyPart * VsOut.OBF2Crown.x, obf2SunFull * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2 * obf2Sunlit + obf2Sky, 2 * obf2Sunlit * obf2SunHere * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004),
+			obf2SkyPart * VsOut.OBF2Crown.x, obf2SunFull / obf2SunHere * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
 	}
 	else obf2Sunlit = 1.0;
 #endif

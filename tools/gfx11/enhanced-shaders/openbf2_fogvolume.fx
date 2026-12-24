@@ -303,7 +303,7 @@ float shaftsAt(float3 ray, float metres, float z, float jitter)
 {
 	const int steps = OBF2_FOGR_FRAMES ? 10 : 16;
 	float all = 1.0 - exp(-z * metres / OBF2_DUST_REACH);                                  // the dust before the thing that the pixel shows
-	float open = 0.0, thickness = 1e-4;
+	float open = 0.0, openNear = 0.0, thickness = 1e-4;
 	[loop] for (int k = 0; k < steps; ++k)
 	{
 		float way = -OBF2_DUST_REACH * log(1.0 - all * (float(k) + jitter) / float(steps));  // metres
@@ -323,12 +323,14 @@ float shaftsAt(float3 ray, float metres, float z, float jitter)
 		[branch] if (sun > 0.0 && thick > 0.001) sun *= OBF2_CloudShade(place) * OBF2_ThingAir(place);
 		thickness += thick;
 		open += thick * sun;
+		openNear += thick * sun * (1.0 - smoothstep(40.0, 110.0, way));
 	}
 	float part = open / thickness;                                                         // 0 = all in the shade, 1 = all in the sun
 	float dark = saturate(1.0 - part);
 	// [CHOSEN] A few metres of sun in a dark room or a wood light real, swirling dust more than this even dust. So a small part in the sun counts up to twice, and in short dark places up to
-	// OBF2_RAYS_INSIDE times more. In the open sun nothing changes.
-	float shown = part * (0.5 + 0.5 * (1.0 + dark + dark * dark));
+	// OBF2_RAYS_INSIDE times more. In the open sun nothing changes. Only sun within a street's length counts up: the sunny air high over a shaded valley, behind the trees, made a flat grey
+	// haze before the mountain (Fushe Pass, 2026-12-24).
+	float shown = part + openNear / thickness * 0.5 * (dark + dark * dark);
 	shown *= 1.0 + (OBF2_RAYS_INSIDE - 1.0) * dark * exp(-z * metres / 30.0);
 	return shown * thickness / float(steps) * all;
 }
