@@ -367,6 +367,15 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 	vec4 outColor = (vec4)1;
 
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF && !_HASCOCKPIT_
+	[branch] if (OBF2ParallaxParams.x > 0.0)
+	{	// Mirrored halves of some weapons and vehicles have the wrong side of the binormal in their vertices, and their bumps were lit from the wrong side. As houses (OBF2_ParallaxSide). Not in a cockpit: its sun turns with it.
+		float3 light = normalize(input.Interpolated[__LVECINTERPIDX].xyz), between = normalize(input.Interpolated[__HVECINTERPIDX].xyz);
+		float side = OBF2_ParallaxSide(input.OBF2Clip, input.TexDiffuse.xy, 2.0 * dot(light, between) * between - light, light, normalize(-Lights[0].dir));
+		input.Interpolated[__LVECINTERPIDX].y *= side;
+		input.Interpolated[__HVECINTERPIDX].y *= side;
+	}
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
 	// Depth from a height map (switch parallax, OpenBF2_Parallax.hlsli). Mirrored halves of a vehicle need nothing special: the axes come from the picture as it lies on the screen.
 	float2 obf2RawDx = ddx(input.TexDiffuse.xy), obf2RawDy = ddy(input.TexDiffuse.xy), obf2Lit = float2(1.0, 1.0);

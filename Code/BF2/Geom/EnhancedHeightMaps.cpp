@@ -93,7 +93,7 @@ void readTable()
     unsigned files = 0, bad = 0;
     // The same names for every map. The expansion has other normal maps under some names of the original game (common_02, common_rock, military_obj_01): an archive with height maps made for
     // its objects brings a table of its own. Not chosen by IRenderer::isExpansionPack: that only says that the present level is a night map.
-    const char* const places[3] = { "objects/heightmaps.csv", "common/heightmaps.csv", "objects/heightmaps-vehicles.csv" };          // the archive with the height maps can be mounted at either
+    const char* const places[4] = { "objects/heightmaps.csv", "common/heightmaps.csv", "objects/heightmaps-vehicles.csv", "objects/heightmaps-weapons-kits.csv" };          // the archive with the height maps can be mounted at either
     for (const char* const place : places)
     {
         std::string text;
