@@ -205,6 +205,9 @@
 #define OBF2_LOCAL_DARK_FROM     2.00                                              // up to this many stops below nothing changes either: the shade in the street keeps its mood
 #define OBF2_LOCAL_DARK          0.45                                              // ... of what is below it, this part is given back
 #define OBF2_LOCAL_DARK_MOST     1.50                                              // ... but never more than this many stops
+#define OBF2_LOCAL_DEEP_FROM     5.00                                              // a garage or a shed with a wide door: the door keeps the eye of the whole picture closed, and the room was half as bright as in the original game (13 of 255). From this many stops below
+#define OBF2_LOCAL_DEEP          1.30                                              // ... each stop is given back and a little more
+#define OBF2_LOCAL_DEEP_MOST     2.50                                              // ... but never more than this many stops
 #define OBF2_EXPOSURE_KNEE       0.80                                              // brightness (gamma) where bright colours start to bend towards white
 
 // Smooth edges over time (openbf2_taa.fx, switch temporalAA). Tuned on a made-up yard with leaves, wires and a running soldier against pictures with 64 samples per pixel.

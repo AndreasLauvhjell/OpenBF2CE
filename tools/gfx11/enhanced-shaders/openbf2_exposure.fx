@@ -218,6 +218,8 @@ float localExposure(float2 uv, float3 colour, float exposure)
 	float less = OBF2_LOCAL_BRIGHT * max(2.2 * log2(max(exposure, 0.05)), 0.0) * smoothstep(OBF2_LOCAL_BRIGHT_FROM, OBF2_LOCAL_BRIGHT_TO, around);
 	float more = OBF2_LOCAL_DARK * max(-above - OBF2_LOCAL_DARK_FROM, 0.0);
 	more = OBF2_LOCAL_DARK_MOST * (1.0 - exp(-more / OBF2_LOCAL_DARK_MOST));
+	float deep = OBF2_LOCAL_DEEP * max(-above - OBF2_LOCAL_DEEP_FROM, 0.0);
+	more += OBF2_LOCAL_DEEP_MOST * (1.0 - exp(-deep / OBF2_LOCAL_DEEP_MOST));
 	return exp2((more - less) * LocalParams.x / 2.2);
 }
 
