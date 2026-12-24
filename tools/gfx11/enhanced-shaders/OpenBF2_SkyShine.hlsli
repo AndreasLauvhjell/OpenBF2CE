@@ -11,6 +11,7 @@
 #ifndef OBF2_SKYSHINE_HLSLI
 #define OBF2_SKYSHINE_HLSLI
 #include "shaders/OpenBF2_StreetMirror.hlsli"
+#include "shaders/OpenBF2_LocalMirror.hlsli"
 
 static float obf2StreetSeen = 0.0;          // part of the mirrored light that comes from things of the street. The reflection map of the level (switch mirror) must not show behind them
 
@@ -36,7 +37,14 @@ float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, f
 	float3 sky = OBF2RealLight[1].rgb;
 	sky = lerp(sky, obf2Lum(sky), OBF2_SHINE_PALE * (1.0 - saturate(up)));                               // near the horizon the sky is less blue
 	float3 ground = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.7 * OBF2RealLight[2].z * OBF2RealLight[1].w);
-	return lerp(lerp(ground, sky, high) * (open * open), street.rgb, street.a) * (part * OBF2RealLight[4].w);
+	float3 around = lerp(ground, sky, high) * (open * open);
+	[branch] if (OBF2LocalMirror[0].w > 0.5 && seen > 0.0)
+	{
+		float3 look = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+		float4 here = OBF2_LocalMirror(look + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) + n * 0.4, reflect(normalize(look), n), rough);      // switch localMirror
+		around = lerp(around, here.rgb, here.a);
+	}
+	return lerp(around, street.rgb, street.a) * (part * OBF2RealLight[4].w);
 }
 
 #ifdef OBF2_REALLIGHT_WALL
@@ -44,13 +52,14 @@ float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, f
 void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, float3 shown)
 {
 	float3 n = OBF2_FlatNormal(clip);
-	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0)
+	float older = 1.0 - obf2GlossOn;              // switch realGloss, as in OBF2_ThingShine
+	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && older > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SHINE_ROUGH;
 		float open = obf2BakedOpenWall(blue);
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open, clip, n) * (1.0 - 0.6 * surf.metal);       // metal is strong from the front already, and that is in its texture
+		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open, clip, n) * (1.0 - 0.6 * surf.metal) * older;       // metal is strong from the front already, and that is in its texture
 	}
 }
 #endif

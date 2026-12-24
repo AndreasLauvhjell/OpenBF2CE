@@ -147,10 +147,12 @@
 #define OBF2_SHINE_ROUGH         0.85                                              // roughness of a wall without a known material: plaster and concrete
 #define OBF2_SHINE_ASPHALT       0.72                                              // ... of a grey road
 #define OBF2_SHINE_PAINT         0.50                                              // ... of painted steel: vehicles and weapons without a known material
-// ... one mirror for vehicles and weapons (OpenBF2_RealGloss.hlsli, switch realGloss)
+// ... one mirror for vehicles, weapons and houses (OpenBF2_RealGloss.hlsli, switch realGloss)
 #define OBF2_GLOSS_PLAIN         0.04                                              // part of the light that paint, plastic and rubber mirror at a straight look
 #define OBF2_GLOSS_LEAST         0.40                                              // ... strength where the gloss of the texture is 0. From a gloss of 0.25 on it is 1. Metal is always 1
 #define OBF2_GLOSS_PAINTED       0.60                                              // ... part of the straight look that the painted colour holds already. Higher = darker vehicles, most of all dark ones in shade
+#define OBF2_GLOSS_ROUGH         0.95                                              // ... how much the gloss picture moves the roughness (0.10 for the usual spread of such a picture) ...
+#define OBF2_GLOSS_ROUGH_MOST    0.15                                              // ... and the most it moves it
 #define OBF2_GLOSS_BLUR          6.0                                               // ... level of the picture of the surroundings that counts as its mean: 2 x 2 texels for each side of the cube
 #define OBF2_STREET_STEPS        20                                                // houses that show in windows and roads (switch streetMirror): steps of the ray, each longer than the one before
 #define OBF2_STREET_GROW         1.35                                              // ... how much longer. 20 steps reach 70 m

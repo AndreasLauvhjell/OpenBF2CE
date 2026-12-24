@@ -1,5 +1,5 @@
-// OpenBF2: one mirror for vehicles, weapons and crates (switch openbf2.gfx.enhanced.realGloss, "2026 realistic", needs realLight). Own code, text book formulas (GGX, Smith, Schlick, split sum).
-// Only for RaShaderBM. Include after RaShaderBMCommon.fx, OpenBF2_SkyShine.hlsli and the lines that set _HASENVMAP_ and _HASNORMALMAP_, inside `#if OBF2_REALISM && OBF2_SM5`. Define OBF2_REALGLOSS
+// OpenBF2: one mirror for vehicles, weapons, crates and houses (switch openbf2.gfx.enhanced.realGloss, "2026 realistic", needs realLight). Own code, text book formulas (GGX, Smith, Schlick, split sum).
+// Vehicles: OBF2_ThingGloss, in RaShaderBM. Houses: OBF2_WallGloss, in RaShaderSTM (define OBF2_REALLIGHT_WALL). Include after OpenBF2_SkyShine.hlsli and, in RaShaderBM, after the lines that set _HASENVMAP_ and _HASNORMALMAP_, inside `#if OBF2_REALISM && OBF2_SM5`. Define OBF2_REALGLOSS
 // before OpenBF2_RealLight.hlsli: that file puts the result into the light.
 //
 // Without it two reflections lie on top of each other: the original one (a quarter of the gloss of the picture of the surroundings, the same from all sides, made clearer by the switch mirror) and skyShine (only what
@@ -17,7 +17,8 @@
 //      average as now, but it shows where the light comes from.
 //   3. The mirrored light has the LEVEL of the light that reaches this place (OBF2_RealLight works that out), and from the sky and the ground only the difference between the directions. So a jet in a hangar
 //      mirrors the hangar and not the open sky, and a car in an alley does not shine as on a field.
-//   4. Gloss says HOW MUCH shines in this game: it scales paint and plastic from OBF2_GLOSS_LEAST to 1, never metal.
+//   4. Gloss says HOW MUCH shines in this game: it scales paint and plastic from OBF2_GLOSS_LEAST to 1, never metal. It says how SMOOTH the place is too (OBF2_GlossRough): scratches and dirt stay visible.
+//   5. Where the level has pictures of its own (switch localMirror), they take the place of sky, ground and the old picture. They hold real light, so they need no level from the place.
 // Checked by calculation, a ball seen from all sides, 4 maps, in sun, shade and a hangar: the mean brightness changes by -4 to +5 % against mirror 1 and skyShine 1, +0.6 % over all
 // cases. It depends on the picture of the surroundings, which counts no more: a very light one gave dark paint up to 8 % more than this mirror does, a very dark one 9 % less.
 //
@@ -27,6 +28,15 @@
 //   OBF2SurfaceParams.w = strength (realGloss), 0 = the older reflections
 #ifndef OBF2_REALGLOSS_HLSLI
 #define OBF2_REALGLOSS_HLSLI
+
+// The gloss picture moves the roughness of the material round its value in the table. mean = the smallest mip level of the picture, so the texture as a whole keeps its roughness.
+void OBF2_GlossRough(inout OBF2Surface s, float gloss, float mean)
+{
+	if (OBF2SurfaceParams.w <= 0.0 || s.a2 <= 0.0 || s.mixed > 0.5) return;
+	float r = sqrt(sqrt(max(s.a2 - s.turn, 0.0))) - OBF2SurfaceParams.w * clamp(OBF2_GLOSS_ROUGH * (gloss - mean), -OBF2_GLOSS_ROUGH_MOST, OBF2_GLOSS_ROUGH_MOST);
+	r = clamp(r, OBF2_SURFACE_SMOOTHEST, 1.0);
+	s.a2 = min(r * r * r * r + s.turn, 1.0);
+}
 
 // Share of this mirror at this pixel. whole = 1, or the alpha of the texture where that means transparency: glass and the marks of a sight stay as they are.
 void OBF2_GlossUse(float whole) { obf2GlossOn = saturate(OBF2SurfaceParams.w) * OBF2RealLight[0].w * saturate(10.0 * whole - 9.0); }
@@ -39,13 +49,53 @@ float2 obf2GlossSplit(float r, float n)
 	return float2(max(sum - edge, 0.0), edge);
 }
 
+#ifndef OBF2_REALLIGHT_WALL
 // Normal of the model without its bumps, in the world. way = mirrored direction from the vertices. Where it says nothing (edge of a thing, seen from the side) the side of the triangle counts.
 float3 OBF2_GlossEven(float4 clip, float3 way)
 {
 	float3 side = obf2SideOf(clip), both = normalize(way) - obf2ShineRay(clip);
 	return dot(both, side) > 0.1 ? normalize(both) : side;
 }
+#endif
 
+// The mirror itself. ray = direction from the camera, n = normal in the world, dir = mirrored direction. pattern = see OBF2_ThingGloss. The rest as there.
+void obf2GlossMirror(float4 clip, float3 ray, float3 n, float3 dir, float3 even, float facing, float rough, float metal, float gloss, float roof, float lit, float3 shown, float pattern)
+{
+	// How much is mirrored: here, and at a straight look
+	float3 colour = pow(clamp(shown, 0.25, 1.0), 2.2), F0 = lerp(float3(OBF2_GLOSS_PLAIN, OBF2_GLOSS_PLAIN, OBF2_GLOSS_PLAIN), colour, metal);      // the same limits as in OBF2_RealLight
+	float much = lerp(lerp(OBF2_GLOSS_LEAST, 1.0, saturate(4.0 * gloss)), 1.0, metal);
+	float2 now = obf2GlossSplit(rough, facing), straight = obf2GlossSplit(rough, 1.0);
+	float3 part = (F0 * now.x + now.y) * much, usual = (F0 * straight.x + straight.y) * much;
+	obf2GlossColour = colour;
+	obf2GlossLeft = saturate((1.0 - part) / max(1.0 - usual, 0.05));
+	obf2GlossPaint = min(usual * lerp(1.0, lerp(OBF2_GLOSS_PAINTED, 1.0, metal), roof), colour);
+
+	// Sky and ground in this direction. The sky is brighter low down and round the sun (the curve of obf2SkyThere, but 1 = its mean over all directions).
+	float low = 1.0 - saturate(dir.y);
+	float there = (20.0 * exp(1.7 * (dot(dir, OBF2RealLight[6].xyz) - 1.0)) + 1.0 + 12.5 * pow(max(low, 1e-4), 1.64)) / (11.55 + 3.9 * OBF2RealLight[6].y);
+	float3 sky = OBF2RealLight[1].rgb, back = OBF2_REAL_GROUND * OBF2RealLight[2].z;
+	float3 ground = back * (OBF2RealLight[0].rgb * (0.7 * OBF2RealLight[1].w * lit) + sky);
+	obf2GlossOpen = max(obf2Lum(lerp(ground, sky, 0.5 + 0.5 * even.y)), 1e-3);                      // what an open place gives to this side of the thing
+	sky = lerp(sky, obf2Lum(sky), OBF2_SHINE_PALE * low) * lerp(1.0, there, OBF2RealLight[6].w);
+	float high = lerp(smoothstep(-0.7 * rough, 0.7 * rough, dir.y), 1.0, saturate(2.0 * n.y - 1.0));
+
+	// Things of the street take the place of sky and ground (switch streetMirror). As in obf2SkyShine: where the surface hardly mirrors more than at a straight look, the way of the ray is not worth it.
+	float4 street = float4(0.0, 0.0, 0.0, 0.0), here = float4(0.0, 0.0, 0.0, 0.0);
+	float seen = saturate((obf2Lum(part) - 0.042) * 80.0);
+	float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 place = view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
+	[branch] if (OBF2StreetMirror[3].x > 0.0 && seen > 0.0)
+	{
+		street = OBF2_Street(place, ray, n, rough, obf2StreetNoise(clip), 1.0);
+		street.a *= seen;
+		obf2StreetSeen = street.a;
+	}
+	[branch] if (OBF2LocalMirror[0].w > 0.5 && street.a < 0.99) here = OBF2_LocalMirror(place + even * 0.4, dir, rough);      // switch localMirror
+	obf2GlossSky = part * lerp(ground, sky, high) * (pattern * (1.0 - street.a) * (1.0 - here.a));
+	obf2GlossStreet = part * lerp(here.rgb * here.a, street.rgb, street.a);
+}
+
+#ifndef OBF2_REALLIGHT_WALL
 // Call after OBF2_UseBounceMap and before OBF2_RealLight. normal, toSun and toHalf as in OBF2_ThingShine. even = normal without the bumps, in the world. roof = OBF2_RoofOpen.
 // lit = 1 where the sun reaches the ground here. shown = colour of the texture times the light of the original game on open ground, as OBF2_RealLight takes it.
 void OBF2_ThingGloss(float4 clip, float3 normal, float3 toSun, float3 toHalf, float3 even, OBF2Surface surf, float gloss, float roof, float lit, float3 shown)
@@ -71,24 +121,6 @@ void OBF2_ThingGloss(float4 clip, float3 normal, float3 toSun, float3 toHalf, fl
 	#endif
 		float3 dir = normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n);
 
-		// How much is mirrored: here, and at a straight look
-		float3 colour = pow(clamp(shown, 0.25, 1.0), 2.2), F0 = lerp(float3(OBF2_GLOSS_PLAIN, OBF2_GLOSS_PLAIN, OBF2_GLOSS_PLAIN), colour, metal);      // the same limits as in OBF2_RealLight
-		float much = lerp(lerp(OBF2_GLOSS_LEAST, 1.0, saturate(4.0 * gloss)), 1.0, metal);
-		float2 now = obf2GlossSplit(rough, facing), straight = obf2GlossSplit(rough, 1.0);
-		float3 part = (F0 * now.x + now.y) * much, usual = (F0 * straight.x + straight.y) * much;
-		obf2GlossColour = colour;
-		obf2GlossLeft = saturate((1.0 - part) / max(1.0 - usual, 0.05));
-		obf2GlossPaint = min(usual * lerp(1.0, lerp(OBF2_GLOSS_PAINTED, 1.0, metal), roof), colour);
-
-		// Sky and ground in this direction. The sky is brighter low down and round the sun (the curve of obf2SkyThere, but 1 = its mean over all directions).
-		float low = 1.0 - saturate(dir.y);
-		float there = (20.0 * exp(1.7 * (dot(dir, OBF2RealLight[6].xyz) - 1.0)) + 1.0 + 12.5 * pow(max(low, 1e-4), 1.64)) / (11.55 + 3.9 * OBF2RealLight[6].y);
-		float3 sky = OBF2RealLight[1].rgb, back = OBF2_REAL_GROUND * OBF2RealLight[2].z;
-		float3 ground = back * (OBF2RealLight[0].rgb * (0.7 * OBF2RealLight[1].w * lit) + sky);
-		obf2GlossOpen = max(obf2Lum(lerp(ground, sky, 0.5 + 0.5 * even.y)), 1e-3);                      // what an open place gives to this side of the thing
-		sky = lerp(sky, obf2Lum(sky), OBF2_SHINE_PALE * low) * lerp(1.0, there, OBF2RealLight[6].w);
-		float high = lerp(smoothstep(-0.7 * rough, 0.7 * rough, dir.y), 1.0, saturate(2.0 * n.y - 1.0));
-
 		// The picture of the surroundings is old and holds no real light: 128 texels, one for a level. So only its PATTERN counts, its brightness against its own very blurred self. A square of it
 		// would be light (power 2.2), but that makes the mean larger than 1: 1 + 2.2 * difference keeps it. Under a roof it fades: it shows the open place.
 		float pattern = 1.0;
@@ -102,18 +134,32 @@ void OBF2_ThingGloss(float4 clip, float3 normal, float3 toSun, float3 toHalf, fl
 		}
 	#endif
 
-		// Things of the street take the place of sky and ground (switch streetMirror). As in obf2SkyShine: where the surface hardly mirrors more than at a straight look, the way of the ray is not worth it.
-		float4 street = float4(0.0, 0.0, 0.0, 0.0);
-		float seen = saturate((obf2Lum(part) - 0.042) * 80.0);
-		[branch] if (OBF2StreetMirror[3].x > 0.0 && seen > 0.0)
-		{
-			float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-			street = OBF2_Street(view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), ray, n, rough, obf2StreetNoise(clip), 1.0);
-			street.a *= seen;
-			obf2StreetSeen = street.a;
-		}
-		obf2GlossSky = part * lerp(ground, sky, high) * (pattern * (1.0 - street.a));
-		obf2GlossStreet = part * street.rgb * street.a;
+		obf2GlossMirror(clip, ray, n, dir, even, facing, rough, metal, gloss, roof, lit, shown, pattern);
 	}
 }
+
+#else
+// Houses. Call before the light of the wall is worked out. bumped = normal of the pixel . direction to the eye. n = OBF2_FlatNormal. open = part of the sky that the light map sees here, 0..1. lit = part of the sun that reaches the wall.
+void OBF2_WallGloss(float4 clip, float bumped, float3 n, OBF2Surface surf, float gloss, float open, float lit, float3 shown)
+{
+	[branch] if (obf2GlossOn > 0.0)
+	{
+		float3 ray = obf2ShineRay(clip);
+		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SHINE_ROUGH;
+		gloss = gloss > 0.99 ? 0.2 : gloss;                    // 1 = the texture has no gloss picture at all (about every tenth house texture)
+		obf2GlossMirror(clip, ray, n, normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), n, clamp(bumped, 0.03, 1.0), rough, surf.metal, gloss, open, max(lit, open), shown, 1.0);
+	}
+}
+#endif
+
+#ifndef OBF2_REALLIGHT_WALL
+// Glass of vehicles: what stands in the place of the old picture of the surroundings. old = that picture, light = what the shader will multiply it with, open = as for OBF2_RealLight.
+float3 OBF2_GlassSees(float4 clip, float3 way, float3 even, float3 old, float3 light, float3 open)
+{
+	float4 here = float4(0.0, 0.0, 0.0, 0.0);
+	[branch] if (OBF2LocalMirror[0].w > 0.5 && OBF2RealLight[0].w > 0.0)
+		here = OBF2_LocalMirror(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw) + OBF2ClipToWorld[0].w, dot(OBF2ClipToWorld[1].xyz, clip.xyw) + OBF2ClipToWorld[1].w, dot(OBF2ClipToWorld[2].xyz, clip.xyw) + OBF2ClipToWorld[2].w) + even * 0.4, normalize(way), 0.1);
+	return lerp(old, min(obf2Lum(open) * obf2Film(here.rgb) / max(light, 0.05), 4.0), here.a * OBF2RealLight[0].w);
+}
+#endif
 #endif

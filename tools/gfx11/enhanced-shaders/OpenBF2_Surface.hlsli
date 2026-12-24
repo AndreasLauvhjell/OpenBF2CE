@@ -9,9 +9,9 @@
 //
 // Constants and texture (one set per material; who sets them: note 21):
 //   OBF2SurfaceParams : per view.     x = 1 when the switch is on, y = roughness 0.05..1 (0 = not known), z = metal 0..1: values from the console, for tests. They win over the table
-//                       w = strength of realGloss (OpenBF2_RealGloss.hlsli, vehicles and weapons in "2026 realistic"), also when x is 0
+//                       w = strength of realGloss (OpenBF2_RealGloss.hlsli, vehicles, weapons and houses in "2026 realistic"), also when x is 0
 //   OBF2SurfaceRow    : per material. x = roughness, y = metal (Geom/EnhancedSurface.cpp), z = 1 when the map below belongs to this material, w = size of the texture (OpenBF2_CloseDetail.hlsli); vehicles: below 0 = red of the normal map is turned round
-//   OBF2SurfaceMap    : red = roughness, green = metal, same coordinates as the detail texture (houses) or the colour texture (vehicles). Never read without the flag
+//   OBF2SurfaceMap    : red = roughness, green = metal, blue = 1 when the gloss picture is in the roughness already (OBF2_GlossRough), same coordinates as the detail texture (houses) or the colour texture (vehicles). Never read without the flag
 #ifndef OBF2_SURFACE_HLSLI
 #define OBF2_SURFACE_HLSLI
 
@@ -20,19 +20,20 @@ float4 OBF2SurfaceRow;
 texture OBF2SurfaceMap;
 sampler OBF2SurfaceMapSampler = sampler_state { Texture = (OBF2SurfaceMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
 
-struct OBF2Surface { float a2; float metal; float turn; };      // a2 = roughness to the power of 4, 0 = as the old highlight. turn = what bumps smaller than a pixel add to a2
+struct OBF2Surface { float a2; float metal; float turn; float mixed; };      // a2 = roughness to the power of 4, 0 = as the old highlight. turn = what bumps smaller than a pixel add to a2. mixed = 1: the gloss is in the roughness already
 
 // uv = coordinates of the map. n = normal of the pixel, in any space.
 OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
 {
-	OBF2Surface s; s.a2 = 0.0; s.metal = 0.0; s.turn = 0.0;
+	OBF2Surface s; s.a2 = 0.0; s.metal = 0.0; s.turn = 0.0; s.mixed = 0.0;
 	if (OBF2SurfaceParams.x < 0.5) return s;
 	bool byHand = OBF2SurfaceParams.y > 0.0 || OBF2SurfaceParams.z > 0.0;
-	float2 rm = byHand ? OBF2SurfaceParams.yz : OBF2SurfaceRow.xy;
+	float3 rm = float3(byHand ? OBF2SurfaceParams.yz : OBF2SurfaceRow.xy, 0.0);
 	float2 dx = ddx(uv), dy = ddy(uv);
 	float3 nx = ddx(n), ny = ddy(n);
-	[branch] if (!byHand && OBF2SurfaceRow.z > 0.5) rm = tex2Dgrad(OBF2SurfaceMapSampler, uv, dx, dy).rg;
+	[branch] if (!byHand && OBF2SurfaceRow.z > 0.5) rm = tex2Dgrad(OBF2SurfaceMapSampler, uv, dx, dy).rgb;
 	s.metal = saturate(rm.y);
+	s.mixed = step(0.5, rm.z);
 	// Bumps that turn within one pixel make the surface rougher for the eye. Without this, smooth walls sparkle at a distance. It holds for a surface without a known roughness too.
 	s.turn = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18);
 	if (rm.x < 0.01) return s;

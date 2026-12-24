@@ -463,6 +463,14 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	OBF2Surface obf2Surf = OBF2_ReadSurface(input.TexDiffuse, normal);          // roughness and metal, all 0 = the highlight as before
+	#if OBF2_REALISM && !_POINTLIGHT_
+		// Switch realGloss: the gloss picture moves the roughness. Its smallest mip level holds its mean.
+		#if _HASCOLORMAPGLOSS_
+			OBF2_GlossRough(obf2Surf, texDiffuse.a, OBF2SurfaceParams.w > 0.0 ? tex2Dlod(DiffuseMapSampler, vec4(input.TexDiffuse.xy, 0, 12)).a : texDiffuse.a);
+		#elif !_HASSTATICGLOSS_ && _HASNORMALMAP_
+			OBF2_GlossRough(obf2Surf, tanNormal.a, OBF2SurfaceParams.w > 0.0 ? tex2Dlod(NormalMapSampler, vec4(input.TexDiffuse.xy, 0, 12)).a : tanNormal.a);
+		#endif
+	#endif
 	vec3 specular = OBF2_SurfaceLobe(saturate(dot(halfVec, normal)), 2.0 / (SpecularPower + 2.0), obf2Surf);   // replaces the SpecLUT64 lookup (same peak, longer tail)
 	specular *= OBF2_SurfaceTint(texDiffuse.rgb, obf2Surf);
 #else
@@ -638,6 +646,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		vec3 envmapColor = texCUBE(CubeMapSampler, input.Interpolated[__ENVMAPINTERPIDX].xyz);
 	#if OBF2_REALISM && OBF2_SM5
 		const scalar obf2Older = 1.0 - obf2GlossOn;      // switch realGloss: its mirror is in the light above (obf2More) already, in place of this picture. 1 = as without the switch
+		#if !_POINTLIGHT_ && _HASPERPIXELLIGHTING_
+			envmapColor = OBF2_GlassSees(input.OBF2Clip, input.Interpolated[__ENVMAPINTERPIDX].xyz, obf2Even, envmapColor, outColor.rgb, obf2Open);      // switch localMirror
+		#endif
 		diffuseCol.rgb = lerp(diffuseCol, envmapColor, gloss / 4 * obf2Older);
 	#else
 		diffuseCol.rgb = lerp(diffuseCol, envmapColor, gloss / 4);

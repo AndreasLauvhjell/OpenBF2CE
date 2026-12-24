@@ -59,10 +59,12 @@ float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (G
 #if OBF2_REALISM
 #define OBF2_REALLIGHT_WALL 1
 #define OBF2_SKYSHINE 1
+#define OBF2_REALGLOSS 1             // switch realGloss
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #include "shaders/OpenBF2_ObjectLight.hlsli"   // switch objectLight
 #include "shaders/OpenBF2_SkyShine.hlsli"
+#include "shaders/OpenBF2_RealGloss.hlsli"
 static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif
 #endif
@@ -790,6 +792,12 @@ obf2WallColour(VS_OUT indata)
 		obf2Surf = OBF2_ReadSurface(indata.Interpolated[__TEXBASE_INTER].xy, compNormals);
 	#endif
 	#if OBF2_REALISM
+		// Switch realGloss: one mirror by roughness and metal. The smallest mip level of the texture with the gloss holds its mean.
+		#if (_DETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
+			OBF2_GlossRough(obf2Surf, gloss, OBF2SurfaceParams.w > 0.0 ? tex2Dlod(DetailMapSampler, vec4(indata.Interpolated[__TEXDETAIL_INTER].xy, 0, 12)).a : gloss);
+		#endif
+		OBF2_GlossUse(1.0);
+		OBF2_WallGloss(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, obf2BakedOpenWall(lightmap.b), lightmap.g, 2.0 * FinalColor.rgb * obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));
 		OBF2_WallShine(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Surf, lightmap.b, 2.0 * FinalColor.rgb);      // switch skyShine
 	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
@@ -838,12 +846,9 @@ obf2WallColour(VS_OUT indata)
 				FinalColor.rgb += specular * CEXP(StaticSpecularColor);
 			#endif
 		#endif
-#if OBF2_TIER >= 2020 && OBF2_SM5
-		// Windows and metal show the surroundings as lighter and darker areas. Average zero, see OpenBF2_Mirror.hlsli.
+#if OBF2_TIER >= 2020 && OBF2_SM5 && !OBF2_REALISM
+		// Windows and metal show the surroundings as lighter and darker areas. Average zero, see OpenBF2_Mirror.hlsli. In "2026 realistic" the pictures of the level (switch localMirror) have the place of this map.
 		vec3 obf2Mirrored = OBF2_WallMirror(indata.OBF2Clip, gloss, saturate(1.25 * lightmap.b));
-	#if OBF2_REALISM
-		obf2Mirrored *= 1.0 - obf2StreetSeen;
-	#endif
 		FinalColor.rgb = max(FinalColor.rgb + obf2Mirrored, 0.5 * FinalColor.rgb);
 #endif
 		
