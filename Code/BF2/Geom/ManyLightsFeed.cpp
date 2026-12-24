@@ -28,6 +28,7 @@ extern LightManager* g_LightManager;
 namespace {
 // `required` value that selects enabled, non-directional lights with emitter support (see LightManager::getVisibleLightsByMask).
 const unsigned int kPointAndSpotMask = 0x7FFFFFFFu;
+const unsigned int kLampMask = 0x1u | 0x10u | 0x800u | 0x8000u;      // enabled, casts static shadow, point light, supports emitters: what LightManager::getLightsByMask asks for each bit
 
 // Camera position from the column-vector view-projection matrix M (clip = M * (p, 1)): the camera is the point where clip.x, clip.y and clip.w are all 0.
 // Solves the 3x3 system rows 0, 1, 3 (Cramer). False for a degenerate matrix (then there is no distance fade).
@@ -54,6 +55,28 @@ bool cameraFromViewProj(const float* m, float out[3])
 // and stays in the list until it reaches 0, so the limit never makes a light pop. Key = the engine light's address, or a hash of the flash's position and colour.
 std::unordered_map<std::uintptr_t, float> g_weight;
 
+const float kLampFar = 200.0f;             // metres
+
+// A lamp with a direction takes the place of its light in the light map. The length of the direction says how much of it (OpenBF2_ManyLightsTex.hlsli), so both fade together.
+void dim(::bf2gfx11::lights::SceneLight& light, float part)
+{
+    for (float& c : light.color) c *= part;
+    if (light.spotScale > 0.0f) for (float& d : light.direction) d *= part;
+}
+
+// Column-vector form: clip = M * (p, 1). The four sides of the picture only.
+bool inView(const float* m, const float* p, float radius)
+{
+    for (int side = 0; side < 4; ++side)
+    {
+        const float sign = side & 1 ? -1.0f : 1.0f;
+        const float* const row = m + (side < 2 ? 0 : 4);
+        const float x = m[12] + sign * row[0], y = m[13] + sign * row[1], z = m[14] + sign * row[2], w = m[15] + sign * row[3];
+        if (x * p[0] + y * p[1] + z * p[2] + w < -radius * std::sqrt(x * x + y * y + z * z)) return false;
+    }
+    return true;
+}
+
 std::uintptr_t keyOfFlash(const ::bf2gfx11::lights::SceneLight& l)
 {
     std::uint32_t h = 2166136261u;
@@ -69,9 +92,35 @@ void manyLightsFrame()
     if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed) || !g_LightManager)
         return;
 
+    L::Frame frame;
+    // View for the tile binning. [INFERRED] The engine's Mat4 is row-vector (the code reads a transform's "translation row"), so
+    // transpose into the column-vector form D9LightList expects. The view is the one LightManager::update just culled with: the main view in
+    // renderFrame, the view of the caller in renderScene.
+    if (auto* const view = dx9rend::rendererGetRenderView())
+    {
+        if (auto* const vp = view->getViewProjectionMatrixPtr())
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    frame.viewProj[r * 4 + c] = vp->m[c * 4 + r];
+        if (const float* const port = view->getViewport()) { frame.viewWidth = static_cast<unsigned>(port[2]); frame.viewHeight = static_cast<unsigned>(port[3]); }
+        frame.nearPlane = view->getNearPlane();
+    }
+    float cam[3] = { 0, 0, 0 };
+    const bool haveCam = cameraFromViewProj(frame.viewProj, cam);
+
     static std::vector<world::LightSource*> visible; // game thread only, reused (renderFrame and renderScene run there)
     visible.clear();
     g_LightManager->getVisibleLightsByMask(visible, kPointAndSpotMask, 0u);
+    const bool longLamps = haveCam && enhancedLampsWanted();
+    if (longLamps)      // the visible list knows a lamp only by its short reach of the original, so its light would go out while it is still in the picture: all lamps come from the list of the level
+    {
+        visible.erase(std::remove_if(visible.begin(), visible.end(), [](world::LightSource* src) { return src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate())); }), visible.end());
+        static std::vector<world::LightSource*> lamps;
+        lamps.clear();
+        g_LightManager->getLightsByMask(lamps, kLampMask, 0u);
+        for (world::LightSource* const src : lamps)
+            if (src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate()))) visible.push_back(src);
+    }
 
     struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; };
     static std::vector<Item> items;
@@ -116,26 +165,17 @@ void manyLightsFrame()
             it.light.spotScale = 0.0f;
         }
         it.importance = (c.x + c.y + c.z) * intensity * range * range;
-        if (templ) enhancedLamp(*templ, it.light, range);           // openbf2.gfx.enhanced.lampDirection
+        if (templ && enhancedLamp(*templ, it.light, range) && longLamps)           // openbf2.gfx.enhanced.lampDirection
+        {
+            const float dx = p.x - cam[0], dy = p.y - cam[1], dz = p.z - cam[2];
+            const float part = (std::min)((kLampFar - std::sqrt(dx * dx + dy * dy + dz * dz)) / (0.25f * kLampFar), 1.0f);      // far away the baked light of the lamp takes over
+            if (!(part > 0.0f) || !inView(frame.viewProj, it.light.position, range)) continue;
+            dim(it.light, part);
+        }
         it.range = range;
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
         items.push_back(it);
     }
-    L::Frame frame;
-    // View for the tile binning. [INFERRED] The engine's Mat4 is row-vector (the code reads a transform's "translation row"), so
-    // transpose into the column-vector form D9LightList expects. The view is the one LightManager::update just culled with: the main view in
-    // renderFrame, the view of the caller in renderScene.
-    if (auto* const view = dx9rend::rendererGetRenderView())
-    {
-        if (auto* const vp = view->getViewProjectionMatrixPtr())
-            for (int r = 0; r < 4; ++r)
-                for (int c = 0; c < 4; ++c)
-                    frame.viewProj[r * 4 + c] = vp->m[c * 4 + r];
-        if (const float* const port = view->getViewport()) { frame.viewWidth = static_cast<unsigned>(port[2]); frame.viewHeight = static_cast<unsigned>(port[3]); }
-        frame.nearPlane = view->getNearPlane();
-    }
-    float cam[3] = { 0, 0, 0 };
-    const bool haveCam = cameraFromViewProj(frame.viewProj, cam);
     {   // flash lights of effects (openbf2.gfx.enhanced.effectLights), of weapons and of tracers: same list, same sort
         static std::vector<FlashItem> flashes;
         flashes.clear();
@@ -178,7 +218,7 @@ void manyLightsFrame()
                 fade = 1.0f - s * s * (3.0f - 2.0f * s);
             }
             if (!(fade > 0.0f)) continue;
-            items[i].light.color[0] *= fade; items[i].light.color[1] *= fade; items[i].light.color[2] *= fade;
+            dim(items[i].light, fade);
             float score = items[i].importance / dist2;
             const auto old = g_weight.find(items[i].key);
             if (old != g_weight.end() && old->second > 0.0f) score *= 1.25f;
@@ -199,7 +239,7 @@ void manyLightsFrame()
             w = chosen ? (std::min)(w + 0.25f, 1.0f) : (std::max)(w - 0.25f, 0.0f);
             if (!(w > 0.0f)) continue;
             next[it.key] = w;
-            it.light.color[0] *= w; it.light.color[1] *= w; it.light.color[2] *= w;
+            dim(it.light, w);
             kept.push_back(it);
         }
         g_weight.swap(next);

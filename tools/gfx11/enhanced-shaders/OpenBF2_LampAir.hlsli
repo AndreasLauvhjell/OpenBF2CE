@@ -69,7 +69,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
-					amount *= saturate((dot(normalize(direction * place - to), d.xyz) - d.w) * b.w);
+					amount *= saturate((dot(normalize(direction * place - to), d.xyz / max(length(d.xyz), 1e-3)) - d.w) * b.w);
 				}
 				float2 v = place * alongView * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
 				amount *= saturate(max(v.y, least) - v.x * v.x * v.x) * smoothstep(1.0, 5.0, length(to));

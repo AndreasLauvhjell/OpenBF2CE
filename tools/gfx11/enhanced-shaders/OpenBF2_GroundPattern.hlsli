@@ -70,6 +70,16 @@ float4 obf2CellReadLod(sampler2D map, float2 uv, float lod, OBF2Cells c)
 }
 // The blend of three samples is flatter than one: this gives the contrast back.
 float obf2CellKeep(OBF2Cells c) { return 1.0 / max(sqrt(dot(c.w, c.w)), 0.4); }
+float4 obf2CellReadKept(sampler2D map, float2 uv, float2 dx, float2 dy, OBF2Cells c)
+{
+	float4 sum = obf2CellRead(map, uv, dx, dy, c);
+	[branch] if (c.w.x < 0.999 && c.w.y < 0.999 && c.w.z < 0.999)
+	{
+		float4 mean = tex2Dlod(map, float4(uv, 0.0, 16.0));
+		sum = saturate(mean + (sum - mean) * obf2CellKeep(c));
+	}
+	return sum;
+}
 
 // Texture widths for each metre of the world, with sign: from above (along x and z), and the two sides (along z and up, along x and up). tiling = vNearTexTiling or vFarTexTiling.
 float2 obf2TopPer(float4 tiling) { return float2(vTexScale.x / vScaleTransXZ.x, vTexScale.z / vScaleTransXZ.y) * tiling.z; }
@@ -110,8 +120,9 @@ float3 obf2RockRise(float3 share, OBF2FarUv uv, OBF2Cells topCells, OBF2Cells xC
 	{
 		float stride = max(4.0 / 512.0, topPixel), lod = max(1.5, log2(topPixel * 512.0));
 		float here = obf2CellReadLod(sampler4Wrap, uv.top, lod, topCells).x;
-		rise.x += share.y * topPer.x * (obf2CellReadLod(sampler4Wrap, uv.top + float2(stride, 0.0), lod, topCells).x - here) / stride;
-		rise.z += share.y * topPer.y * (obf2CellReadLod(sampler4Wrap, uv.top + float2(0.0, stride), lod, topCells).x - here) / stride;
+		float keep = share.y * obf2CellKeep(topCells);
+		rise.x += keep * topPer.x * (obf2CellReadLod(sampler4Wrap, uv.top + float2(stride, 0.0), lod, topCells).x - here) / stride;
+		rise.z += keep * topPer.y * (obf2CellReadLod(sampler4Wrap, uv.top + float2(0.0, stride), lod, topCells).x - here) / stride;
 	}
 	[branch] if (share.x > 0.05)
 	{

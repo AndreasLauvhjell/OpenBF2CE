@@ -85,7 +85,8 @@ float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, floa
 	part = 0.02 + 0.98 * part * part * flat;                                 // Schlick, water
 	part *= lerp(OBF2_WET_MUD_SHINE * mask.y, 1.0, mask.x);                  // grains of mud break the mirror
 	shown *= lerp(1.0, OBF2_SHORE_DARK, mask.y * (1.0 - mask.x));            // in the puddle the colour of the mud is set before the light
-	[branch] if (part > 0.004)
+	part = max(part - 0.004, 0.0) / 0.996;                                   // no step where the mirror begins
+	[branch] if (part > 0.0)
 	{
 		float3 mirrored = obf2WetMirror(place, normalize(float3(-toEye.x, max(toEye.y, 0.01), -toEye.z)), sky);
 		shown = pow(lerp(pow(max(shown, 1e-4), 2.2), pow(max(mirrored, 1e-4), 2.2), part), 1.0 / 2.2);      // light adds up in light, not in the numbers of the picture

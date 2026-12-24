@@ -96,6 +96,19 @@ std::string lower(std::string s)
 
 } // namespace
 
+bool effectFlashLightsKnow(const std::string& effectName)
+{
+    if (!::bf2gfx11::enhanced::get().effectLights.load(std::memory_order_relaxed)) return false;
+    const std::string name = lower(effectName);
+    for (const FlashKind& k : kKinds)
+    {
+        const size_t n = std::strlen(k.name);
+        const bool prefix = n && k.name[n - 1] == '*';
+        if (prefix ? name.compare(0, n - 1, k.name, n - 1) == 0 : name == k.name) return true;
+    }
+    return false;
+}
+
 void effectFlashLightsStart(const std::string& effectName, float x, float y, float z)
 {
     const auto& sw = ::bf2gfx11::enhanced::get();

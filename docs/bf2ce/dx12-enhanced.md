@@ -36,7 +36,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 
 | Command | Values | Default | Needs | What it does |
 | --- | --- | --- | --- | --- |
-| `openbf2.gfx.enhanced.manyLights` | 0, 1 | 0 | tier 2015+ | up to 256 lights on all surfaces instead of the few of the original; also a soft bright area around the sun at 2020+ |
+| `openbf2.gfx.enhanced.manyLights` | 0, 1 | 0 | tier 2015+ | up to 256 lights on all surfaces instead of the few of the original; also a soft bright area around the sun at 2020+. Walls with a light map leave out the lamps of the map, because their light is in the light map already, as in the original |
 | `openbf2.gfx.enhanced.effectLights` | 0, 1 | 0 | `manyLights 1` | explosions and fires give light |
 | `openbf2.gfx.enhanced.weaponLights` | 0 to 32 | 0 | `manyLights 1` | Built 2026-12-23 (x64), not yet seen in the game. Shots of ordinary weapons light the ground and the walls beside them. The number is the largest number of these lights at one time: the nearest weapons come first, so your own is always there. One light for each weapon, 4 to 11 m, renewed by each shot. No shadow: a light can show on the ground behind a thin wall. A pistol with a silencer gives none. It takes the place of the light that the original game has in a muzzle flash (0.75 to 3 m, two frames long). Try 8. |
 | `openbf2.gfx.enhanced.tracerLights` | 0 to 32 | 0 | `manyLights 1` | Built 2026-12-23 (x64), not yet seen in the game. A weak light (5 m) flies with each tracer you can see, red, green or orange like the tracer. Rounds without a tracer have none: machine guns show one in three, rifles none. The number is the largest number at one time, nearest first. Try 6. |

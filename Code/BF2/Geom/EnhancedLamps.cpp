@@ -32,13 +32,17 @@ const float kColour[3] = { 0.70f, 0.65f, 0.55f };       // Lightmanager.singlePo
 
 } // namespace
 
+bool enhancedLampsWanted() { return ::bf2gfx11::enhanced::get().lampDirection.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0; }
+
+bool enhancedIsLamp(const world::LightSourceTemplate* kind) { return kind && kind->getLightTypeEnum() == 1 && kind->getCastsStaticShadow() && !kind->getAffectLightmappedObjects(); }      // 1 = point
+
 bool enhancedLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light, float& range)
 {
-    if (kind.getLightTypeEnum() != 1 || !kind.getCastsStaticShadow() || kind.getAffectLightmappedObjects()) return false;      // 1 = point
+    if (!enhancedIsLamp(&kind)) return false;
     light.direction[0] = light.direction[1] = light.direction[2] = 0.0f;
     light.spotCosOuter = kConeRound;
     light.spotScale = 0.001f;                           // (cosine + 1001) * 0.001: full light on all sides
-    if (::bf2gfx11::enhanced::get().lampDirection.load(std::memory_order_relaxed) == 0 || enhancedTierRealism() == 0) return true;
+    if (!enhancedLampsWanted()) return true;
 
     static const std::vector<Lamp> lamps = []
     {

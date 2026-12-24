@@ -162,9 +162,13 @@ bool weaponLightsReplace(const std::string& lightName)
     static const char kEnd[] = "lightsource";
     const size_t n = sizeof(kEnd) - 1, start = lightName.size() - n;
     for (size_t i = 0; i < n; ++i) if (smallLetter(lightName[start + i]) != kEnd[i]) return false;
-    for (size_t i = 0; i + 4 <= start; ++i)
-        if (smallLetter(lightName[i]) == 'm' && smallLetter(lightName[i + 1]) == 'u' && smallLetter(lightName[i + 2]) == 'z' && smallLetter(lightName[i + 3]) == 'z') return true;
-    return false;
+    // em_muzz_<name>_ belongs to the effect e_muzz_<name>. Only a light that gets a new one stays out: the light of a gun that is in no list is left as it is.
+    if (smallLetter(lightName[0]) != 'e' || smallLetter(lightName[1]) != 'm' || lightName[2] != '_') return false;
+    size_t end = start;
+    if (lightName[end - 1] == '_') --end;
+    const std::string effect = "e" + lightName.substr(2, end - 2);
+    for (const WeaponKind& k : kWeapons) if (sameName(k.name, effect.c_str())) return true;
+    return effectFlashLightsKnow(effect);
 }
 
 void weaponLightsCollect(const float* camera, std::vector<FlashItem>& out)

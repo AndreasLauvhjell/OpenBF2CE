@@ -301,7 +301,9 @@ float vehicleHides(float3 p, float3 n)
 		float away = length(out2), reach = 4.0 * top;
 		[branch] if (top <= 0.05 || away >= reach) continue;
 		float level = saturate(dot(n, up) * 2.5 - 1.0);                                    // ground, floors and flat roofs only
-		if (away <= 0.0 && low < -OBF2_VEHICLE_INSIDE) continue;                           // the vehicle itself, or its floor
+		// The vehicle itself, or its floor. The box of a wide or long vehicle was made smaller, because wings fill only a part of it (Geom/EnhancedVehicleShade.cpp): here the real one counts.
+		float2 real = float2(size.x > 2.2 ? 2.2 + (size.x - 2.2) / 0.35 : size.x, size.z > 4.5 ? 4.5 + (size.z - 4.5) / 0.35 : size.z);
+		if (all(abs(at.xz) <= real + 0.1 * (real > size.xz ? 1.0 : 0.0)) && low < -OBF2_VEHICLE_INSIDE) continue;
 		if (level <= 0.0) continue;
 		low = max(low, 0.02);
 		float2 x = float2(-size.x, size.x) - at.x, z = float2(-size.z, size.z) - at.z;

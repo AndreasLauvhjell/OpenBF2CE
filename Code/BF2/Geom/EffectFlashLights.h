@@ -17,6 +17,9 @@ namespace dice { namespace hfe { namespace geom {
 // Starts a flash for an effect called `effectName` at a world position. Does nothing while the switch is off or no pattern matches.
 void effectFlashLightsStart(const std::string& effectName, float x, float y, float z);
 
+// True while effectLights is on and an effect of this name gives a flash.
+bool effectFlashLightsKnow(const std::string& effectName);
+
 // Lights that stay on (fires, burning wrecks): started by name with the bundle's identity key, ended by the matching stop event. Flicker and a fade in/out are applied.
 // The position is the one at the start (a moving bundle keeps its start position: [UNVERIFIED] how far wrecks move). Ends by itself after 10 minutes.
 void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long long key, float x, float y, float z);

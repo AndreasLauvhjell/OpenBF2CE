@@ -102,6 +102,8 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
+					float whole = length(d.xyz);                     // less than 1 while a lamp fades out (ManyLightsFeed.cpp)
+					d.xyz /= max(whole, 1e-3);
 					amount *= saturate((dot(-dir, d.xyz) - d.w) * b.w);
 					if (obf2LampsBaked > 0.5 && d.w < -0.2)          // no light of a gun or a vehicle has such a wide cone
 					{
@@ -110,7 +112,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						float taken = saturate((1.5 * own - distSq * a.w) / (0.4 * own));
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
 						if (d.w > -0.255 && ahead > -0.32 && ahead < -0.14 && distSq < 0.9 && dot(normal, d.xyz) > 0.9) taken = 0.0;
-						obf2LampsTaken = max(obf2LampsTaken, taken);
+						obf2LampsTaken = max(obf2LampsTaken, taken * whole);
 					}
 				}
 				if (isFlash) flash += b.xyz * amount;

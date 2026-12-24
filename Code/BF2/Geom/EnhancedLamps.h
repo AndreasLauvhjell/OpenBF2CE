@@ -11,6 +11,11 @@ namespace dice { namespace hfe {
 namespace world { class LightSourceTemplate; }
 namespace geom {
 
+/// lampDirection is on and the zip has it.
+bool enhancedLampsWanted();
+/// A placed lamp whose light is in the light maps already.
+bool enhancedIsLamp(const world::LightSourceTemplate* kind);
+
 /// True for a placed lamp whose light is in the light maps already. Fills colour, reach, direction and cone of `light`, and changes `range` (metres).
 /// Without the switch only a mark is set: houses with a light map then leave the lamp out, as in the original game.
 bool enhancedLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light, float& range);

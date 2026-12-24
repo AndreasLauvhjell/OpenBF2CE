@@ -149,7 +149,11 @@ float enhancedObjectBounce() { return g_bounce.load(std::memory_order_relaxed); 
 
 bool enhancedObjectLight(const std::string& objectName, float offset[4], dx9rend::EngineTexture*& texture)
 {
-    if (!::bf2gfx11::active() || ::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0 || enhancedTierRealism() == 0 || !enhancedRaOverridesMounted()) return false;
+    if (!::bf2gfx11::active() || ::bf2gfx11::enhanced::get().objectLight.load(std::memory_order_relaxed) == 0 || enhancedTierRealism() == 0 || !enhancedRaOverridesMounted())
+    {
+        if (!g_objects.level.empty() && g_objects.level != enhancedLevelName()) { clearLevel(); g_objects.level.clear(); }      // the pages of the level before
+        return false;
+    }
     const std::string level = enhancedLevelName();
     if (level != g_objects.level)
     {

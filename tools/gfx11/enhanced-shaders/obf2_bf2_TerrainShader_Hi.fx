@@ -190,7 +190,7 @@ float4 obf2LowCells(float2 uv, float2 dx, float2 dy, float soft, float share, OB
 	float texels = max(min(length(dx), length(dy)) * 512.0, 1e-3);
 	float grow = texels < 1.0 ? exp2(soft * (OBF2_GROUND_SOFT * saturate((1.0 - texels) / 0.75) - log2(texels))) : 1.0;
 	float4 low = float4(0.0, 0.0, 0.0, 0.0);
-	[branch] if (share > 0.0) low = obf2CellRead(sampler4Wrap, uv, dx * grow, dy * grow, cells);
+	[branch] if (share > 0.0) low = obf2CellReadKept(sampler4Wrap, uv, dx * grow, dy * grow, cells);
 	return low;
 }
 // The far map at one place from its three sides, with the light on its rock (slope: x for the sun, y for the sky). share = weight of the x side, from above, z side.
@@ -230,7 +230,7 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 		tone += (OBF2_CloseTone(1.0) - 1.0) * share;
 	}
 	float3 c = float3(0.0, 0.0, 0.0);
-	[branch] if (share > 0.0) c = obf2CellRead(map, uv, dx, dy, cells).rgb;
+	[branch] if (share > 0.0) c = obf2CellReadKept(map, uv, dx, dy, cells).rgb;
 	return c;
 }
 #endif
@@ -1005,7 +1005,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 #if HIGHTERRAIN && OBF2_TIER >= 2020 && OBF2_SM5
 	float2 obf2Uv = indata.Tex3.xy, obf2Dx = ddx(indata.Tex3.xy), obf2Dy = ddy(indata.Tex3.xy), obf2Wet = float2(0.0, 0.0);
 	OBF2Cells obf2Cells = obf2TopCells(obf2Uv, obf2TopTiles(vNearTexTiling), OBF2GroundLook.x > 0.5 && obf2LayerMoved());      // switch groundTiling
-	[branch] if (OBF2GroundLook.x > 0.5 && obf2LayerMoved()) detailmap = obf2CellRead(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy, obf2Cells);
+	[branch] if (OBF2GroundLook.x > 0.5 && obf2LayerMoved()) detailmap = float4(obf2CellReadKept(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy, obf2Cells).rgb, obf2CellRead(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy, obf2Cells).a);
 	[branch] if (OBF2GroundLook.w > 0.0)
 	{
 		// Switch wetGround: puddles (alpha of the detail texture) and the mud round them
