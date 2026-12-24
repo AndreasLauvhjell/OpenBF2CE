@@ -408,6 +408,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #endif
 #else
 	scalar dirShadow = 1.0;
+#if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
+	dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // the game gives this soldier no shadow map, for example too far away: the pictures have the shadow
+#endif
 #endif
 
 #if _HASSHADOWOCCLUSION_
