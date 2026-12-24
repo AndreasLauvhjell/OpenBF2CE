@@ -26,9 +26,10 @@ struct CompileCounts { unsigned compiled, stored, waited, differences; };
 CompileCounts compileCounts();
 
 // Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log. Any thread; two threads
-// never compile the same shader at the same time.
+// never compile the same shader at the same time. `quick` leaves the optimiser of the compiler out when the store does not
+// have the shader yet (BF2_SHADER_QUICK).
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error);
+                bf2fx::Bytes& bytecode, std::string& error, bool quick = false);
 
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
