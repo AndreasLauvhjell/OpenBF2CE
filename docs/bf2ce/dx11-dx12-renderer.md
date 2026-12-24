@@ -18,19 +18,17 @@ Effects (`.fx`) are compiled for shader model 5 and cached on disk. With Direct3
 ## How to use
 Add `+dx11 1` or `+dx12 1` to the x64 client command line (or set `BF2_GFX_DX11=1` / `BF2_GFX_DX12=1`).
 
-**Speed set**: `+dx12 2` (or `+dx12 1` with `BF2_DX12_SPEED=1`) turns on the whole set of DX12 speed switches at once, drawing contexts included. Off by default. The switch works in the game (24.12.2026); the
-values below were measured with the same switches set one by one, because the last four of them (`BF2_DX_CTXSPLIT`, `BF2_DX_LISTSPLIT=3`, `BF2_DX_CTXFRAMELATE=9ffc`, `BF2_DX_CTXLISTS=1c1f`) joined the set after that build.
-One run of 45 s each, camera still, Ryzen 9 7900X and RX 7900 XTX, build of `b37ba280`, pictures looked at and right. Frames per second, mean / lowest 1 %:
+**Speed set**: `+dx12 2` (or `+dx12 1` with `BF2_DX12_SPEED=1`) turns on the whole set of DX12 speed switches at once, drawing contexts included. Off by default. The switch works in the game (24.12.2026).
+One run of 45 s each, camera still, Ryzen 9 7900X and RX 7900 XTX, pictures looked at and right. Frames per second, mean / lowest 1 %:
 
-| Map and spot | Direct3D 9 | Direct3D 12, speed set |
-| --- | --- | --- |
-| Karkand, hotel tower, 2560x1440 | 1293 / 940 | 1288 / 912 |
-| Karkand, hotel tower, 1280x720 | 1291 / 987 | 1331 / 1039 |
-| Dragon Valley, hills, 2560x1440 | 1432 / 654 (earlier build) | 1567 / 857 |
-| Mashtuur City, street, 2560x1440 | 1310 / 646 (earlier build) | 1319 / 771 |
-| Fushe Pass, village, 2560x1440 | 1495 / 1100 | 1358 / 788 |
+| Map and spot | Build | Direct3D 9 | Direct3D 12, speed set |
+| --- | --- | --- | --- |
+| Karkand, hotel tower, 2560x1440 | `bf7bbba2`, with `BF2_DX12_SENDFEW=1` | 1303 / 916 | 1738 / 1272 |
+| Fushe Pass, village, 2560x1440 | `bf7bbba2`, with `BF2_DX12_SENDFEW=2` | 1469 / 1009 | 2315 / 1203 |
+| Dragon Valley, hills, 2560x1440 | `b37ba280`, older set | 1432 / 654 (earlier build) | 1567 / 857 |
+| Mashtuur City, street, 2560x1440 | `b37ba280`, older set | 1310 / 646 (earlier build) | 1319 / 771 |
 
-One run varies by 5 to 8 %. Fushe Pass is slower than Direct3D 9. The processor is the limit in all of them, not the graphics card. A switch that you set yourself keeps your value. With fewer than 8 processor cores the
+`BF2_DX12_SENDFEW=2` joined the set after `bf7bbba2`; Karkand is not measured with 2 yet. One run varies by 5 to 8 %. The processor is the limit in all of them, not the graphics card. A switch that you set yourself keeps your value. With fewer than 8 processor cores the
 parts that need more threads stay off. List of the set: `Code/BF2/Game/Main/Dx12SpeedSet.h`.
 
 Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device can be created, the client falls back to Direct3D 11 and writes a line to its log.
@@ -124,7 +122,7 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 | `BF2_DX_CTXEFFECTSIDE` | 1 | off (on with CTXTERRPAR) | drawing contexts | not built yet | Technique and pass state of an effect that a context worker uses live in that worker's own table, not in the shared fields (lets two workers play lists on one effect). |
 | `BF2_DX12_EXECMERGE` | 1 | off | CTXRECORD | not built yet | The submit thread sends ready recorded lists (up to 8) with one ExecuteCommandLists and one Signal. |
 | `BF2_DX12_EXECLAZY` | 1, or most draws per list | off | CHUNK | built and run only in a small test program, not in the game | The pieces of a frame that already wait go to the graphics card in one ExecuteCommandLists. Before, every piece had an ExecuteCommandLists and a Signal of its own. The list is still sent at once when nothing waits, at 200 draws (or the number given) and at the present. |
-| `BF2_DX12_SENDFEW` | 1, or most groups per frame (1 = 3) | off | EXECLAZY, QUEUETHREAD | same picture in the test program, not run in the game | The native lists of a frame are collected and go to the graphics card with the present, or earlier when the card has nothing left to do. Before, a frame had about 13 ExecuteCommandLists and 14 signals, and the card does nothing between two of them. |
+| `BF2_DX12_SENDFEW` | 1, or most groups per frame (1 = 3) | off | EXECLAZY, QUEUETHREAD | run in the game 24.12, same picture, 1440p, mean FPS: Fushe 1306 without, 2114 with 1, 2315 with 2 (Direct3D 9 1469); Karkand 1552 without, 1738 with 1 (Direct3D 9 1303) | The native lists of a frame are collected and go to the graphics card with the present, or earlier when the card has nothing left to do. Before, a frame had about 13 ExecuteCommandLists and 14 signals, and the card does nothing between two of them. |
 | `BF2_DX12_QUEUETHREAD` | 1, or microseconds of looking for work before sleeping (1 = 50) | off | - | not built yet | ExecuteCommandLists, Signal and Present run on a thread of their own, in order. The submit thread records the next frame while Present runs. The index of the next back buffer is counted and compared with the real one after every present; the first 64 presents of a swap chain, and 64 after a difference, are waited for. |
 | `BF2_DX12_VIEWKEEP` | 1 | off | FASTBIND | built and run only in a small test program, not in the game | The texture tables stay in one heap from frame to frame, so a draw with textures that were drawn before copies nothing. Before, every frame copied the descriptors of every draw again. Replaces VIEWCACHE when both are on. |
 | `BF2_DX12_COMPUTE` | 1, 2 | off | D3D12 | not built yet | RHI compute: Storage (raw) buffers, cs_5_0 pipelines, dispatch with 16 root constants + 4 root SRV + 4 root UAV, indirect indexed draw. D3D11 refuses (says so once). 2 = start-up self check (two chained dispatches read back; `[COMPUTE check]` must show 0 differences). Used by the later GPU-driven switches. |

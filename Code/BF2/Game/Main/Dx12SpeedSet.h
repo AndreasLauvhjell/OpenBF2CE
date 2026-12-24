@@ -31,7 +31,7 @@ inline void applyDx12SpeedSet()
         { "BF2_DX_DRAWRUN", "1" }, { "BF2_DX_CBDIRECT", "1" }, { "BF2_DX_HANDOFF", "300" }, { "BF2_DX_FRAMEFENCE", "1" }, { "BF2_DX_PACEMS", "4" }, { "BF2_DX_LOCKPLACE", "1" },
         // the backend
         { "BF2_DX12_EXECUTE", "1" }, { "BF2_DX12_BARRIERBATCH", "1" }, { "BF2_DX12_VIEWCACHE", "1" }, { "BF2_DX12_FASTBIND", "1" }, { "BF2_DX12_VIEWKEEP", "1" }, { "BF2_DX12_EXECLAZY", "1" },
-        { "BF2_DX12_FRAMESLOTS", "4" }, { "BF2_DX12_PASSKEEP", "1" }, { "BF2_DX12_QUEUETHREAD", "1" },
+        { "BF2_DX12_FRAMESLOTS", "4" }, { "BF2_DX12_PASSKEEP", "1" }, { "BF2_DX12_QUEUETHREAD", "1" }, { "BF2_DX12_SENDFEW", "2" },
         { "BF2_MT_POOLFAST", "1" },
     };
     // Lists that other threads record: only where there are cores for them.
