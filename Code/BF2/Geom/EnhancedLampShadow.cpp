@@ -8,6 +8,7 @@
 #include "../../RendDX9Abi/Frontier.h"             // logf
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
+#include "../RendDX9/DrawListContexts.h"             // playListsJoin
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
@@ -677,6 +678,7 @@ void enhancedLampShadowDraw()
         if (!g_wanted) { g_pictures.drop = g_pictures.blocks != 0; return; }
     }
     if (mine.empty() && lit.empty() && g_live.sides.empty()) return;
+    dx9rend::playListsJoin();                                                  // openbf2.mt.drawContexts: the shadow list uses the same effects on a worker
     dx9rend::Effect* const effect = lampEffect();
     if (!effect || (mine.empty() ? !g_pictures.blocks || g_pictures.drop : !makeTextures(mine.back().blocks, mine.back().side)))
     {

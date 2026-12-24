@@ -16,6 +16,7 @@
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
+#include "../RendDX9/DrawListContexts.h"             // playListsJoin
 #include "../RendDX9/EnhancedTiming.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
@@ -454,6 +455,7 @@ void enhancedSunMapDraw()
         return;
     }
     if (mine.empty()) return;
+    dx9rend::playListsJoin();                                                  // openbf2.mt.drawContexts: the shadow list uses the same effects on a worker
     dx9rend::Effect* const effect = sunMapEffect();
     if (!effect || !makeTextures(mine.back().size))
     {
