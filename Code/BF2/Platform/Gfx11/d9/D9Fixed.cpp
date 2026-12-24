@@ -24,6 +24,14 @@ void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::
     g_compiled[code] = std::move(source);
 }
 
+void compiledMemory(size_t& count, size_t& bytes)
+{
+    std::lock_guard<std::mutex> lock(g_compiledMutex);
+    count = g_compiled.size();
+    bytes = 0;
+    for (const auto& c : g_compiled) bytes += c.first.capacity();
+}
+
 bool findCompiled(const DWORD* function, bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource>& source)
 {
     // a DXBC container carries its size in the seventh word

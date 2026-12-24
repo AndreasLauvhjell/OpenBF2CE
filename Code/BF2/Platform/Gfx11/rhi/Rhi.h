@@ -354,6 +354,8 @@ public:
     virtual bool present(uint32_t interval) = 0;
 
     virtual const std::string& adapterName() const = 0;
+    // BF2_DX_MEMLOG: one line about the memory of the backend (graphics memory in use and allowed, upload memory kept). Any thread.
+    virtual std::string memoryText() { return std::string(); }
     virtual std::string lastError() const = 0;
     // Messages of the debug layer since the last call (errors and warnings only).
     virtual std::vector<std::string> debugMessages() = 0;

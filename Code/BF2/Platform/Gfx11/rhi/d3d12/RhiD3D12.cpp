@@ -323,6 +323,7 @@ struct Frame {
     uint64_t fence = 0;
     std::vector<Upload> pages;
     size_t page = 0;
+    uint32_t roomy = 0;        // reclaims in a row that found most pages unused (D3D12Device::reclaim)
     uint32_t pageUsed = 0;
     std::vector<Upload> large; // allocations bigger than a page
     uint64_t uploaded = 0;
@@ -395,6 +396,9 @@ public:
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
+    std::string memoryText() override;
+    std::atomic<uint32_t> pagesKept_{ 0 };   // BF2_DX_MEMLOG: upload pages of all frame slots
+    ComPtr<IDXGIAdapter3> adapter3_;         // BF2_DX_MEMLOG
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
 
@@ -712,6 +716,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         return false;
     }
     DXGI_ADAPTER_DESC info = {};
+    if (adapter) adapter.As(&adapter3_);
     if (adapter && SUCCEEDED(adapter->GetDesc(&info)))
         for (const wchar_t* c = info.Description; *c; ++c) adapter_ += *c < 128 ? static_cast<char>(*c) : '?';
     if (desc.debugLayer && SUCCEEDED(device_.As(&messages_))) {
@@ -922,7 +927,7 @@ Allocation D3D12Device::allocate(uint32_t size, uint32_t alignment)
         if (f.pages.empty() || offset + size > UploadPageSize) {
             if (!f.pages.empty()) ++f.page;
             offset = 0;
-            if (f.page >= f.pages.size()) f.pages.push_back(uploadBuffer(UploadPageSize));
+            if (f.page >= f.pages.size()) { f.pages.push_back(uploadBuffer(UploadPageSize)); pagesKept_.fetch_add(1, std::memory_order_relaxed); }
         }
         f.pageUsed = offset + size;
         from = &f.pages[f.page];
@@ -1029,10 +1034,35 @@ void D3D12Device::waitIdle()
     wait(signalled_);
 }
 
+std::string D3D12Device::memoryText()
+{
+    char text[256];
+    DXGI_QUERY_VIDEO_MEMORY_INFO local = {}, shared = {};
+    if (adapter3_) {
+        adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local);
+        adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &shared);
+    }
+    std::snprintf(text, sizeof text, "graphics memory %llu of %llu MB, shared %llu MB, upload pages %u MB", static_cast<unsigned long long>(local.CurrentUsage >> 20),
+                  static_cast<unsigned long long>(local.Budget >> 20), static_cast<unsigned long long>(shared.CurrentUsage >> 20), (pagesKept_.load() * (UploadPageSize >> 10)) >> 10);
+    return text;
+}
+
 // The GPU is done with everything the frame used.
 void D3D12Device::reclaim(Frame& f)
 {
     check(f.allocator->Reset(), "allocator Reset");
+    // A level load fills hundreds of MB of pages in one slot, a frame needs a few. They were kept as long as the device lived. After 60 quiet frames all but twice the need go (at least 64 MB stay).
+    {
+        const size_t used = f.pages.empty() ? 0 : f.page + 1, keep = std::max<size_t>(used * 2, (64u << 20) / UploadPageSize);
+        if (f.pages.size() > keep) {
+            if (++f.roomy >= 60) {
+                for (size_t i = keep; i < f.pages.size(); ++i) graveyard_->bury(f.pages[i].resource.Get());
+                pagesKept_.fetch_sub(static_cast<uint32_t>(f.pages.size() - keep), std::memory_order_relaxed);
+                f.pages.resize(keep);
+                f.roomy = 0;
+            }
+        } else f.roomy = 0;
+    }
     f.page = 0;
     f.pageUsed = 0;
     for (const Upload& u : f.large) graveyard_->bury(u.resource.Get());   // BF2_DX12_KEEPALIVE: not a plain release

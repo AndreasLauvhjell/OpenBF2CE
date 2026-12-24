@@ -236,8 +236,10 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
     auto source = std::make_shared<PixelSource>();
     source->job = job;
     if (job.asmText.empty()) {
-        if (!text_ || *text_ != shaderText) text_ = std::make_shared<std::string>(shaderText);
+        if (!text_ || *text_ != shaderText) { text_ = std::make_shared<std::string>(shaderText); declarations_.reset(); }
+        if (!declarations_) declarations_ = std::make_shared<TextDeclarations>();
         source->text = text_;
+        source->declarations = declarations_;
     }
     pixels_[bytecode] = source;
     return true;
@@ -280,17 +282,22 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
     }
     std::shared_ptr<const bf2fx::src::Effect> parsed;
     {
-        std::lock_guard<std::mutex> lock(source.parseLock);
-        if (!source.parsed) {
+        std::lock_guard<std::mutex> lock(source.declarations->lock);
+        if (!source.declarations->effect) {
             const auto effect = std::make_shared<bf2fx::src::Effect>();
             bf2fx::src::Error parseError;
             if (!bf2fx::src::parse(*source.text, *effect, parseError)) {
                 error = "link: " + parseError.message;
                 return false;
             }
-            source.parsed = effect;
+            // linkWrapper and colorOutput read functions and structures only
+            decltype(effect->globals)().swap(effect->globals);
+            decltype(effect->techniques)().swap(effect->techniques);
+            decltype(effect->effectOnly)().swap(effect->effectOnly);
+            decltype(effect->reservations)().swap(effect->reservations);
+            source.declarations->effect = effect;
         }
-        parsed = source.parsed;
+        parsed = source.declarations->effect;
     }
     std::string wrapper;
     if (!linkWrapper(*parsed, job, varyings, wrapper, error)) return false;

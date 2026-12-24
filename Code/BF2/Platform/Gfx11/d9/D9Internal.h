@@ -299,6 +299,7 @@ class Device;
 struct Level {
     uint32_t width = 0, height = 0, depth = 1, pitch = 0, slice = 0;
     std::vector<uint8_t> memory; // the D3D9 format; allocated at the first lock
+    bool dropped = false;        // BF2_DX_DROPCOPY: the memory was given back, the contents are in the texture only
 };
 
 // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the open generation of the contexts that last bound this resource (written by a context thread, read by the owner).
@@ -333,7 +334,12 @@ struct Image {
     bool mipLogged = false;
 
     Level& at(uint32_t face, uint32_t level) { return data[face * levels + level]; }
+    // BF2_DX_DROPCOPY (Device::dropCopies): the presented frame of the last lock, and whether a lock came after the memory was given back (then the copy stays).
+    uint64_t touched = 0;
+    bool keepCopy = false;
+
     void memoryFor(uint32_t sub);
+    void contents(uint32_t sub);                 // memoryFor, and a dropped level is read back from the texture first
     HRESULT lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags);
     HRESULT unlock(uint32_t face, uint32_t level);
     void upload(uint32_t sub, const RECT* rect); // lock memory -> texture
