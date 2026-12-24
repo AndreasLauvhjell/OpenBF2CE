@@ -10,6 +10,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../Platform/X87Compat.h" // [CHOSEN, not recovered] Retain the native x87 arithmetic policy.
+#include "EnhancedTangentFix.h"
 #include "../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
 
 #include "../../RendDX9Abi/ThunkAbi.h"
@@ -1507,13 +1508,14 @@ void StaticMeshTemplate::buildVertexBuffers()
                 }
 
                 const char* const tangentSource = source + sourceUv;
+                float tangentFixed[3], tangentFixed2[3];   // [CHOSEN, not recovered] DX11/DX12 only: a (0,0,0) tangent stands on the normal
                 *reinterpret_cast<unsigned int*>(tangentCursor) =
-                    packNormal(reinterpret_cast<const float*>(tangentSource));
+                    packNormal(geom::enhancedFixedTangent(reinterpret_cast<const float*>(tangentSource), reinterpret_cast<const float*>(source + 12), tangentFixed));
                 tangentCursor += 4;
                 if (tangentCount > 1)
                 {
                     *reinterpret_cast<unsigned int*>(tangentCursor) =
-                        packNormal(reinterpret_cast<const float*>(tangentSource + 12));
+                        packNormal(geom::enhancedFixedTangent(reinterpret_cast<const float*>(tangentSource + 12), reinterpret_cast<const float*>(source + 12), tangentFixed2));
                     tangentCursor += 4;
                 }
                 uvCursor += 4;

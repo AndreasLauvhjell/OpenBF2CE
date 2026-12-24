@@ -19,6 +19,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "EnhancedSurface.h"
+#include "EnhancedTangentFix.h"
 #include "EnhancedHeightMaps.h"              // enhancedBindHeightMap
 #include "EnhancedShaderRedirect.h"          // enhancedTierYear
 #include "../RendDX9/Texture.h"
@@ -518,7 +519,8 @@ void BundledMeshTemplate::buildVertexBuffers()
                 *reinterpret_cast<unsigned int*>(target)=*reinterpret_cast<const unsigned int*>(source+24); target+=2;
                 *target++=static_cast<unsigned short>(static_cast<__int64>(u0)); *target++=static_cast<unsigned short>(static_cast<__int64>(v0));
                 if(hasUv1) { *target++=static_cast<unsigned short>(static_cast<__int64>(u1)); *target++=static_cast<unsigned short>(static_cast<__int64>(v1)); }
-                const float* tangent=reinterpret_cast<const float*>(source+tangentOffset);
+                float tangentFixed[3];
+                const float* tangent=geom::enhancedFixedTangent(reinterpret_cast<const float*>(source+tangentOffset),f+3,tangentFixed);   // [CHOSEN, not recovered] DX11/DX12 only
                 if(m_byte192)
                 {
                     for(unsigned int c=0;c<3;++c) *target++=static_cast<unsigned short>(static_cast<__int64>(static_cast<double>(tangent[c])*32767.0));
