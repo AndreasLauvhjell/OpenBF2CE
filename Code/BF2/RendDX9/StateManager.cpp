@@ -1819,6 +1819,40 @@ void* stateManagerContextCreate(void* contextDevice)
     return c;
 }
 
+// Draw thread, when it hands a list to a context: the render states as the list would find them on this thread (three values each: what a pop restores to, what the next draw uses, what the device has). The defaults are not
+// enough: the fog colour, for example, is set once per frame outside every list, and its default is green (found 2026-12-24: far hills green with contexts).
+void stateManagerSnapshotRenderStates(std::vector<uint32_t>& out)
+{
+    const RenderStateBlock& rs = static_cast<const StateManager*>(g_stateManager)->renderStates;
+    const unsigned int count = sizeof(rs.cells) / sizeof(rs.cells[0]);
+    out.resize(3u * count);
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        const StateCell& cell = rs.cells[i];
+        out[3u * i] = static_cast<uint32_t>(cell.f1Base);
+        out[3u * i + 1u] = static_cast<uint32_t>((cell.flags & 2u) ? cell.f2Wanted : cell.f0Device);
+        out[3u * i + 2u] = static_cast<uint32_t>(cell.f0Device);
+    }
+}
+
+// Worker thread, after stateManagerContextBegin: the context goes on from that snapshot.
+void stateManagerContextStates(void* handle, const std::vector<uint32_t>& states)
+{
+    RenderStateBlock& rs = static_cast<ContextManager*>(handle)->manager->renderStates;
+    const unsigned int count = sizeof(rs.cells) / sizeof(rs.cells[0]);
+    if (states.size() != 3u * count)
+        return;
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        StateCell& cell = rs.cells[i];
+        if (!(cell.flags & 4u))                     // not one of the defaults that were just issued: the context's device started as a copy of the owner's
+            cell.f0Device = states[3u * i + 2u];
+        if (cell.f1Base != states[3u * i])
+            blockSeedBase(&rs, i, states[3u * i]);
+        blockSet(&rs, i, states[3u * i + 1u]);      // nothing when the default is right already
+    }
+}
+
 // Worker thread: from here on sm() and the constant files of this thread are the context's. Re-seeds the defaults (issued to the context's device).
 void shaderManagerContextReset();   // ShaderManager.cpp
 void stateManagerContextBegin(void* handle)

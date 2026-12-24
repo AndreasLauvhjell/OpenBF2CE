@@ -27,6 +27,8 @@ void effectContextStateLeave();
 extern void* g_stateManager;   // StateManager.cpp: the engine's shared StateManager
 void* stateManagerContextCreate(void* contextDevice);      // StateManager.cpp
 void  stateManagerContextBegin(void* handle);
+void  stateManagerSnapshotRenderStates(std::vector<uint32_t>& out);
+void  stateManagerContextStates(void* handle, const std::vector<uint32_t>& states);
 void  stateManagerContextEnd(void* handle);
 void* stateManagerContextInterface(void* handle);
 
@@ -48,6 +50,7 @@ struct Worker
     void*                   manager = 0;    // the context's StateManager handle (made on the worker, once)
     std::thread             thread;
     unsigned                slot = 0;
+    std::vector<uint32_t>   states;         // the render states of the draw thread at the call (written while the worker is idle)
     std::vector<double>     constants;      // world lists: the shader constants of the draw thread at the call
     // [TEMP] per-list counters (BF2_DX_CTXLOG=1): lists, draw packets and record time on the worker; printed every 300 lists
     unsigned long long      lists = 0, draws = 0, ticks = 0;
@@ -151,6 +154,7 @@ void run(Worker* w)
         if (w->manager)
         {
             stateManagerContextBegin(w->manager);
+            stateManagerContextStates(w->manager, w->states);
             ::bf2gfx11::contextBind(context, stateManagerContextInterface(w->manager), g_stateManager);
             try {   // [CHOSEN, not recovered] Q8: an exception in a list must not leave the reserved place in the owner's queue empty (the submit thread would wait for it for ever)
                 struct EffectSide { EffectSide() { effectContextStateEnter(); } ~EffectSide() { effectContextStateLeave(); } } effectSide;   // [CHOSEN, not recovered] per-thread technique and pass state of the effect wrappers
@@ -269,6 +273,7 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
         std::lock_guard<std::mutex> lock(w.mutex);
         w.context = context;
         w.state = drawThreadStateCapture();
+        stateManagerSnapshotRenderStates(w.states);
         if (world) w.constants = RaConstantsImage::snapshot(); else w.constants.clear();
         w.list = &list;
         w.busy = true;
