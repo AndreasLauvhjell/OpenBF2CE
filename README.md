@@ -54,7 +54,7 @@ Work in progress. State on 2026-12-23:
 - `heatHazeBarrel`, `heatHazeExhaust`, `barrelGlow`, `sightBlur`: hot air over barrels and behind engines, a dull red glow of a barrel that is too hot, and a sharp front sight while you aim (not tested yet).
 - `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).
 - `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not tested yet).
-- `fireSize`: the light of a fire or an explosion has the size of the flame, 1 is the default (not built, not tested yet).
+- `fireSize`: the light of a fire or an explosion has the size of the flame, 1 is the default (not tested yet).
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `farRelief`: slopes and mountains far away show gullies in light and shade, also the hills round the level.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
