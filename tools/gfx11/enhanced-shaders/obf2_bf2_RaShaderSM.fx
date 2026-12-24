@@ -12,11 +12,13 @@ int OBF2_Active_bf2_RaShaderSM = OBF2_TIER;   // proof marker, read by the rende
 #if OBF2_TIER >= 2020 && OBF2_SM5
 // GGX (Trowbridge-Reitz) lobe with the same peak (1.0 at nh = 1) as a Blinn-Phong lobe of exponent `power`: alpha^2 = 2 / (power + 2). Only the tail
 // changes (longer, softer). [CHOSEN]
-scalar obf2Ggx(scalar nh, scalar power)
+// more = what a pixel adds to alpha^2 (switch specularAA): wider, and weaker by as much
+#include "shaders/OpenBF2_SpecularAA.hlsli"
+scalar obf2Ggx(scalar nh, scalar power, scalar more)
 {
-	scalar a2 = 2.0 / (power + 2.0);
+	scalar old = 2.0 / (power + 2.0), a2 = min(old + more, 1.0);
 	scalar d = nh * nh * (a2 - 1.0) + 1.0;
-	return a2 * a2 / (d * d);
+	return old * a2 / (d * d);
 }
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
@@ -386,7 +388,8 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 
 	scalar dot3Light = saturate(dot(lightVec, normal));
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	scalar specular = obf2Ggx(saturate(dot(normalize(input.HalfVecAndOccShadow.xyz), normal)), SpecularPower);
+	vec3 obf2Half = normalize(input.HalfVecAndOccShadow.xyz);
+	scalar specular = obf2Ggx(saturate(dot(obf2Half, normal)), SpecularPower, OBF2_SpecTurn(normalize(normal.xyz) - obf2Half) * OBF2_SpecAA());
 #else
 	scalar specular = pow(saturate(dot(normalize(input.HalfVecAndOccShadow.xyz), normal)), SpecularPower);
 #endif

@@ -515,6 +515,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
         v.surface[1] = ::bf2gfx11::enhanced::get().surfaceRoughness.load(std::memory_order_relaxed);
         v.surface[2] = ::bf2gfx11::enhanced::get().surfaceMetal.load(std::memory_order_relaxed);      // for tests; the values of each material come from its own block (EnhancedSurface.h)
     }
+    v.surface[0] += 0.25f * ::bf2gfx11::enhanced::get().specularAA.load(std::memory_order_relaxed);   // OpenBF2_SpecularAA.hlsli: a quarter of its strength, so the shaders still compare x with 0.5 for `surface`
     v.surface[3] = ::bf2gfx11::enhanced::get().realGloss.load(std::memory_order_relaxed);             // OpenBF2_RealGloss.hlsli, also without `surface`: then the roughness comes from the gloss
 }
 

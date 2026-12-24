@@ -708,6 +708,7 @@ getSpecularPixelLighting(VS_OUT indata, vec3 lightmap, vec3 compNormals, vec3 no
 	// GGX (Trowbridge-Reitz) lobe in place of the pow(nh, 32) lobe, normalised to 1.0 at nh = 1 so the peak equals the retail peak and only the tail
 	// changes (longer, softer). alpha^2 = 0.0576 (alpha 0.24) corresponds to the retail exponent of about 32. [CHOSEN] Uses the halfVec above.
 	// With known roughness (OpenBF2_Surface.hlsli) the shape follows it.
+	OBF2_SurfaceCalm(obf2Surf, OBF2_SpecTurn(normalize(compNormals) - halfVec));      // switch specularAA
 	specular = OBF2_SurfaceLobe(saturate(dot(compNormals.xyz, halfVec)), 0.0576, obf2Surf);
 #endif
 #if OBF2_TIER >= 2010

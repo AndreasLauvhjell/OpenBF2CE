@@ -56,7 +56,7 @@ void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, flo
 	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && older > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
-		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SHINE_ROUGH;
+		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA());
 		float open = obf2BakedOpenWall(blue);
 		obf2ShineOn = shown;
 		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open, clip, n) * (1.0 - 0.6 * surf.metal) * older;       // metal is strong from the front already, and that is in its texture
@@ -82,7 +82,7 @@ void OBF2_ThingShine(float4 clip, float3 normal, float3 toSun, float3 toHalf, fl
 	{
 		float3 ray = obf2ShineRay(clip), toEye = 2.0 * dot(toSun, toHalf) * toHalf - toSun;
 		float facing = saturate(dot(normal, toEye));
-		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss));      // tyres and canvas have hardly any gloss
+		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss)), surf.turn * OBF2_SpecAA());      // tyres and canvas have hardly any gloss
 		obf2ShineOn = shown;
 		obf2Shine = obf2SkyShine(ray.y + 2.0 * facing * ny, ny, facing, rough, open, clip, obf2ThingNormal(normal, toSun, toEye, ray, side)) * (1.0 - 0.6 * surf.metal) * older;
 	}

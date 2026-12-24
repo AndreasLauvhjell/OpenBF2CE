@@ -487,6 +487,17 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	OBF2Surface obf2Surf = OBF2_ReadSurface(input.TexDiffuse, normal);          // roughness and metal, all 0 = the highlight as before
+	{	// Switch specularAA. Before the gloss picture, which moves the roughness only
+		scalar obf2Calm = OBF2_SpecTurn(normalize(normal) - normalize(halfVec));
+	#if _HASNORMALMAP_
+		#if OBF2_THINGRELIEF
+			obf2Calm = max(obf2Calm, OBF2_SpecBumps(NormalMapSampler, input.TexDiffuse.xy, obf2RawDx, obf2RawDy, OBF2SurfaceRow.w));
+		#else
+			obf2Calm = max(obf2Calm, OBF2_SpecBumps(NormalMapSampler, input.TexDiffuse.xy, ddx(input.TexDiffuse.xy), ddy(input.TexDiffuse.xy), OBF2SurfaceRow.w));
+		#endif
+	#endif
+		OBF2_SurfaceCalm(obf2Surf, obf2Calm);
+	}
 	#if OBF2_REALISM && !_POINTLIGHT_
 		// Switch realGloss: the gloss picture moves the roughness. Its smallest mip level holds its mean.
 		#if _HASCOLORMAPGLOSS_

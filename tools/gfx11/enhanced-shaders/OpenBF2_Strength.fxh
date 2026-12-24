@@ -92,6 +92,8 @@
 #define OBF2_PARALLAX_SKY        2.5                                               // 2026 realistic: how narrow the joints are (height of the relief / width of a joint). Higher = darker joints
 #define OBF2_SURFACE_SMOOTHEST   0.22                                              // no surface is smoother: 0.22 is a highlight 5 degrees wide. The sun is 0.5 degrees wide, but such a small spot would flicker
 #define OBF2_SURFACE_PEAK        OBF2_PICK(  1.00,  1.00,  1.00,  3.0,   5.0   )   // a smooth surface gets a peak this much brighter at most. The light in all stays, or gets less
+#define OBF2_SPECAA_MOST         0.18                                              // switch specularAA: most that a pixel adds to the roughness to the power of 4. A mirror gets the roughness 0.65 at most
+#define OBF2_SPECAA_NOISE        0.04                                              // ... so much shorter than 1 a normal is by the compression of its texture alone
 #define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.55,  0.80,  1.30  )   // sunlight through the leaves, seen towards the sun
 #define OBF2_LEAF_SUN_FAR        0.35                                              // part of it that is left from 100 m on (full up to 30 m); distant trees use the same curve
 #define OBF2_LEAF_SUN_KNEE       0.45                                              // brightest channel of a leaf up to here: as it comes. Above it the leaf bends softly ...

@@ -8,14 +8,14 @@
 // Safe without data: roughness 0 = "not known" keeps the shape of the old highlight, and metal 0 keeps its colour. Then a pixel is as without the switch, except that bumps smaller than a pixel make the highlight wider and weaker (NOT RUN YET).
 //
 // Constants and texture (one set per material; who sets them: note 21):
-//   OBF2SurfaceParams : per view.     x = 1 when the switch is on, y = roughness 0.05..1 (0 = not known), z = metal 0..1: values from the console, for tests. They win over the table
+//   OBF2SurfaceParams : per view.     x = 1 when the switch is on (plus a quarter of specularAA, OpenBF2_SpecularAA.hlsli), y = roughness 0.05..1 (0 = not known), z = metal 0..1: values from the console, for tests. They win over the table
 //                       w = strength of realGloss (OpenBF2_RealGloss.hlsli, vehicles, weapons and houses in "2026 realistic"), also when x is 0
 //   OBF2SurfaceRow    : per material. x = roughness, y = metal (Geom/EnhancedSurface.cpp), z = 1 when the map below belongs to this material, w = size of the texture (OpenBF2_CloseDetail.hlsli); vehicles: below 0 = red of the normal map is turned round
 //   OBF2SurfaceMap    : red = roughness, green = metal, blue = 1 when the gloss picture is in the roughness already (OBF2_GlossRough), same coordinates as the detail texture (houses) or the colour texture (vehicles). Never read without the flag
 #ifndef OBF2_SURFACE_HLSLI
 #define OBF2_SURFACE_HLSLI
 
-float4 OBF2SurfaceParams;
+#include "shaders/OpenBF2_SpecularAA.hlsli"      // OBF2SurfaceParams
 float4 OBF2SurfaceRow;
 texture OBF2SurfaceMap;
 sampler OBF2SurfaceMapSampler = sampler_state { Texture = (OBF2SurfaceMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
@@ -33,7 +33,7 @@ OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
 #if OBF2_REALISM
 	s.mixed = 0.0;
 #endif
-	if (OBF2SurfaceParams.x < 0.5) return s;
+	if (OBF2SurfaceParams.x <= 0.0) return s;
 	bool byHand = OBF2SurfaceParams.y > 0.0 || OBF2SurfaceParams.z > 0.0;
 #if OBF2_REALISM
 	float3 rm = float3(byHand ? OBF2SurfaceParams.yz : OBF2SurfaceRow.xy, 0.0);
@@ -42,6 +42,7 @@ OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
 #endif
 	float2 dx = ddx(uv), dy = ddy(uv);
 	float3 nx = ddx(n), ny = ddy(n);
+	if (OBF2SurfaceParams.x < 0.5) return s;               // only specularAA is on
 #if OBF2_REALISM
 	[branch] if (!byHand && OBF2SurfaceRow.z > 0.5) rm = tex2Dgrad(OBF2SurfaceMapSampler, uv, dx, dy).rgb;
 #else
@@ -57,6 +58,14 @@ OBF2Surface OBF2_ReadSurface(float2 uv, float3 n)
 	float r = clamp(rm.x, OBF2_SURFACE_SMOOTHEST, 1.0);
 	s.a2 = min(r * r * r * r + s.turn, 1.0);
 	return s;
+}
+
+// Switch specularAA, after OBF2_ReadSurface. more = the larger one of OBF2_SpecTurn and OBF2_SpecBumps
+void OBF2_SurfaceCalm(inout OBF2Surface s, float more)
+{
+	float turn = max(s.turn, more * OBF2_SpecAA());
+	if (s.a2 > 0.0) s.a2 = min(s.a2 - s.turn + turn, 1.0);
+	s.turn = turn;
 }
 
 // The highlight, 1 at the peak of the old shape. nh = normal . half vector, oldA2 = a2 of the shape that the shader had before.

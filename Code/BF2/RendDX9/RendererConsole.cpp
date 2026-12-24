@@ -1365,10 +1365,12 @@ void setGfx_lampFog(bool v) { ::bf2gfx11::enhanced::get().lampFog.store(v ? 1 : 
 float getGfx_flameLight() { return ::bf2gfx11::enhanced::get().flameLight.load(); }
 float getGfx_realFlash() { return ::bf2gfx11::enhanced::get().realFlash.load(); }
 float getGfx_realGloss() { return ::bf2gfx11::enhanced::get().realGloss.load(); }
+float getGfx_specularAA() { return ::bf2gfx11::enhanced::get().specularAA.load(); }
 float getGfx_lampGlow() { return ::bf2gfx11::enhanced::get().lampGlow.load(); }
 void setGfx_flameLight(float v) { ::bf2gfx11::enhanced::get().flameLight.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
 void setGfx_realFlash(float v) { ::bf2gfx11::enhanced::get().realFlash.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
 void setGfx_realGloss(float v) { ::bf2gfx11::enhanced::get().realGloss.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+void setGfx_specularAA(float v) { ::bf2gfx11::enhanced::get().specularAA.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 void setGfx_lampGlow(float v) { ::bf2gfx11::enhanced::get().lampGlow.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::get().lampDirection.load() != 0; }
 void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::get().lampDirection.store(v ? 1 : 0); }
@@ -1554,6 +1556,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampFog", bool, true, getGfx_lampFog
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.flameLight", float, true, getGfx_flameLight(), setGfx_flameLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realFlash", float, true, getGfx_realFlash(), setGfx_realFlash, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realGloss", float, true, getGfx_realGloss(), setGfx_realGloss, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.specularAA", float, true, getGfx_specularAA(), setGfx_specularAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampGlow", float, true, getGfx_lampGlow(), setGfx_lampGlow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampDirection", bool, true, getGfx_lampDirection(), setGfx_lampDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)

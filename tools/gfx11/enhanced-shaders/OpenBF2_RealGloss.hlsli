@@ -116,7 +116,7 @@ void OBF2_ThingGloss(float4 clip, float3 normal, float3 toSun, float3 toHalf, fl
 	{
 		float3 ray = obf2ShineRay(clip), toEye = 2.0 * dot(toSun, toHalf) * toHalf - toSun;
 		float facing = clamp(dot(normal, toEye), 0.03, 1.0);
-		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss));      // as OBF2_ThingShine
+		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss)), surf.turn * OBF2_SpecAA());      // as OBF2_ThingShine
 		float metal = surf.metal;
 
 	#if !_HASNORMALMAP_
@@ -154,7 +154,7 @@ void OBF2_WallGloss(float4 clip, float bumped, float3 n, OBF2Surface surf, float
 	[branch] if (obf2GlossOn > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
-		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SHINE_ROUGH;
+		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA());
 		gloss = gloss > 0.99 ? 0.2 : gloss;                    // 1 = the texture has no gloss picture at all (about every tenth house texture)
 		obf2GlossMirror(clip, ray, n, normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), n, clamp(bumped, 0.03, 1.0), rough, surf.metal, gloss, open, max(lit, open), shown, 1.0, OBF2_WALLCLOUDS);
 	}
@@ -168,6 +168,7 @@ float3 OBF2_GlassSees(float4 clip, float3 way, float3 even, float3 old, float3 l
 {
 	way = normalize(way);
 	float least = OBF2_SkyLeast(way);                          // not in the branch
+	float rough = OBF2_SpecRough(0.1, 0.25 * OBF2_SpecTurn(way) * OBF2_SpecAA());      // switch specularAA: a round pane far away. The mirrored direction turns twice as far as the pane
 	[branch] if (OBF2RealLight[0].w > 0.0 && obf2GlossOn < 0.99)      // 1 = this mirror is not used here
 	{
 		float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
@@ -177,14 +178,14 @@ float3 OBF2_GlassSees(float4 clip, float3 way, float3 even, float3 old, float3 l
 		[branch] if (OBF2_SkyIsThere())
 		{
 			float3 ground = OBF2_REAL_GROUND * OBF2RealLight[2].z * (OBF2RealLight[0].rgb * (0.7 * OBF2RealLight[1].w) + OBF2RealLight[1].rgb);
-			seen = lerp(level * obf2Film(ground), pow(OBF2_SkySeen(way, 0.1, least), 1.0 / 2.2), smoothstep(-0.04, 0.04, way.y));      // the sky as it stands on the screen
+			seen = lerp(level * obf2Film(ground), pow(OBF2_SkySeen(way, rough, least), 1.0 / 2.2), smoothstep(-0.04, 0.04, way.y));      // the sky as it stands on the screen
 			seen = lerp(old, min(seen / white, 4.0), OBF2RealLight[0].w);
 		}
 		float4 street = float4(0.0, 0.0, 0.0, 0.0), here = street;
 		[branch] if (OBF2StreetMirror[3].x > 0.0 && OBF2_SkyIsThere())
-			street = OBF2_Street(place, normalize(view), normalize(way - normalize(view)), 0.1, obf2StreetNoise(clip), 1.0);
+			street = OBF2_Street(place, normalize(view), normalize(way - normalize(view)), rough, obf2StreetNoise(clip), 1.0);
 		[branch] if (OBF2LocalMirror[0].w > 0.5 && street.a < 0.99)
-			here = OBF2_LocalMirror(place + even * 0.4, way, 0.1);
+			here = OBF2_LocalMirror(place + even * 0.4, way, rough);
 		seen = lerp(seen, min(level * obf2Film(here.rgb) / white, 4.0), here.a * OBF2RealLight[0].w);
 		old = lerp(seen, min(level * obf2Film(street.rgb) / white, 4.0), street.a * OBF2RealLight[0].w);
 	}

@@ -839,6 +839,17 @@ obf2WallColour(VS_OUT indata)
 	#else
 		obf2Surf = OBF2_ReadSurface(indata.Interpolated[__TEXBASE_INTER].xy, compNormals);
 	#endif
+	{	// Switch specularAA. Before the gloss picture, which moves the roughness only
+		scalar obf2Calm = OBF2_SpecTurn(normalize(compNormals) - normalize(normLightVec + normEyeVec));
+	#if OBF2_PARALLAX && (_NDETAIL_ || _PARALLAXDETAIL_)
+		obf2Calm = max(obf2Calm, OBF2_SpecBumps(NormalMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy, obf2Dx, obf2Dy, OBF2SurfaceRow.w));
+	#elif _NDETAIL_ || _PARALLAXDETAIL_
+		obf2Calm = max(obf2Calm, OBF2_SpecBumps(NormalMapSampler, indata.Interpolated[__TEXDETAIL_INTER].xy, ddx(indata.Interpolated[__TEXDETAIL_INTER].xy), ddy(indata.Interpolated[__TEXDETAIL_INTER].xy), OBF2SurfaceRow.w));
+	#elif _NBASE_
+		obf2Calm = max(obf2Calm, OBF2_SpecBumps(NormalMapSampler, indata.Interpolated[__TEXBASE_INTER].xy, ddx(indata.Interpolated[__TEXBASE_INTER].xy), ddy(indata.Interpolated[__TEXBASE_INTER].xy), OBF2SurfaceRow.w));
+	#endif
+		OBF2_SurfaceCalm(obf2Surf, obf2Calm);
+	}
 	#if OBF2_REALISM
 		// Switch realGloss: one mirror by roughness and metal. The smallest mip level of the texture with the gloss holds its mean.
 		#if (_DETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_

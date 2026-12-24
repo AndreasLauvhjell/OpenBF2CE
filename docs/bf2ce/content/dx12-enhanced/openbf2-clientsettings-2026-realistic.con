@@ -98,6 +98,8 @@ rem Shots, explosions and rocket launches give the light of real ones: strength,
 openbf2.gfx.enhanced.realFlash 1
 rem Vehicles, weapons, crates and houses mirror sky, ground and street as their paint, rubber or metal does. 0 to 1. Default 0. Needs realLight 1, best with surface 1.
 openbf2.gfx.enhanced.realGloss 1
+rem No glittering pixels on metal, glass, walls and water far away. 0 to 1. Default 0.
+openbf2.gfx.enhanced.specularAA 1
 
 rem ---- Surfaces ----
 rem Roughness and metal of walls and vehicles. 0 or 1. Default 0. Needs the zip with objects/surface.csv.

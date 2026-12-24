@@ -81,7 +81,11 @@ vec4 OBF2_WaterLook(vec3 envcol, vec3 waterColor, vec3 specColor, scalar specTer
 	vec3 Ng = normalize(TN + TN2 * 0.6);
 	vec3 rg = normalize(reflect(lookup, Ng));
 	scalar sg = saturate(dot(-sunDir, rg));
+#ifdef OBF2_SPECULARAA_HLSLI
+	sg = OBF2_SpecPow(sg, 128.0, OBF2_SpecTurn(rg) * OBF2_SpecAA());                                    // switch specularAA: far away the sparks become an even lane of light
+#else
 	sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg;   // ^128
+#endif
 	spec = spec + sg * OBF2_GLITTER_STRENGTH;
 #endif
 

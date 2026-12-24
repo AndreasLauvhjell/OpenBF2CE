@@ -44,6 +44,9 @@
 #if !(OBF2_TIER >= 2020 && OBF2_SM5)
 #undef OBF2_WATER_DEPTHCOLOR                             // it needs the picture of what lies under the water. The light map does not help: its r is the depth on lakes only, not on the sea
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_SpecularAA.hlsli"
+#endif
 #include "shaders/OpenBF2_WaterLook.fxh"
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_WaterMirror.hlsli"
@@ -191,14 +194,15 @@ in OPENBF2_VS_OUT VsData
 		way = normalize(way);
 		// Switch skyMirror: the clouds that stand over the water now. Far water has more ripples in one pixel than the normal map shows: a wider part of the sky.
 		float least = OBF2_SkyLeast(way);
-		[branch] if (OBF2_SkyIsThere()) envcol = pow(OBF2_SkySeen(way, lerp(0.1, 0.35, saturate(length(lookup) / 150.0)), least), 1.0 / 2.2);
+		float rippled = 0.25 * OBF2_SpecTurn(way) * OBF2_SpecAA();      // switch specularAA: ripples smaller than a pixel. The mirrored direction turns twice as far as the water
+		[branch] if (OBF2_SkyIsThere()) envcol = pow(OBF2_SkySeen(way, OBF2_SpecRough(lerp(0.1, 0.35, saturate(length(lookup) / 150.0)), rippled), least), 1.0 / 2.2);
 		envcol = OBF2_WaterFarColour(envcol, way);           // the same sky with the fog that stands before it, 0 change while waterMirror is off
 		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
 		// stays the one of the sky map: it has the clouds.
 		float3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;      // a white thing in the sun
 		[branch] if (OBF2LocalMirror[0].w > 0.5 && OBF2RealLight[0].w > 0.0 && white.g > 0.0)
 		{
-			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, 0.1);
+			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, OBF2_SpecRough(0.1, rippled));
 			envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), here.a * obf2LocalThing * OBF2RealLight[0].w);
 		}
 	}
@@ -208,7 +212,11 @@ in OPENBF2_VS_OUT VsData
 
 #ifdef USE_SPECULAR
 	scalar specular = saturate(dot(-Lights[0].dir, normalize(reflection)));
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	specular = OBF2_SpecPow(specular, SpecularPower, OBF2_SpecTurn(normalize(reflection)) * OBF2_SpecAA()) * SpecularColor.a;      // switch specularAA
+#else
 	specular = pow(specular, SpecularPower) * SpecularColor.a;
+#endif
 #endif
 
 	scalar shadFac = lightmap.g;
