@@ -9343,14 +9343,18 @@ namespace {
 class MovingCasterPredicator : public world::ObjectPredicator
 {
 public:
-    virtual bool predicate(world::IObject* object) { return shadowCasterPredicateBody(object, 0); }
+    explicit MovingCasterPredicator(bool own) : m_own(own) {}
+    virtual bool predicate(world::IObject* object) { return shadowCasterPredicateBody(object, m_own ? 1 : 0); }
     virtual unsigned int getFlags() const { return 0; }
     virtual bool performCulling(world::IObject*) { return true; }
     virtual bool predicateSurface(int) { return true; }
+
+private:
+    bool m_own;
 };
 }
 
-void lightManagerMovingCasters(std::vector<MovingCaster>& out)
+void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bool own)
 {
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
     world::ObjectManager* const objects = reinterpret_cast<world::ObjectManager*>(objectManager);
@@ -9359,11 +9363,11 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out)
     const LightManagerData& data = lm(g_LightManager);
     const Mat4& viewMatrix = *view->getViewMatrixPtr();
     const Vec3 camera = { viewMatrix.m[12], viewMatrix.m[13], viewMatrix.m[14] };
-    MovingCasterPredicator predicate;
+    MovingCasterPredicator predicate(own);
     LocalBoundingBox bounds;                                               // the search needs it; not read
     std::vector<world::IObject*> roots;
     std::vector<world::IObject*> parts;
-    objects->getDynamicObjectsFromGridRend(camera, data.shadowDistance, roots, &bounds, &predicate, 2, false);
+    objects->getDynamicObjectsFromGridRend(camera, (std::max)(data.shadowDistance, atLeast), roots, &bounds, &predicate, 2, false);
     for (std::vector<world::IObject*>::const_iterator root = roots.begin(); root != roots.end(); ++root)
     {
         if (!objectGeometry(*root))

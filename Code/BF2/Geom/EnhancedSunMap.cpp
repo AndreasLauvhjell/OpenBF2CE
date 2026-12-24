@@ -60,6 +60,7 @@ constexpr unsigned int kRanges = 2;
 constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
 constexpr unsigned int kThings = 2;                // pictures with soldiers and vehicles, made anew in each frame
 constexpr double kThingHalf[kThings] = { 25.6, 102.4 };                                // metres, as Range::half. 1.25 cm and 5 cm for each texel at 4096
+constexpr float kThingFar = 600.0f;                // metres from the camera: how far away a thing can be and still throw its shadow into them. Helicopters and jets with a low sun
 constexpr double kThingAhead = 0.6;                // the middle lies before the camera by this part of `half`, at most
 constexpr unsigned int kMostThings = 4096;         // texels on a side
 constexpr float kSmallPlant = 1.5f;                // metres, half the size of a plant. Smaller ones are not in the wide picture, where one texel is 19 cm
@@ -497,7 +498,7 @@ void drawThings(dx9rend::Effect* effect)
     static std::vector<MovingCaster> casters;                                  // both keep their memory
     static std::vector<const MovingCaster*> inside;
     casters.clear();
-    lightManagerMovingCasters(casters);
+    lightManagerMovingCasters(casters, kThingFar, true);
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     IDirect3DSurface9* const depth = dx9rend::textureGetLevelSurface(g_picture.thingDepth, 0, 0x7FFFFFFFu);
     if (!depth) return;
