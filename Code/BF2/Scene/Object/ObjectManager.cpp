@@ -2570,7 +2570,7 @@ void reportObjectsLeft(const std::map<unsigned int, IObject*>& left)
             std::fprintf(stderr, "[unload]   id %u: null\n", it->first);
             continue;
         }
-        IObjectTemplate* const from = object->getTemplate();
+        const IObjectTemplate* const from = object->getTemplate();
         IObject* const parent = object_detail::LayoutAccess::parent(object);
         object->addRef();
         const int references = static_cast<int>(object->release());
