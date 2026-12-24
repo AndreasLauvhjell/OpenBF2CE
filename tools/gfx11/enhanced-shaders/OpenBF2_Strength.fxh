@@ -202,6 +202,7 @@
 #define OBF2_SKY_TEAR            0.55                                              // ... how far the picture moves, in texels for a slope of 1
 #define OBF2_SHINE_PALE          0.35                                              // the sky at the horizon: 0 = as blue as the mean of the sky, 1 = grey
 #define OBF2_REAL_OWN_SHADE      0.6                                               // part of the ground before a wall that lies in the shadow of the wall, when it looks away from the sun
+#define OBF2_REAL_EVENING        1.30                                              // how much yellow the sun of an evening keeps on walls and things, 0 = as white as on the ground. 1.30 = six tenths of the hue of the original game in the picture
 #define OBF2_REAL_GROUND         float3(1.10, 1.00, 0.76)                          // colour of soil and grass for the light that they throw back: less blue. Brightness 1
 
 // Light that bounces, corners and short shadows of the sun (openbf2_bounce.fx, switch bounceLight), realistic only. Tuned on a made-up street against a path traced picture.

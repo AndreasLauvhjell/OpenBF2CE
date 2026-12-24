@@ -53,6 +53,21 @@ float3 OBF2_LightOnly(float3 colour) { return obf2LightHere.g < 0.0 ? colour : 0
 static float obf2FlatSun = -1.0;
 static float obf2FlatStock = 1.0;
 
+float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+
+// The white balance (whiteBalance in EnhancedRealLight.cpp) makes open level ground white. In the evening a wall gets far more sun than the ground, and that sun is yellow: with the full gain sunny walls
+// were grey beside yellow ground (Sharqi Peninsula, 2026-12-24). So with a low sun the sunlight takes part of the hue that the light of the original game has there. Only yellow light: a blue morning is not touched.
+// The ground, the roads and the grass were right and do not get it. 1 = on.
+static float obf2SunWarm = 1.0;
+float3 obf2EveningSun(float3 open)
+{
+	float3 hue = max(open, 0.01) / max(obf2Lum(open), 0.01);
+	float warm = clamp(hue.r / hue.b, 1.0, 1.5), low = 1.0 - smoothstep(0.40, 0.65, OBF2RealLight[1].w);
+	float3 tint = pow(float3(warm, sqrt(warm), 1.0), OBF2_REAL_EVENING * low * smoothstep(1.05, 1.20, warm) * obf2SunWarm);
+	float3 sun = OBF2RealLight[0].rgb * tint;
+	return sun * (obf2Lum(OBF2RealLight[0].rgb) / max(obf2Lum(sun), 1e-4));
+}
+
 static float obf2Upright = 0.0;                             // 0 = looks up, 1 = looks to the side or down: which part of the sky it sees (skyDirection)
 
 #ifdef OBF2_GREY
@@ -65,8 +80,6 @@ float obf2Inside() { return lerp(OBF2_REAL_INSIDE, OBF2_REAL_INSIDE_EYE, OBF2Rea
 // and open ground get blotches.
 float obf2BakedOpen(float blue, float lift, float top) { return saturate((blue - lift - 0.02) / max(top - lift - 0.055, 0.05)); }
 float obf2BakedOpenWall(float blue) { return obf2BakedOpen(blue, OBF2RealLight[2].x, OBF2RealLight[5].x); }
-
-float obf2Lum(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 // How bright a clear sky is where this surface sees it, 1 = the light on open level ground. A clear sky is bright low down and round the sun, and dark high up on the other side (CIE standard sky 12 and
 // 13, ISO 15469). So a wall under arches, that sees only the low sky, gets more light than its share of the sky says, and a wall that looks away from the sun a little less. way = mean direction of the sky
@@ -115,7 +128,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 {
 	float3 skyLight = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, obf2Upright * OBF2RealLight[3].w) * (max(sky, 0.0) * obf2SkyWay);
 	float3 around = lerp(skyLight, obf2Around.rgb, obf2Around.w) + obf2GroundLight;
-	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + around * obf2Fine * obf2Relief;
+	float3 light = obf2EveningSun(open) * max(sun, 0.0) + around * obf2Fine * obf2Relief;
 #ifdef OBF2_GREY
 	obf2LightHere = light;
 #endif
@@ -172,6 +185,7 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	obf2GroundLight = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.026 * OBF2RealLight[1].w * saturate(4.0 - 4.0 * x) * (1.0 - obf2Around.w));
 	// What hides the sun hides the bright sky round it too. Traced on Karkand, Fushe Pass and Clean Sweep: ground in shade was 0.2 to 0.3 stops too bright. Not under clouds: [6].w is 0 there.
 	obf2Relief *= 1.0 - OBF2_REAL_SHADE_SKY * OBF2RealLight[6].w * (1.0 - saturate(sun / max(OBF2RealLight[1].w, 0.05)));
+	obf2SunWarm = 0.0;
 	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
 	return light * OBF2_RealPaint(sunColour, skyColour);
 }
