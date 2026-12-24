@@ -82,8 +82,8 @@ inline void enhancedCrownFill(StaticMeshTemplate& tree)
         volume *= half;
     }
     const double mean = std::cbrt(volume / 4.18879);
-    // 0.45 = part of a leaf texture that is leaf [INFERRED from pictures], 0.5 = mean shade of a leaf that is turned in any direction.
-    size[3] = static_cast<float>((std::min)((std::max)(0.5 * 0.45 * area / volume * mean, 0.25), 1.1));
+    // 0.36 = part of a leaf texture that is leaf (0.45 [INFERRED from pictures]), less the light that goes through the leaves; six traced trees fit best with it. 0.5 = mean shade of a leaf that is turned in any direction.
+    size[3] = static_cast<float>((std::min)((std::max)(0.5 * 0.36 * area / volume * mean, 0.20), 0.88));
     centre[3] = static_cast<float>(size[3] / mean);
     for (StaticMeshLodMaterialLists::iterator lod = tree.m_materials[0].begin(); lod != tree.m_materials[0].end(); ++lod)
         for (StaticMeshMaterialList::iterator material = lod->begin(); material != lod->end(); ++material)

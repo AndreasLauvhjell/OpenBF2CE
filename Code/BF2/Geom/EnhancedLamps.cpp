@@ -22,12 +22,12 @@ const Lamp kLamps[] =
 #include "EnhancedLamps.inl"
 };
 
-// The cone: full light up to 57 degrees from the middle, none from 104 degrees on (cosine 0.55 and -0.25). The shader reads from the cosine what kind of lamp it is (OpenBF2_ManyLightsTex.hlsli):
+// The cone in the air: full light up to 57 degrees from the middle, none from 104 degrees on (cosine 0.55 and -0.25). On surfaces the shader takes the light of a flat glass. It reads from the cosine what kind of lamp it is (OpenBF2_ManyLightsTex.hlsli):
 // -0.25 = a lamp with a glass in the mesh, -0.26 = another lamp, under -2 = all round, as the original game has it.
 const float kConeGlass = -0.25f, kConeOther = -0.26f, kConeRound = -1001.0f;
 const float kSame = 0.1f;                               // metres: the light of the list and the light of the map are the same
 const float kSoft = 1.25f;                              // 1 / (0.55 + 0.25)
-const float kReachGlass = 3.0f, kReachOther = 2.0f;     // times the reach of the original: 9 and 10 m. The shader knows these numbers too
+const float kReachGlass = 4.0f, kReachOther = 2.0f;     // times the reach of the original: 12 and 10 m. The shader knows these numbers too
 const float kColour[3] = { 0.70f, 0.65f, 0.55f };       // Lightmanager.singlePointColor of the maps: the colour of the same lamps in the light maps
 
 } // namespace

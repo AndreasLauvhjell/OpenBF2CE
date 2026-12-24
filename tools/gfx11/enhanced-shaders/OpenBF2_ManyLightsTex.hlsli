@@ -12,6 +12,13 @@
 #define OBF2_FLASH_LIMIT 1.2            // see OpenBF2_Strength.fxh
 #endif
 
+// Lamps with a direction. Traced for the hangars of Clean Sweep (24 December 2026): real lamps of 15 000 lumen give 2 % of the light that the day brings in. They are LIGHT times stronger here
+// [CHOSEN], so that one sees that they are on. GLASS = area of the glass / pi in square metres: close to a big glass the light does not grow without end.
+#ifndef OBF2_LAMP_LIGHT
+#define OBF2_LAMP_LIGHT 8.0             // see OpenBF2_Strength.fxh
+#endif
+#define OBF2_LAMP_GLASS 0.24
+
 texture OBF2LightsTexture;
 texture OBF2MasksTexture;
 sampler OBF2LightsSampler = sampler_state { Texture = (OBF2LightsTexture); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
@@ -31,6 +38,14 @@ static float obf2LampsBaked = 0.0;
 static float obf2LampsTaken = 0.0;
 
 float4 OBF2ManyLightsParams;   // x on flag (1 = surfaces, 2 = the air too, see OpenBF2_LampAir.hlsli), y/z view size in pixels, w = 1 when openbf2.gfx.enhanced.lightFalloff is on
+
+// Light of the lamps (scale of real light, 1 = open ground in the sun) as a sum of the units here, which are those of the picture. How much brighter a surface gets depends on the light that is there
+// already; this loop does not know it and takes 0.1, the daylight in a hangar.
+float3 obf2LampsShown(float3 light)
+{
+	const float day = 0.1;
+	return pow(day + light, 1.0 / 2.2) - pow(day, 1.0 / 2.2);
+}
 
 // Range falloff. w = 0: the retail per-vertex curve (1 - d^2 / range^2, clamped), same look with more lights.
 // w = 1 [CHOSEN, not recovered]: smooth inverse-square with a window that reaches exactly 0 at the range:
@@ -54,7 +69,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	if (head.w < 0.5) return 0;                                      // no light published for this view: skip every mask fetch
 	float2 tile = min(floor(pixelXY / head.z), head.xy - 1.0);
 	float tileIndex = tile.y * head.x + tile.x;
-	float3 sum = 0, flash = 0;                                       // flash = the part of explosions and fires, limited at the end
+	float3 sum = 0, flash = 0, lamps = 0;                                       // flash = the part of explosions and fires, limited at the end
 	// A mask texel holds 4 chunks of 16 lights = 64 lights. With 64 or fewer lights published only the first texel can hold bits: 1 fetch instead of 4 (same result).
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 4 texels per tile at most, 4 chunks (16 lights each) per texel
@@ -104,11 +119,18 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
 					float whole = length(d.xyz);                     // less than 1 while a lamp fades out (ManyLightsFeed.cpp)
 					d.xyz /= max(whole, 1e-3);
-					amount *= saturate((dot(-dir, d.xyz) - d.w) * b.w);
+					float straight = dot(-dir, d.xyz);
+					amount *= saturate((straight - d.w) * b.w);
+					if (d.w < -0.2 && d.w > -2.0)                    // a lamp with a direction: a flat glass lights most straight ahead, and nothing behind it but a little light from the room
+					{
+						float x = distSq * a.w, window = saturate(1.0 - x * x);
+						lamps += b.xyz * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? 0.6 : saturate(dot(normal, dir))));
+						amount = 0.0;
+					}
 					if (obf2LampsBaked > 0.5 && d.w < -0.2)          // no light of a gun or a vehicle has such a wide cone
 					{
 						if (d.w < -2.0) continue;
-						float own = d.w > -0.255 ? 1.0 / 9.0 : 1.0 / 4.0;          // reach of the original lamp against the one here, squared (kReachGlass and kReachOther in EnhancedLamps.cpp)
+						float own = d.w > -0.255 ? 1.0 / 16.0 : 1.0 / 4.0;         // reach of the original lamp against the one here, squared (kReachGlass and kReachOther in EnhancedLamps.cpp)
 						float taken = saturate((1.5 * own - distSq * a.w) / (0.4 * own));
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
 						if (d.w > -0.255 && ahead > -0.32 && ahead < -0.14 && distSq < 0.9 && dot(normal, d.xyz) > 0.9) taken = 0.0;
@@ -120,6 +142,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 			}
 		}
 	}
+	[branch] if (lamps.r > 0.0) sum += obf2LampsShown(lamps * (OBF2_LAMP_LIGHT * 0.30 / 1.30));      // 0.30 = light of a real lamp close to its glass, 1.30 = middle colour of the list (0.65 x intensity 2)
 	// Explosions: peaks of 5 to 9 added up made grass and walls white. Limit * (1 - exp(-x / limit)): unchanged when small, never above the limit. One factor for the three colours keeps the hue.
 	float most = max(flash.r, max(flash.g, flash.b));
 	return sum + flash * (most > 1e-4 ? OBF2_FLASH_LIMIT * (1.0 - exp(-most / OBF2_FLASH_LIMIT)) / most : 1.0);

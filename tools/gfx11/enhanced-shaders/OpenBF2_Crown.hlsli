@@ -9,8 +9,8 @@
 float obf2CrownStrength() { return OBF2RealLight[4].y * OBF2RealLight[0].w; }        // 0 with realLight off: then nothing changes
 
 // Sun on a leaf. The original curve has no light at all on the far side of the crown, because it knows nothing of the leaves before it. With the crown the leaves do this, and the curve only says
-// how much leaves of this side turn to the sun.
-float OBF2_CrownLeaf(float stock, float nDotL, float on) { return lerp(stock, saturate((nDotL + 1.5) / 2.5), on); }
+// how much leaves of this side turn to the sun: little, because a leaf lets about as much light through as it throws back. Fitted to six traced trees.
+float OBF2_CrownLeaf(float stock, float nDotL, float on) { return lerp(stock, 0.60 + 0.12 * nDotL, on); }
 
 // Sun through the leaves. c = cosine between the line of sight and the way to the sun: 1 = looking at the sun. A leaf lets about as much light through as it throws back, more green and less blue. But towards
 // the sun one sees the side of the crown that lies in its own shade, so the crown as a whole is a little brighter and greener than the lines above make it, and never bright. Fitted to a path traced crown
