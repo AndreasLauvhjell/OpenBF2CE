@@ -141,6 +141,7 @@ struct ShaderBindings {
 struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
+    uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
 };
 using BufferRef = std::shared_ptr<Buffer>;
 using TextureRef = std::shared_ptr<Texture>;
@@ -347,6 +348,7 @@ public:
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
     // Compute and Storage buffers: false/null where the backend has none (D3D11): the caller must refuse its switch, never go on without.
+    virtual bool compilesPipelines() const { return false; }   // createPipeline compiles the shaders for the graphics card: worth doing ahead (RhiPipelineAhead.h)
     virtual bool supportsCompute() const { return false; }
     virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
 

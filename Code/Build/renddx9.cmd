@@ -364,6 +364,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiPipelineCache.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiPipelineAhead.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReflect.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d12\RhiD3D12.cpp" ^

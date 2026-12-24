@@ -1,0 +1,294 @@
+// [CHOSEN, not recovered] See RhiPipelineAhead.h.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "RhiPipelineAhead.h"
+#include <windows.h>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <set>
+
+namespace bf2rhi {
+namespace {
+
+const char kMagic[8] = { 'B', 'F', '2', 'P', 'I', 'P', 'E', '1' };   // a change of describe() needs another number
+const size_t kPairBytes = 4 * sizeof(uint64_t);
+const size_t kMostRecords = 32768, kMostRecordBytes = 2048;
+
+// One order of the fields for writing and reading. Single values only: whole structs would put their padding into the record.
+struct Writer {
+    std::string& out;
+    template<class T> void operator()(const T& value) { out.append(reinterpret_cast<const char*>(&value), sizeof value); }
+};
+struct Reader {
+    const std::string& in;
+    size_t at;
+    bool ok;
+    template<class T> void operator()(T& value)
+    {
+        if (!ok || in.size() - at < sizeof value) { ok = false; return; }
+        std::memcpy(&value, in.data() + at, sizeof value);
+        at += sizeof value;
+    }
+};
+
+template<class Ar, class F> void face(Ar& ar, F& f) { ar(f.fail); ar(f.depthFail); ar(f.pass); ar(f.compare); }
+
+// Everything but the shaders and the vertex elements.
+template<class Ar, class D> void describe(Ar& ar, D& d)
+{
+    ar(d.topology);
+    ar(d.raster.cull); ar(d.raster.fill); ar(d.raster.scissor); ar(d.raster.depthBias); ar(d.raster.slopeBias);
+    ar(d.depth.test); ar(d.depth.write); ar(d.depth.compare); ar(d.depth.stencil); ar(d.depth.readMask); ar(d.depth.writeMask);
+    face(ar, d.depth.front); face(ar, d.depth.back);
+    ar(d.blend.enable); ar(d.blend.src); ar(d.blend.dst); ar(d.blend.srcAlpha); ar(d.blend.dstAlpha);
+    ar(d.blend.op); ar(d.blend.opAlpha);
+    for (int i = 0; i < 4; ++i) ar(d.blend.writeMask[i]);
+    ar(d.blend.alphaToCoverage);
+    for (int i = 0; i < 4; ++i) ar(d.colorFormats[i]);
+    ar(d.depthFormat);
+    ar(d.samples);
+}
+
+std::string pairOf(const uint64_t vertex[2], const uint64_t pixel[2])
+{
+    std::string out;
+    Writer w{ out };
+    w(vertex[0]); w(vertex[1]); w(pixel[0]); w(pixel[1]);
+    return out;
+}
+
+// Empty when a shader has no checksum.
+std::string recordOf(const PipelineDesc& d)
+{
+    static const uint64_t none[2] = { 0, 0 };
+    if (!d.vertex || !(d.vertex->content[0] | d.vertex->content[1])) return std::string();
+    if (d.pixel && !(d.pixel->content[0] | d.pixel->content[1])) return std::string();
+    std::string out = pairOf(d.vertex->content, d.pixel ? d.pixel->content : none);
+    Writer w{ out };
+    describe(w, d);
+    w(static_cast<uint32_t>(d.elements.size()));
+    for (const VertexElement& e : d.elements) {
+        out += e.semantic;
+        out += '\0';
+        w(e.semanticIndex); w(e.stream); w(e.offset); w(e.format);
+    }
+    return out;
+}
+
+const char* semanticName(const std::string& name)           // stays valid: a description only points to its names
+{
+    static std::mutex& mutex = *new std::mutex;
+    static std::set<std::string>& names = *new std::set<std::string>;
+    std::lock_guard<std::mutex> lock(mutex);
+    return names.insert(name).first->c_str();
+}
+
+bool readRecord(const std::string& record, PipelineDesc& d)
+{
+    Reader r{ record, kPairBytes, record.size() > kPairBytes };
+    describe(r, d);
+    uint32_t count = 0;
+    r(count);
+    if (!r.ok || count > 64) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        const size_t end = record.find('\0', r.at);
+        if (end == std::string::npos) return false;
+        VertexElement e = {};
+        e.semantic = semanticName(record.substr(r.at, end - r.at));
+        r.at = end + 1;
+        r(e.semanticIndex); r(e.stream); r(e.offset); r(e.format);
+        if (!r.ok) return false;
+        d.elements.push_back(e);
+    }
+    return r.at == record.size();
+}
+
+uint64_t sumOf(const std::string& record)
+{
+    uint64_t a = 14695981039346656037ull;
+    for (unsigned char c : record) a = (a ^ c) * 1099511628211ull;
+    return a;
+}
+
+// size, checksum, bytes
+void append(std::ofstream& file, const std::string& record)
+{
+    const uint32_t size = static_cast<uint32_t>(record.size());
+    const uint64_t sum = sumOf(record);
+    std::string whole(reinterpret_cast<const char*>(&size), sizeof size);
+    whole.append(reinterpret_cast<const char*>(&sum), sizeof sum);
+    whole += record;
+    file.write(whole.data(), static_cast<std::streamsize>(whole.size()));
+}
+
+} // namespace
+
+void shaderChecksum(const void* bytecode, size_t size, uint64_t out[2])
+{
+    out[0] = out[1] = 0;
+    if (!bytecode || size < 32 || std::memcmp(bytecode, "DXBC", 4) != 0) return;
+    std::memcpy(out, static_cast<const uint8_t*>(bytecode) + 4, 16);
+}
+
+bool PipelineAhead::wanted()
+{
+    static const bool on = [] { const char* const v = std::getenv("BF2_DX12_PIPEAHEAD"); return v && v[0] == '1'; }();
+    return on;
+}
+
+void PipelineAhead::load()
+{
+    if (read_) return;
+    read_ = true;
+    if (file_.empty()) return;
+    std::string all;
+    {
+        std::ifstream file(file_, std::ios::binary);
+        if (file) all.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    const auto take = [&](const std::string& record) {
+        if (known_.insert(record).second) byPair_[record.substr(0, kPairBytes)].push_back(record);
+    };
+    size_t at = sizeof kMagic;
+    bool whole = all.size() >= at && std::memcmp(all.data(), kMagic, at) == 0;
+    while (whole && at < all.size()) {
+        uint32_t size = 0;
+        uint64_t sum = 0;
+        whole = all.size() - at >= sizeof size + sizeof sum;
+        if (!whole) break;
+        std::memcpy(&size, all.data() + at, sizeof size);
+        std::memcpy(&sum, all.data() + at + sizeof size, sizeof sum);
+        at += sizeof size + sizeof sum;
+        whole = size > kPairBytes && size <= kMostRecordBytes && size <= all.size() - at;
+        if (!whole) break;
+        const std::string record = all.substr(at, size);
+        whole = sumOf(record) == sum;
+        if (whole) take(record);
+        at += size;
+    }
+    if (whole) return;
+    // new, of another version, or cut off by a killed game: written again with what could be read
+    std::ofstream file(file_, std::ios::binary | std::ios::trunc);
+    file.write(kMagic, sizeof kMagic);
+    for (const std::string& record : known_) append(file, record);
+}
+
+void PipelineAhead::prepare(Device& device, const void* vertex, size_t vertexSize, const void* pixel, size_t pixelSize)
+{
+    uint64_t v[2], p[2];
+    shaderChecksum(vertex, vertexSize, v);
+    shaderChecksum(pixel, pixelSize, p);
+    if (!(v[0] | v[1]) || !(p[0] | p[1])) return;
+    std::vector<std::string> records;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        load();
+        const auto found = byPair_.find(pairOf(v, p));
+        if (found == byPair_.end()) return;
+        records = found->second;
+    }
+    ShaderRef vertexShader, pixelShader;
+    for (const std::string& record : records) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!prepared_.emplace(record, Prepared()).second) continue;   // ready, being made, or already used on this level
+            prepared_[record].maker = GetCurrentThreadId();
+        }
+        PipelineRef out;
+        const int priority = GetThreadPriority(GetCurrentThread());
+        try {
+            PipelineDesc desc;
+            if (readRecord(record, desc)) {
+                if (!vertexShader) vertexShader = device.createShader(Stage::Vertex, vertex, vertexSize);
+                if (!pixelShader) pixelShader = device.createShader(Stage::Pixel, pixel, pixelSize);
+                desc.vertex = vertexShader;
+                desc.pixel = pixelShader;
+                if (vertexShader && pixelShader) out = device.createPipeline(desc);
+            }
+        } catch (...) {}                                    // out of memory: the draw tries again and reports
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = prepared_.find(record);
+        if (found != prepared_.end()) {
+            if (out) {
+                found->second.pipeline = std::move(out);
+                found->second.vertex = vertexShader;
+                found->second.pixel = pixelShader;
+                found->second.ready = true;
+                found->second.maker = 0;
+                ++counts_.ready;
+            } else prepared_.erase(found);
+        }
+        done_.notify_all();
+        SetThreadPriority(GetCurrentThread(), priority);    // a waiting draw may have raised it
+    }
+}
+
+PipelineRef PipelineAhead::take(const PipelineDesc& desc)
+{
+    const std::string record = recordOf(desc);
+    if (record.empty()) return nullptr;
+    std::unique_lock<std::mutex> lock(mutex_);
+    auto found = prepared_.find(record);
+    if (found == prepared_.end()) return nullptr;
+    if (!found->second.ready) {
+        ++counts_.waited;
+        // the maker runs at the lowest priority, and now a frame waits for it
+        if (const HANDLE maker = OpenThread(THREAD_SET_INFORMATION, FALSE, found->second.maker)) {
+            SetThreadPriority(maker, THREAD_PRIORITY_NORMAL);
+            CloseHandle(maker);
+        }
+        done_.wait(lock, [&] { found = prepared_.find(record); return found == prepared_.end() || found->second.ready; });
+        if (found == prepared_.end()) return nullptr;
+    }
+    ++counts_.used;
+    PipelineRef out = std::move(found->second.pipeline);
+    // the entry stays without its objects, so no thread makes the same pipeline again; a second shader object of the same content makes its own
+    if (!out) { --counts_.used; return nullptr; }
+    found->second.pipeline.reset();
+    found->second.vertex.reset();
+    found->second.pixel.reset();
+    return out;
+}
+
+void PipelineAhead::made(const PipelineDesc& desc, double milliseconds)
+{
+    const std::string record = recordOf(desc);
+    std::lock_guard<std::mutex> lock(mutex_);
+    ++counts_.inDraw;
+    counts_.inDrawMs += milliseconds;
+    if (milliseconds > counts_.longestMs) counts_.longestMs = milliseconds;
+    if (record.empty() || record.size() > kMostRecordBytes) return;
+    load();
+    Prepared& used = prepared_[record];                     // no thread needs to make it any more
+    used.ready = true;
+    if (known_.size() >= kMostRecords || !known_.insert(record).second) return;
+    byPair_[record.substr(0, kPairBytes)].push_back(record);
+    if (file_.empty()) return;
+    std::ofstream file(file_, std::ios::binary | std::ios::app);
+    append(file, record);
+}
+
+void PipelineAhead::reset()
+{
+    std::vector<Prepared> dropped;                          // released outside the lock
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto it = prepared_.begin(); it != prepared_.end();) {
+        if (!it->second.ready) { ++it; continue; }          // a thread is making it
+        dropped.push_back(std::move(it->second));
+        it = prepared_.erase(it);
+    }
+    counts_ = Counts();
+}
+
+PipelineAhead::Counts PipelineAhead::counts() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    Counts out = counts_;
+    out.known = static_cast<unsigned>(known_.size());
+    return out;
+}
+
+} // namespace bf2rhi

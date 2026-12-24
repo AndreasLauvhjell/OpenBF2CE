@@ -340,8 +340,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
     d.raster.cull = bf2rhi::Cull::None;
     d.depth.test = d.depth.write = false;
     d.colorFormats[0] = to.image->texture->format;
-    bf2rhi::PipelineRef pipeline;
-    { std::lock_guard<std::mutex> lock(pipelineMutex_); pipeline = pipelines_.get(*gpuRef_, d); }
+    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpuRef_, d);
     if (!pipeline) return false;
     const Level& source = from->data[fromSub];
     const float constants[8] = {

@@ -10,6 +10,9 @@
 // - BF2_SHADER_THREADS=0 turns this off together with the threads of the warm-up.
 #pragma once
 #include "../fx/Sm5Compiler.h"
+#include <functional>
+
+namespace bf2rhi { class PipelineAhead; }
 
 namespace bf2gfx11 {
 
@@ -33,6 +36,9 @@ bool takeLinked(const std::shared_ptr<const PixelSource>& source, const std::str
 void linkAheadReset();
 // Ends the threads after the shader they work on. The next linkAhead starts new ones. The device calls it when it goes away.
 void linkAheadStop();
+// BF2_DX12_PIPEAHEAD: called on the threads of this file with the byte code of a vertex shader and of a pixel shader linked to it, as soon as both are there.
+// `ahead` is told about a level change and named in the log. Two empty values after linkAheadStop, before `ahead` goes away.
+void setPipelineAhead(bf2rhi::PipelineAhead* ahead, std::function<void(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel)> prepare);
 // While on, linkAhead does nothing: the warm-up creates effects that are not drawn.
 void linkAheadPause(bool on);
 

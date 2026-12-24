@@ -735,6 +735,17 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
         else if (computeLevel() >= 2) computeSelfCheck(*gpu_);
     }
     startSampler();
+    if (gpu_ && gpu_->compilesPipelines() && bf2rhi::PipelineAhead::wanted()) {
+        const bool store = bf2gfx11::hasShaderCache();
+        pipelineAhead_.reset(new bf2rhi::PipelineAhead(store ? bf2gfx11::shaderCacheFolder() + "\\pipelines.bin" : std::string()));
+        pipelines_.setAhead(pipelineAhead_.get());
+        bf2rhi::PipelineAhead* const ahead = pipelineAhead_.get();
+        bf2rhi::Device* const gpu = gpu_.get();
+        bf2gfx11::setPipelineAhead(ahead, [ahead, gpu](const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel) {
+            ahead->prepare(*gpu, vertex.data(), vertex.size(), pixel.data(), pixel.size());
+        });
+        log("BF2_DX12_PIPEAHEAD: pipelines are made on the shader threads before their first draw%s", store ? "" : " (no shader store: nothing is learned)");
+    }
     parent_->AddRef();
     // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP=1: vs_1_x/vs_2_x colour outputs are clamped before interpolation, as Direct3D 9 does
     // (see FxBuild.cpp shaderJob). Off by default: the default look must stay as measured against D3D9 until this is compared.
@@ -1466,7 +1477,11 @@ bool Device::sealForContext()
 Device::~Device()
 {
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
-    if (!owner_) { bf2gfx11::shaderLaterStop(); bf2gfx11::linkAheadStop(); }
+    if (!owner_) {
+        bf2gfx11::shaderLaterStop();
+        bf2gfx11::linkAheadStop();
+        if (pipelineAhead_) bf2gfx11::setPipelineAhead(nullptr, nullptr);   // its threads have ended
+    }
     if (submitThread_.joinable()) {
         syncGpu();
         { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }

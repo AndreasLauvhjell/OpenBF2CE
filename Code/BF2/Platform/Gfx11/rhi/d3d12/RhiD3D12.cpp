@@ -9,6 +9,7 @@
 #endif
 #include "../FlatStates.h"
 #include "../RhiCommandStream.h"
+#include "../RhiPipelineAhead.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include "../../SelfCheck.h"
@@ -498,6 +499,7 @@ public:
     BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) override;
     TextureRef createTexture(const TextureDesc& desc) override;
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
+    bool compilesPipelines() const override { return true; }
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     std::shared_ptr<HostMemory> createHostMemory(uint32_t size) override;
     BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) override;
@@ -853,6 +855,9 @@ private:
     std::vector<std::string> invalid_;
     std::string adapter_;
     mutable std::mutex errorLock_;
+    std::mutex sharedLock_;                                         // the two below: createShader
+    std::map<std::array<uint64_t, 4>, std::weak_ptr<Shader>> shared_;
+    size_t sharedSweep_ = 1024;
     unsigned reported_ = 0;
     std::string error_;
 };
@@ -1678,11 +1683,34 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
 ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t size)
 {
     if (!bytecode || !size) return nullptr;
+    // [CHOSEN, not recovered] BF2_DX12_PIPEAHEAD=1: BF2 builds hundreds of effects that hold the same few hundred shaders. Equal byte code gets one object, so the
+    // pipeline cache (keyed by shader id) makes one pipeline for all of them and a draw with the next effect does not change the pipeline.
+    std::array<uint64_t, 4> key = { { 0, 0, size, static_cast<uint64_t>(stage) } };
+    shaderChecksum(bytecode, size, key.data());
+    const bool share = PipelineAhead::wanted() && (key[0] | key[1]);
+    if (share) {
+        std::lock_guard<std::mutex> lock(sharedLock_);
+        const auto found = shared_.find(key);
+        if (found != shared_.end())
+            if (ShaderRef there = found->second.lock()) return there;
+    }
     auto out = std::make_shared<D3D12Shader>();
     out->stage = stage;
     const uint8_t* bytes = static_cast<const uint8_t*>(bytecode);
     out->code.assign(bytes, bytes + size);
     out->bindings = reflectBindings(bytecode, size);
+    out->content[0] = key[0];
+    out->content[1] = key[1];
+    if (share) {
+        std::lock_guard<std::mutex> lock(sharedLock_);
+        std::weak_ptr<Shader>& place = shared_[key];
+        if (ShaderRef there = place.lock()) return there;       // another thread was faster
+        place = out;
+        if (shared_.size() >= sharedSweep_) {
+            for (auto it = shared_.begin(); it != shared_.end();) if (it->second.expired()) it = shared_.erase(it); else ++it;
+            sharedSweep_ = std::max<size_t>(1024, shared_.size() * 2);
+        }
+    }
     return out;
 }
 

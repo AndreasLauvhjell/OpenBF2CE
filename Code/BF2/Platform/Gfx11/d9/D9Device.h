@@ -3,6 +3,7 @@
 #include "D9Internal.h"
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
+#include "../rhi/RhiPipelineAhead.h"
 #include "../rhi/RhiPipelineCache.h"
 #include "../../../Core/Mt/SpinSignal.h"
 #include <array>
@@ -806,7 +807,6 @@ private:
     std::mutex translateMutex_;
     bf2rhi::SamplerRef samplerShared(uint32_t stage, const DWORD (&s)[14]);
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
-    std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,
                        const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps, const InstanceDraw* instance = nullptr);
@@ -963,7 +963,8 @@ private:
     Target targets_[4];
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
-    bf2rhi::PipelineCache pipelines_;
+    std::unique_ptr<bf2rhi::PipelineAhead> pipelineAhead_;   // BF2_DX12_PIPEAHEAD, else empty; pipelines_ asks it
+    bf2rhi::PipelineCache pipelines_;         // used by every translating thread and by blit()
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface

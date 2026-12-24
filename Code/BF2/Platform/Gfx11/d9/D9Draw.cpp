@@ -1951,10 +1951,7 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     }
     if (depth) d.depthFormat = depth->format;
     if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
-    {
-        std::lock_guard<std::mutex> lock(pipelineMutex_);
-        made = pipelines_.get(*gpuRef_, d);
-    }
+    made = pipelines_.get(*gpuRef_, d);
     if (reuse) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("PIPELAST"); chk.note(made.get() != last.ref.get()); }
     if (reuse && made.get() != last.ref.get()) {
         static std::atomic<unsigned> shown{ 0 };
