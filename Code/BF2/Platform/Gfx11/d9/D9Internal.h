@@ -443,6 +443,23 @@ public:
 };
 
 // Vertex and index buffers: a copy in system memory, uploaded at Unlock.
+// [CHOSEN, not recovered] BF2_DX_LOCKPLACE=1 (off by default, D3D12 with the submit thread): a dynamic buffer locked with DISCARD gets its memory straight out of buffers that the GPU reads
+// (cached memory, so reading it back is fine). The caller writes there and the draws name it: no copy at Unlock, none in the translation, none on the submit thread, and no command in the
+// lists. A lock therefore ends no run of draws, and a list no longer depends on the updates of the lists before it (BF2_DX12_CTXRECORD can record it ahead).
+// A ring hands out places from its current chunk one after the other. A full chunk goes to `idle` and is used again when the GPU has finished the frame in which it was given up.
+struct PlaceRing {
+    struct Chunk { bf2rhi::BufferRef buffer; uint8_t* cpu = nullptr; uint32_t size = 0; uint64_t frame = 0; };
+    Chunk now;
+    uint32_t base = 0;             // the place in use: base .. base + used
+    uint32_t used = 0;
+    std::vector<Chunk> idle;       // oldest first
+    ~PlaceRing();
+    // Moves on to a place of `size` bytes (256-byte aligned). `chunk`: the size of a new chunk. False: no memory within the limits, the old place stays.
+    bool take(Device& owner, bf2rhi::BufferKind kind, uint32_t size, uint32_t chunk);
+    uint8_t* at() const { return now.cpu + base; }
+};
+bool lockPlaceOn();
+
 struct BufferData {
     CtxStamp ctxStamp;
     Device* device = nullptr;
@@ -459,6 +476,22 @@ struct BufferData {
     struct Converted { uint32_t generation = 0; bf2rhi::BufferRef buffer; };
     uint32_t generation = 0;
     std::map<std::string, Converted> converted;
+    // BF2_DX_LOCKPLACE. canPlace never changes after creation. A buffer is in its ring's place from a discard lock on (`placed`); `buffer` and `memory` are used again when the ring has no room.
+    bool canPlace = false, placed = false;
+    std::atomic_flag placeLock = ATOMIC_FLAG_INIT;   // ring.now.buffer and ring.base together: another thread may draw with the buffer
+    PlaceRing ring;
+    void placeAt(uint32_t size, bool keep);
+    // What a draw binds now, and where the contents start in it. `hold` keeps the reference when it is not a member that stays.
+    const bf2rhi::BufferRef& bound(bf2rhi::BufferRef& hold, uint32_t& base)
+    {
+        base = 0;
+        if (!canPlace) return buffer;
+        while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+        if (placed) { hold = ring.now.buffer; base = ring.base; } else hold = buffer;
+        placeLock.clear(std::memory_order_release);
+        return hold;
+    }
+    const uint8_t* bytes() const { return placed ? ring.at() : memory.data(); }
     HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
     void lockUsed(UINT size);      // only the first `size` bytes of the one outstanding lock were written
     HRESULT unlock();

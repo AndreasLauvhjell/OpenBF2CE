@@ -492,6 +492,9 @@ public:
     void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
     void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
     bool framePace(unsigned ring);   // bf2gfx11::framePace
+    // BF2_DX_LOCKPLACE, any thread. frameOpen: the number of the frame being recorded (the first is 1). framesDone: the last frame the GPU has finished, its present included.
+    uint64_t frameOpen() const { return (owner_ ? owner_->frameOpen_ : frameOpen_).load(std::memory_order_acquire); }
+    uint64_t framesDone();
     void queueEarly(bf2rhi::CommandList& list);   // owner thread: the list becomes a job in front of the first unfilled place
 
     // For the effect layer: bind shaders and their constant blocks.
@@ -649,6 +652,10 @@ private:
     uint64_t presentsSent_ = 0;
     uint64_t presentTicket_[kPaceFrames] = {};
     long long handedAt_[kPaceFrames] = {};
+    uint64_t framesDone_ = 0;                   // queueMutex_
+    std::atomic<uint64_t> frameOpen_{ 1 };
+    bool placeOn_ = false;
+    PlaceRing scratchPlace_[2];
     uint64_t placeFrame_ = 0;                   // context: presentsEnqueued_ of the owner when this recording's place was reserved
     int carriedSlot_ = -1;                      // owner: slot of an ordered context that was not joined at the end of the frame (BF2_DX_CTXHUDLATE); -1 none
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)

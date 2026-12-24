@@ -763,6 +763,11 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
             !constDirect_ ? "" : address ? "; BF2_DX_CBDIRECT: the shaders read them in place" : "; BF2_DX_CBDIRECT: the submit thread copies them (this backend has no shared memory)");
     }
     async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
+    if (async_ && lockPlaceOn()) {
+        uint8_t* cpu = nullptr;
+        placeOn_ = gpuRef_->createHostBuffer(bf2rhi::BufferKind::Vertex, 65536, cpu) != nullptr;
+        log("BF2_DX_LOCKPLACE: %s", placeOn_ ? "dynamic buffers are written where the GPU reads them" : "this backend has no such memory, the copies stay");
+    }
     // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
     if (!deferred_ && std::getenv("BF2_DX_PARALLELX")) log("BF2_DX_PARALLELX refused: it needs BF2_DX_DEFER=1 or BF2_DX_SPLIT=1");
     if (deferred_) {
@@ -803,6 +808,7 @@ Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&o
     frameMem_ = owner.frameMem_;   // [CHOSEN, not recovered] BF2_DX_FRAMEMEM with contexts: a context takes an arena from the owner at each open and hands it to its job at the end
     frameMemPoison_ = owner.frameMemPoison_;
     constDirect_ = owner.constDirect_;
+    placeOn_ = owner.placeOn_;
     window_ = owner.window_;
     parameters_ = owner.parameters_;
     zeros_ = owner.zeros_;
@@ -1658,6 +1664,7 @@ void Device::enqueue(bool present, uint32_t interval)
     ++piecesSent_;
     job->present = present;
     job->frameId = presentsEnqueued_;   // the frame of this piece (the present piece belongs to the frame it ends)
+    if (present) frameOpen_.store(presentsEnqueued_ + 2, std::memory_order_release);
     if (present) ++presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame number of what follows
     job->interval = interval;
     if (!present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands queued behind a place of an open context (a seal at a second open, a piece with BF2_DX_CTXOWNERCHUNK)
@@ -1686,6 +1693,15 @@ bool Device::uploadsGoEarly(const CtxStamp& stamp)
         return false;
     }
     return true;
+}
+
+uint64_t Device::framesDone()
+{
+    if (owner_) return owner_->framesDone();
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    uint64_t next = std::max(framesDone_ + 1, presentsSent_ >= kPaceFrames ? presentsSent_ - kPaceFrames + 1 : 1);
+    for (; next <= presentsSent_ && gpuRef_->ticketDone(presentTicket_[next % kPaceFrames]); ++next) framesDone_ = next;
+    return framesDone_;
 }
 
 bool Device::framePace(unsigned ring)
@@ -1936,6 +1952,7 @@ HRESULT Device::CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf, D3DPOOL 
     b->data.pool = pool;
     b->data.memory.resize(length);
     b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
+    b->data.canPlace = (usage & D3DUSAGE_DYNAMIC) != 0 && placeOn_;
     b->fvf = fvf;
     if (!b->data.buffer) {
         b->Release();
@@ -1956,6 +1973,7 @@ HRESULT Device::CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3
     b->data.pool = pool;
     b->data.memory.resize(length);
     b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Index, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
+    b->data.canPlace = (usage & D3DUSAGE_DYNAMIC) != 0 && placeOn_;
     b->format = format;
     if (!b->data.buffer) {
         b->Release();

@@ -255,6 +255,7 @@ struct D3D12Buffer : Buffer {
     D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; // static: its address, asked for once
     Upload current;                  // dynamic: renamed on discard
     std::vector<Upload> retired;
+    bool host = false;               // createHostBuffer: only ever read by the GPU, so it needs no barrier (a buffer is promoted from COMMON)
     GraveyardRef graveyard;
 
     ~D3D12Buffer() override
@@ -395,6 +396,7 @@ public:
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     std::shared_ptr<HostMemory> createHostMemory(uint32_t size) override;
+    BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) override;
     uint64_t submittedTicket() override { return open_ || !mergePending_.empty() ? signalled_ + 1 : signalled_; }   // what is not executed yet ends before the next signal
     bool ticketDone(uint64_t ticket) override { return fence_->GetCompletedValue() >= ticket; }
     bool ticketWait(uint64_t ticket, uint32_t milliseconds) override
@@ -1071,6 +1073,25 @@ std::shared_ptr<HostMemory> D3D12Device::createHostMemory(uint32_t size)
     out->cpu = static_cast<uint8_t*>(map);
     out->gpu = out->resource->GetGPUVirtualAddress();
     out->size = size;
+    return out;
+}
+
+BufferRef D3D12Device::createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu)
+{
+    cpu = nullptr;
+    const std::shared_ptr<HostMemory> memory = createHostMemory(size);
+    if (!memory) return nullptr;
+    D3D12HostMemory& host = static_cast<D3D12HostMemory&>(*memory);
+    auto out = std::make_shared<D3D12Buffer>();
+    out->graveyard = graveyard_;
+    out->size = size;
+    out->kind = kind;
+    out->host = true;
+    out->resource = host.resource;
+    out->resource->SetName(L"BF2_DX_LOCKPLACE buffer");
+    out->gpu = host.gpu;
+    host.resource.Reset();   // the buffer has it now
+    cpu = host.cpu;
     return out;
 }
 
@@ -2548,6 +2569,7 @@ struct Replayer final : CommandSink {
             }
             return b->current.resource ? b->current.resource->GetGPUVirtualAddress() : 0;
         }
+        if (b->host) return b->gpu;
         if (!b->resource) return 0; // creation failed earlier (logged there): the draw reads nothing
         // always an explicit state: a later copy in the same list needs a barrier from a known one
         auto found = bufferStates().emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first;
@@ -2569,6 +2591,7 @@ struct Replayer final : CommandSink {
             auto at = dynamicAddress.find(buffer);
             return at == dynamicAddress.end() ? 0 : at->second;
         }
+        if (b->host) return b->gpu;
         if (!b->resource) return 0;
         D3D12_RESOURCE_STATES& now = bufferStates().emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first->second;
         if (now & ~kVertexRead) {

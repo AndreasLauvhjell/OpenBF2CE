@@ -413,6 +413,66 @@ HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box
 
 // ------------------------------------------------------------------------------------------------ buffers
 
+bool lockPlaceOn()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_LOCKPLACE"); return e && e[0] == '1'; }();
+    return on;
+}
+
+namespace {
+std::atomic<uint64_t> g_placeBytes{ 0 };          // all chunks of all rings
+constexpr uint64_t kPlaceLimit = 256ull << 20;
+constexpr size_t kPlaceChunks = 8;                // of one ring
+}
+
+PlaceRing::~PlaceRing()
+{
+    uint64_t bytes = now.size;
+    for (const Chunk& c : idle) bytes += c.size;
+    g_placeBytes.fetch_sub(bytes, std::memory_order_relaxed);
+}
+
+bool PlaceRing::take(Device& owner, bf2rhi::BufferKind kind, uint32_t size, uint32_t chunk)
+{
+    const uint32_t next = (base + used + 255u) & ~255u;
+    if (now.buffer && next <= now.size && now.size - next >= size) {
+        base = next;
+        used = 0;
+        return true;
+    }
+    Chunk fresh;
+    if (!idle.empty() && idle.front().size >= size && idle.front().buffer.use_count() == 1 && idle.front().frame <= owner.framesDone()) {
+        fresh = std::move(idle.front());
+        idle.erase(idle.begin());
+    } else {
+        chunk = std::max((chunk + 65535u) & ~65535u, size);
+        if (idle.size() + 1 >= kPlaceChunks || g_placeBytes.load(std::memory_order_relaxed) + chunk > kPlaceLimit) return false;
+        fresh.buffer = owner.gpu().createHostBuffer(kind, chunk, fresh.cpu);
+        if (!fresh.buffer) return false;
+        fresh.size = chunk;
+        g_placeBytes.fetch_add(chunk, std::memory_order_relaxed);
+    }
+    if (now.buffer) {
+        now.frame = owner.frameOpen();
+        idle.push_back(std::move(now));
+    }
+    now = std::move(fresh);
+    base = used = 0;
+    return true;
+}
+
+// A new place for the whole buffer. keep: with the old contents (a lock without DISCARD or NOOVERWRITE; draws recorded before it still read the old place).
+void BufferData::placeAt(uint32_t size, bool keep)
+{
+    const uint8_t* const old = placed ? ring.at() : nullptr;
+    while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+    const bool got = ring.take(*device, buffer->kind, size, size <= (1u << 20) ? size * 4 : size * 2);
+    if (keep && old && got) std::memcpy(ring.at(), old, size);   // the old chunk stays in ring.idle
+    if (keep && old && !got) std::memcpy(memory.data(), old, size);
+    placed = got;
+    placeLock.clear(std::memory_order_release);
+}
+
 HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 {
     D9_SHARED_LOCK();
@@ -424,13 +484,22 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
         lockOffset = offset;
         lockSize = size;
         lockFlags = flags;
+        const bool first = !placed && !generation;   // never written: nothing to keep, whatever the flags say
+        if (canPlace && !(flags & D3DLOCK_READONLY) && (first || (flags & D3DLOCK_DISCARD) || (placed && !(flags & D3DLOCK_NOOVERWRITE)))) {
+            const bool keep = !first && !(flags & D3DLOCK_DISCARD);
+            placeAt(static_cast<uint32_t>(memory.size()), keep);
+            if (keep) {   // the contents came along, all of them count
+                ring.used = static_cast<uint32_t>(memory.size());
+                if (!placed) { lockOffset = 0; lockSize = static_cast<uint32_t>(memory.size()); lockFlags |= D3DLOCK_DISCARD; }
+            }
+        }
     } else {
         const uint32_t end = std::max(lockOffset + lockSize, offset + size);
         lockOffset = std::min(lockOffset, offset);
         lockSize = end - lockOffset;
     }
     ++locks;
-    *out = memory.data() + offset;
+    *out = (placed ? ring.at() : memory.data()) + offset;
     return D3D_OK;
 }
 
@@ -448,6 +517,10 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
+    if (placed) {
+        ring.used = std::max(ring.used, lockOffset + lockSize);
+        return D3D_OK;
+    }
     uploadSeen(*device, this, (usage & D3DUSAGE_DYNAMIC) ? "dynamic buffer" : "buffer", static_cast<unsigned>(memory.size()), 1u, lockSize);
     {
         UploadSink sink(*device, ctxStamp);

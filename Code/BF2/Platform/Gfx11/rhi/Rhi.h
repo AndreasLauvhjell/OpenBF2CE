@@ -352,6 +352,8 @@ public:
     // [CHOSEN, not recovered] BF2_DX_CBDIRECT. Memory the draw thread writes like any other and shaders read in place as constant buffers. Null: the backend has none (D3D11), the caller uses
     // ordinary memory. Any thread. Dropping the last reference is safe at any time; writing over data that a submitted list names is not before ticketDone().
     virtual std::shared_ptr<HostMemory> createHostMemory(uint32_t size) { (void)size; return nullptr; }
+    // BF2_DX_LOCKPLACE: a vertex or index buffer in the same kind of memory, written by the CPU through `cpu` at any time. The caller keeps the bytes the GPU may still read. Null: not possible here.
+    virtual BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) { (void)kind; (void)size; cpu = nullptr; return nullptr; }
     // Submit thread, after a submit: stands for everything given to the backend so far. ticketDone (any thread): the GPU has finished all of it. 0 is always done.
     virtual uint64_t submittedTicket() { return 0; }
     virtual bool ticketDone(uint64_t ticket) { (void)ticket; return true; }
