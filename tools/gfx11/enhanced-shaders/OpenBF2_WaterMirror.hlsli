@@ -26,6 +26,7 @@ float3 obf2MirrorAt(float3 start, float3 along, float metres)
 #if OBF2_REALISM
 // The sky and all that is far away, for a ray that meets nothing: the colour of the picture where the ray leaves for. Without it a dark area with a hard edge lay on the river of Songhua: up to the edge the
 // ray met the bank and got its light fog, and beside it the ray went over the bank and got the sky without any fog. dir = the mirrored direction, length 1. Call it before all that puts near things into envcol.
+static float obf2FarKnown = 0.0;           // after OBF2_WaterFarColour: 1 = the picture shows a hill or a house there, not the sky. It is sharper than the pictures of the level
 float3 OBF2_WaterFarColour(float3 envcol, float3 dir)
 {
 	float3 along = float3(dot(OBF2WaterMirror[0].xyz, dir), dot(OBF2WaterMirror[1].xyz, dir), dot(OBF2WaterMirror[2].xyz, dir));
@@ -34,6 +35,7 @@ float3 OBF2_WaterFarColour(float3 envcol, float3 dir)
 	float2 inside = saturate((0.5 - abs(away - 0.5)) * float2(10.0, 8.0));
 	// Only what is so far away that the camera and the water see it in the same direction.
 	float sure = inside.x * inside.y * saturate(along.z * 4.0) * saturate(far.a / 150.0 - 1.0) * saturate(OBF2WaterMirror[3].x);
+	obf2FarKnown = sure * saturate(4.0 - far.a / 1000.0);
 	float left = max(OBF2WaterFogAway.w, 0.25);                             // the water adds its fog after this
 	return lerp(envcol, max((far.rgb - OBF2WaterFogAway.rgb * (1.0 - left)) / left, 0.0), sure);
 }

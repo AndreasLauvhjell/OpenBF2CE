@@ -264,6 +264,7 @@
 #define OBF2_MIRROR_GROW         OBF2_PICK(  1.0,   1.0,   1.0,   1.42,  1.35  )   // ... how much longer. 18 steps reach 155 m, 22 steps reach 218 m
 #define OBF2_MIRROR_RIPPLE       OBF2_PICK(  0.0,   0.0,   0.0,   0.15,  0.15  )   // ... share of the ripples that bend the mirrored picture
 #define OBF2_MIRROR_FAR          0.45                                              // ... how much of the mirrored bank is left on water at 150 metres and more: ripples smaller than a pixel break it
+#define OBF2_LOCAL_BORDER 0.15     // localMirror: width of the soft border between two cells of the list, on each side, as part of a cell of 8 m
 #define OBF2_MARK_DEPTH          0.10                                              // bullet holes (2026 realistic, switches realLight and parallax): depth of a black place, as a part of the size of the mark
 #define OBF2_WATER_CLEAR         3.0                                               // colour by depth (off by default): metres of water where 1/10 of the bottom is left. The light maps of the original game end there too
 #define OBF2_WATER_BEND          0.25                                              // ... how far a slope of the surface moves what is 1 metre under it: 1 - 1 / 1.33

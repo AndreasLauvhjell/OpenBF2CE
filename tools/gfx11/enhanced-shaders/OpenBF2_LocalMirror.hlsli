@@ -18,6 +18,12 @@ sampler OBF2MirrorAtlasSampler = sampler_state { Texture = (OBF2MirrorAtlas); Mi
 float4 OBF2LocalMirror[4];
 static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky
 
+// The pictures hold no fog. Without it a hill on the far side of a misty river stood dark and clear in glass and water. metres = from the surface to the wall. 1 = no fog. The fog gives the light of the sky.
+#ifndef OBF2_LOCAL_CLEAR
+#define OBF2_LOCAL_CLEAR(metres) saturate(calcFog(metres) / max(calcFog(0.0), 0.05))
+#define OBF2_LOCAL_FOG OBF2RealLight[1].rgb
+#endif
+
 // A direction to -1..1: an octahedron laid flat, up in the middle, down in the corners
 float2 obf2MirrorOct(float3 d)
 {
@@ -37,10 +43,10 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 }
 
 // Light in the direction dir from one picture. thing = 1 at a wall, 0 at the sky (its distance is 1000). from = the place, seen from the middle of the picture. a = 1 where the picture really sees the wall that is mirrored, near 0 where something hides it
-float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing)
+float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing, out float metres)
 {
 	// Where does the ray meet the wall? The picture knows the distance of the wall from its middle, for each direction. Start with the far one and correct twice.
-	float metres = obf2MirrorRead(number, dir, 1.0).a;
+	metres = obf2MirrorRead(number, dir, 1.0).a;
 	float3 to = from + dir * metres;
 	[unroll] for (int i = 0; i < 2; ++i)
 	{
@@ -57,36 +63,61 @@ float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out fl
 // rgb = light that comes from there, in the numbers of OBF2RealLight. a = how well the pictures know this place, 0 = not at all.
 float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 {
-	float2 cell = floor((place.xz - OBF2LocalMirror[0].xy) * OBF2LocalMirror[0].z);
+	float2 spot = (place.xz - OBF2LocalMirror[0].xy) * OBF2LocalMirror[0].z, cell = floor(spot);
 	if (OBF2LocalMirror[0].w < 0.5 || any(cell < 0.0) || any(cell >= OBF2LocalMirror[1].xy)) return float4(0.0, 0.0, 0.0, 0.0);
-	float3 middle = float3(OBF2LocalMirror[0].x + (cell.x + 0.5) / OBF2LocalMirror[0].z, OBF2LocalMirror[3].w, OBF2LocalMirror[0].y + (cell.y + 0.5) / OBF2LocalMirror[0].z);
 
-	// The best two of the four. The third one is taken off, so a picture comes and goes at zero and leaves no edge.
-	float4 first = float4(0.0, 0.0, 0.0, 0.0), second = first;                // xyz = place from the middle of the picture, w = number
-	float best = 0.0, next = 0.0, third = 0.0, known = 0.0;
-	[loop] for (int i = 0; i < 4; ++i)
+	// Each cell has its own list, so at its border a picture came or went at once. Near the border the list of the cell beside it counts too, half and half on the line.
+	float2 inCell = spot - cell, side = float2(inCell.x < 0.5 ? -1.0 : 1.0, inCell.y < 0.5 ? -1.0 : 1.0);
+	float2 other2 = saturate(0.5 - (0.5 - abs(inCell - 0.5)) / OBF2_LOCAL_BORDER);
+	float4 list[16];                                                          // xyz = place from the middle of the picture, w = number
+	float share[16];                                                          // part of the lists that know it
+	int count = 0;
+	[unroll] for (int e = 0; e < 16; ++e) { list[e] = float4(0.0, 0.0, 0.0, -1.0); share[e] = 0.0; }
+	[loop] for (int c = 0; c < 4; ++c)
 	{
-		float4 entry = tex2Dlod(OBF2MirrorAtlasSampler, float4((float2(4.0 * cell.x + i, cell.y) + 0.5) * OBF2LocalMirror[1].zw, 0, 0));
-		if (entry.w < -0.5) break;                                            // the best ones come first
-		entry.w = floor(entry.w + 0.5);
-		float3 from = place - middle - entry.xyz;
-		float metres = length(from), worth = 1.0 / (1.0 + metres * metres / 144.0);
-		float wall = obf2MirrorRead(entry.w, from, 1.0).a;
+		float2 step2 = float2(c == 1 || c == 3 ? 1.0 : 0.0, c > 1 ? 1.0 : 0.0), use = lerp(1.0 - other2, other2, step2), at = cell + side * step2;
+		float part = use.x * use.y;
+		if (part <= 0.0 || any(at < 0.0) || any(at >= OBF2LocalMirror[1].xy)) continue;
+		float3 middle = float3(OBF2LocalMirror[0].x + (at.x + 0.5) / OBF2LocalMirror[0].z, OBF2LocalMirror[3].w, OBF2LocalMirror[0].y + (at.y + 0.5) / OBF2LocalMirror[0].z);
+		[loop] for (int i = 0; i < 4; ++i)
+		{
+			float4 entry = tex2Dlod(OBF2MirrorAtlasSampler, float4((float2(4.0 * at.x + i, at.y) + 0.5) * OBF2LocalMirror[1].zw, 0, 0));
+			if (entry.w < -0.5) break;                                        // the best ones come first
+			entry.w = floor(entry.w + 0.5);
+			int k = 0;
+			[loop] while (k < count && abs(list[k].w - entry.w) > 0.5) ++k;
+			if (k == count) { list[k] = float4(place - middle - entry.xyz, entry.w); share[k] = 0.0; ++count; }
+			share[k] += part;
+		}
+	}
+
+	// The best two of them. The third one is taken off, so a picture comes and goes at zero and leaves no edge.
+	float4 first = float4(0.0, 0.0, 0.0, 0.0), second = first;
+	float best = 0.0, next = 0.0, third = 0.0, known = 0.0;
+	[loop] for (int j = 0; j < count; ++j)
+	{
+		float4 now = list[j];
+		float metres = length(now.xyz), worth = share[j] / (1.0 + metres * metres / 144.0);
+		float wall = obf2MirrorRead(now.w, now.xyz, 1.0).a;
 		worth *= saturate(0.5 + (wall - metres) / (0.25 + 0.03 * metres));     // a wall stands between them
 		known = max(known, saturate(60.0 * worth));                           // full up to 90 m
-		float4 now = float4(from, entry.w);
 		if (worth > best) { third = next; next = best; second = first; best = worth; first = now; }
 		else if (worth > next) { third = next; next = worth; second = now; }
 		else third = max(third, worth);
 	}
 	if (known <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 	float level = clamp((rough - 0.1) / 0.225, 0.0, 4.0);
-	float thing, other;
-	float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing), two = one;
+	float thing, other, far, farther;
+	float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing, far), two = one;
 	other = thing;
-	[branch] if (next > third) two = obf2MirrorFrom(second.w, second.xyz, dir, level, other);
-	float a = (best - third + 1e-6) * one.a, b = (next - third) * two.a;
+	farther = far;
+	[branch] if (next > third) two = obf2MirrorFrom(second.w, second.xyz, dir, level, other, farther);
+	float a = best - third + 1e-6, b = next - third, sure = (a * one.a + b * two.a) / (a + b);      // the second one counts from zero on here too
+	a *= one.a;
+	b *= two.a;
 	obf2LocalThing = (thing * a + other * b) / (a + b);
-	return float4((one.rgb * a + two.rgb * b) / (a + b) * OBF2LocalMirror[3].rgb, known * saturate(3.0 * max(one.a, two.a)));
+	float3 seen = (lerp(OBF2_LOCAL_FOG, one.rgb * OBF2LocalMirror[3].rgb, lerp(1.0, OBF2_LOCAL_CLEAR(far), thing)) * a
+		+ lerp(OBF2_LOCAL_FOG, two.rgb * OBF2LocalMirror[3].rgb, lerp(1.0, OBF2_LOCAL_CLEAR(farther), other)) * b) / (a + b);
+	return float4(seen, known * saturate(3.0 * sure));
 }
 #endif

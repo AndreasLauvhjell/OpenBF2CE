@@ -20,10 +20,11 @@ float3 obf2WetAt(float3 start, float3 along, float metres)
 	return float3(c.x / w * 0.5 + 0.5, 0.5 - c.y / w * 0.5, c.z);
 }
 
-// Colour that a level surface at `place` mirrors, as the picture shows it. dir = the mirrored direction, length 1. sky = colour for everything that is not known.
-float3 obf2WetMirror(float3 place, float3 dir, float3 sky)
+// Colour that a level surface at `place` mirrors, as the picture shows it. dir = the mirrored direction, length 1. sky = colour for everything that is not known. near = colour of a wall that the pictures of the
+// level know there (switch localMirror), a = how sure. All with the fog of the place.
+float3 obf2WetMirror(float3 place, float3 dir, float3 sky, float4 near)
 {
-	float3 colour = sky;
+	float3 colour = lerp(sky, near.rgb, near.a);
 	[branch] if (OBF2StreetMirror[3].y > 0.0)
 	{
 		place.y += 0.02;
@@ -32,7 +33,8 @@ float3 obf2WetMirror(float3 place, float3 dir, float3 sky)
 		// The sky and all that is far away: the place where the ray leaves for. At the edge of the picture the last clouds go on.
 		float2 away = clamp(float2(along.x, -along.y) / max(along.z, 0.02) * 0.5 + 0.5, 0.02, 0.98);
 		float4 seen = tex2Dlod(OBF2StreetSampler, float4(away, 0, 0));
-		colour = lerp(sky, seen.rgb, saturate(along.z * 6.0) * saturate(seen.a / 40.0 - 1.0));
+		float sure = saturate(along.z * 6.0) * saturate(seen.a / 40.0 - 1.0);
+		colour = lerp(lerp(sky, seen.rgb, sure), near.rgb, near.a * (1.0 - sure * saturate(4.0 - seen.a / 1000.0)));      // the sky behind a roof that is not in the picture must not show
 		// Things that stand near
 		float before = 0.0, metres = 0.15, hit = 0.0;
 		float3 at = float3(0, 0, 0);
@@ -74,9 +76,9 @@ float2 obf2WetMask(float alpha, float wide)
 	return float2(water, max(water, lerp(OBF2_WET_MUD, 1.0, smoothstep(0.0, OBF2_WET_TO, wide)))) * OBF2GroundLook.w;
 }
 
-// shown = the lit ground as the picture shows it, before the fog. mask of obf2WetMask. toEye: length 1. sky = colour of the fog. clear = share that the
+// shown = the lit ground as the picture shows it, before the fog. mask of obf2WetMask. toEye: length 1. sky = what shows where nothing is known. near see obf2WetMirror, but without fog. fog = its colour, clear = share that the
 // fog of this place leaves: the shader puts the fog over the result, and the picture that is mirrored has fog in it already. So take that much out first, or a far puddle was a white spot.
-float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, float3 sky, float clear)
+float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, float3 sky, float4 near, float3 fog, float clear)
 {
 	float flat = 1.0 - saturate(toEye.y), part = flat * flat;
 	part = 0.02 + 0.98 * part * part * flat;                                 // Schlick, water
@@ -85,8 +87,8 @@ float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, floa
 	part = max(part - 0.004, 0.0) / 0.996;                                   // no step where the mirror begins
 	[branch] if (part > 0.0)
 	{
-		float3 mirrored = obf2WetMirror(place, normalize(float3(-toEye.x, max(toEye.y, 0.01), -toEye.z)), sky);
-		mirrored = max(mirrored - sky * (1.0 - clear), 0.0) / max(clear, 0.2);
+		float3 mirrored = obf2WetMirror(place, normalize(float3(-toEye.x, max(toEye.y, 0.01), -toEye.z)), lerp(fog, sky, clear), float4(lerp(fog, near.rgb, clear), near.a));
+		mirrored = max(mirrored - fog * (1.0 - clear), 0.0) / max(clear, 0.2);
 		shown = pow(lerp(pow(max(shown, 1e-4), 2.2), pow(max(mirrored, 1e-4), 2.2), part), 1.0 / 2.2);      // light adds up in light, not in the numbers of the picture
 	}
 	return shown;
