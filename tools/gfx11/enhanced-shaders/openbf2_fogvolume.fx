@@ -87,26 +87,34 @@ float3 viewRay(float2 uv)   // world direction with a length of 1 along the view
 	return (uv.x * 2.0 - 1.0) * HazeRight.xyz + (1.0 - uv.y * 2.0) * HazeUp.xyz + HazeForward.xyz;
 }
 
-// Distance of the pixel, or of the background when the pixel lies on something narrower than 5 m that has free space on BOTH sides: then the nearer one of the two sides counts. On a wall or
-// at the edge of a house one side is the house itself, so nothing changes there.
+// How far a small thing takes the light of the air behind it, see the head of this file: 0 = plain to see, 1 = the fog of the map hides it.
+float hiddenAt(float z) { return smoothstep(12.0, 25.0, z) * smoothstep(0.35, 0.75, 1.0 - clearAt(z)); }
+
+// Distance of the pixel, or of the background when the pixel lies on something narrower than 2.4 m (a soldier, a pole) that has free space on BOTH sides: then the nearer one of the two sides counts. On a
+// wall or at the edge of a house one side is the house itself, so nothing changes there. It was 5 m before: the middle of a round tank of 4 m got the air of the open ground behind it, a dark strip with
+// sharp edges in the shape of what stood beside it (Mashtuur City).
 float backgroundZ(float2 uv)
 {
 	float z = viewZ(uv);
 	float metre = 0.5 / (z * sqrt(dot(HazeRight.xyz, HazeRight.xyz)));                     // one metre at this distance, as a part of the picture width
 	float back = z;
-	for (int i = 0; i < 3; ++i)
+	for (int i = 0; i < 2; ++i)
 	{
-		float2 side = float2(min(metre * (0.6 * exp2(float(i))), 0.25), 0.0);              // 0.6, 1.2 and 2.4 metres
+		float2 side = float2(min(metre * (0.6 * exp2(float(i))), 0.25), 0.0);              // 0.6 and 1.2 metres
 		float a = uv.x - side.x < 0.0 ? 1e6 : viewZ(uv - side), b = uv.x + side.x > 1.0 ? 1e6 : viewZ(uv + side);      // outside the picture only the other side can tell
 		float both = min(a, b);
 		back = max(back, both > 9e5 ? z : both);
 	}
+#if OBF2_REALISM
+	back = lerp(z, back, hiddenAt(z));                                                     // in plain sight a thing has only the air before it
+#endif
 	return back;
 }
 
 float4 depthPS(VS_OUT i) : COLOR
 {
 	float2 uv = (floor(i.Tex / FogvSize.zw) * 2.0 + 0.5) * FogvSize.xy;                   // the full-size pixel that belongs to this one (lightPS and applyPS count in the same way)
+	fogWayAt(uv);
 	return float4(pack16(backgroundZ(uv) / OBF2_FOGV_RANGE), 0.0, 1.0);
 }
 
@@ -115,10 +123,11 @@ float sameAir(float far, float back) { return saturate(1.0 - abs(far - back) / (
 
 // The 2 x 2 places of the target of draw 3 next to a pixel, put together (rgb). Each of them holds the window from two places to the left to one to the right, so the mean of two neighbours is a
 // window with its middle on an even pixel, and the next place alone is one with its middle on an odd pixel. The other one counts a little, for pixels where the next one lies behind an edge.
-float3 smoothAt(float2 pixel, float back)
+float4 smoothAt(float2 pixel, float back)      // w = distance to which these values were summed: another one than `back` at leaves and wires that the half-size targets miss
 {
 	float2 centre = floor(pixel * 0.5), between = pixel - centre * 2.0;
 	float4 sum = float4(0.0, 0.0, 0.0, 0.0), loose = float4(0.0, 0.0, 0.0, 0.0);
+	float far = 0.0, farLoose = 0.0;
 	for (int y = 0; y <= 1; ++y)
 	{
 		for (int x = 0; x <= 1; ++x)
@@ -127,11 +136,14 @@ float3 smoothAt(float2 pixel, float back)
 			float2 share = lerp(float2(0.5, 0.5), 0.06 + 0.88 * low, between);
 			float4 o = tex2Dlod(LightSampler, float4((centre + low + 0.5) * FogvSize.zw, 0, 0));
 			float4 v = float4(o.rgb, 1.0) * (share.x * share.y);
-			sum += v * sameAir(o.a, back);
+			float same = sameAir(o.a, back);
+			sum += v * same;
+			far += o.a * v.w * same;
 			loose += v;
+			farLoose += o.a * v.w;
 		}
 	}
-	return sum.w > 0.002 ? sum.rgb / sum.w : loose.rgb / loose.w;
+	return sum.w > 0.002 ? float4(sum.rgb, far) / sum.w : float4(loose.rgb, farLoose) / loose.w;
 }
 
 // Value noise from a small integer hash, -1..1, average 0 (the same as in OpenBF2_CloudShade.hlsli, without its constants).
@@ -403,13 +415,13 @@ float4 applyPS(VS_OUT i) : COLOR
 	fogWayAt(uv);
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
 	float z = viewZ(uv), back = min(backgroundZ(uv), OBF2_FOGV_RANGE);
-	float3 value = smoothAt(pixel, back);                                                  // part of the fog in the sun, part of the picture that gets through the mist, dust in the sun
+	float4 value = smoothAt(pixel, back);                                                  // part of the fog in the sun, part of the picture that gets through the mist, dust in the sun
 	value.xz *= OBF2_FOGR_LIT_MOST;
 	float3 direction = normalize(viewRay(uv));
 	// A thing gets the light of the fog in front of IT. Only where the fog of the map hides a small thing (soldier, pole) already by a third or more, it gets more and more that of the background beside
 	// it, see the head of this file. Before, every small thing from 25 m on got that, and leaves in front of the sky took the full change of the sky: white against the sun and orange away from it.
-	float hidden = smoothstep(12.0, 25.0, z) * smoothstep(0.35, 0.75, 1.0 - clearAt(z));
-	float through = pow(max(value.y, 1e-3), lerp(saturate(z / max(back, 0.1)), 1.0, hidden));
+	float hidden = hiddenAt(z), summed = max(value.w, 0.1);
+	float through = pow(max(value.y, 1e-3), lerp(saturate(z / summed), 1.0, hidden));
 	float low = OBF2_FogLow(direction.y);
 	float4 fog[4] = { FogvSun, FogvRest0, FogvRest5, FogvRest20 };
 	float3 light = fog[2].w > 0.5 ? OBF2_FogGlow(OBF2_FogOnScreen(fog, dot(direction, HazeSun.xyz), direction.y, value.x), HazeFogColor.rgb) : HazeFogColor.rgb;       // night: the colour of the map
@@ -428,7 +440,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	}
 	// The dust in front of this pixel: for things close to the camera only the part of the way that lies before them.
 	float metres = length(viewRay(uv));
-	float part = lerp(saturate((1.0 - exp(-z * metres / OBF2_DUST_REACH)) / max(1.0 - exp(-back * metres / OBF2_DUST_REACH), 1e-3)), 1.0, hidden);
+	float part = lerp(saturate((1.0 - exp(-z * metres / OBF2_DUST_REACH)) / max(1.0 - exp(-summed * metres / OBF2_DUST_REACH), 1e-3)), 1.0, hidden);
 	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part);
 	// Lamps, flashes and explosions in the air before this pixel. A small thing that the fog hides gets the light of the way to the background, as above.
 	[branch] if (OBF2_LampAirOn())
