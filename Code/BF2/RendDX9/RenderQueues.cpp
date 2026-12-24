@@ -1623,7 +1623,7 @@ struct RenderQueue
     // PE 0x1003B330.
     explicit RenderQueue(const std::string& title)
         : vptr(kRenderQueueVtable), drawMode(0), sortMode(1), profiler(title)
-        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; oneShader[0] = oneShader[1] = 0; mixedShaders[0] = mixedShaders[1] = false; g_queueRanksValid = false; }
+        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; oneShader[0] = oneShader[1] = 0; mixedShaders[0] = mixedShaders[1] = false; arranged = false; g_queueRanksValid = false; }
 
     // PE 0x1003B2E0; member destruction releases name, entries, then profiler.
     ~RenderQueue()
@@ -1679,6 +1679,7 @@ struct RenderQueue
     }
     const void* oneShader[2];        // the shader of the entries of each side, unless mixedShaders
     bool mixedShaders[2];
+    bool arranged;                   // BF2_DX_CTXSPLIT: a part of another queue, its entries stand in drawing order already
     unsigned char enabled;           // +0x288
     unsigned char pad289[3];
     std::string  name;              // +0x28C
@@ -1686,6 +1687,8 @@ struct RenderQueue
     unsigned char pad2A9[3];
     unsigned int  sharedKey;         // +0x2AC
 
+    void arrange();                             // the sort of flushWithArg
+    void arrangeByMaterial();                   // BF2_DX_CTXSPLIT: arrange(), then the order in which the draw walk takes the entries
     void flushWithArg(unsigned char runDraws);  // +0x08
     void flush();                               // +0x0C
     void setSharedString(const std::string* value);   // +0x10
@@ -1824,6 +1827,22 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
     }
 
     profiler.begin();                                              // PE 0x10046EE0
+    if (!arranged)
+        arrange();
+
+    typedef void (__thiscall* WalkFn)(void*);
+    if (drawMode != 1u || rendererIsExpansionPack())              // renderer +0xAC
+        reinterpret_cast<WalkFn>(vptr[0x18 / 4])(this);
+    else
+        reinterpret_cast<WalkFn>(vptr[0x14 / 4])(this);
+
+    entriesNow().clear();                                               // sub_1003BF30(0, 0)
+    QueueProfiler::end();                                          // PE 0x10046EF0
+}
+
+// The sort of flushWithArg, by the mode of the queue.
+void RenderQueue::arrange()
+{
     // The shader queues are the opaque ones; the fixed table queues (RSMT...) keep the retail order.
     if (sortMode == 1u && !transparentPass && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::QueueGroup)
         && (drawMode != 1u || rendererIsExpansionPack()) && name.compare(0, 4, "RSMT") != 0)
@@ -1834,15 +1853,37 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
         std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryNearerFirst());
     else if (sortMode == 2u)
         std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryFartherFirst());
+}
 
-    typedef void (__thiscall* WalkFn)(void*);
-    if (drawMode != 1u || rendererIsExpansionPack())              // renderer +0xAC
-        reinterpret_cast<WalkFn>(vptr[0x18 / 4])(this);
-    else
-        reinterpret_cast<WalkFn>(vptr[0x14 / 4])(this);
-
-    entriesNow().clear();                                               // sub_1003BF30(0, 0)
-    QueueProfiler::end();                                          // PE 0x10046EF0
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT: drawWalkNear takes all entries of the first material, then those of the next one that is left. With the entries in that order a queue can be cut
+// anywhere, and its parts, walked one after the other, draw the same things in the same order. Draw thread only.
+void RenderQueue::arrangeByMaterial()
+{
+    arrange();
+    if (drawMode != 1u || rendererIsExpansionPack())
+        return;                                                         // drawWalkDefault goes through the entries as they stand
+    std::vector<RenderQueueEntry*>& entries = entriesNow();
+    static std::unordered_map<const void*, unsigned int> s_group;
+    static std::vector<unsigned int> s_groupOf, s_start;
+    static std::vector<RenderQueueEntry*> s_out;
+    s_group.clear();
+    s_groupOf.resize(entries.size());
+    s_start.assign(1, 0u);
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        const unsigned int next = static_cast<unsigned int>(s_group.size());
+        const unsigned int group = s_group.emplace(entries[i]->material, next).first->second;
+        s_groupOf[i] = group;
+        if (group == next)
+            s_start.push_back(0u);
+        ++s_start[group + 1];
+    }
+    for (std::size_t g = 1; g < s_start.size(); ++g)
+        s_start[g] += s_start[g - 1];
+    s_out.resize(entries.size());
+    for (std::size_t i = 0; i < entries.size(); ++i)
+        s_out[s_start[s_groupOf[i]]++] = entries[i];
+    std::copy(s_out.begin(), s_out.end(), entries.begin());
 }
 
 // Draws entries while batching shader, technique, pass, and material changes.
@@ -2994,6 +3035,39 @@ static bool rangesAll()
     return all;
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT=1 (off by default; needs BF2_DX_CTXQUEUESALL=1 and BF2_DX_CTXEFFECT=1): one queue may be cut into parts for several contexts, and two contexts may
+// draw with one shader (RaShader::begin). The number of ranges and their borders follow the entries alone. Seen 2026-12-24 on Karkand: one shader had 205 of the 255 entries, so one context
+// recorded for 1 ms while the others were done after 0.2 ms, and the draw thread waited for it.
+static bool rangesSplit()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXSPLIT"); const char* fx = std::getenv("BF2_DX_CTXEFFECT"); return e && e[0] == '1' && fx && fx[0] == '1'; }();
+    return on && rangesAll();
+}
+
+// The parts of queues that the contexts of one range slot draw. Kept for the next frame; the draw thread fills them after the slot has finished.
+struct QueueParts
+{
+    std::vector<RenderQueue*> queues;
+    std::size_t used;
+    QueueParts() : used(0) {}
+    RenderQueue* take(RenderQueue& from, std::size_t first, std::size_t last)
+    {
+        if (used == queues.size())
+        {
+            queues.push_back(new RenderQueue("world part"));
+            queues.back()->arranged = true;
+        }
+        RenderQueue* const part = queues[used++];
+        part->drawMode = from.drawMode;
+        part->sortMode = from.sortMode;
+        part->transparentPass = from.transparentPass;
+        part->sharedKey = from.sharedKey;
+        const std::vector<RenderQueueEntry*>& entries = from.entriesNow();
+        part->entriesNow().assign(entries.begin() + static_cast<std::ptrdiff_t>(first), entries.begin() + static_cast<std::ptrdiff_t>(last));
+        return part;
+    }
+};
+
 // [CHOSEN, not recovered] The late entries of the frame (openbf2.mt.worldBeside: the plants) after the world queues. Without ranges on contexts: added to their queues, which are flushed again.
 // With them the queues are still being walked by the workers, so the entries go into a second queue of the same kind (one per queue, kept) and are flushed from there, in the same order; nobody
 // waits. A shader that a worker uses at that moment is held by its use lock (RaShader::begin).
@@ -3015,6 +3089,13 @@ void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries)
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
         RenderQueue* const queue = static_cast<RenderQueue*>(entries[i].queue);
+        // BF2_DX_CTXSPLIT: no range holds the default queue itself, and a queue without a rank is in none; their entries go straight to them and nobody waits.
+        if (rangesSplit() && (!queue->worldRank || !queue->enabled || queue == defaultQueue))
+        {
+            renderStatsCountDraw();
+            queue->append(entries[i].entry);
+            continue;
+        }
         if (!queue->worldRank || !queue->enabled || queue == defaultQueue)
         {
             s_other.push_back(entries[i]);
@@ -3047,6 +3128,7 @@ void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries)
             drawListAdd(s_list, call);
         }
         playList(s_list, kLateSlot, true, 3);
+        if (rangesSplit() && defaultQueue && !defaultQueue->entriesNow().empty()) defaultQueue->flushWithArg(1);
     }
     else
     {
@@ -3145,7 +3227,10 @@ void RenderQueueTable::flushWorldPass()
         // appends to queues that a context may still walk.
         const unsigned wantedRanges = rangesWanted();
         const bool allRanges = rangesAll();
-        const bool rangesAllowed = wantedRanges >= 2 && order.size() >= 2 * wantedRanges && !drawListRecording();
+        std::size_t waiting = 0;
+        if (rangesSplit())
+            for (std::size_t i = 0; i < order.size(); ++i) waiting += order[i].second->entriesNow().size();
+        const bool rangesAllowed = wantedRanges >= 2 && !drawListRecording() && (rangesSplit() ? waiting >= 32 : order.size() >= 2 * wantedRanges);
         if (rangesAllowed)
         {
             static DrawList s_rangeLists[kMaxRanges];
@@ -3155,6 +3240,8 @@ void RenderQueueTable::flushWorldPass()
             // Two queues that draw entries of one RaShader must not be on two threads: begin() writes the shader's active technique and its profiler.
             // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
             std::vector<std::size_t> reach(order.size());
+            const bool split = rangesSplit();
+            if (!split)
             {
                 typedef std::pair<const void*, std::size_t> ShaderAt;       // a shader and a queue position that uses it
                 static std::vector<ShaderAt> s_uses;
@@ -3185,7 +3272,72 @@ void RenderQueueTable::flushWorldPass()
             static const bool steal = [] { const char* e = std::getenv("BF2_DX_CTXSTEAL"); return e && e[0] == '1'; }();
             // With BF2_DX_CTXQUEUESALL no range is for this thread, so there is nothing to take turns with: a frame with many entries gets more ranges instead, up to one per slot
             // (BF2_DX_CTXSTEALMIN entries each, default 48). Seen 2026-12-24: with both switches the draw thread recorded a large part of the world on Karkand.
-            if (steal && !allRanges)
+            if (split)
+            {
+                static const std::size_t least = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
+                static const std::size_t smallest = 16;         // a cut never leaves a part of a queue below this: a part costs one begin of the shader more
+                static QueueParts s_parts[kMaxRanges];
+                const std::size_t ranges = (std::min)(static_cast<std::size_t>(kMaxRanges), (std::max)(static_cast<std::size_t>(wantedRanges), total / least));
+                static const bool sizes = std::getenv("BF2_DX_CTXLOG") != 0;       // [TEMP] BF2_DX_CTXLOG
+                static unsigned int s_frames = 0;
+                const bool say = sizes && ++s_frames % 600 == 0;
+                if (say) std::fprintf(stderr, "[ctx] world pass: %u queues, %u entries, ranges:", static_cast<unsigned>(order.size()), static_cast<unsigned>(total));
+                std::size_t from = 0;                           // the first entry of order[at] that has no range yet
+                bool arrangedNow = false;                       // order[at] was put in drawing order
+                for (std::size_t range = 0; at < order.size() && range < ranges; ++range)
+                {
+                    const unsigned slot = kRangeSlots[range];
+                    playListWait(slot);                         // the list of this slot from an earlier flush
+                    DrawList& list = s_rangeLists[range];
+                    QueueParts& parts = s_parts[range];
+                    list.clear();
+                    parts.used = 0;
+                    const std::size_t goal = range + 1 == ranges ? total : total * (range + 1) / ranges, before = done;
+                    if (done >= goal) continue;                 // a queue that stays whole has filled this range too
+                    while (at < order.size() && done < goal)
+                    {
+                        RenderQueue* const queue = order[at].second;
+                        const std::size_t count = queue->entriesNow().size(), left = count - from;
+                        std::size_t take = left;
+                        // drawWalkNear draws a whole queue with the shader of its first entry: a queue with more shaders stays in one part.
+                        if (done + left > goal && left >= 2 * smallest && !queue->mixedShaders[t_ringSide & 1u])
+                        {
+                            take = (std::max)(goal - done, smallest);
+                            if (left - take < smallest) take = left;
+                        }
+                        // The default queue is always handed over as a part: only this thread uses the queue itself, now and after the ranges.
+                        if (from == 0 && take == left && queue != defaultQueue)
+                        {
+                            const QueueFlushCall call = { queue, t_ringSide };
+                            drawListAdd(list, call);
+                        }
+                        else
+                        {
+                            if (!arrangedNow)
+                            {
+                                queue->arrangeByMaterial();
+                                arrangedNow = true;
+                            }
+                            const QueueFlushCall call = { parts.take(*queue, from, from + take), t_ringSide };
+                            drawListAdd(list, call);
+                        }
+                        done += take;
+                        from += take;
+                        if (from == count)
+                        {
+                            if (arrangedNow)
+                                queue->entriesNow().clear();    // all of it is in parts
+                            ++at;
+                            from = 0;
+                            arrangedNow = false;
+                        }
+                    }
+                    if (say) std::fprintf(stderr, " %u", static_cast<unsigned>(done - before));
+                    playList(list, slot, true, 3);
+                }
+                if (say) std::fprintf(stderr, " (split), on this thread %u queues\n", static_cast<unsigned>(order.size() - at));
+            }
+            else if (steal && !allRanges)
             {
                 static const std::size_t minEntries = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
                 const std::size_t pieces = (std::min)(static_cast<std::size_t>(8), (std::max)(static_cast<std::size_t>(wantedRanges), total / minEntries));
@@ -3294,7 +3446,7 @@ void RenderQueueTable::flushWorldPass()
 
     if (defaultShader)
     {
-        if (defaultUsed)
+        if (defaultUsed && !rangesSplit())
         {
             waitForRanges();    // drawing contexts: a range worker may still walk it
         }

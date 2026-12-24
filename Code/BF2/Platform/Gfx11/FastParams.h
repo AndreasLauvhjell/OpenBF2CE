@@ -42,6 +42,8 @@ public:
     // The same for a numeric parameter of any shape (matrices, bone arrays, light structs), word by word, ordered by block and offset. `rows`: the setter brings 16 floats per matrix or 4 per
     // vector of an array (SetMatrix, SetMatrixArray, SetVectorArray); else the packed order of SetFloatArray and SetValue. Gives the number of words (0: the pass does not read it), -1: normal path.
     virtual int runWords(const void* d3dxHandle, bool rows, RunWord* out, unsigned most) = 0;
+    // BF2_DX_CTXSPLIT: true when what this thread sets on the effect is seen by no other thread (a drawing context with its own copy of the values, or the draw thread beside such contexts).
+    virtual bool ownValues() const = 0;
 protected:
     ~Api() {}
 };

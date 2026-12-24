@@ -30,6 +30,7 @@
 #include <atomic>
 #include "../../Core/Mt/MtSwitches.h"
 #if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/FastParams.h"
 #include "../../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
 #endif
 namespace {
@@ -1265,7 +1266,21 @@ void shaderUseReleaseLast()
     if (t_shaderUseHeld.empty()) return;
     std::recursive_mutex* const use = t_shaderUseHeld.back();
     t_shaderUseHeld.pop_back();
-    use->unlock();
+    if (use) use->unlock();
+}
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT=1 (off by default, see RenderQueues.cpp flushWorldPass): several threads draw with one shader at the same time. The technique map and m_activeTechnique are
+// used in begin only, the bindings are per thread (RaDirect.cpp) and the values of the effect are per context, so the lock goes back inside begin. The place in the list of held locks stays: end()
+// takes it out.
+void shaderUseReleaseEarly()
+{
+    if (t_shaderUseHeld.empty() || !t_shaderUseHeld.back()) return;
+    t_shaderUseHeld.back()->unlock();
+    t_shaderUseHeld.back() = 0;
+}
+bool shaderUseShared()
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_DX_CTXSPLIT"); return e && e[0] == '1'; }();
+    return on;
 }
 }
 
@@ -1302,10 +1317,13 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
             m_activeTechnique = m_technique;
         }
         g_raBindings = ::dice::hfe::mt::value(::dice::hfe::mt::DirectParams) ? raDirectBindings(this) : 0;   // [CHOSEN, not recovered]
+        void* const technique = m_activeTechnique;
+        if (locked && shaderUseShared() && g_raBindings && g_raBindings->api && g_raBindings->api->ownValues())
+            shaderUseReleaseEarly();
         stateManagerPush();
         shaderManagerSetActiveRaEffect(m_effect);
         static_cast<ID3DXEffect*>(m_effect)->SetTechnique(
-            ::renddx9abi::d3dxHandle(m_activeTechnique));
+            ::renddx9abi::d3dxHandle(technique));
         static_cast<ID3DXEffect*>(m_effect)->Begin(&passes, 7u);
         applyParameterSet(m_globalParameters, entry, 0);         // sub_1004B210(this + 0x58)
         if (passes != 1)

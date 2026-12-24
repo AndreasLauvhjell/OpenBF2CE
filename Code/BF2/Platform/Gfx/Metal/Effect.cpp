@@ -1211,6 +1211,7 @@ public:
     bool runLayout(bf2fastparams::RunLayout&) override { return false; }   // Effect (EffectPlan.inc) answers; an effect compiler has no passes
     bool runParameter(const void*, bf2fastparams::RunParameter&) override { return false; }
     int runWords(const void*, bool, bf2fastparams::RunWord*, unsigned) override { return -1; }
+    bool ownValues() const override { return contextEffectsOn() && !pool && shadersReady() && (!bf2d9::contextBound() || contextLive()); }
 #endif
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
