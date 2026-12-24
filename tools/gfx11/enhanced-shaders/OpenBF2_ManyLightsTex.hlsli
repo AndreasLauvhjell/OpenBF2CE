@@ -13,11 +13,15 @@
 #endif
 
 // Lamps with a direction. Traced for the hangars of Clean Sweep (24 December 2026): real lamps of 15 000 lumen give 2 % of the light that the day brings in. They are LIGHT times stronger here
-// [CHOSEN], so that one sees that they are on. GLASS = area of the glass / pi in square metres: close to a big glass the light does not grow without end.
+// [CHOSEN], so that one sees that they are on (0.30 = a real one close to its glass, 0.65 = middle colour of the list; HDRIntensity of all lamps of the levels is 1, and their "intensity 2" is not in the list). GLASS = area of the glass / pi in square metres: close to a big glass the light does not grow without end.
 #ifndef OBF2_LAMP_LIGHT
 #define OBF2_LAMP_LIGHT 8.0             // see OpenBF2_Strength.fxh
 #endif
 #define OBF2_LAMP_GLASS 0.24
+// Flames (Geom/EnhancedFlames.cpp, switch flameLight): their light is made from their pictures, on the same scale. With it a fire is about 8 times as strong as a real sooty one [CHOSEN], as the lamps are: it is meant to show by day too.
+#ifndef OBF2_FLAME_LIGHT
+#define OBF2_FLAME_LIGHT 2.5            // see OpenBF2_Strength.fxh
+#endif
 
 texture OBF2LightsTexture;
 texture OBF2MasksTexture;
@@ -124,12 +128,18 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					if (d.w < -0.2 && d.w > -2.0)                    // a lamp with a direction: a flat glass lights most straight ahead, and nothing behind it but a little light from the room
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x);
-						lamps += b.xyz * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? 0.6 : saturate(dot(normal, dir))));
+						lamps += b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? 0.6 : saturate(dot(normal, dir))));
 						amount = 0.0;
+					}
+					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. It is wide, so close to it the light goes round edges
+					{
+						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x);
+						lamps += b.xyz * (OBF2_FLAME_LIGHT * window * window * wide * (scatter ? 0.6 : saturate((dot(normal, dir) + 0.5 * wide) / (1.0 + 0.5 * wide))));
+						continue;
 					}
 					if (obf2LampsBaked > 0.5 && d.w < -0.2)          // no light of a gun or a vehicle has such a wide cone
 					{
-						if (d.w < -2.0) continue;
+						if (d.w < -100.0) continue;
 						float own = d.w > -0.255 ? 1.0 / 16.0 : 1.0 / 4.0;         // reach of the original lamp against the one here, squared (kReachGlass and kReachOther in EnhancedLamps.cpp)
 						float taken = saturate((1.5 * own - distSq * a.w) / (0.4 * own));
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
@@ -142,7 +152,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 			}
 		}
 	}
-	[branch] if (lamps.r > 0.0) sum += obf2LampsShown(lamps * (OBF2_LAMP_LIGHT * 0.30 / 0.65));      // 0.30 = light of a real lamp close to its glass, 0.65 = middle colour of the list (HDRIntensity of all lamps is 1; their "intensity 2" is not in the list)
+	[branch] if (lamps.r > 0.0) sum += obf2LampsShown(lamps);
 	// Explosions: peaks of 5 to 9 added up made grass and walls white. Limit * (1 - exp(-x / limit)): unchanged when small, never above the limit. One factor for the three colours keeps the hue.
 	float most = max(flash.r, max(flash.g, flash.b));
 	return sum + flash * (most > 1e-4 ? OBF2_FLASH_LIMIT * (1.0 - exp(-most / OBF2_FLASH_LIMIT)) / most : 1.0);

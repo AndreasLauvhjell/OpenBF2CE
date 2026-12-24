@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EffectFlashLights.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EffectFlashLights.h"
+#include "EnhancedFlames.h"
 #include "HeatHazeSources.h"
 #include "WeaponLights.h"
 #include "../Core/EnhancedFxEvents.h"
@@ -80,7 +81,7 @@ bool pushesPlants(const FlashKind& k) { return std::strncmp(k.name, "e_muzz_", 7
 
 std::mutex g_lock;
 std::vector<Flash> g_flashes;
-const size_t kMaxFlashes = 48;
+const size_t kMaxFlashes = 256;
 
 double nowSeconds()
 {
@@ -287,6 +288,7 @@ void effectFlashLightsCollect(std::vector<FlashItem>& out)
         item.importance = (item.light.color[0] + item.light.color[1] + item.light.color[2]) * f.kind->range * f.kind->range;
         out.push_back(item);
     }
+    if (enhancedFlamesWanted()) return;             // flameLight makes the light of a fire from its flame
     // Fires: warm orange, fade in 0.5 s, fade out 0.4 s after the stop event, slow flicker from two sines (phase from the key, so two fires do not pulse together).
     for (size_t i = 0; i < g_fires.size();) {
         const Fire& f = g_fires[i];

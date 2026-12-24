@@ -106,6 +106,7 @@
 // ---- light of explosions and fires (OpenBF2_ManyLightsTex.hlsli, switches manyLights and effectLights) ----
 #define OBF2_FLASH_LIMIT         0.70                                              // all flash lights of one place together never give more than this (0.5 = about the direct sun on the ground). Small amounts pass unchanged, so far light stays; near an explosion the ground gets bright, not white
 #define OBF2_LAMP_LIGHT          8.0                                               // lamps of the maps (switch lampDirection): 1 = as a real lamp of 15 000 lumen, which one hardly sees by day; more = brighter
+#define OBF2_FLAME_LIGHT         2.5                                               // flames of the maps (switch flameLight): 1 = as bright as the flame on the screen makes it, more = brighter
 
 // ---- cloud shadows (OpenBF2_CloudShade.hlsli, switch cloudShade) ----  2005   2010   2015   2020   2026
 #define OBF2_CLOUD_SHADE         OBF2_PICK(  0.0,   0.0,   0.0,   0.12,  0.16  )   // the SUN light goes this much up and down. As much area gets lighter as darker, so the average stays. Same factor for ground and soldiers

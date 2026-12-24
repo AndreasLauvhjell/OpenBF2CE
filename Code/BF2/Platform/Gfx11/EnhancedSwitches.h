@@ -76,6 +76,7 @@ struct Switches {
     std::atomic<float> grassBlend{0.0f};           // ... the foot of the grass gets the colour of the ground, and its shade goes with the height, not with each card (tier 2020 and up). 0 = off, 1 = full
     std::atomic<int> groundTiling{0};      // the ground without a pattern that repeats: textures of the list common/groundpattern.csv are moved in cells, large light and dark patches, ragged edges between layers (tier 2020 and up)
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
+    std::atomic<float> flameLight{0.0f};           // the flames of the map light what is round them and flicker as their pictures do. 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with the zip "2026 realistic", needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
@@ -143,6 +144,7 @@ inline Switches::Switches() {
     volumetricFog = envFlag("BF2_GFX_ENHANCED_VOLUMETRICFOG");
     radialFog = envInt("BF2_GFX_ENHANCED_RADIALFOG", 1);
     lampFog = envFlag("BF2_GFX_ENHANCED_LAMPFOG");
+    flameLight = envFloat("BF2_GFX_ENHANCED_FLAMELIGHT", 0.0f);
     lampDirection = envFlag("BF2_GFX_ENHANCED_LAMPDIRECTION");
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");

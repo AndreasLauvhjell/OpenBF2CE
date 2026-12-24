@@ -5,6 +5,7 @@
 #include "EffectFlashLights.h"
 #include "EnhancedLamps.h"
 #include "WeaponLights.h"
+#include "EnhancedFlames.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
@@ -55,7 +56,7 @@ bool cameraFromViewProj(const float* m, float out[3])
 // and stays in the list until it reaches 0, so the limit never makes a light pop. Key = the engine light's address, or a hash of the flash's position and colour.
 std::unordered_map<std::uintptr_t, float> g_weight;
 
-const float kLampFar = 200.0f;             // metres
+const float kLampFar = 500.0f;             // metres
 
 // A lamp with a direction takes the place of its light in the light map. The length of the direction says how much of it (OpenBF2_ManyLightsTex.hlsli), so both fade together.
 void dim(::bf2gfx11::lights::SceneLight& light, float part)
@@ -181,7 +182,8 @@ void manyLightsFrame()
         flashes.clear();
         effectFlashLightsCollect(flashes);
         weaponLightsCollect(haveCam ? cam : 0, flashes);
-        for (const FlashItem& f : flashes) { Item it; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = keyOfFlash(f.light); items.push_back(it); }
+        enhancedFlamesCollect(flashes);
+        for (const FlashItem& f : flashes) { Item it; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
     }
     static uint64_t counter = 0;
     frame.number = ++counter;

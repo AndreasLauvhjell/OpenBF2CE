@@ -37,6 +37,8 @@
 #include "../../RendDX9/QueueProfiler.h"          // the draw wrappers' profiler scopes
 #include "ParticleTemplateResources.h"
 #include "ParticleRendererCallbacks.h"
+#include "../EnhancedFlames.h"           // dx12-enhanced
+#include <unordered_map>
 #include "MeshParticleMesh/MeshParticleMesh.h"          // G1: the mesh renderer draws through it
 #include "MeshParticleMesh/MeshParticleMeshTemplate.h"  // G1: g_meshParticleMeshEffectState
 #include "../../Game/Objects/Fx/IEffectController.h"
@@ -1087,6 +1089,8 @@ ParticleSystemInstanceList* RD9_THUNK psm_getInstances(void* self RD9_THUNK_EDX)
     return &static_cast<ParticleSystemManager*>(self)->m_instances;
 }
 
+#include "ParticleFlames.inl"
+
 // +0x28 update(dt), PE 100D5150. No pool-initialized or paused manager guard exists here.
 // Queue draining, preparation and all ten bucket walks retain their shipped order.
 void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
@@ -1104,6 +1108,7 @@ void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
         psmUpdateBucket(self->m_renderBuckets[order[i]], dt);
     }
     psmRemoveActive(self, false);
+    psmFlamesGather(self, dt);          // dx12-enhanced: openbf2.gfx.enhanced.flameLight
 }
 
 #include "ParticleRendererDraw.inl"
@@ -1589,6 +1594,8 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
         bucket.clear();                                                    // +0x20 + 0x10 * bucket
     }
 
+    g_psmFlameKinds.clear();                                               // dx12-enhanced: its keys are the templates that end here
+    enhancedFlamesClear();
     g_templatesByName.clear();                                             // sub_100D6C20 + relink
     g_templatesById.clear();                                               // sub_100D5F40 walk + relink
 

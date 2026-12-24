@@ -68,6 +68,8 @@ rem Lamps, fires and explosions light the fog. 0 or 1. Default 0. Needs manyLigh
 openbf2.gfx.enhanced.lampFog 1
 rem Lamps of the map light forward in a wide cone and not the wall behind them. 0 or 1. Default 0.
 openbf2.gfx.enhanced.lampDirection 1
+rem Flames light what is round them and flicker with their animation. 0 to 4, 1 = usual strength. Default 0. Needs manyLights.
+openbf2.gfx.enhanced.flameLight 1
 
 rem ---- Surfaces ----
 rem Roughness and metal of walls and vehicles. 0 or 1. Default 0. Needs the zip with objects/surface.csv.

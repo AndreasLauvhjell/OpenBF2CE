@@ -1358,6 +1358,8 @@ bool getGfx_volumetricFog() { return ::bf2gfx11::enhanced::get().volumetricFog.l
 void setGfx_volumetricFog(bool v) { ::bf2gfx11::enhanced::get().volumetricFog.store(v ? 1 : 0); }
 bool getGfx_lampFog() { return ::bf2gfx11::enhanced::get().lampFog.load() != 0; }
 void setGfx_lampFog(bool v) { ::bf2gfx11::enhanced::get().lampFog.store(v ? 1 : 0); }
+float getGfx_flameLight() { return ::bf2gfx11::enhanced::get().flameLight.load(); }
+void setGfx_flameLight(float v) { ::bf2gfx11::enhanced::get().flameLight.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::get().lampDirection.load() != 0; }
 void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::get().lampDirection.store(v ? 1 : 0); }
 bool getGfx_wind() { return ::bf2gfx11::enhanced::get().wind.load() != 0; }
@@ -1495,6 +1497,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.radialFog", bool, true, getGfx_radia
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunHaze", bool, true, getGfx_sunHaze(), setGfx_sunHaze, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.volumetricFog", bool, true, getGfx_volumetricFog(), setGfx_volumetricFog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.flameLight", float, true, getGfx_flameLight(), setGfx_flameLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampDirection", bool, true, getGfx_lampDirection(), setGfx_lampDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
 // Written by the game from the shared world tick; do not set by hand.

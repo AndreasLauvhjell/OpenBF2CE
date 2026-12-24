@@ -1,0 +1,211 @@
+// [CHOSEN, not recovered] See EnhancedFlames.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "EnhancedFlames.h"
+#include "EffectFlashLights.h"
+#include "EnhancedShaderRedirect.h"            // enhancedTierRealism
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+namespace dice { namespace hfe { namespace geom {
+
+namespace {
+
+const FlameTexture kTextures[] =
+{
+#include "EnhancedFlames.inl"
+};
+
+const float kPi = 3.14159265f;
+const float kFollow = 0.03f;            // seconds: smooths the step when one picture of a flame ends
+const float kMean = 2.0f;               // seconds of the mean that the flicker is measured against
+const float kContrast = 2.2f;           // the pictures of a flame overlap in time, so their sum moves less than a real flame does
+const float kLeast = 0.4f, kMost = 2.0f;
+const float kFull = 1.5f, kHelp = 5.0f; // light * square metres of a fire that counts as it is; the most that a smaller one gets on top
+const float kOut = 0.4f;                // seconds until the light of a flame that ended is gone
+const float kDark = 0.003f;             // light (1 = open ground in the sun) at the end of the reach
+const float kReachLeast = 4.0f, kReachMost = 35.0f;
+
+struct Fire
+{
+    const void* bundle;
+    float place[3], mean[3], now[3], area, areaMean;    // now and mean: light * square metres
+    float awake;                        // 0..1: how much of the flicker comes from the pictures. Slow after a pause, because the flame has to grow again
+    float gone;                         // seconds since the last picture
+    float seed, time;
+    bool seen;                          // measured at least once, not only estimated
+};
+std::vector<Fire> g_fires;
+std::mutex g_lock;
+
+float noiseAt(float seed, int step)     // -1..1
+{
+    std::uint32_t h = static_cast<std::uint32_t>(step) * 374761393u + static_cast<std::uint32_t>(seed * 65536.0f) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return static_cast<float>((h ^ (h >> 16)) & 0xFFFFu) * (2.0f / 65535.0f) - 1.0f;
+}
+float noise(float seed, float time)
+{
+    const float whole = std::floor(time), part = time - whole, s = part * part * (3.0f - 2.0f * part);
+    const int step = static_cast<int>(whole);
+    return noiseAt(seed, step) * (1.0f - s) + noiseAt(seed, step + 1) * s;
+}
+float brightness(const float* c) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
+char low(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; }
+
+} // namespace
+
+bool enhancedFlamesWanted()
+{
+    const auto& on = ::bf2gfx11::enhanced::get();
+    return on.flameLight.load(std::memory_order_relaxed) > 0.0f && on.manyLights.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0;
+}
+
+const FlameTexture* enhancedFlameTexture(const char* name)
+{
+    if (!name) return 0;
+    const char* file = name;
+    for (const char* c = name; *c; ++c) if (*c == '/' || *c == '\\') file = c + 1;
+    for (const FlameTexture& known : kTextures)
+    {
+        size_t i = 0;
+        while (known.name[i] && low(file[i]) == known.name[i]) ++i;
+        if (!known.name[i] && (!file[i] || file[i] == '.')) return &known;
+    }
+    return 0;
+}
+
+bool enhancedFlameName(const char* name)
+{
+    if (!name) return false;
+    std::string letters(name);
+    for (char& c : letters) c = low(c);
+    for (const char* const other : { "exhaust", "trail", "afterburn", "flare", "decoy", "muzz", "missile", "rocket", "blink" }) if (letters.find(other) != std::string::npos) return false;
+    return true;
+}
+
+void enhancedFlamesClear()
+{
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_fires.clear();
+}
+
+void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds)
+{
+    seconds = (std::min)((std::max)(seconds, 0.0f), 0.25f);
+    static std::vector<FlameSum> sums;          // the systems of one bundle together. Used again: one caller at a time
+    sums.clear();
+    for (const FlameSum& f : flames)
+    {
+        if (!(f.area > 0.0f)) continue;
+        FlameSum* same = 0;
+        for (FlameSum& s : sums) if (s.bundle == f.bundle) { same = &s; break; }
+        if (!same) { sums.push_back(f); continue; }
+        if (f.awake && !same->awake) { *same = f; continue; }      // measured goes before estimated
+        if (!f.awake && same->awake) continue;
+        for (int c = 0; c < 3; ++c) { same->amount[c] += f.amount[c]; same->place[c] += f.place[c]; }
+        same->area += f.area;
+        same->spread += f.spread;
+    }
+
+    std::lock_guard<std::mutex> guard(g_lock);
+    for (Fire& fire : g_fires) fire.gone += seconds;
+    for (const FlameSum& s : sums)
+    {
+        // Pictures that lie one on the other hide each other: a flame never covers more than the space it stands in.
+        float place[3], square = s.spread / s.area;
+        for (int c = 0; c < 3; ++c) { place[c] = s.place[c] / s.area; square -= place[c] * place[c]; }
+        const float space = kPi * 2.0f * (std::max)(square, 0.01f);
+        const float area = space * (1.0f - std::exp(-s.area / space)), hidden = area / s.area;
+        float amount[3];
+        for (int c = 0; c < 3; ++c) amount[c] = s.amount[c] * hidden;
+        if (!std::isfinite(amount[0] + amount[1] + amount[2] + area + place[0] + place[1] + place[2])) continue;
+
+        Fire* fire = 0;
+        for (Fire& known : g_fires) if (known.bundle == s.bundle) { fire = &known; break; }
+        if (!fire)
+        {
+            if (g_fires.size() >= 512) continue;
+            Fire fresh;
+            std::memset(&fresh, 0, sizeof(fresh));
+            fresh.bundle = s.bundle;
+            std::uintptr_t number = reinterpret_cast<std::uintptr_t>(s.bundle) >> 4;
+            fresh.seed = static_cast<float>(number % 997u) * 0.137f + 1.0f;
+            std::copy(place, place + 3, fresh.place);
+            std::copy(amount, amount + 3, fresh.mean);
+            std::copy(amount, amount + 3, fresh.now);
+            fresh.area = fresh.areaMean = area;
+            g_fires.push_back(fresh);
+            fire = &g_fires.back();
+        }
+        fire->gone = 0.0f;
+        fire->time += seconds;
+        if (!s.awake)                           // it goes on burning as it did, only the flicker is made up
+        {
+            fire->awake = (std::max)(fire->awake - 2.0f * seconds, 0.0f);
+            continue;
+        }
+        fire->awake = (std::min)(fire->awake + 0.7f * seconds, 1.0f);
+        const float follow = 1.0f - std::exp(-seconds / kFollow);
+        // The first second after a pause measures a flame that is still growing.
+        const float learn = (1.0f - std::exp(-seconds / kMean)) * (fire->seen ? fire->awake * fire->awake : 1.0f);
+        if (fire->awake >= 1.0f) fire->seen = true;
+        for (int c = 0; c < 3; ++c)
+        {
+            fire->place[c] += (place[c] - fire->place[c]) * follow;
+            fire->now[c] += (amount[c] - fire->now[c]) * follow;
+            fire->mean[c] += (amount[c] - fire->mean[c]) * learn;
+        }
+        fire->area += (area - fire->area) * follow;
+        fire->areaMean += (area - fire->areaMean) * learn;
+    }
+    g_fires.erase(std::remove_if(g_fires.begin(), g_fires.end(), [](const Fire& f) { return f.gone > kOut; }), g_fires.end());
+}
+
+void enhancedFlamesCollect(std::vector<FlashItem>& out)
+{
+    if (!enhancedFlamesWanted()) return;
+    const float wanted = ::bf2gfx11::enhanced::get().flameLight.load(std::memory_order_relaxed);
+    std::lock_guard<std::mutex> guard(g_lock);
+    for (const Fire& fire : g_fires)
+    {
+        const float usual = brightness(fire.mean);
+        if (!(usual > 1e-5f) || !(fire.areaMean > 1e-3f)) continue;
+        const float strength = wanted * (std::min)((std::max)(std::sqrt(kFull / usual), 1.0f), kHelp);
+        const float across = 2.0f * std::sqrt(fire.areaMean / kPi);
+        // A fire breathes 1.5 / sqrt(width in metres) times a second (measured for burning pools and wood of all sizes); the small tongues are faster.
+        const float beat = (std::min)(1.5f / std::sqrt((std::max)(across, 0.1f)), 5.0f);
+        const float own = 0.28f * noise(fire.seed, fire.time * 2.0f * beat) + 0.17f * noise(fire.seed + 37.0f, fire.time * 11.0f);
+        float level = (std::min)((std::max)(std::pow((std::max)(brightness(fire.now), 0.0f) / usual, kContrast), kLeast), kMost);
+        level = 1.0f + (level - 1.0f) * fire.awake;                                 // from the pictures ...
+        level *= 1.0f + own * (1.0f - 0.25f * fire.awake);                           // ... and from the parts of a flame that they are too coarse for
+        level *= 1.0f - (std::min)(fire.gone / kOut, 1.0f);
+        if (!(level > 0.0f)) continue;
+
+        FlashItem item;
+        std::memset(&item, 0, sizeof(item));
+        const float shade[3] = { 1.0f, std::pow(level, 0.12f), std::pow(level, 0.3f) };      // a flame that sinks is redder
+        const float round = fire.areaMean / kPi;                                    // light at d metres = colour * round / (d^2 + round)
+        for (int c = 0; c < 3; ++c)
+        {
+            item.light.color[c] = strength * fire.mean[c] / fire.areaMean * level * shade[c];
+            item.light.position[c] = fire.place[c] + 0.12f * across * noise(fire.seed + 11.0f * static_cast<float>(c + 1), fire.time * 2.0f * beat);
+        }
+        const float range = (std::min)((std::max)(std::sqrt(strength * usual / kPi / kDark), kReachLeast), kReachMost);
+        item.light.invRangeSq = 1.0f / (range * range);
+        item.light.direction[0] = round;
+        item.light.spotScale = 0.5f;            // a shader that does not know flames: (cosine + 3) / 2 = full light on all sides
+        item.light.spotCosOuter = -3.0f;        // the mark of a flame (OpenBF2_ManyLightsTex.hlsli)
+        item.range = range;
+        item.importance = (item.light.color[0] + item.light.color[1] + item.light.color[2]) * range * range;
+        item.key = static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(fire.bundle)) | 1ull;
+        out.push_back(item);
+    }
+}
+
+} } } // namespace dice::hfe::geom
+#endif // BF2_IMAGE_RENDDX9

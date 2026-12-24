@@ -41,8 +41,8 @@ const WeaponKind kWeapons[] = {
 const float kFlashColour[3] = { 1.00f, 0.80f, 0.50f };
 const float kFlashTau = 0.028f;             // seconds. At 900 shots a minute a tenth is left when the next one comes, so the light of a burst does not go fully out
 const float kFlashEnd = 0.12f;
-const float kFarthest = 120.0f;             // metres from the camera
-const size_t kMostShots = 96;
+const float kFarthest = 300.0f;             // metres from the camera
+const size_t kMostShots = 256;
 
 struct Shot { unsigned long long key; const WeaponKind* kind; float pos[3]; double last; unsigned count; };
 std::vector<Shot> g_shots;
@@ -56,7 +56,7 @@ const TracerKind kTracers[] = {
 };
 struct Tracer { unsigned long long key; const TracerKind* kind; float from[3], to[3]; double before, last; };
 std::vector<Tracer> g_tracers;
-const size_t kMostTracers = 64;
+const size_t kMostTracers = 256;
 
 double nowSeconds()
 {
