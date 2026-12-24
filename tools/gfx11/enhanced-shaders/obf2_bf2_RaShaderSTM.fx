@@ -46,6 +46,7 @@ int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the rend
 #include "shaders/OpenBF2_Surface.hlsli"
 float4 OBF2SunDirection;       // from the sun to the scene, world space
 #include "shaders/OpenBF2_Parallax.hlsli"
+#include "shaders/OpenBF2_RoundEnds.hlsli"   // switch roundEnds
 #include "shaders/OpenBF2_CloseDetail.hlsli"
 #include "shaders/OpenBF2_DepthLift.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
@@ -838,7 +839,12 @@ obf2WallColour(VS_OUT indata)
 		obf2Bump.xy -= obf2Grain.yz * (OBF2_CLOSE_WALL * obf2Rough);
 		FinalColor.rgb *= OBF2_CloseTone(obf2Rough);
 	#endif
+	#if (_NDETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
+		scalar obf2Round = OBF2_RoundEnd(indata.Interpolated[__TEXDETAIL_INTER].x, obf2Bump);      // switch roundEnds
+		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata) * obf2Round;
+	#else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);
+	#endif
 #else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, compNormals.rgb, normLightVec, indata);
 #endif

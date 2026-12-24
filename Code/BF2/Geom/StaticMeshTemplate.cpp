@@ -34,6 +34,7 @@
 #include <string.h>
 #include <math.h>                        // loadOccluders' normalize (sub_100777A0)
 #include "StaticShaderCache.h"           // [CHOSEN, not recovered]
+#include "EnhancedRoundEnds.h"              // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
 #include "EnhancedDepthLift.h"             // [CHOSEN, not recovered]
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
@@ -1565,6 +1566,10 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift: here the LOD and the material still have the numbers of the file.
                 staticMeshMaterialParameters(material).heightParams.value[3] =
                     enhancedDepthLayers(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex);
+                {      // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
+                    float* const round = staticMeshMaterialParameters(material).roundEnds.value;
+                    round[2] = enhancedRoundEnd(m_name, materialIndex, round[0], round[1]) ? 1.0f : 0.0f;
+                }
 
                 if (!m_skippingLods)
                 {

@@ -108,6 +108,7 @@ struct RaMaterialParameters
     // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax (EnhancedHeightMaps.h). Behind the retail fields, so none of them moves.
     Texture       heightMap;               // "OBF2HeightMap"
     Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there, layers above the wall (EnhancedDepthLift.h)
+    Vec4          roundEnds;               // "OBF2RoundEnds": u of the two edges of a flat end, 1 = there is a row (EnhancedRoundEnds.h)
     // [CHOSEN, not recovered] openbf2.gfx.enhanced.surface (EnhancedSurface.h)
     Texture       surfaceMap;              // "OBF2SurfaceMap"
     Vec4          surfaceRow;              // "OBF2SurfaceRow": roughness, metal, 1 = surfaceMap is there, size of the texture (enhancedSizeCode)

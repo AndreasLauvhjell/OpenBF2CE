@@ -100,6 +100,8 @@ rem The relief throws small shadows. 0 to 1. Default 0.8.
 openbf2.gfx.enhanced.parallaxShadow 0.8
 rem Light on the dents and grips of hand weapons and wrecks. 0 or 1. Default 0. Needs the zip with objects/modelnormals.csv.
 openbf2.gfx.enhanced.modelNormals 1
+rem Flat ends of sandbag walls look round (table objects/roundends.csv).
+openbf2.gfx.enhanced.roundEnds 1
 rem Fine grains on walls, ground and weapons close to the eye. 0 to 1. Default 0.
 openbf2.gfx.enhanced.closeDetail 1
 rem Clouds with fine edges. 0 to 1. Default 0.

@@ -383,6 +383,7 @@ set SOURCES3=^
  "%BF2%\Geom\EnhancedShaderRedirect.cpp" ^
  "%BF2%\Geom\EnhancedHeightMaps.cpp" ^
  "%BF2%\Geom\EnhancedModelNormals.cpp" ^
+ "%BF2%\Geom\EnhancedRoundEnds.cpp" ^
  "%BF2%\Geom\EnhancedSurface.cpp" ^
  "%BF2%\Geom\EnhancedRealLight.cpp" ^
  "%BF2%\Geom\EnhancedSunMap.cpp" ^

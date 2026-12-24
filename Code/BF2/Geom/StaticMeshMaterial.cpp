@@ -163,6 +163,7 @@ const RaParameterName kRaParameterNames[] =
     // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax, see EnhancedHeightMaps.h
     { "OBF2HeightMap",          RA_MATERIAL_OFFSET(heightMap)              },
     { "OBF2HeightParams",       RA_MATERIAL_OFFSET(heightParams)           },
+    { "OBF2RoundEnds",          RA_MATERIAL_OFFSET(roundEnds)              },
     // [CHOSEN, not recovered] openbf2.gfx.enhanced.surface, see EnhancedSurface.h
     { "OBF2SurfaceMap",         RA_MATERIAL_OFFSET(surfaceMap)             },
     { "OBF2SurfaceRow",         RA_MATERIAL_OFFSET(surfaceRow)             },
@@ -284,6 +285,8 @@ void raParametersConstruct(void* storage)
     p->heightMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->heightMap.value = 0;      // [CHOSEN, not recovered] parallax
     p->heightParams.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->heightParams.value[i] = 0.0f;
+    p->roundEnds.vptr = dx9rend::Ra::raHolderVec4();
+    for (int i = 0; i < 4; ++i) p->roundEnds.value[i] = 0.0f;
     p->surfaceMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->surfaceMap.value = 0;    // [CHOSEN, not recovered] surface
     p->surfaceRow.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->surfaceRow.value[i] = 0.0f;
@@ -409,6 +412,8 @@ void raParametersCopyConstruct(void* storage, const void* source)
     p->heightMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->heightMap.value = s->heightMap.value;      // [CHOSEN, not recovered] parallax
     p->heightParams.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->heightParams.value[i] = s->heightParams.value[i];
+    p->roundEnds.vptr = dx9rend::Ra::raHolderVec4();
+    for (int i = 0; i < 4; ++i) p->roundEnds.value[i] = s->roundEnds.value[i];
     p->surfaceMap.vptr = dx9rend::Ra::raHolderEngineTexture(); p->surfaceMap.value = s->surfaceMap.value;   // [CHOSEN, not recovered] surface
     p->surfaceRow.vptr = dx9rend::Ra::raHolderVec4();
     for (int i = 0; i < 4; ++i) p->surfaceRow.value[i] = s->surfaceRow.value[i];
@@ -495,6 +500,7 @@ void raParametersAssign(void* storage, const void* source)
     raAssignTexture(p->cubeMap, s->cubeMap);
     raAssignTexture(p->heightMap, s->heightMap);                                           // [CHOSEN, not recovered] parallax
     for (int i = 0; i < 4; ++i) p->heightParams.value[i] = s->heightParams.value[i];
+    for (int i = 0; i < 4; ++i) p->roundEnds.value[i] = s->roundEnds.value[i];
     raAssignTexture(p->surfaceMap, s->surfaceMap);                                         // [CHOSEN, not recovered] surface
     for (int i = 0; i < 4; ++i) p->surfaceRow.value[i] = s->surfaceRow.value[i];
     for (int i = 0; i < 4; ++i) { p->crownCentre.value[i] = s->crownCentre.value[i]; p->crownSize.value[i] = s->crownSize.value[i]; }      // [CHOSEN, not recovered] crown of a tree
@@ -1137,6 +1143,7 @@ void StaticMeshTemplate::mergeMaterials()
                     if (flags == (mask & g_shaderComboFlags[rs->shaderCombo])
                         && left->m_alphaMode == right->m_alphaMode
                         && params(left).heightParams.value[3] == params(right).heightParams.value[3]   // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift; both 0 when it is off
+                        && params(left).roundEnds.value[0] == params(right).roundEnds.value[0] && params(left).roundEnds.value[1] == params(right).roundEnds.value[1]   // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
                         && ((flags & 0x002u) == 0 || ls->textures[1] == rs->textures[1])
                         && ((flags & 0x080u) == 0 || ls->textures[5] == rs->textures[5])
                         && ((flags & 0x004u) == 0 || ls->textures[2] == rs->textures[2])
