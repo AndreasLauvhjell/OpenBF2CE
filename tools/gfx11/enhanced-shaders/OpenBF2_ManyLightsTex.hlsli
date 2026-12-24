@@ -142,7 +142,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 			}
 		}
 	}
-	[branch] if (lamps.r > 0.0) sum += obf2LampsShown(lamps * (OBF2_LAMP_LIGHT * 0.30 / 1.30));      // 0.30 = light of a real lamp close to its glass, 1.30 = middle colour of the list (0.65 x intensity 2)
+	[branch] if (lamps.r > 0.0) sum += obf2LampsShown(lamps * (OBF2_LAMP_LIGHT * 0.30 / 0.65));      // 0.30 = light of a real lamp close to its glass, 0.65 = middle colour of the list (HDRIntensity of all lamps is 1; their "intensity 2" is not in the list)
 	// Explosions: peaks of 5 to 9 added up made grass and walls white. Limit * (1 - exp(-x / limit)): unchanged when small, never above the limit. One factor for the three colours keeps the hue.
 	float most = max(flash.r, max(flash.g, flash.b));
 	return sum + flash * (most > 1e-4 ? OBF2_FLASH_LIMIT * (1.0 - exp(-most / OBF2_FLASH_LIMIT)) / most : 1.0);
