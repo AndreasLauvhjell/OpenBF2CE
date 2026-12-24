@@ -399,6 +399,7 @@ struct DrawFrameValues
 };
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
 static const int kListsDone = 5;
+static const int kListsRoadsSky = 6;    // BF2_DX_LISTSPLIT: the roads and the sky are done, the particles may still be missing; else the same as kListsDone
 struct FrameDrawLists
 {
     class Renderer*  self;
@@ -429,12 +430,17 @@ struct FrameDrawLists
     bool             complete;          // openbf2.mt.phaseEarly: the draw reads nothing that the game thread changes
     bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
-    std::atomic<int> readyBeside;       // BF2_DX_LISTSPLIT: 4 when the grass is done, which another thread records then; else 0
+    // BF2_DX_LISTSPLIT: two threads record the parts in an order that depends on which of them is free, so each part has its own bit. Without it always 0.
+    enum Part { PartPlants = 1, PartParticles = 2, PartGrass = 4, PartRoadsSky = 8 };
+    std::atomic<int> readyParts;
 
     bool stageDone(int stage) const
     {
         const int now = ready.load(std::memory_order_acquire);
-        return now >= stage || (stage == 4 && now == 3 && readyBeside.load(std::memory_order_acquire) == 4);
+        if (now >= (stage == kListsRoadsSky ? kListsDone : stage))
+            return true;
+        const int part = stage == 3 && beside ? PartPlants : stage == 4 ? PartGrass : stage == kListsRoadsSky ? PartRoadsSky : 0;
+        return part && (readyParts.load(std::memory_order_acquire) & part) != 0;
     }
 
     /// Draw thread: returns when the lists of this stage are finished.
@@ -444,7 +450,7 @@ struct FrameDrawLists
             stage = kListsDone;
         if (stageDone(stage))
             return;
-        static const char* const places[kListsDone + 1] = { "lists 0", "lists 1 shadows", "lists 2 terrain", "lists 3 plants, particles", "lists 4 grass", "lists 5 sky, roads" };
+        static const char* const places[kListsRoadsSky + 1] = { "lists 0", "lists 1 shadows", "lists 2 terrain", "lists 3 plants, particles", "lists 4 grass", "lists 5 all", "lists 6 roads, sky" };
         const ::dice::hfe::mt::WaitScope timed(places[stage]);     // [TEMP] BF2_STAGETIMES
         for (unsigned int spin = 0; !stageDone(stage); ++spin)
         {
@@ -3128,7 +3134,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
 
-            waitList(kListsDone);
+            waitList(kListsRoadsSky);
             if (sw(1700))
                 roadQueuePass();
             if (sw(1700))
@@ -3171,6 +3177,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
 
             stageMark("08 fog pass, decals, water");   // [TEMP] BF2_STAGETIMES
+            waitList(kListsDone);
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
             if (sw(1693) && isCameraUnderWater())
@@ -3556,7 +3563,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 // [CHOSEN, not recovered] BF2_DX_LISTSPLIT=1 (needs openbf2.mt.listJob and listStages): a second thread records the grass, the roads and the sky while the first one records the terrain,
 // the plants and the particles. The draw cannot be shorter than the time these lists take, and with drawing contexts the draw thread has little else to wait for.
 namespace {
-bool listSplit() { static const bool on = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e && e[0] == '1'; }(); return on; }
+// A part that neither has started (particles; roads and sky) goes to the thread that is free first. =2: the roads and the sky also start beside the shadow maps, when the frame is complete already
+// (not with openbf2.mt.listAhead, whose lists start before that) and the decals are recorded early (openbf2.mt.decalsEarly).
+int listSplit() { static const int v = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e ? std::atoi(e) : 0; }(); return v; }
 
 class SecondBuilder
 {
@@ -3641,28 +3650,6 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     Renderer* const self = lists.self;
     // Known before anything is published: the draw asks for it early.
     lists.hasParticles = self->sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
-    lists.shadows.clear();
-    {
-        const ::dice::hfe::mt::WaitScope timed("build shadows");      // [TEMP] BF2_STAGETIMES, also below
-        const DrawListRecorder recorder(lists.shadows);
-        geom::g_LightManager->renderShadowMaps();
-    }
-    lists.ready.store(1, std::memory_order_release);
-    if (lists.ahead)
-    {
-        // The rest needs what the hand-off prepares: the constants, the copy of the drawer, the values of the frame.
-        for (unsigned int spin = 0; lists.handed.load(std::memory_order_acquire) == 0; ++spin)
-        {
-            if (spin < 20000)
-                ::dice::hfe::mt::cpuRelax();
-            else
-                std::this_thread::yield();
-        }
-        if (lists.handed.load(std::memory_order_acquire) < 0)
-            return;
-        g_drawFrame = lists.values;
-        g_drawDrawerOverride = lists.drawer;
-    }
     // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
     lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
     const auto recordDecals = [&]()
@@ -3678,14 +3665,6 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     // owners without the decal lock. After draw phase 1 the tick runs: it moves the owners (frame interpolation, physics) and
     // DecalObject::add frees the oldest record when the ring is full. Recorded before phase 1, the tick waits for it.
     const bool decalsEarly = lists.hasDecals && ::dice::hfe::mt::value(::dice::hfe::mt::DecalsEarly) != 0;
-    if (decalsEarly)
-    {
-        const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
-        recordDecals();
-    }
-    if (!::dice::hfe::mt::onGameThread())
-        ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
-
     const auto recordParticles = [&]()
     {
         const ::dice::hfe::mt::WaitScope timed("build particles");
@@ -3774,44 +3753,130 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             recordDecals();
     };
     lists.plants.clear();
-    const bool split = listSplit() && lists.stages && !::dice::hfe::mt::onGameThread();
+    const bool split = listSplit() > 0 && lists.stages && !::dice::hfe::mt::onGameThread();
+    const bool restFirst = split && listSplit() == 2 && !lists.ahead && (decalsEarly || !lists.hasDecals);
+    std::atomic<bool> particlesTaken(false), restTaken(false);
+    std::atomic<int> grassMayStart(0);              // 1: the shadow maps and the decals are recorded, -1: they never will be
+    const auto shareParticles = [&]()
+    {
+        if (particlesTaken.exchange(true))
+            return;
+        recordParticles();
+        lists.readyParts.fetch_or(FrameDrawLists::PartParticles, std::memory_order_release);
+    };
+    const auto shareRest = [&]()
+    {
+        if (restTaken.exchange(true))
+            return;
+        recordRest();
+        lists.readyParts.fetch_or(FrameDrawLists::PartRoadsSky, std::memory_order_release);
+    };
     const std::function<void()> second = [&]()
     {
+        if (restFirst)
+        {
+            shareRest();
+            for (unsigned int spin = 0; grassMayStart.load(std::memory_order_acquire) == 0; ++spin)     // the grass reads the shadow records
+            {
+                if (spin < 20000)
+                    ::dice::hfe::mt::cpuRelax();
+                else
+                    std::this_thread::yield();
+            }
+            if (grassMayStart.load(std::memory_order_acquire) < 0)
+                return;
+        }
         recordGrass();
-        lists.readyBeside.store(4, std::memory_order_release);
-        recordRest();
+        lists.readyParts.fetch_or(FrameDrawLists::PartGrass, std::memory_order_release);
+        shareRest();
+        if (lists.beside)               // else the first thread has recorded them before this started
+            shareParticles();
     };
     struct Join                         // the second thread uses this frame's lists: never leave before it has ended
     {
         bool open;
         std::exception_ptr close() { if (!open) return std::exception_ptr(); open = false; return SecondBuilder::instance().wait(); }
         ~Join() { close(); }
-    } join = { split };
-    if (split)
+    } join = { false };
+    struct MayStart
+    {
+        std::atomic<int>& state;
+        ~MayStart() { int none = 0; state.compare_exchange_strong(none, -1); }
+    } const mayStart = { grassMayStart };
+    if (restFirst)
+    {
         SecondBuilder::instance().post(second);
+        join.open = true;
+    }
+    lists.shadows.clear();
+    {
+        const ::dice::hfe::mt::WaitScope timed("build shadows");      // [TEMP] BF2_STAGETIMES, also below
+        const DrawListRecorder recorder(lists.shadows);
+        geom::g_LightManager->renderShadowMaps();
+    }
+    lists.ready.store(1, std::memory_order_release);
+    if (lists.ahead)
+    {
+        // The rest needs what the hand-off prepares: the constants, the copy of the drawer, the values of the frame.
+        for (unsigned int spin = 0; lists.handed.load(std::memory_order_acquire) == 0; ++spin)
+        {
+            if (spin < 20000)
+                ::dice::hfe::mt::cpuRelax();
+            else
+                std::this_thread::yield();
+        }
+        if (lists.handed.load(std::memory_order_acquire) < 0)
+            return;
+        g_drawFrame = lists.values;
+        g_drawDrawerOverride = lists.drawer;
+    }
+    if (decalsEarly)
+    {
+        const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
+        recordDecals();
+    }
+    if (!::dice::hfe::mt::onGameThread())
+        ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
+
+    grassMayStart.store(1, std::memory_order_release);
+    if (split && !restFirst && lists.beside)
+    {
+        SecondBuilder::instance().post(second);
+        join.open = true;
+    }
     if (lists.beside)
     {
         recordTerrain();
         lists.ready.store(2, std::memory_order_release);
         recordPlants();
-        recordParticles();
+        lists.readyParts.fetch_or(FrameDrawLists::PartPlants, std::memory_order_release);
+        shareParticles();
     }
     else
     {
+        particlesTaken.store(true);
         recordParticles();
         recordPlants();
         // openbf2.mt.listStages: from here the draw runs beside this and waits for each part when it gets there.
         lists.ready.store(2, std::memory_order_release);
+        if (split && !restFirst)        // the plants are entries of the world queues here: the second thread starts after them
+        {
+            SecondBuilder::instance().post(second);
+            join.open = true;
+        }
         recordTerrain();
+        if (split)
+            lists.ready.store(3, std::memory_order_release);
     }
-    lists.ready.store(3, std::memory_order_release);
     if (split)
     {
+        shareRest();
         if (const std::exception_ptr error = join.close())
             std::rethrow_exception(error);
     }
     else
     {
+        lists.ready.store(3, std::memory_order_release);
         recordGrass();
         lists.ready.store(4, std::memory_order_release);
         recordRest();
@@ -4554,7 +4619,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->ahead = true;
             drawLists->handed.store(0, std::memory_order_relaxed);
             drawLists->ready.store(0, std::memory_order_relaxed);
-            drawLists->readyBeside.store(0, std::memory_order_relaxed);
+            drawLists->readyParts.store(0, std::memory_order_relaxed);
             handOver.lists = drawLists;
             ::dice::hfe::mt::RenderThread::extract().post(&buildDrawListsJob, drawLists);
             const ::dice::hfe::mt::ParallelRegion region;
@@ -4582,7 +4647,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->restOwned = restOwned;
             drawLists->ahead = false;
             drawLists->ready.store(0, std::memory_order_relaxed);
-            drawLists->readyBeside.store(0, std::memory_order_relaxed);
+            drawLists->readyParts.store(0, std::memory_order_relaxed);
             if (!listJob)
                 buildDrawLists(*drawLists);
         }
