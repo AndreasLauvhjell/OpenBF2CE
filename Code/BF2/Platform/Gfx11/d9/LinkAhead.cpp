@@ -20,6 +20,7 @@ namespace bf2gfx11 {
 namespace {
 
 const unsigned kMaxThreads = 6;            // a limit for the power supply, not for the code
+const unsigned kMostThreads = 16;          // what BF2_SHADER_THREADS may ask for
 const std::size_t kMaxEntries = 8192;
 const unsigned kStackBytes = 8u * 1024u * 1024u;   // the HLSL compiler recurses deeply on long expressions
 
@@ -128,6 +129,7 @@ struct Entry {
     PostProcess post;
     bool ready = false;
     std::shared_ptr<const bf2fx::Bytes> code;
+    std::vector<std::shared_ptr<const bf2fx::Bytes>> vertexes;   // for Pool::prepare: the ones not handed over yet; several shaders can have one layout
 };
 using Key = std::tuple<const PixelSource*, std::string, uint32_t>;
 
@@ -140,6 +142,8 @@ struct Pool {
     std::shared_ptr<bool> stop;                  // one flag per set of threads, so that a new set cannot revive an old one
     std::atomic<bool> paused{false};
     std::atomic<unsigned> used{0}, late{0}, failed{0};
+    bf2rhi::PipelineAhead* ahead = nullptr;      // BF2_DX12_PIPEAHEAD, as `prepare`
+    std::function<void(const bf2fx::Bytes&, const bf2fx::Bytes&)> prepare;
 
     void run(const std::shared_ptr<bool> stop)
     {
@@ -150,8 +154,9 @@ struct Pool {
             const Key key = queue.front();
             queue.pop_front();
             const auto found = entries.find(key);
-            if (found == entries.end() || found->second->ready) continue;   // a draw was faster
+            if (found == entries.end()) continue;                          // a draw was faster
             const std::shared_ptr<Entry> entry = found->second;
+            if (entry->ready) { preparePipelines(*entry, lock); continue; } // another effect with this link
             lock.unlock();
             const auto code = std::make_shared<bf2fx::Bytes>();
             std::string error;
@@ -161,9 +166,19 @@ struct Pool {
             lock.lock();
             const auto again = entries.find(key);
             if (again == entries.end() || again->second != entry) continue;
-            if (ok) { entry->code = code; entry->ready = true; }
+            if (ok) { entry->code = code; entry->ready = true; preparePipelines(*entry, lock); }
             else { entries.erase(again); ++failed; }
         }
+    }
+    void preparePipelines(Entry& entry, std::unique_lock<std::mutex>& lock)
+    {
+        if (!prepare || entry.vertexes.empty()) return;
+        std::vector<std::shared_ptr<const bf2fx::Bytes>> vertexes;
+        vertexes.swap(entry.vertexes);
+        const std::shared_ptr<const bf2fx::Bytes> code = entry.code;
+        lock.unlock();
+        for (const auto& vertex : vertexes) prepare(*vertex, *code);
+        lock.lock();
     }
     struct Start { Pool* pool; std::shared_ptr<bool> stop; };
     static unsigned __stdcall entry(void* argument)
@@ -228,7 +243,7 @@ unsigned shaderThreads()
 {
     static const unsigned wanted = [] {
         const char* const value = std::getenv("BF2_SHADER_THREADS");
-        if (value && *value) return static_cast<unsigned>((std::min)((std::max)(std::atoi(value), 0), static_cast<int>(kMaxThreads)));
+        if (value && *value) return static_cast<unsigned>((std::min)((std::max)(std::atoi(value), 0), static_cast<int>(kMostThreads)));
         return (std::min)((std::max)(std::thread::hardware_concurrency() / 4, 1u), kMaxThreads);
     }();
     return hasShaderCache() ? wanted : 0u;
@@ -285,12 +300,17 @@ void linkAhead(const bf2fx::Description& effect)
         const std::vector<PostProcess> posts = linksOf(*source, states);
         const std::string layout = layoutText(outputs);
         std::lock_guard<std::mutex> lock(p.mutex);
+        const auto copy = p.prepare ? std::make_shared<const bf2fx::Bytes>(vertex) : std::shared_ptr<const bf2fx::Bytes>();
         for (const PostProcess& post : posts) {
             if (p.entries.size() >= kMaxEntries) return;
             const Key key = keyOf(source.get(), layout, post);
             std::shared_ptr<Entry>& entry = p.entries[key];
-            if (entry) continue;
+            if (entry) {
+                if (copy) { entry->vertexes.push_back(copy); p.queue.push_back(key); }
+                continue;
+            }
             entry = std::make_shared<Entry>();
+            if (copy) entry->vertexes.push_back(copy);
             entry->source = source;
             entry->outputs = outputs;
             entry->post = post;
@@ -328,6 +348,13 @@ void linkAheadReset()
         bf2d9::log("shader links since the last level: %u ready before the draw, %u made in the draw, %u failed ahead",
                    p.used.load(), p.late.load(), p.failed.load());
     p.used = 0; p.late = 0; p.failed = 0;
+    if (p.ahead) {
+        const bf2rhi::PipelineAhead::Counts c = p.ahead->counts();
+        if (c.used || c.inDraw)
+            bf2d9::log("pipelines since the last level: %u made ahead, %u of them used (%u a draw had to wait for), %u made in a draw: %.0f ms together, the longest %.0f ms; %u known",
+                       c.ready, c.used, c.waited, c.inDraw, c.inDrawMs, c.longestMs, c.known);
+        p.ahead->reset();
+    }
     p.queue.clear();
     p.entries.clear();
 }
@@ -345,6 +372,14 @@ void linkAheadStop()
     p.work.notify_all();
     for (const HANDLE t : threads) { WaitForSingleObject(t, INFINITE); CloseHandle(t); }
     linkAheadReset();
+}
+
+void setPipelineAhead(bf2rhi::PipelineAhead* ahead, std::function<void(const bf2fx::Bytes&, const bf2fx::Bytes&)> prepare)
+{
+    Pool& p = pool();
+    std::lock_guard<std::mutex> lock(p.mutex);
+    p.ahead = ahead;
+    p.prepare = std::move(prepare);
 }
 
 void linkAheadPause(bool on) { pool().paused = on; }

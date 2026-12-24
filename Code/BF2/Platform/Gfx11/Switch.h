@@ -11,8 +11,9 @@ namespace bf2gfx11 {
 bool active();
 // "dx9" (the real Direct3D 9 path), "dx11" or "dx12": the renderer chosen at start. Names the shader cache folders.
 const char* rendererName();
-// Direct3DCreate9 of the chosen renderer.
-IDirect3D9* createDirect3D(unsigned sdkVersion);
+// Direct3DCreate9 of the chosen renderer. `home` is the folder of the game in Documents: the compiled shaders of DX11 and DX12 are kept in
+// <home>\cache\_shared\<dx11|dx12>, for all mods and shader sets together. Null or not usable: beside the game executable, as before.
+IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home = nullptr);
 
 // [TEMP] BF2_DX_DRAWSTATS=1: the engine names the kind of draw (the current QueueProfiler title) for the draw counter of the layer. Null = none. Thread local.
 void setDrawLabel(const char* label);
@@ -22,6 +23,8 @@ void setDrawLabel(const char* label);
 // [CHOSEN, not recovered] Drawing contexts (M12c, openbf2.mt.drawContexts). The engine plays one recorded list on a worker thread into its own
 // context of the layer; the owner device joins it, in order, before anything it records later.
 struct IDirect3DDevice9;
+struct IDirect3DVertexBuffer9;
+struct IDirect3DIndexBuffer9;
 namespace bf2gfx11 {
 
 // The context this thread records into (see contextBind), else `owner`. For code that holds a device pointer made on another thread.
@@ -30,7 +33,14 @@ IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner);
 // already: then the caller plays the list on its own thread, as before. sealOwner: a list that plays in the middle of the owner's draws (the world pass) -
 // the layer sends what the owner has recorded so far to the submit thread first, so the context comes after it (this joins the contexts that are still open).
 // ordered (openbf2.mt.drawContexts 3): the context reserves its place in the owner's job queue when it opens, so the seal does not wait for the contexts that are still recording; the submit thread waits at that place until the recording ends.
-void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool ordered = false);
+// placeLater (ordered only): the recording starts now, but its place in the frame is where the owner is when it calls contextPlace. Until then the owner goes on recording what comes before it.
+void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool ordered = false, bool placeLater = false);
+// Owner thread: gives the context of `slot` its place, behind everything the owner has recorded so far. Nothing to do when it has one. A join, Present or Reset gives it one too.
+void contextPlace(IDirect3DDevice9* owner, unsigned slot);
+// [CHOSEN, not recovered] Call just before Unlock: only the first `bytes` of the outstanding lock were written. The engine locks whole ring buffers with discard and fills a small part;
+// D3D9 maps those for free, this layer copies what was locked. Zero = nothing to upload (a discard still takes fresh memory). Not for nested locks (then the whole range is kept). BF2_DX_LOCKUSED=0 turns it off.
+void vertexLockUsed(IDirect3DVertexBuffer9* buffer, unsigned bytes);
+void indexLockUsed(IDirect3DIndexBuffer9* buffer, unsigned bytes);
 // Worker thread: records into the context until contextClose; `effectStateManager` is the engine StateManager made for the context (effects use it
 // instead of the one they were created with). Close ends the recording (it becomes a job for the owner).
 // sharedManager: the engine's shared StateManager. Only an effect that has exactly that one installed uses the context's own; a private manager (RaShader::build, raDirectBindings) stays. null = every manager is replaced (old rule).
@@ -41,8 +51,14 @@ IDirect3DDevice9* contextDeviceOf(void* handle);
 bool onContextThread();
 // Owner thread, outside every lock: waits for the open contexts and queues their jobs ahead of the owner's next ones. Present and Reset do it too.
 void contextJoin(IDirect3DDevice9* owner);
-// BF2_DX_CTXHUDLATE=1 (drawContexts 3): the same, but the ordered context of `keepSlot` is not waited for. Its place stays in the owner's queue, Present is queued behind it, and the owner
-// waits for it only when it opens that slot again (contextOpen), at Reset, or at the next full join. Anything else joins as before.
-void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepSlot);
+// BF2_DX_CTXHUDLATE, BF2_DX_CTXFRAMELATE (drawContexts 3): the same, but ordered contexts whose slot is in `keepMask` are not waited for. Their places stay in the owner's queue, Present is
+// queued behind them, and the owner waits for one only when it opens that slot again (contextOpen), at Reset, or at the next full join. waitCarried: a context that was already left
+// recording by an earlier frame is waited for all the same.
+void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepMask, bool waitCarried);
+// [CHOSEN, not recovered] BF2_DX_FRAMEFENCE=1 (D3D12). Draw thread, right after Present: does the work of the engine's fence ring of length `ring` (waits until the graphics card has finished
+// the frame ring-1 before the one just presented) with the numbers the submit thread keeps anyway. The ring's own event query costs one more command list, one more ExecuteCommandLists and one
+// more signal in every frame. BF2_DX_PACEMS=<ms>: a frame that was handed over less than this long ago may stay unfinished (one frame more than `ring`), so a short frame does not wait for the
+// submit thread and the card in turn; long frames, where a waiting frame is felt as delay, keep the ring. False: off or not possible, the caller uses its ring.
+bool framePace(IDirect3DDevice9* owner, unsigned ring);
 
 } // namespace bf2gfx11

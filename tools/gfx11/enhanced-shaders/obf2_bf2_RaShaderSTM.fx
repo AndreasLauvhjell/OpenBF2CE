@@ -876,7 +876,13 @@ obf2WallColour(VS_OUT indata)
 		OBF2_RoofRough(obf2Surf, OBF2_FlatNormal(indata.OBF2Clip).y);
 		OBF2_SurfaceRust(obf2Surf, FinalColor.rgb);
 		OBF2_GlossUse(1.0);
-		OBF2_WallMirrors(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Slope, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, 2.0 * FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
+	#if _ALPHATEST_
+		// Wire fences, gratings, railings: a wire is round and not a pane, so it does not get lighter when the fence is seen along its length, and it mirrors all round it. As a pane its wire shone blue and white from the sky.
+		const scalar obf2Across = 0.6, obf2Turned = 1.0;
+	#else
+		scalar obf2Across = saturate(dot(compNormals, normEyeVec)), obf2Turned = obf2Slope;
+	#endif
+		OBF2_WallMirrors(indata.OBF2Clip, obf2Across, obf2Turned, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, 2.0 * FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
 	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 	#if OBF2_PARALLAX

@@ -29,11 +29,14 @@ const float kFull = 3.0f, kHelp = 6.0f; // light * square metres of a fire that 
 const float kOut = 0.4f;                // seconds until the light of a flame that ended is gone
 const float kDark = 0.003f;             // light (1 = open ground in the sun) at the end of the reach
 const float kReachLeast = 4.0f, kReachMost = 35.0f;
+const float kLongMost = 8.0f;           // metres from the middle of a long flame to its end
+const int kFirst[6] = { 0, 1, 2, 0, 0, 1 }, kSecond[6] = { 0, 1, 2, 1, 2, 2 };      // of the six numbers of a shape
 
 struct Fire
 {
     const void* bundle;
     float place[3], mean[3], now[3], area, areaMean;    // now and mean: light * square metres
+    float shape[6];                     // how far the pictures lie from the middle, mean of the squares: x x, y y, z z, x y, x z, y z
     float awake;                        // 0..1: how much of the flicker comes from the pictures. Slow after a pause, because the flame has to grow again
     float gone;                         // seconds since the last picture
     float seed, time;
@@ -53,6 +56,24 @@ float noise(float seed, float time)
     const float whole = std::floor(time), part = time - whole, s = part * part * (3.0f - 2.0f * part);
     const int step = static_cast<int>(whole);
     return noiseAt(seed, step) * (1.0f - s) + noiseAt(seed, step + 1) * s;
+}
+
+// The longest direction of a flame (length 1) and how far it goes to each side beyond a round flame of the same thickness. 0 = round.
+float longAxis(const float* shape, float* axis)
+{
+    const float m[3][3] = { { shape[0], shape[3], shape[4] }, { shape[3], shape[1], shape[5] }, { shape[4], shape[5], shape[2] } };
+    const int widest = shape[1] >= shape[0] && shape[1] >= shape[2] ? 1 : shape[0] >= shape[2] ? 0 : 2;
+    float v[3] = { m[0][widest], m[1][widest], m[2][widest] }, most = 0.0f;
+    for (int turn = 0; turn < 16; ++turn)       // times the matrix again and again: only the longest direction is left
+    {
+        const float size = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (!(size > 1e-6f)) { axis[0] = axis[2] = 0.0f; axis[1] = 1.0f; return 0.0f; }
+        for (int c = 0; c < 3; ++c) axis[c] = v[c] / size;
+        for (int c = 0; c < 3; ++c) v[c] = m[c][0] * axis[0] + m[c][1] * axis[1] + m[c][2] * axis[2];
+        most = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+    }
+    const float across = 0.5f * (shape[0] + shape[1] + shape[2] - most);
+    return (std::min)(std::sqrt(3.0f * (std::max)(most - across, 0.0f)), kLongMost);      // a line from -h to h has a mean square of h h / 3
 }
 float brightness(const float* c) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
 char low(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; }
@@ -101,7 +122,7 @@ void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds)
     sums.clear();
     for (const FlameSum& f : flames)
     {
-        if (!(f.area > 0.0f)) continue;
+        if (!(f.area > 0.0)) continue;
         FlameSum* same = 0;
         for (FlameSum& s : sums) if (s.bundle == f.bundle) { same = &s; break; }
         if (!same) { sums.push_back(f); continue; }
@@ -110,6 +131,7 @@ void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds)
         for (int c = 0; c < 3; ++c) { same->amount[c] += f.amount[c]; same->place[c] += f.place[c]; }
         same->area += f.area;
         same->spread += f.spread;
+        for (int i = 0; i < 6; ++i) same->square[i] += f.square[i];
     }
 
     std::lock_guard<std::mutex> guard(g_lock);
@@ -117,12 +139,14 @@ void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds)
     for (const FlameSum& s : sums)
     {
         // Pictures that lie one on the other hide each other: a flame never covers more than the space it stands in.
-        float place[3], square = s.spread / s.area;
-        for (int c = 0; c < 3; ++c) { place[c] = s.place[c] / s.area; square -= place[c] * place[c]; }
-        const float space = kPi * 2.0f * (std::max)(square, 0.01f);
-        const float area = space * (1.0f - std::exp(-s.area / space)), hidden = area / s.area;
-        float amount[3];
+        double square = s.spread / s.area;
+        float place[3];
+        for (int c = 0; c < 3; ++c) { const double middle = s.place[c] / s.area; place[c] = static_cast<float>(middle); square -= middle * middle; }
+        const float drawn = static_cast<float>(s.area), space = kPi * 2.0f * (std::max)(static_cast<float>(square), 0.01f);
+        const float area = space * (1.0f - std::exp(-drawn / space)), hidden = area / drawn;
+        float amount[3], shape[6];
         for (int c = 0; c < 3; ++c) amount[c] = s.amount[c] * hidden;
+        for (int i = 0; i < 6; ++i) shape[i] = static_cast<float>(s.square[i] / s.area - s.place[kFirst[i]] / s.area * (s.place[kSecond[i]] / s.area));
         if (!std::isfinite(amount[0] + amount[1] + amount[2] + area + place[0] + place[1] + place[2])) continue;
 
         Fire* fire = 0;
@@ -139,6 +163,7 @@ void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds)
             std::copy(amount, amount + 3, fresh.mean);
             std::copy(amount, amount + 3, fresh.now);
             fresh.area = fresh.areaMean = area;
+            std::copy(shape, shape + 6, fresh.shape);
             g_fires.push_back(fresh);
             fire = &g_fires.back();
         }
@@ -162,6 +187,7 @@ void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds)
         }
         fire->area += (area - fire->area) * follow;
         fire->areaMean += (area - fire->areaMean) * learn;
+        for (int i = 0; i < 6; ++i) fire->shape[i] += (shape[i] - fire->shape[i]) * learn;
     }
     g_fires.erase(std::remove_if(g_fires.begin(), g_fires.end(), [](const Fire& f) { return f.gone > kOut; }), g_fires.end());
 }
@@ -198,8 +224,10 @@ void enhancedFlamesCollect(std::vector<FlashItem>& out)
         }
         const float range = (std::min)((std::max)(std::sqrt(strength * usual / kPi / kDark), kReachLeast), kReachMost);
         item.light.invRangeSq = 1.0f / (range * range);
-        item.light.direction[0] = round;
-        item.light.spotScale = 0.5f;            // a shader that does not know flames: (cosine + 3) / 2 = full light on all sides
+        float axis[3];
+        const float half = longAxis(fire.shape, axis);
+        for (int c = 0; c < 3; ++c) item.light.direction[c] = axis[c] * round;      // its length is the size, its way the longest direction of the flame
+        item.light.spotScale = 0.5f + half;     // a shader that does not know flames: (cosine + 3) * at least 0.5 = full light on all sides
         item.light.spotCosOuter = -3.0f;        // the mark of a flame (OpenBF2_ManyLightsTex.hlsli)
         item.range = range;
         item.importance = (item.light.color[0] + item.light.color[1] + item.light.color[2]) * range * range;

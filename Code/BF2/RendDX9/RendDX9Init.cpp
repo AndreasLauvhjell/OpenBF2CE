@@ -1,5 +1,6 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../Platform/NumericPolicyCheck.h"
+namespace dice { namespace hfe { namespace dx9rend { void waitForDrawListBuilder(); } } }   // BF2Render.cpp
 #endif
 
 // D3D device/subsystem initialization, swap chains, reset handling and display-mode probes.
@@ -32,6 +33,9 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <atomic>
+#include <string>
+#include <cstdio>
 #include <d3d9.h>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #if defined(_WIN32)
@@ -2003,6 +2007,7 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
+    waitForDrawListBuilder();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
     textureSlotsDropSpares();                                              // openbf2.mt.textureRefs
     RendDX9Base* const b = baseOf(renderer);
     const HRESULT hr = b->device->Reset(&b->pp);
@@ -2037,7 +2042,20 @@ bool resetDevice(void* renderer)
 
 bool handleLostDevice(void* renderer)
 {
+    {   // [TEMP] who resets the device (a second reset appears with drawContexts >= 1): the first calls log their stack as RendDX9.dll offsets
+        static std::atomic<int> noted(0);
+        if (noted.fetch_add(1) < 4)
+        {
+            void* frames[12];
+            const USHORT n = ::RtlCaptureStackBackTrace(0, 12, frames, nullptr);
+            const char* base = reinterpret_cast<const char*>(::GetModuleHandleW(L"RendDX9.dll"));
+            std::string text;
+            for (USHORT i = 0; i < n; ++i) { char one[40]; std::snprintf(one, sizeof one, " +0x%llX", static_cast<unsigned long long>(reinterpret_cast<const char*>(frames[i]) - base)); text += one; }
+            ::renddx9abi::logf("[TEMP reset] handleLostDevice call %d on thread %lu, stack:%s", noted.load(), static_cast<unsigned long>(::GetCurrentThreadId()), text.c_str());
+        }
+    }
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
+    waitForDrawListBuilder();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
     ::dice::hfe::dx9rend::playListsJoinAll();   // also the HUD context that BF2_DX_CTXHUDLATE carries over: it plays effects and buffers that are released below
     RendDX9Base* const b = baseOf(renderer);
     DeviceLostResetList& list = b->deviceLostList;
@@ -2497,7 +2515,8 @@ void constructD3DHalf(void* renderer)
 
 #if defined(BF2_GFX_DX11)
     // [CHOSEN, not recovered] Direct3D 9, or the D3D11 layer with the same interface (Platform/Gfx11/Switch.h).
-    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+    const std::string home = ::dice::hfe::fileManager ? std::string(::dice::hfe::fileManager->getHomeSubstitution()) : std::string();
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION, home.c_str());
 #else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
 #endif

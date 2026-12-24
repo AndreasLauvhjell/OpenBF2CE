@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] DX11 renderer: pipeline cache. No graphics API here.
 #include "RhiPipelineCache.h"
+#include "RhiPipelineAhead.h"
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <cstdlib>
 
@@ -87,23 +89,55 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
     build(text, desc);
     const uint64_t generation = generation_.load(std::memory_order_acquire);
     if (last.owner == this && last.generation == generation && last.ref && last.key == text) return last.ref;
-    std::lock_guard<std::mutex> lock(lock_);
-    const auto found = pipelines_.find(text);
-    if (found != pipelines_.end()) {
-        last.owner = this; last.generation = generation; last.key = text; last.ref = found->second.ref;
-        return found->second.ref;
+    std::unique_lock<std::mutex> lock(lock_);
+    for (;;) {
+        const auto found = pipelines_.find(text);
+        if (found == pipelines_.end()) break;
+        if (found->second.ref) {
+            last.owner = this; last.generation = generation; last.key = text; last.ref = found->second.ref;
+            return found->second.ref;
+        }
+        made_.wait(lock);
     }
-    PipelineRef out = device.createPipeline(desc);
-    if (out) {
+    {
         Entry entry;
-        entry.ref = out;
         if (desc.vertex) { entry.vertex = desc.vertex; entry.hasVertex = true; }
         if (desc.pixel) { entry.pixel = desc.pixel; entry.hasPixel = true; }
         pipelines_.emplace(text, std::move(entry));
-        if (sweepOn() && pipelines_.size() >= nextSweep_) sweep();
-        last.owner = this; last.generation = generation; last.key = text; last.ref = out;
     }
+    lock.unlock();
+    PipelineRef out;
+    try { out = make(device, desc); }
+    catch (...) { finish(text, nullptr); throw; }
+    finish(text, out);
+    if (out) { last.owner = this; last.generation = generation; last.key = text; last.ref = out; }
     return out;
+}
+
+PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc)
+{
+    if (ahead_)
+        if (PipelineRef ready = ahead_->take(desc)) return ready;
+    const auto start = std::chrono::steady_clock::now();
+    PipelineRef out = device.createPipeline(desc);
+    if (ahead_ && out) ahead_->made(desc, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    return out;
+}
+
+void PipelineCache::finish(const std::string& key, const PipelineRef& ref)
+{
+    {
+        std::lock_guard<std::mutex> lock(lock_);
+        const auto found = pipelines_.find(key);
+        if (found != pipelines_.end()) {          // clear() may have removed it
+            if (!ref) pipelines_.erase(found);
+            else {
+                found->second.ref = ref;
+                if (sweepOn() && pipelines_.size() >= nextSweep_) sweep();
+            }
+        }
+    }
+    made_.notify_all();
 }
 
 void PipelineCache::sweep()
@@ -111,7 +145,7 @@ void PipelineCache::sweep()
     const size_t before = pipelines_.size();
     for (auto it = pipelines_.begin(); it != pipelines_.end();) {
         const Entry& e = it->second;
-        const bool dead = (e.hasVertex && e.vertex.expired()) || (e.hasPixel && e.pixel.expired());
+        const bool dead = e.ref && ((e.hasVertex && e.vertex.expired()) || (e.hasPixel && e.pixel.expired()));   // no ref: being made
         if (dead) it = pipelines_.erase(it); else ++it;
     }
     ++sweeps_;

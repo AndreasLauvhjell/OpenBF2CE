@@ -239,6 +239,18 @@ void bindSet(RaDirectSet* out, const std::vector<RaBoundParameter>* set, ID3DXEf
             b.fast = 0;
             b.fastToken = 0;
             bindOne(b, probe, texture, technique);
+            if (b.kind == RaDirectBinding::Stages)
+            {
+                // The DX11/DX12 facade sends every texture its effect holds again at each commit, so a texture that went to the stage behind its back would be replaced by an older one.
+                // It stays with the effect there; a draw run asks the effect for the stages.
+                void* api = 0;
+                if (SUCCEEDED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) && api)
+                {
+                    effect->Release();
+                    b.kind = RaDirectBinding::Effect;
+                    b.stages.clear();
+                }
+            }
             if (b.kind == RaDirectBinding::Effect)   // BF2_DX_RADIRECT: only the DX11/DX12 facade answers this interface; D3DX gives E_NOINTERFACE and nothing changes
             {
                 void* api = 0;
@@ -464,6 +476,7 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
     }
     namespace pc = ::dice::hfe::perfcache;
     const bool skipEqual = pc::on(pc::Constants);      // openbf2.perf.cache.constants
+    const bool recording = raRunRecording();            // BF2_DX_DRAWRUN: only holders and textures here, a technique with register steps takes no runs
 
     const RaFastStep* step = &set.steps[0];
     const RaFastStep* const end = step + stepCount;
@@ -491,7 +504,10 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
             value = splat;
             break;
         case RaFastStep::RawTexture:
-            stateManager()->SetTexture(step->reg, static_cast<IDirect3DBaseTexture9*>(reinterpret_cast<const RaParamRef*>(holder)->value));
+            if (recording)
+                raRunTexture(step->reg, static_cast<IDirect3DBaseTexture9*>(reinterpret_cast<const RaParamRef*>(holder)->value));
+            else
+                stateManager()->SetTexture(step->reg, static_cast<IDirect3DBaseTexture9*>(reinterpret_cast<const RaParamRef*>(holder)->value));
             continue;
         default:
             reinterpret_cast<RaParamBinder*>(holder)->apply(0, step->binding);
@@ -566,6 +582,14 @@ RaTechniqueBindings* raDirectBindings(RaShader* shader)
     cached.serial = shader->m_buildSerial;
 
     ID3DXEffect* const effect = static_cast<ID3DXEffect*>(shader->m_effect);
+    cached.bindings->effect = effect;
+    cached.bindings->api = 0;
+    void* api = 0;
+    if (drawRunMode(DrawRunMeshes) && SUCCEEDED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) && api)
+    {
+        effect->Release();                          // the bindings keep the raw pointer, as every binding does
+        cached.bindings->api = static_cast<bf2fastparams::Api*>(api);
+    }
     const D3DXHANDLE technique = ::renddx9abi::d3dxHandle(shader->m_activeTechnique);
     ProbeStateManager probe;
     IDirect3DTexture9* texture = 0;
@@ -587,6 +611,7 @@ RaTechniqueBindings* raDirectBindings(RaShader* shader)
     effect->SetStateManager(stateManager());        // what effectManagerGetEffect gave it
     if (texture)
         texture->Release();
+    cached.bindings->registers = kinds[RaDirectBinding::Registers] != 0;
 
     ::renddx9abi::logf("[raDirect] %s: %u to registers, %u to texture stages, %u unused, %u left to the effect:%s", shader->m_name.c_str(),
                        kinds[RaDirectBinding::Registers], kinds[RaDirectBinding::Stages], kinds[RaDirectBinding::Unused],
@@ -646,6 +671,11 @@ bool raDirectCommitNeeded()
 int raSetVector(void* effect, void* handle, const float* value)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        raRunFloats(b, !b->desc.Elements && (b->desc.Class == D3DXPC_VECTOR || b->desc.Class == D3DXPC_SCALAR) ? RaRunPacked : RaRunMisfit, value, 4u);
+        return 0;
+    }
     if (b && writeValues(b, !b->desc.Elements && b->desc.Class == D3DXPC_VECTOR, value, 4u))
         return 0;
     if (b && !b->desc.Elements && b->desc.Class == D3DXPC_VECTOR && fastWrite(b, value, b->desc.Columns))
@@ -656,6 +686,11 @@ int raSetVector(void* effect, void* handle, const float* value)
 int raSetFloats(void* effect, void* handle, const float* values, unsigned int count)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        raRunFloats(b, !b->desc.Elements && (b->desc.Class == D3DXPC_VECTOR || b->desc.Class == D3DXPC_SCALAR) && count <= b->desc.Columns ? RaRunPacked : RaRunMisfit, values, count);
+        return 0;
+    }
     if (b && writeValues(b, !b->desc.Elements && !isMatrix(b) && b->floatsNeeded <= count, values, count))
         return 0;
     if (b && !b->desc.Elements && !isMatrix(b) && fastWrite(b, values, count))
@@ -666,6 +701,11 @@ int raSetFloats(void* effect, void* handle, const float* values, unsigned int co
 int raSetFloat(void* effect, void* handle, float value)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        raRunFloats(b, b->desc.Class == D3DXPC_SCALAR && !b->desc.Elements ? RaRunPacked : RaRunMisfit, &value, 1u);
+        return 0;
+    }
     if (b && writeValues(b, b->desc.Class == D3DXPC_SCALAR && !b->desc.Elements, &value, 1u))
         return 0;
     if (b && b->desc.Class == D3DXPC_SCALAR && !b->desc.Elements && fastWrite(b, &value, 1u))
@@ -676,6 +716,11 @@ int raSetFloat(void* effect, void* handle, float value)
 int raSetInt(void* effect, void* handle, int value)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        raRunUnchanged(b, &value, sizeof(value));
+        return 0;
+    }
     if (b)
     {
         useEffect(b);
@@ -688,6 +733,11 @@ int raSetInt(void* effect, void* handle, int value)
 int raSetBool(void* effect, void* handle, int value)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        raRunUnchanged(b, &value, sizeof(value));
+        return 0;
+    }
     if (b)
     {
         useEffect(b);
@@ -700,6 +750,15 @@ int raSetBool(void* effect, void* handle, int value)
 int raSetTexture(void* effect, void* handle, IDirect3DBaseTexture9* texture)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        if (b->kind != RaDirectBinding::Stages)
+            raRunEffectTexture(b, texture);
+        else
+            for (size_t i = 0; i < b->stages.size(); ++i)
+                raRunTexture(b->stages[i], texture);
+        return 0;
+    }
     if (b)
     {
         if (b->kind == RaDirectBinding::Stages)
@@ -720,6 +779,12 @@ int raSetValue(void* effect, void* handle, const void* data, unsigned int bytes)
     RaDirectBinding* const b = effect ? 0 : binding(handle);
     if (b && !data)
         return 0;                   // D3DX refuses the empty value
+    if (b && raRunRecording())
+    {
+        raRunFloats(b, (b->desc.Type == D3DXPT_FLOAT || b->desc.Class == D3DXPC_STRUCT) && bytes >= b->desc.Bytes ? RaRunPacked : RaRunMisfit, static_cast<const float*>(data),
+                    bytes / static_cast<unsigned int>(sizeof(float)));
+        return 0;
+    }
     if (b && writeValues(b, !isMatrix(b) && !(b->desc.Class == D3DXPC_VECTOR && b->desc.Elements), static_cast<const float*>(data),
                          bytes / static_cast<unsigned int>(sizeof(float))))
         return 0;
@@ -729,6 +794,11 @@ int raSetValue(void* effect, void* handle, const void* data, unsigned int bytes)
 int raSetMatrix(void* effect, void* handle, const float* matrix)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && raRunRecording())
+    {
+        raRunFloats(b, isMatrix(b) && !b->desc.Elements ? RaRunRows : RaRunMisfit, matrix, 16u);
+        return 0;
+    }
     if (b && writeValues(b, isMatrix(b) && !b->desc.Elements, matrix, 16u))
         return 0;
     return target(effect, b)->SetMatrix(targetHandle(handle, b), reinterpret_cast<const D3DXMATRIX*>(matrix));
@@ -737,6 +807,11 @@ int raSetMatrix(void* effect, void* handle, const float* matrix)
 int raSetMatrixArray(void* effect, void* handle, const float* matrices, unsigned int count)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && count && raRunRecording())
+    {
+        raRunFloats(b, isMatrix(b) && count <= b->desc.Elements ? RaRunRows : RaRunMisfit, matrices, 16u * count);
+        return 0;
+    }
     if (b && (!count || writeValues(b, isMatrix(b) && b->desc.Elements != 0, matrices, 16u * count)))
         return 0;
     return target(effect, b)->SetMatrixArray(targetHandle(handle, b), reinterpret_cast<const D3DXMATRIX*>(matrices), count);
@@ -759,6 +834,11 @@ int raSetMatrixPointers(void* effect, void* handle, const float* const* matrices
 int raSetVectorArray(void* effect, void* handle, const float* vectors, unsigned int count)
 {
     RaDirectBinding* const b = effect ? 0 : binding(handle);
+    if (b && count && raRunRecording())
+    {
+        raRunFloats(b, b->desc.Class == D3DXPC_VECTOR && count <= b->desc.Elements ? RaRunRows : RaRunMisfit, vectors, 4u * count);
+        return 0;
+    }
     if (b && (!count || writeValues(b, b->desc.Class == D3DXPC_VECTOR && b->desc.Elements != 0, vectors, 4u * count)))
         return 0;
     if (b && count && b->desc.Class == D3DXPC_VECTOR && b->desc.Elements && b->desc.Columns == 4 && fastWrite(b, vectors, 4u * count))

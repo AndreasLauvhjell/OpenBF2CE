@@ -38,6 +38,7 @@ void  vertexBufferRelease(void* wrapper);                           // the inlin
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
                        unsigned int flags);                         // sub_10014630
 bool  vertexBufferUnlock(void* wrapper);                            // sub_10014690
+bool  vertexBufferUnlockUsed(void* wrapper, unsigned int usedVerts);   // [CHOSEN, not recovered] BufferManager.cpp: DX11/DX12 copy only what was written
 void  vertexBufferBindStream(void* wrapper, unsigned int stream);   // sub_100146C0
 void  rendererDrawPrimitive(unsigned int primCount, unsigned int type,
                             unsigned int startVertex);              // sub_10005870 on dword_1023B970
@@ -467,7 +468,7 @@ void FontPorted::drawTextColoured(float x, float y, const std::string& text, uns
         x = advance * m_scaleX + x;
     }
 
-    if (!dx9rend::vertexBufferUnlock(s_portedFontVertexBuffer))
+    if (!dx9rend::vertexBufferUnlockUsed(s_portedFontVertexBuffer, static_cast<unsigned int>(length) * 6u))
         return;
     if (!glyphCount)
         return;

@@ -266,6 +266,7 @@ bool restoreLostDevice(void* renderer)
         return true;
     ::dice::hfe::mt::RenderThread::instance().waitIdle();
     ::dice::hfe::mt::RenderThread::extract().waitIdle();
+    ::dice::hfe::mt::RenderThread::hud().waitIdle();
     const bool restored = handleLostDevice(renderer);
     if (restored)
     {

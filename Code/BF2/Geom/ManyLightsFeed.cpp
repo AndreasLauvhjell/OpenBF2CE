@@ -69,6 +69,9 @@ const float kLampComes = 0.5f;             // seconds in which one takes the pla
 
 const float kSameFire = 2.5f;              // metres between the light of the flames and the light that the effect of the fire has from the original game
 
+// The size of the light of a flame, a shot or an explosion: the length of its direction.
+float sizeOf(const ::bf2gfx11::lights::SceneLight& light) { const float* const d = light.direction; return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); }
+
 // The light of flames: EnhancedFlames.cpp marks it with a number that no cone has.
 bool isFire(const ::bf2gfx11::lights::SceneLight& light) { return light.spotScale > 0.0f && light.spotCosOuter < -2.0f && light.spotCosOuter > -3.5f; }
 
@@ -206,7 +209,7 @@ void manyLightsFrame()
     static EnhancedFlamePlace flamePlace;              // game thread, as the rest here
     const EnhancedFlamePlace::Clock::time_point frameTime = EnhancedFlamePlace::Clock::now();
     for (Item& it : items)
-        if (isFire(it.light)) it.free = flamePlace.comeOut(it.key, it.light.position, std::sqrt(it.light.direction[0]), frameTime);
+        if (isFire(it.light)) it.free = flamePlace.comeOut(it.key, it.light.position, std::sqrt(sizeOf(it.light)), frameTime);
     flamePlace.tidy(frameTime);
     // The effect of a fire has a small light of the original game too, one point somewhere in the thing that burns. It goes to the light of the flames and takes the shadow of that one: from two places they gave
     // two shadows. It keeps its colour and reach, for the light of the flames alone is weaker than both.
@@ -304,14 +307,18 @@ void manyLightsFrame()
     {
         const Item& it = items[i];
         frame.lights.push_back(it.light);
-        if (!realSize && it.light.spotScale > 0.0f && it.light.spotCosOuter < -2.0f) frame.lights.back().direction[0] = 1.0f;      // flames, shots and explosions: a ball of 1 m, to compare. The shadow keeps the real size
+        if (!realSize && it.light.spotScale > 0.0f && it.light.spotCosOuter < -2.0f)
+        {
+            L::SceneLight& same = frame.lights.back();
+            same.direction[0] = 1.0f; same.direction[1] = same.direction[2] = 0.0f; same.spotScale = 0.5f;
+        }           // flames, shots and explosions: a ball of 1 m, to compare. The shadow keeps the real size
         frame.range.push_back(it.range);
         const float dx = it.light.position[0] - cam[0], dy = it.light.position[1] - cam[1], dz = it.light.position[2] - cam[2];
         float shadow[4];
         const L::SceneLight& l = it.atFlame ? it.flame : it.light;
         const float reach = it.atFlame ? (std::max)(it.range, it.flameRange) : it.range;
         const bool fire = isFire(l);      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
-        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, reach), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
+        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, reach), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(sizeOf(l)) : 0.0f, it.carried,
             { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, it.light.position, reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);

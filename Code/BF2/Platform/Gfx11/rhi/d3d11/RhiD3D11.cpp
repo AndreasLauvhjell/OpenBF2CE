@@ -3,7 +3,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include "../RhiCommandStream.h"
+#include "../RhiReplay.h"
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
@@ -140,7 +140,7 @@ public:
 
 private:
     friend struct Replayer;
-    void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size, bool changed);
     bool check(HRESULT hr, const char* what);
     TextureRef wrap(ID3D11Texture2D* texture, const TextureDesc& desc);
     bool createViews(D3D11Texture& texture);
@@ -187,6 +187,10 @@ private:
 bool D3D11Device::check(HRESULT hr, const char* what)
 {
     if (SUCCEEDED(hr)) return true;
+    if ((hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) && device_) {   // [TEMP] once: why
+        static std::atomic<bool> told(false);
+        if (!told.exchange(true)) std::fprintf(stderr, "[TEMP dx11] device lost in %s: reason 0x%08lx\n", what, static_cast<unsigned long>(device_->GetDeviceRemovedReason()));
+    }
     char text[160];
     std::snprintf(text, sizeof text, "%s failed (0x%08lx)", what, static_cast<unsigned long>(hr));
     std::lock_guard<std::mutex> lock(errorLock_);
@@ -235,6 +239,13 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
         ComPtr<IDXGIDevice1> dxgi;
         if (SUCCEEDED(device_.As(&dxgi))) dxgi->SetMaximumFrameLatency(static_cast<UINT>(std::min(4, std::max(1, std::atoi(latency)))));
     }
+    // [CHOSEN, not recovered] BF2_DX11_MTPROTECT=1: the immediate context is thread safe (ID3D11Multithread). Found 2026-12-23: with drawContexts the draw thread reads queries (GetData) and
+    // takes read-backs while the submit thread replays on the same context; without protection the driver crashes inside SetShader. On by default (costs a lock per call).
+    {   // default ON since 2026-12-23 (coordinator: a real fault also without contexts); BF2_DX11_MTPROTECT=0 turns it off
+        const char* protect = std::getenv("BF2_DX11_MTPROTECT");
+        ComPtr<ID3D11Multithread> multi;
+        if ((!protect || std::atoi(protect) > 0) && SUCCEEDED(context_.As(&multi))) multi->SetMultithreadProtected(TRUE);
+    }
     if (std::getenv("BF2_DX_FASTQUERY")) {   // optional: without D3D11.4 queryPoll answers -1 and the old path runs
         ComPtr<ID3D11Device5> device5;
         if (SUCCEEDED(device_.As(&device5)) && SUCCEEDED(context_.As(&context4_)) && SUCCEEDED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)))) {}
@@ -254,6 +265,7 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
 
 BufferRef D3D11Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial)
 {
+    if (kind == BufferKind::Storage) return nullptr;   // no compute in the D3D11 backend (supportsCompute() is false): the caller refuses its switch
     auto out = std::make_shared<D3D11Buffer>();
     out->size = size;
     out->kind = kind;
@@ -739,7 +751,11 @@ struct Replayer final : CommandSink {
     }
     void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) override
     {
-        device.setConstants(stage, slot, data, size);
+        device.setConstants(stage, slot, data, size, false);
+    }
+    void constantsAt(Stage stage, uint32_t slot, const void* data, uint64_t, uint32_t size) override
+    {
+        device.setConstants(stage, slot, data, size, true);
     }
     void texture(Stage stage, uint32_t slot, Texture* t) override
     {
@@ -767,6 +783,10 @@ struct Replayer final : CommandSink {
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex) override
     {
         if (!skipDraws()) c->DrawIndexed(indices, firstIndex, baseVertex);
+    }
+    void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex) override
+    {
+        if (!skipDraws()) c->DrawIndexedInstanced(indices, instances, firstIndex, baseVertex, 0);
     }
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
     {
@@ -858,7 +878,8 @@ struct Replayer final : CommandSink {
     }
 };
 
-void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size)
+// `changed`: the caller compared the block with the last one already (BF2_DX_CBDIRECT), so no copy is kept here for the next comparison.
+void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size, bool changed)
 {
     if (slot >= MaxConstantSlots || !size) return;
     ID3D11DeviceContext* c = context_.Get();
@@ -901,14 +922,16 @@ void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uin
     static const bool filter = std::getenv("BF2_DX11_NOSTATECACHE") == nullptr;
     std::vector<uint8_t>& last = constantData_[static_cast<int>(stage)][slot];
     bool& bound = constantBound_[static_cast<int>(stage)][slot];
-    if (last.size() == size && std::memcmp(last.data(), data, size) == 0 && filter && !recreated) {
+    if (!changed && last.size() == size && std::memcmp(last.data(), data, size) == 0 && filter && !recreated) {
         // same bytes: the renamed buffer still holds them (DISCARD keeps the last written content)
         if (bound) return;
     } else {
         if (!check(c->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map), "Map constants")) return;
         std::memcpy(map.pData, data, size);
         c->Unmap(cb.Get(), 0);
-        last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        if (changed) last.clear();
+        else last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        if (changed && bound && filter && !recreated) return;   // the renamed buffer is still the bound one
     }
     bound = true;
     if (vertex) c->VSSetConstantBuffers(slot, 1, cb.GetAddressOf());
@@ -921,7 +944,7 @@ void D3D11Device::submit(const CommandList& list)
     context_->ClearState();
     std::memset(constantBound_, 0, sizeof constantBound_);
     Replayer replayer(*this);
-    if (!replay(list, replayer)) check(E_FAIL, "unknown command");
+    if (!replayInto(list, replayer)) check(E_FAIL, "unknown command");
 }
 
 bool D3D11Device::readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out)

@@ -18,6 +18,22 @@ std::map<bf2fx::Bytes, std::shared_ptr<const bf2gfx11::PixelSource>> g_compiled;
 
 } // namespace
 
+namespace {
+std::map<bf2fx::Bytes, std::shared_ptr<const bf2gfx11::PixelSource>> g_compiledVertex;   // BF2_DX_INSTANCE, under g_compiledMutex
+}
+void registerCompiledVertex(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source)
+{
+    if (!source) return;
+    std::lock_guard<std::mutex> lock(g_compiledMutex);
+    g_compiledVertex[code] = std::move(source);
+}
+std::shared_ptr<const bf2gfx11::PixelSource> findCompiledVertex(const bf2fx::Bytes& code)
+{
+    std::lock_guard<std::mutex> lock(g_compiledMutex);
+    const auto found = g_compiledVertex.find(code);
+    return found == g_compiledVertex.end() ? nullptr : found->second;
+}
+
 void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source)
 {
     std::lock_guard<std::mutex> lock(g_compiledMutex);
@@ -324,8 +340,7 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
     d.raster.cull = bf2rhi::Cull::None;
     d.depth.test = d.depth.write = false;
     d.colorFormats[0] = to.image->texture->format;
-    bf2rhi::PipelineRef pipeline;
-    { std::lock_guard<std::mutex> lock(pipelineMutex_); pipeline = pipelines_.get(*gpuRef_, d); }
+    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpuRef_, d);
     if (!pipeline) return false;
     const Level& source = from->data[fromSub];
     const float constants[8] = {

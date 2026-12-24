@@ -53,6 +53,7 @@ public:
     unsigned int built() const;    // texts whose shaders are all in the store
     unsigned int dropped() const;  // texts that did not preprocess or build; the warm-up loop reports them
     unsigned int linked() const;   // pixel shaders linked for a known draw state
+    unsigned int putBack() const;  // effects that went to the end of the queue because another thread had one of their shaders
 
     /// Effects that an earlier game compiled during play because the warm-up did not know them (effects.txt in the shader
     /// store, one name per line). remember() adds one.

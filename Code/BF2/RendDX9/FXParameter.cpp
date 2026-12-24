@@ -4,6 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DrawList.h"
+#include "DrawRun.h"            // BF2_DX_DRAWRUN
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/ModuleCommon.h"
@@ -56,8 +57,11 @@ public:
     void setMatrixPointerArray(const void* const* matrices,
                                unsigned int count);         // +0x28,
     unsigned int getTypeCode() const { return m_typeCode; } // +0x2C,
+    void* effect() const { return m_effect; }                // BF2_DX_DRAWRUN
 
 private:
+    // How many of the caller's floats a setValue of `count` elements hands to the effect; 0 when the parameter is not a plain float scalar, vector or array of them.
+    unsigned int floatsOf(unsigned int count) const;
     // [CHOSEN, not recovered] BF2_DX_TERRFAST=1|2 (off by default; needs BF2_DX_RADIRECT=1): a float scalar, vector or array of them goes to the DX11/DX12 effect facade through its
     // private fast setter (Platform/Gfx11/FastParams.h) instead of SetFloat / SetVector / SetFloatArray / SetVectorArray. D3DX never answers the interface, so D3D9 keeps the retail calls
     // (the arms of PE 0x10021A10 / 0x10021620 below stay as they are). =2: after the fast write the value is read back, the normal call is made too and both read-backs are compared.
@@ -257,11 +261,10 @@ int terrFastMode()
 }
 }
 
-// BF2_DX_TERRFAST. Returns false when the normal setter must run.
-bool FXParameterImpl::fastSet(void* fxPointer, const void* data, unsigned int count)
+unsigned int FXParameterImpl::floatsOf(unsigned int count) const
 {
-    if (m_noFast || !data || !fxPointer || m_sparseArray || (m_typeCode & 7u) != 2u)   // float only (bit 1); not int (1), not the odd bit 4
-        return false;
+    if (m_sparseArray || (m_typeCode & 7u) != 2u)                 // float only (bit 1); not int (1), not the odd bit 4
+        return 0u;
     const unsigned int cls = m_typeCode & 0xFFFFFF00u;
     unsigned int floats;
     if (cls == 0x100u)
@@ -271,8 +274,26 @@ bool FXParameterImpl::fastSet(void* fxPointer, const void* data, unsigned int co
     else if (cls == 0x200u && m_columns == 4u)
         floats = count * 4u;                                      // SetVectorArray: four floats per element, no padding to remove
     else
+        return 0u;
+    return floats > 16u || (m_elements && count > m_elements) ? 0u : floats;
+}
+
+// BF2_DX_DRAWRUN: what the player of a draw run asks about a recorded parameter (the ParameterOwner of the call).
+void parameterEffectAndHandle(const void* parameter, void*& effect, const void*& handle)
+{
+    const FXParameterImpl* const self = static_cast<const FXParameterImpl*>(static_cast<const ParameterOwner*>(parameter));
+    effect = effectD3dxHandle(self->effect());
+    handle = ::renddx9abi::d3dxHandle(self->getD3DXParam());
+}
+
+// BF2_DX_TERRFAST. Returns false when the normal setter must run.
+bool FXParameterImpl::fastSet(void* fxPointer, const void* data, unsigned int count)
+{
+    if (m_noFast || !data || !fxPointer)
         return false;
-    if (!floats || floats > 16u || (m_elements && count > m_elements))
+    const unsigned int cls = m_typeCode & 0xFFFFFF00u;
+    const unsigned int floats = floatsOf(count);
+    if (!floats)
         return false;
     if (fxPointer != m_fastFx)
     {
@@ -336,6 +357,14 @@ void FXParameterImpl::setValue(const void* data, unsigned int count)
                           const Call& c = *static_cast<const Call*>(p);
                           c.self->setValue(c.copied ? drawListData<Call>(p) : c.pointer, c.count);
                       } };
+        if (drawRunMode())
+        {
+            void* const self = static_cast<ParameterOwner*>(this);
+            if (kind == 0x800u ? drawRunTexture(*list, self, data, count)
+                               : bytes && data && floatsOf(count ? count : m_elements) && !raShaderConstantsContain(data)
+                                     && drawRunFloats(*list, self, data, bytes, floatsOf(count ? count : m_elements), count))
+                return;
+        }
         const Call call = { this, data, count, bytes != 0 && data != 0 && !raShaderConstantsContain(data) };
         drawListAdd(*list, call, data, call.copied ? bytes : 0u);
         return;
@@ -527,6 +556,8 @@ void FXParameterImpl::setFloat(float value)
     {
         struct Call { FXParameterImpl* self; float value;
                       static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); c.self->setFloat(c.value); } };
+        if ((m_typeCode & 0xFFFFFF00u) == 0x100u && !m_elements && floatsOf(1u) && drawRunFloat(*list, static_cast<ParameterOwner*>(this), value))
+            return;
         const Call call = { this, value };
         drawListAdd(*list, call);
         return;

@@ -69,9 +69,9 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
-					if (d.w < -2.0 && d.w > -100.0)                   // a flame: b is light already, and d.x says how big it is. From afar as much as its light on surfaces
+					if (d.w < -2.0 && d.w > -100.0)                   // a flame: b is light already, and the length of d says how big it is. From afar as much as its light on surfaces
 					{
-						amount *= min(4.0 * d.x * abs(a.w), 1.0);
+						amount *= min(4.0 * length(d.xyz) * abs(a.w), 1.0);
 						b.rgb = b.rgb < 1.0 ? pow(max(b.rgb, 0.0), 1.0 / 2.2) : b.rgb;
 						d.xyz = float3(0.0, 0.0, 0.0);
 					}

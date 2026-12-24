@@ -23,6 +23,7 @@
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "D3dxCompile.h"   // openbf2.dx9.* switches [CHOSEN, not recovered]
+#include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1637,6 +1638,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.timing", bool, true, getGfx_timing()
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalScale", float, true, getGfx_temporalScale(), setGfx_temporalScale, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.floatScene", bool, true, getGfx_floatScene(), setGfx_floatScene, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] Use the shader sets of the mod (ShaderSet.h). Read when a level loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.useModShaders", bool, true, ::dice::hfe::dx9rend::shaderset::enabled(),
+                              ::dice::hfe::dx9rend::shaderset::setEnabled, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

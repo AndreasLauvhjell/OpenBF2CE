@@ -18,6 +18,7 @@
 #include "RendDX9Base.h"
 #include "ShaderLoading.h"
 #include "ShaderSource.h"
+#include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "ShaderIncludeHandler.h"
 #include "D3dxCompile.h"          // openbf2.dx9.gec flag bit [CHOSEN, not recovered]
 #include "DiceEffect.h"
@@ -545,7 +546,7 @@ void prepareShaderSource(const char* path, unsigned char* source, unsigned int& 
             std::string resolvedPath = stripShaderModPath(siblingPath.c_str());
             if (g_Renderer) rendererPatchModPath(resolvedPath);
             renddx9abi::EngineStream stream;
-            if (!stream.open(resolvedPath, 2, 0, 0)) return false;
+            if (!stream.open(shaderset::resolve(resolvedPath), 2, 0, 0)) return false;
             const int length = stream.getSize();
             if (length <= 0) return false;
             decoded.resize(static_cast<unsigned int>(length));
@@ -590,7 +591,7 @@ long smReadInclude(const char* fileName, const void** outData, unsigned int* out
             path = candidatePath;
     }
 
-    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(path);
+    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
     renddx9abi::HostStream* const stream = ::dice::hfe::fileManager->open(
         hostPath, static_cast<renddx9abi::HostFileMode>(2),
         static_cast<renddx9abi::HostFileAccess>(0), 0);
@@ -1347,6 +1348,20 @@ void shaderManagerCommitCurrentEffects()
     {
         (*slots.states9C)->currentEffect()->CommitChanges();
     }
+}
+
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (DrawRun.cpp): the compiled effect a draw commits when it is the only active one, an Effect between begin and end. Null: none, or another kind is active.
+void* shaderManagerOnlyCurrentEffect()
+{
+    const EffectSlots slots = effectSlots(static_cast<ShaderManager*>(g_shaderManager));
+    return *slots.current98 && !*slots.rawA0 && !*slots.states9C ? effectD3dxHandle(*slots.current98) : 0;
+}
+
+// The same for the mesh queues (Ra/RaDrawRun.cpp): the effect of the RaShader between begin and end, when no other effect is active.
+void* shaderManagerOnlyRaEffect()
+{
+    const EffectSlots slots = effectSlots(static_cast<ShaderManager*>(g_shaderManager));
+    return !*slots.current98 && !*slots.states9C ? *slots.rawA0 : 0;
 }
 
 // sub_10022420, the active RA effect, kept at +0xA0 (`rawEffectA0` above): what

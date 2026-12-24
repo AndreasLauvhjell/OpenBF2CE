@@ -25,9 +25,12 @@ static void psmFlameAdd(FlameSum& sum, const FlameTexture& texture, IParticleSys
         const float tint = colour[c] * intensity + randomIntensity;
         if (tint > 0.0f) sum.amount[c] += area * now * (std::min)(texture.light[c] / texture.cover * std::pow(tint, 2.2f), 1.0f);     // the picture ends at white
     }
-    sum.area += area;
-    sum.place[0] += area * place.x; sum.place[1] += area * place.y; sum.place[2] += area * place.z;
-    sum.spread += area * (place.x * place.x + place.y * place.y + place.z * place.z + 0.7f * size * size);
+    const double much = area, x = place.x, y = place.y, z = place.z;
+    sum.area += much;
+    sum.place[0] += much * x; sum.place[1] += much * y; sum.place[2] += much * z;
+    sum.spread += much * (x * x + y * y + z * z + 0.7f * size * size);
+    const double square[6] = { x * x, y * y, z * z, x * y, x * z, y * z };
+    for (int i = 0; i < 6; ++i) sum.square[i] += much * square[i];
 }
 
 static std::unordered_map<const void*, const FlameTexture*> g_psmFlameKinds;       // template: its texture, 0 = no flame. Empty while no level is loaded
@@ -114,7 +117,7 @@ static void psmFlamesGather(ParticleSystemManager* self, float dt)
                 psmFlameAdd(sum, *texture, flame, place, t, 0.0f, 1.0f, 1.0f, 0.0f, i, number * 0.25f);
             }
         }
-        if (sum.area > 0.0f) flames.push_back(sum);
+        if (sum.area > 0.0) flames.push_back(sum);
     }
     enhancedFlamesUpdate(flames, self->m_paused ? 0.0f : dt);
 }

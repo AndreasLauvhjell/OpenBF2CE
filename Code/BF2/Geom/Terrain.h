@@ -387,7 +387,8 @@ public:
     virtual void* deletingDestructor(int flags);                     // +0xB0 0x100E2C60  ~Terrain (sub_100DD6C0), the free when bit 0, returns this (`mov eax, esi`); release() invokes it with 1
     // [CHOSEN, not recovered] openbf2.mt.terrainList. Game thread, after the cull of the frame: builds both world passes as lists
     // of calls. False: this frame has to create resources, the draw must do the passes itself. Not virtual.
-    bool          recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end);
+    /// setup: update + frame constants, played on the owner first. `beginReady` (may be null) is called when `setup` and `begin` are finished: another thread may play them while `end` is recorded.
+    bool          recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end, dx9rend::DrawList& setup, void (*beginReady)(void*), void* user);
     virtual void  drawDepthComplexity(int);                          // +0xB4 0x100DB2F0  the obsolete RPDirectX9DepthComplexity draw
     virtual void  renderWorldPassBegin();                            // +0xB8 0x100E0E50  Renderer::renderFrame's first Terrain arm
     virtual void  renderWorldPassEnd();                              // +0xBC 0x100E10C0  Renderer::renderFrame's closing Terrain arm

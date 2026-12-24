@@ -54,8 +54,26 @@ public:
     explicit Runtime(Description description);
     // [CHOSEN, not recovered] Q1 step 3: a twin shares the description (and its shader records, so the Shader pointers the plans keep stay valid) and starts with a copy of the
     // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
-    Runtime(const Runtime& base, bool twin);
-    void copyValuesFrom(const Runtime& base);   // values, versions, clock, textures (the description is the same)
+    // `borrow`: the twin keeps the plain pointers of the textures and owns none (no counted step on a counter that other threads use too). The base, or a snapshot of it, must keep them alive.
+    Runtime(const Runtime& base, bool twin, bool borrow = false);
+    void copyValuesFrom(const Runtime& base, bool borrow = false);   // values, versions, clock, textures (the description is the same)
+    bool borrows() const { return borrow_; }
+    static std::shared_ptr<void> borrowed(void* texture) { return std::shared_ptr<void>(std::shared_ptr<void>(), texture); }
+    // [CHOSEN, not recovered] BF2_DX_CTXEFFECT: what a twin wrote since copyValuesFrom goes back to its base. collectWrites copies those values out (any thread that owns the twin);
+    // adoptWrites takes a value only when the base itself did not write that parameter after the copy (a later write of the base is later in the order of the frame). True: something changed.
+    struct Writes {
+        uint64_t base = 0, textureBase = 0;                       // the clocks of the base when the twin was made
+        struct Item { uint32_t parameter, first, count; };
+        std::vector<Item> values, textures;                       // ranges of `words` and `owners`
+        std::vector<uint32_t> words;
+        std::vector<std::shared_ptr<void>> owners;
+        bool empty() const { return values.empty() && textures.empty(); }
+        void clear() { values.clear(); textures.clear(); words.clear(); owners.clear(); }
+    };
+    // `own` makes an owner of a plain pointer; needed when the twin borrows its textures.
+    void collectWrites(Writes& out, std::shared_ptr<void> (*own)(void* texture) = nullptr) const;
+    bool adoptWrites(const Writes& writes);
+    void dropTextures();   // a twin that waits for its next use holds no texture alive
     bool valid() const { return valid_; }
     const Description& description() const { return data_; }
     // Native deferred builds: the shader records arrive after construction (same objects).
@@ -65,6 +83,8 @@ public:
     // Struct members: D3DX's GetParameter/GetParameterByName with a struct parent handle.
     Handle getParameterMember(Handle parent,uint32_t index) const;
     Handle getParameterMember(Handle parent,const std::string& name) const;
+    // The type number of what the handle names, 0 for none. getParameterDesc copies the whole type with its member names.
+    uint32_t typeOf(Handle h) const {return viewShape(h).type;}
     bool getParameterDesc(Handle parameter,ParameterDesc& desc) const;
     const Value* getAnnotation(Handle parameter,const std::string& name) const;
     const Value* getAnnotation(Handle parameter,uint32_t index) const;
@@ -139,6 +159,7 @@ public:
     }
     const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
     size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
+    bool setterIndices(uint32_t parameter,bool rows,std::vector<uint16_t>& out) const;
 private:
     // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
     // draw path asks for each shader binding on every apply). The description never changes after construction.
@@ -152,6 +173,8 @@ private:
     // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
     const CopyPlan& copyPlanOf(const Shader&) const;
+    static bool planStruct(const Binding& binding,const Value& value,uint32_t parameter,size_t wordCount,CopyPlan& plan);   // BF2_DX_STRUCTPLAN
+    bool planProven(const Shader& shader,const CopyPlan& plan) const;
     mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;
@@ -166,9 +189,14 @@ private:
     uint64_t logFloor_ = 1;                     // writes at or before this clock value are not in the log
     void noteWrite(uint32_t parameter) { versions_[parameter] = ++clock_; log_[clock_ & (kLogSize - 1)] = parameter; }
     std::vector<std::vector<std::shared_ptr<void>>> textures_;
+    bool borrow_ = false;                       // see the twin constructor
+    std::vector<uint64_t> textureVersions_;   // per parameter: the value of textureClock_ at its last setTexture (kept apart from versions_: constants do not depend on textures)
+    uint64_t textureClock_ = 1, textureStart_ = 1;   // textureStart_: the clock of the base when this twin copied it
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };
-    std::vector<Component> components(Handle) const;
+    std::vector<Component>& components(Handle) const;
+    bool setStruct(Handle,const void* data,size_t bytes);
+    void listComponents(Handle,std::vector<Component>&) const;
     Type viewType(Handle) const;
     // The numeric shape of viewType(h) without copying the name and the member list (setters call it for every parameter write).
     struct Shape { uint32_t type=0,cls=0,rows=0,columns=0,elements=0; };

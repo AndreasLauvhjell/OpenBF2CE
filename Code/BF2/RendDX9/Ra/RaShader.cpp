@@ -8,6 +8,7 @@
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "RaShader.h"
 #include "RaDirect.h"
+#include "../ShaderSet.h"       // [CHOSEN, not recovered] shader sets of a mod
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../../Geom/EnhancedTextures.h"
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
@@ -30,6 +31,7 @@
 #include <atomic>
 #include "../../Core/Mt/MtSwitches.h"
 #if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/FastParams.h"
 #include "../../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
 #endif
 namespace {
@@ -636,7 +638,7 @@ bool fileManagerResolves(const std::string& path)
     if (!::dice::hfe::fileManager)
         return false;
 
-    const ::renddx9abi::HostString hostPath = ::renddx9abi::makeHostString(path);
+    const ::renddx9abi::HostString hostPath = ::renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
 
     ::dice::hfe::io::FileInfo info;
     return ::dice::hfe::fileManager->getFileInfo(hostPath, info);
@@ -1209,6 +1211,11 @@ unsigned int g_raReleaseClipPlanesAfterUse = 0;
 // [CHOSEN, not recovered] The bindings of the shader between begin and end, null while its parameters go through the effect.
 thread_local RaTechniqueBindings* g_raBindings = 0;   // per thread: a recording thread sets its own shader state
 
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN with openbf2.mt.drawLean: the material blocks the last recorded entry took its template and instance values from. The next entry of the same material
+// sets only the object, light and lighting values. 0 = unknown.
+thread_local const void* g_raRunTemplate = 0;
+thread_local const void* g_raRunInstance = 0;
+
 // [CHOSEN, not recovered] openbf2.mt.drawLean: the material block whose instance values the registers hold. Entry after entry of
 // one material then sets only the object, light and lighting values. 0 = unknown: after a pass or a template set begins.
 static thread_local const void* g_raInstanceMaterial = 0;
@@ -1251,7 +1258,7 @@ bool RaShader::selectTechnique(unsigned int key)
 // thread and the draw thread (or two recording threads) can draw with the same shader in the same moment; the shader takes a lock from a striped table (recursive: a thread may nest) at begin and
 // gives it back at end. Without contexts nothing is locked and begin/end are exactly as before. The shader class keeps its retail layout: the held locks are listed per thread.
 namespace {
-std::recursive_mutex g_shaderUseLocks[64];
+std::recursive_mutex g_shaderUseLocks[1024];      // many, so that two shaders rarely share one
 thread_local std::vector<std::recursive_mutex*> t_shaderUseHeld;
 inline bool builtAcquire(const unsigned char& flag) { const bool on = *static_cast<const volatile unsigned char*>(&flag) != 0; std::atomic_thread_fence(std::memory_order_acquire); return on; }
 bool shaderUseLocksOn() { return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2; }   // read at every begin: the switch can change at run time (end() only looks at the held list)
@@ -1260,7 +1267,21 @@ void shaderUseReleaseLast()
     if (t_shaderUseHeld.empty()) return;
     std::recursive_mutex* const use = t_shaderUseHeld.back();
     t_shaderUseHeld.pop_back();
-    use->unlock();
+    if (use) use->unlock();
+}
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT=1 (off by default, see RenderQueues.cpp flushWorldPass): several threads draw with one shader at the same time. The technique map and m_activeTechnique are
+// used in begin only, the bindings are per thread (RaDirect.cpp) and the values of the effect are per context, so the lock goes back inside begin. The place in the list of held locks stays: end()
+// takes it out.
+void shaderUseReleaseEarly()
+{
+    if (t_shaderUseHeld.empty() || !t_shaderUseHeld.back()) return;
+    t_shaderUseHeld.back()->unlock();
+    t_shaderUseHeld.back() = 0;
+}
+bool shaderUseShared()
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_DX_CTXSPLIT"); return e && e[0] == '1'; }();
+    return on;
 }
 }
 
@@ -1283,7 +1304,7 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         if (shaderUseLocksOn())
         {
             locked = true;
-            std::recursive_mutex* const use = &g_shaderUseLocks[(reinterpret_cast<uintptr_t>(this) >> 4) % 64];
+            std::recursive_mutex* const use = &g_shaderUseLocks[(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) >> 4) * 2654435761u) >> 22];
             use->lock();
             t_shaderUseHeld.push_back(use);
         }
@@ -1297,10 +1318,13 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
             m_activeTechnique = m_technique;
         }
         g_raBindings = ::dice::hfe::mt::value(::dice::hfe::mt::DirectParams) ? raDirectBindings(this) : 0;   // [CHOSEN, not recovered]
+        void* const technique = m_activeTechnique;
+        if (locked && shaderUseShared() && g_raBindings && g_raBindings->api && g_raBindings->api->ownValues())
+            shaderUseReleaseEarly();
         stateManagerPush();
         shaderManagerSetActiveRaEffect(m_effect);
         static_cast<ID3DXEffect*>(m_effect)->SetTechnique(
-            ::renddx9abi::d3dxHandle(m_activeTechnique));
+            ::renddx9abi::d3dxHandle(technique));
         ::dice::hfe::geom::enhancedTexturesApplyRa(static_cast<ID3DXEffect*>(m_effect));   // [CHOSEN, not recovered] dx12-enhanced
         static_cast<ID3DXEffect*>(m_effect)->Begin(&passes, 7u);
         applyParameterSet(m_globalParameters, entry, 0);         // sub_1004B210(this + 0x58)
@@ -1331,6 +1355,7 @@ void RaShader::beginPass(unsigned int pass)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
     g_raInstanceMaterial = 0;
     raDirectPassActive(m_effect && g_raBindings);
+    raDrawRunNewPass();
 }
 
 // PE 0x1004AF10.
@@ -1453,6 +1478,60 @@ void RaShader::draw(RenderQueueEntry* entry)
                                    static_cast<UINT>(startIndex),
                                    static_cast<UINT>(primitiveCount));   // device +0x148
     }
+}
+
+bool RaShader::runOpen(RenderQueueEntry* templates, RenderQueueEntry* entry, unsigned int entries)
+{
+    if (!m_effect || !g_raBindings || !raDrawRunOpen(g_raBindings, entries))
+        return false;
+    const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
+    g_raRunTemplate = lean ? templates->materialParameters : 0;
+    g_raRunInstance = lean ? entry->materialParameters : 0;
+    g_raInstanceMaterial = 0;       // the run may leave textures of another material on the stages
+    return true;
+}
+
+DrawRunAnswer RaShader::runDraw(RenderQueueEntry* templates, RenderQueueEntry* entry)
+{
+    typedef int (__thiscall* IntSlotFn)(void*);
+    if (entry->lighting.tail0FC.size() >= 16u)          // clip planes go to the device
+    {
+        raDrawRunClose();
+        return DrawRunNormal;
+    }
+
+    // The holders and the order of applyTemplateParameters, applyInstanceParameters and applyParameterSet.
+    const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
+    raDrawRunBegin();
+    for (int set = 0; set < 2; ++set)
+    {
+        RenderQueueEntry* const from = set ? entry : templates;
+        if (!from)
+            continue;
+        const std::vector<RaBoundParameter>* const parameters = set ? m_instanceParameters : m_templateParameters;
+        RaDirectSet* const bindings = set ? g_raBindings->instances : g_raBindings->templates;
+        const void*& material = set ? g_raRunInstance : g_raRunTemplate;
+        const bool known = material && material == from->materialParameters;
+        if (!known)
+            applyParameterVector(from->materialParameters, parameters[0], &bindings[0]);
+        applyParameterVector(from->objectParameters, parameters[1], &bindings[1]);
+        if (!known)
+            applyParameterVector(raShaderConstantsRead(), parameters[2], &bindings[2]);
+        applyParameterVector(&from->lightArray, parameters[4], &bindings[4]);
+        applyParameterVector(&from->lighting, parameters[3], &bindings[3]);
+        material = lean ? from->materialParameters : 0;
+    }
+
+    // As draw().
+    void* const material = entry->material;
+    void** const slots = *static_cast<void***>(material);
+    const int primitives = reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material);
+    if (!primitives)
+        return raDrawRunEnd(0, 0, 0, 0);
+    const int startIndex = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material) + static_cast<int>(entry->lighting.tail10C);
+    const int baseVertex = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
+    const int type       = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
+    return raDrawRunEnd(static_cast<unsigned int>(primitives), static_cast<unsigned int>(type), baseVertex, static_cast<unsigned int>(startIndex));
 }
 
 // sub_1004AFD0, read in full. GetParameterByName(0, "ShaderVersion") is D3DX slot +0x24 and GetInt

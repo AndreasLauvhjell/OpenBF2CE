@@ -25,7 +25,8 @@ struct FlameSum
 {
     const void* bundle = 0;         // systems with the same one are one fire. Only compared, never read
     bool awake = false;             // false: nobody has looked at it for a while, so the game makes no new pictures. Then the numbers are estimated from its template
-    float amount[3] = {}, area = 0.0f, place[3] = {}, spread = 0.0f;
+    float amount[3] = {};
+    double area = 0.0, place[3] = {}, spread = 0.0, square[6] = {};       // square = sums of x x, y y, z z, x y, x z, y z of the places: the shape; the size is a small difference between large squares of places on the map. With float it was wrong by a quarter 1000 m from the middle
 };
 /// From the update of the particles (it may run beside the game thread): all flames of this moment. seconds = time since the last call, 0 while the game is paused.
 void enhancedFlamesUpdate(const std::vector<FlameSum>& flames, float seconds);

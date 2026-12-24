@@ -203,17 +203,22 @@ set SOURCES=^
  "%BF2%\RendDX9\DiceEffect.cpp" ^
  "%BF2%\RendDX9\FXParameter.cpp" ^
  "%BF2%\RendDX9\ShaderManager.cpp" ^
+ "%BF2%\RendDX9\ShaderSet.cpp" ^
  "%BF2%\RendDX9\StateManager.cpp" ^
  "%BF2%\RendDX9\DrawListContexts.cpp" ^
+ "%BF2%\RendDX9\DrawSampler.cpp" ^
+ "%BF2%\RendDX9\DrawRun.cpp" ^
  "%BF2%\RendDX9\RendDX9Draw.cpp" ^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^
  "%BF2%\RendDX9\RenderQueues.cpp" ^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
+ "%BF2%\RendDX9\Ra\EffectCacheFile.cpp" ^
  "%BF2%\RendDX9\Ra\ProfileTable.cpp" ^
  "%BF2%\RendDX9\Ra\ShaderPrecompile.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^
  "%BF2%\RendDX9\Ra\RaShader.cpp" ^
  "%BF2%\RendDX9\Ra\RaDirect.cpp" ^
+ "%BF2%\RendDX9\Ra\RaDrawRun.cpp" ^
  "%BF2%\RendDX9\Ra\RaVertexStreams.cpp" ^
  "%BF2%\RendDX9\Ra\RaStreamDataEditable.cpp" ^
  "%BF2%\RendMisc\RendModule.cpp" ^
@@ -361,6 +366,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiPipelineCache.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiPipelineAhead.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReflect.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d12\RhiD3D12.cpp" ^
@@ -399,6 +405,7 @@ set SOURCES3=^
  "%BF2%\Geom\EnhancedDepthLift.cpp" ^
  "%BF2%\Geom\EnhancedWaterDefines.cpp" ^
  "%BF2%\Geom\Overgrowth\OvergrowthShadowReceiver.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\ShaderLater.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^

@@ -699,6 +699,8 @@ void NameTagRenderer::bufferItemNow(const NtTextJob& job)
 
 void NameTagRenderer::removeTexture(int key, int count)
 {
+    if (g_ntContextWait)
+        g_ntContextWait();                          // a drawing context may still read the maps
     if (count == 0)
     {
         releaseIconResources(s_icons[key]);
@@ -723,6 +725,8 @@ void NameTagRenderer::removeTexture(int key, int count)
 void NameTagRenderer::setTexture(int key, int count, const std::string& textureName,
                                  int x, int y, int width, int height)
 {
+    if (g_ntContextWait)
+        g_ntContextWait();                          // a drawing context may still read the maps
     const int bottom = y + height;               // arg_10 += arg_8
     const int right  = width + x;                // edi = arg_C + arg_4
 
@@ -812,6 +816,8 @@ void NameTagRenderer::createBar(int key, const std::string& fullTextureName,
                                 const std::string& emptyTextureName, int left, int top,
                                 int right, int bottom, int fillStart, int fillEnd)
 {
+    if (g_ntContextWait)
+        g_ntContextWait();                          // a drawing context may still read the maps
     dx9rend::passjobs::LoadLock loadLock;            // the texture map and the swapped knobs, beside the pass jobs
     dx9rend::EngineTexture* const fullTexture =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(fullTextureName));
@@ -856,6 +862,8 @@ void NameTagRenderer::createBar(int key, const std::string& fullTextureName,
 // PE 0x101B27C0
 void NameTagRenderer::removeBar(int key)
 {
+    if (g_ntContextWait)
+        g_ntContextWait();                          // a drawing context may still read the maps
     s_bars.erase(key);
 }
 

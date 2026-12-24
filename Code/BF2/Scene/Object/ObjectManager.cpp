@@ -2567,6 +2567,47 @@ IObject* ObjectManager::getRegisteredObject(int id)
     const auto found = m_allRegisteredObjects.find(static_cast<unsigned int>(id));
     return found == m_allRegisteredObjects.end() ? 0 : found->second;
 }
+namespace {
+
+// [CHOSEN, not recovered] Names the objects that a level unload could not destroy, before the shipped abort ends the process without a word. Reads only.
+void reportObjectsLeft(const std::map<unsigned int, IObject*>& left)
+{
+    std::fprintf(stderr, "[unload] %u object(s) are still registered after all were destroyed; the game stops here, as retail does\n",
+                 static_cast<unsigned>(left.size()));
+    unsigned int shown = 0;
+    for (std::map<unsigned int, IObject*>::const_iterator it = left.begin(); it != left.end() && shown < 32; ++it, ++shown)
+    {
+        IObject* const object = it->second;
+        if (!object)
+        {
+            std::fprintf(stderr, "[unload]   id %u: null\n", it->first);
+            continue;
+        }
+        const IObjectTemplate* const from = object->getTemplate();
+        IObject* const parent = object_detail::LayoutAccess::parent(object);
+        object->addRef();
+        const int references = static_cast<int>(object->release());
+        std::fprintf(stderr, "[unload]   id %u \"%s\" template \"%s\" class %u flags %08X destroyed %d cache %u references %d parent %u networked %d\n",
+                     it->first, object->getName().c_str(), from ? from->getName().c_str() : "-", from ? static_cast<unsigned>(from->getClassID()) : 0u,
+                     object_detail::LayoutAccess::flags(object), object->isObjectDestroyed() ? 1 : 0, static_cast<unsigned>(object->getObjectCacheID()),
+                     references, parent ? object_detail::LayoutAccess::objectId(parent) : 0u, object->getNetworkable() ? 1 : 0);
+    }
+    std::fflush(stderr);
+}
+
+// [CHOSEN, not recovered] The same for an update list. The objects are gone, so only their numbers are written.
+void reportUpdatesLeft(const char* list, const std::map<unsigned int, IObject*>& left)
+{
+    std::fprintf(stderr, "[unload] %u object(s) in the %s list after all were destroyed:", static_cast<unsigned>(left.size()), list);
+    unsigned int shown = 0;
+    for (std::map<unsigned int, IObject*>::const_iterator it = left.begin(); it != left.end() && shown < 32; ++it, ++shown)
+        std::fprintf(stderr, " %u", it->first);
+    std::fprintf(stderr, "\n");
+    std::fflush(stderr);
+}
+
+} // anonymous namespace
+
 // Destroys registered objects in ordered passes: cached objects, detached parents, then remaining roots.
 // Drain queued destruction between passes; registry iterators stay live during the walks.
 // A surviving parent or nonempty registry/update set/culler is fatal before reset completes.
@@ -2616,14 +2657,24 @@ void ObjectManager::deleteAllRegisteredObjects()
         }
     }
     destroyObjects();
+#if !DEDICATED
+    ::dice::hfe::mt::freeRemovedLights();   // [CHOSEN, not recovered] openbf2.mt.lightRetire: they hold the last reference to their light sources
+#endif
 
     if (!m_allRegisteredObjects.empty())                                 // +0x98 - the binary aborts
+    {
+        reportObjectsLeft(m_allRegisteredObjects);
         std::abort();
+    }
 
     m_nameHashes.clear();                                                // +0x24
 
     if (!m_updateObjects.empty() || !m_frameUpdateObjects.empty())       // +0x48 / +0x54
+    {
+        reportUpdatesLeft("update", m_updateObjects);
+        reportUpdatesLeft("frame update", m_frameUpdateObjects);
         std::abort();
+    }
 
     m_objectsToUpdateInGrid.resize(0);                                   // +0x84
 
@@ -2635,7 +2686,15 @@ void ObjectManager::deleteAllRegisteredObjects()
             && m_noCollisionQuadTreeCuller->getNumberOfObjects())
         || (m_latencyCompensationCuller
             && m_latencyCompensationCuller->getNumberOfObjects()))
+    {
+        ICuller* const cullers[] = { m_quadTreeCuller, m_noCollisionGridCuller, m_noCollisionQuadTreeCuller, m_latencyCompensationCuller };
+        static const char* const names[] = { "quad tree", "no collision grid", "no collision quad tree", "latency compensation" };
+        for (int i = 0; i < 4; ++i)
+            std::fprintf(stderr, "[unload] culler \"%s\" still counts %u object(s)\n", names[i],
+                         cullers[i] ? static_cast<unsigned>(cullers[i]->getNumberOfObjects()) : 0u);
+        std::fflush(stderr);
         std::abort();
+    }
 
     m_deletingAllObjects  = false;                                       // +0x90
     m_newId               = 0;                                           // +0xE4

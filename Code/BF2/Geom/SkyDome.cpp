@@ -500,6 +500,7 @@ SkyDome::SkyDome()
 // then the listener unregister, then the strings. Transcribed exactly.
 SkyDome::~SkyDome()
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     if (m_paramLightingColor)
         m_paramLightingColor->release();
     if (m_paramLightingBlend)
@@ -744,6 +745,7 @@ const Vec2& SkyDome::getCloudLerpFactors() const
 // PE 0x10138BD0
 void SkyDome::setSkyTemplate(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     m_skyTemplate = name;
     if (m_skyTemplatePtr)
         m_skyTemplatePtr->release();
@@ -815,6 +817,7 @@ const std::string& SkyDome::getFlareTemplate() const
 // template again. Reproduced; `name` is deliberately unused.
 void SkyDome::setCloudTemplate(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     (void)name;
     m_cloudTemplate = m_skyTemplate;
     if (m_cloudTemplatePtr)
@@ -840,6 +843,7 @@ const std::string& SkyDome::getCloudTemplate() const
 // PE 0x101388C0
 void SkyDome::setSkyTexture(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     if (m_skyTextureTex)
         dx9rend::textureReleaseRef(m_skyTextureTex);
     m_skyTexture = name;
@@ -855,6 +859,7 @@ const std::string& SkyDome::getSkyTexture() const
 // PE 0x101389E0
 void SkyDome::setCloudTexture(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     if (m_cloudTextureTex)
         dx9rend::textureReleaseRef(m_cloudTextureTex);
     m_cloudTexture = name;
@@ -870,6 +875,7 @@ const std::string& SkyDome::getCloudTexture() const
 // PE 0x10138A40
 void SkyDome::setCloudTexture2(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     if (m_cloudTexture2Tex)
         dx9rend::textureReleaseRef(m_cloudTexture2Tex);
     m_cloudTexture2 = name;
@@ -953,6 +959,7 @@ bool SkyDome::getHasCloudLayer2() const
 // The repeated getHasCloudLayer() dispatch in the second test is the shipped shape.
 void SkyDome::setCloudLayerCount(int count)
 {
+    ::dice::hfe::mt::waitForDraw();   // [CHOSEN, not recovered] a recorded or playing list may hold what this releases or switches
     m_cloudLayerCount = count;
     if (getHasCloudLayer() && getHasCloudLayer2() && m_cloudLayerCount > 1)
     {

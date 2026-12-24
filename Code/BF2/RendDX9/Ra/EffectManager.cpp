@@ -22,6 +22,7 @@
 #endif
 #include "../RendDX9Base.h"
 #include "../ShaderLoading.h"
+#include "../ShaderSet.h"         // [CHOSEN, not recovered] shader sets of a mod, cache folder
 #include "../../RendMisc/IRenderer.h"   // Renderer +0xBC, typed (see below)
 #include "../../Game/Main/IVideoOptions.h"
 #include "../../Core/StringUtil.h"
@@ -36,9 +37,11 @@
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
 #include "../../Geom/WaterShader.h"   // [CHOSEN, not recovered] openbf2.water.shader include redirect
 #include "ProfileTable.h"
+#include "EffectCacheFile.h"    // [CHOSEN, not recovered] the header of a .cfx file
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
 #include "ShaderPrecompile.h"   // [CHOSEN, not recovered] BF2_SHADER_THREADS
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
+#include "../../Platform/Gfx11/fx/ShaderLater.h"
 #endif
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
@@ -864,7 +867,7 @@ bool fileManagerGetFileInfo(const std::string& path)
     if (!::dice::hfe::fileManager)
         return false;
 
-    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(path);
+    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
 
     ::dice::hfe::io::FileInfo info;
     return ::dice::hfe::fileManager->getFileInfo(hostPath, info);
@@ -1123,7 +1126,7 @@ bool raGetFileInfo(const std::string& path, RaFileInfo& out)
     if (!::dice::hfe::fileManager)
         return false;
 
-    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(path);
+    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
 
     ::dice::hfe::io::FileInfo info;
     if (!::dice::hfe::fileManager->getFileInfo(hostPath, info))
@@ -1140,31 +1143,26 @@ renddx9abi::HostStream* raOpen(const std::string& path, int mode, int access)
 {
     if (!::dice::hfe::fileManager)
         return 0;
-    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(path);
+    // [CHOSEN, not recovered] A shader is read from the set of the map when that has the file (ShaderSet.h).
+    const renddx9abi::HostString hostPath = renddx9abi::makeHostString(mode == 2 ? shaderset::resolve(path) : path);
     return ::dice::hfe::fileManager->open(hostPath,
                                           static_cast<renddx9abi::HostFileMode>(mode),
                                           static_cast<renddx9abi::HostFileAccess>(access), 0);
 }
 
-// [CHOSEN, not recovered] The ONE place that names the compiled-effect cache folder: @HOME@/mods/<dx9|dx11|dx12>/<bf2|xpack>/cache/
-// (before: @HOME@/mods/<bf2|xpack>/cache/). One folder per renderer chosen at start, so a switch of renderer does not rebuild the cache and the
-// renderers never read each other's files. Old folders are left as they are. A shader edition (2005 ... 2026) is added here.
-std::string raEffectCacheFolder(const std::string& modPath)
+#if defined(_WIN32)
+// [CHOSEN, not recovered] Key of the failure memory (D3dxCompile.h, failState().dead). The level-load warm-up names an effect
+// "mods/bf2/shaders/x.fx", a draw asks for "shaders/x.fx". One effect must have one key, or an effect that no profile builds is
+// held back in the warm-up and then tried again in play (seen 24.12: 18 effects, 10 attempts each, about 17 minutes in play).
+// The mod folder is the one that compileEffect uses for a name without one.
+std::string raDeadKey(const std::string& key)
 {
-    std::string name = modPath;                       // "mods/bf2" or "mods/xpack"
-    if (name.compare(0, 5, "mods/") == 0)
-        name.erase(0, 5);
-    std::string folder("@HOME@/mods/");
-    folder += ::bf2gfx11::rendererName();
-    folder += "/";
-    folder += name;
-    folder += "/cache/";
-    // dx12-enhanced: one more folder per shader edition, "obf2_<tier>_<hash of the zip>/". Without a tier zip (and in the 2005 edition) there is none.
-    const std::string edition = ::dice::hfe::geom::enhancedEffectCacheTag();
-    if (!edition.empty())
-        folder += edition.substr(1) + "/";
-    return folder;
+    if (key.compare(0, 5, "mods/") == 0)
+        return key;
+    const bool expansion = g_Renderer && static_cast<IRenderer*>(g_Renderer)->isExpansionPack();
+    return std::string(expansion ? "mods/xpack/" : "mods/bf2/") + key;
 }
+#endif
 
 // Returns the basename without its final extension, accepting either path separator.
 void raCacheStem(std::string& out, const std::string& in)
@@ -1412,37 +1410,11 @@ bool EffectManager::dumpEffectDisassembly(const std::string& filter)
 
 // Writes a binary compiled-effect cache with each byte XORed by its index.
 // Returns false if the output cannot be opened; individual writes are unchecked.
+// [CHOSEN, not recovered] The bytes are written behind a header, see EffectCacheFile.h.
 
 bool EffectManager::writeEffectCache(ID3DXBuffer* blob, const std::string& path)
 {
-    renddx9abi::HostStream* const file = raOpen(path, 0, 2);  // FileManager +0x18, the write pair
-    if (!file)
-        return false;
-
-    const unsigned int size = blob->GetBufferSize();
-
-    char* const copy = static_cast<char*>(::renddx9abi::engineAlloc(size));
-    if (!copy)
-    {
-        // NOT shipped. sub_1005F340's answer is used unchecked at 0x100331AC; this build refuses
-        // rather than memcpy through a null, and says so, because a failed cache write costs one
-        // recompile next run and nothing else.
-        ::renddx9abi::logf("EffectManager::writeEffectCache: %u-byte engine allocation failed for "
-                           "\"%s\"; the cache file is not written", size, path.c_str());
-        file->release();
-        return false;
-    }
-
-    const char* const src = static_cast<const char*>(blob->GetBufferPointer());
-    ::memcpy(copy, src, size);
-
-    for (unsigned int i = 0; i < size; ++i)
-        copy[i] = static_cast<char>(copy[i] ^ static_cast<char>(i));
-
-    file->write(copy, size);                                  // stream +0x14
-    file->release();                                          // stream +0x08
-    ::renddx9abi::engineFree(copy);
-    return true;
+    return writeEffectCacheFile(path, blob->GetBufferPointer(), blob->GetBufferSize());
 }
 
 // The two seams Ra/RaShaderPermutator.cpp calls. The shipped bodies are methods on the
@@ -1981,19 +1953,22 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         }
     }
 
-    std::string modPath("mods/bf2");
-    if (g_Renderer && static_cast<IRenderer*>(g_Renderer)->isExpansionPack())
-        modPath = "mods/xpack";
-
     // Shipped: the cache is under @HOME@ (PE 0x10035054 pushes "@HOME@/"), not the game folder.
     // Retail BF2.exe expands @HOME@ to SHGetFolderPathW(CSIDL_PERSONAL) + "\Battlefield 2" (PE
     // 0x6C5A80), so Windows writes Documents\Battlefield 2\mods\bf2\cache\. The macOS client data
     // directory stands in for that folder (docs/macos-write-paths.md).
-    std::string cachePath = raEffectCacheFolder(modPath);
+    // [CHOSEN, not recovered] One folder per mod, renderer and shader set, and eight digits for the graphics card in place of its whole GUID:
+    // the longest effect names come near the 260 characters that Windows allows for a path.
+    std::string cachePath = shaderset::cacheFolder();
+    {
+        // dx12-enhanced: one more folder per shader edition, "obf2_<tier>_<hash of the zip>/". Without a tier zip (and in the 2005 edition) there is none.
+        const std::string edition = ::dice::hfe::geom::enhancedEffectCacheTag();
+        if (!edition.empty())
+            cachePath += edition.substr(1) + "/";
+    }
     {
         char suffix[64];
-        ::sprintf_s(suffix, "_%d_%d", 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q
-        cachePath += guidText;
+        ::sprintf_s(suffix, "%08x_%d_%d", effectCacheNumber(guidText, ::strlen(guidText)), 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q
         cachePath += suffix;
         if (::bf2gfx11::active() && ::getenv("BF2_DX_NOPROFILETABLE") == 0)
             cachePath += "_pt1";            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache
@@ -2002,14 +1977,21 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     {
         std::string stem;
         raCacheStem(stem, name);
-        cachePath += stem;
+        cachePath += effectCacheName(stem);
     }
     cachePath += ".cfx";
 
     // The freshness test. this+0x78 is the _Mysize of the string at +0x64 - m_debugDefines - so
     // the cache is used only when NO debug define is active, which is what makes the cached blob
     // safe to reuse at all.
+    // [CHOSEN, not recovered] The content of the shader files decides as well as the time stamp: a file in a zip has no time.
     bool useCache = false;
+    std::vector<char> cached;               // the compiled effect, empty for the probe of the warm-up
+#if defined(_WIN32)
+    const bool probe = d3dxcompile::failState().warmupProbe;
+#else
+    const bool probe = false;
+#endif
     RaFileInfo cacheInfo;
     cacheInfo.size = 0;
     cacheInfo.writeTimeLow = 0;
@@ -2017,7 +1999,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
     if (!m_byte60 && m_debugDefines.size() == 0)
     {
-        if (raGetFileInfo(cachePath, cacheInfo))
+        if (raGetFileInfo(cachePath, cacheInfo) && readEffectCacheFile(cachePath, probe ? 0 : &cached))
         {
             useCache = true;
             RaFileInfo sourceInfo;
@@ -2035,14 +2017,14 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     }
 
 #if defined(_WIN32)
-    if (useCache && d3dxcompile::failState().warmupProbe)
+    if (useCache && probe)
     {
         // [CHOSEN, not recovered] warm-up: this permutation is already cached.
         loadStat->m_unknown08 = false;
         *effectOut = 0;
         return 0;
     }
-    if (!useCache && !d3dxcompile::failState().warmupProbe && d3dxcompile::failState().warmupDone
+    if (!useCache && !probe && d3dxcompile::failState().warmupDone
         && d3dxcompile::warmupEnabled())
     {
         d3dxcompile::FailState& missState = d3dxcompile::failState();
@@ -2056,8 +2038,9 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     }
 #endif
     unsigned char* source = 0;
+    // [CHOSEN, not recovered] Retail reads a cached effect twice, here for its length only. It is in `cached` already.
     const unsigned int sourceLen =
-        readEffectFile(useCache ? cachePath : name, &source);
+        useCache ? static_cast<unsigned int>(cached.size()) : readEffectFile(name, &source);
     if (sourceLen == 0)
     {
         // shipped defect: this early return leaves suppression set and skips the progress event.
@@ -2073,31 +2056,16 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
     if (useCache)
     {
-        // Read the cached effect again into D3DX-owned storage.
+        // The cached effect moves into D3DX-owned storage.
         // Local failure guards report a bad cache and leave a null effect for build failure.
         ID3DXBuffer* buffer = 0;
-        if (D3DXCreateBuffer(cacheInfo.size, &buffer) != 0)
+        if (D3DXCreateBuffer(sourceLen, &buffer) != 0)
             ::renddx9abi::logf("EffectManager.cpp:1000 (D3DXCreateBuffer(%u) failed for \"%s\")",
-                               cacheInfo.size, cachePath.c_str());
-
-        renddx9abi::HostStream* const file = raOpen(cachePath, 2, 0);
-        if (file && buffer)
-        {
-            void* const dst = buffer->GetBufferPointer();
-            const unsigned int read = file->read(dst, cacheInfo.size);
-            if (read != cacheInfo.size)
-                ::renddx9abi::logf("EffectManager.cpp:1004 (read %u of %u from \"%s\")",
-                                   read, cacheInfo.size, cachePath.c_str());
-        }
-        if (file)
-            file->release();
+                               sourceLen, cachePath.c_str());
 
         if (buffer)
         {
-            const unsigned int size = buffer->GetBufferSize();
-            char* const bytes = static_cast<char*>(buffer->GetBufferPointer());
-            for (unsigned int i = 0; i < size; ++i)
-                bytes[i] = static_cast<char>(bytes[i] ^ static_cast<char>(i));
+            ::memcpy(buffer->GetBufferPointer(), &cached[0], sourceLen);
 
             const unsigned long createFlags =
                 (flags & ~static_cast<unsigned long>(d3dxcompile::kBackwardsCompatibility))
@@ -2328,6 +2296,17 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     }
 
 compiled:
+    if (!effect && attempts != 0 && shaderset::canUseStock())
+    {
+        // [CHOSEN, not recovered] ShaderSet.h: an effect of a mod's set that no profile builds is built from the stock shaders, and cached like that.
+        raRelease(errors);
+        ::renddx9abi::engineFree(source);
+        const shaderset::Stock scope;
+        void* const stock = compileEffect(name, unused, effectOut);
+        if (stock)
+            shaderset::reportBroken(name);
+        return stock;
+    }
 #if defined(_WIN32)
     {
         // [CHOSEN, not recovered] Failure memory (D3dxCompile.h): an effect for which every profile
@@ -2339,7 +2318,7 @@ compiled:
         if (!effect && attempts != 0 && d3dxcompile::failCacheEnabled())
         {
             d3dxcompile::FailState& state = d3dxcompile::failState();
-            if (state.dead.insert(name).second)
+            if (state.dead.insert(raDeadKey(name)).second)
             {
                 ++state.deadCount;
                 ::renddx9abi::logf("[SHADERFAIL] DEAD %s: no profile built an effect (%u attempts); "
@@ -2399,7 +2378,7 @@ void* EffectManager::getEffect(const std::string& name)
     // batch and frame. Its profile loop then cost hundreds of milliseconds per frame. The effect
     // stays null, exactly as before, but is not rebuilt until the next effect reset.
     // BF2_SHADER_FAILCACHE=0 restores the shipped behaviour.
-    else if (d3dxcompile::failCacheEnabled() && d3dxcompile::failState().dead.count(key) != 0)
+    else if (d3dxcompile::failCacheEnabled() && d3dxcompile::failState().dead.count(raDeadKey(key)) != 0)
     {
         effect = 0;
     }
@@ -2419,7 +2398,7 @@ void* EffectManager::getEffect(const std::string& name)
 #if defined(_WIN32)
         else if (d3dxcompile::failCacheEnabled())
         {
-            d3dxcompile::failState().dead.insert(key);   // also covers a missing source file
+            d3dxcompile::failState().dead.insert(raDeadKey(key));   // also covers a missing source file
         }
 #endif
     }
@@ -2492,7 +2471,7 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys)
         const Precompiling scope(precompile);
         for (std::size_t i = 0; i < keys.size(); ++i)
         {
-            if (m_effectCache.find(keys[i]) != m_effectCache.end() || state.dead.count(keys[i]) != 0)
+            if (m_effectCache.find(keys[i]) != m_effectCache.end() || state.dead.count(raDeadKey(keys[i])) != 0)
                 continue;
             void* effect = 0;
             compileEffect(keys[i], 0, &effect);   // answers at once for a cached one, else calls g_precompile->add
@@ -2503,10 +2482,11 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys)
     precompile.finish();
     const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
     ::renddx9abi::logf("[WARMUP] %u shader thread(s): %u effect(s) built ahead, %u left to the loop, %u pixel shaders linked, "
-                       "%u shaders compiled, %u taken from the store, %u difference(s), %lu ms (texts ready after %lu ms)",
+                       "%u shaders compiled, %u taken from the store, %u put back, %u waited for, %u difference(s), %lu ms (texts ready after %lu ms)",
                        threads, precompile.built(), precompile.dropped(), precompile.linked(),
                        after.compiled - before.compiled, after.stored - before.stored,
-                       after.differences - before.differences, ::GetTickCount() - startTick, readTick - startTick);
+                       precompile.putBack(), after.waited - before.waited, after.differences - before.differences,
+                       ::GetTickCount() - startTick, readTick - startTick);
 #else
     (void)keys;
 #endif
@@ -2555,7 +2535,7 @@ void EffectManager::warmShaderCache()
         const std::string& key = keys[i];
         ++total;
 
-        if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(key) != 0)
+        if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(raDeadKey(key)) != 0)
         {
             ++skipped;
             continue;
@@ -2590,6 +2570,8 @@ void EffectManager::warmShaderCache()
 
 #if defined(BF2_GFX_DX11)
     ::bf2gfx11::linkAheadPause(false);
+    if (::bf2gfx11::shaderThreads() != 0)
+        ::bf2gfx11::shaderLaterStart();        // BF2_SHADER_QUICK=3: what the optimiser has not seen yet
 #endif
     loadStat->m_unknown08 = false;             // a remembered effect whose file is gone returns early and leaves it set
     state.warmupProbe = false;
@@ -2904,6 +2886,7 @@ int raLoadAllShaders(RaShaderTable* table, unsigned char flags)
             ::renddx9abi::makeHostString(std::string("shaders/"));
         ::dice::hfe::fileManager->findFiles(bare, false, files);         // vslot +0x34
     }
+    shaderset::addFiles(files);                                          // [CHOSEN, not recovered]
 
     if ((flags & 1u) != 0)
     {
@@ -2935,6 +2918,8 @@ int raLoadAllShaders(RaShaderTable* table, unsigned char flags)
         const ::renddx9abi::HostString prefixed = ::renddx9abi::makeHostString(modRoot);
         ::dice::hfe::fileManager->findFiles(prefixed, false, files);
     }
+    if (!files.empty())
+        shaderset::addFiles(files);                                      // [CHOSEN, not recovered]
 
     if ((flags & 2u) != 0)
     {

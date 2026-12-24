@@ -13,7 +13,7 @@ void CommandList::reset()
 {
     // One large upload (a level load) would otherwise stay as memory in every pooled list. It goes when eight recordings in a row used less than a quarter of it.
     // A list of this size is always a level load (the draws of a frame need a few MB at most): it goes at once.
-    if (data_.capacity() > size_t(48) << 20) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
+    if (data_.capacity() > size_t(12) << 20) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
     else if (data_.capacity() > size_t(1) << 20 && data_.size() < data_.capacity() / 4) {
         if (++roomy_ >= 8) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
     } else roomy_ = 0;
@@ -36,10 +36,12 @@ template<class T> void CommandList::put(uint8_t op, const T& arguments, const vo
 int32_t CommandList::keep(const std::shared_ptr<Object>& object)
 {
     if (!object) return -1;
-    for (size_t i = objects_.size(), n = 0; i > 0 && n < 8; --i, ++n)
-        if (objects_[i - 1] == object) return static_cast<int32_t>(i - 1);
+    // Once per list: every further reference would be two changes of a count that other threads change too.
+    uint32_t& at = recent_[(reinterpret_cast<uintptr_t>(object.get()) >> 4) * 0x9E3779B1u >> 24 & 255u];
+    if (at < objects_.size() && objects_[at] == object) return static_cast<int32_t>(at);
+    at = static_cast<uint32_t>(objects_.size());
     objects_.push_back(object);
-    return static_cast<int32_t>(objects_.size() - 1);
+    return static_cast<int32_t>(at);
 }
 
 void CommandList::beginPass(const PassDesc& pass)
@@ -112,6 +114,11 @@ void CommandList::setConstants(Stage stage, uint32_t slot, const void* data, uin
     put(OpConstants, Slot{ static_cast<uint8_t>(stage), slot, -1 }, data, size);
 }
 
+void CommandList::setConstantsAt(Stage stage, uint32_t slot, const void* data, uint64_t gpu, uint32_t size)
+{
+    put(OpConstantsAt, ConstantsAt{ static_cast<uint8_t>(stage), slot, size, gpu, data });
+}
+
 void CommandList::setTexture(Stage stage, uint32_t slot, const TextureRef& texture)
 {
     put(OpTexture, Slot{ static_cast<uint8_t>(stage), slot, keep(texture) });
@@ -120,6 +127,28 @@ void CommandList::setTexture(Stage stage, uint32_t slot, const TextureRef& textu
 void CommandList::setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler)
 {
     put(OpSampler, Slot{ static_cast<uint8_t>(stage), slot, keep(sampler) });
+}
+
+void CommandList::dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+{
+    endPass();
+    Dispatch a = {};
+    a.pipeline = keep(pipeline);
+    for (uint32_t i = 0; i < MaxComputeSrv; ++i) a.srv[i] = keep(bindings.srv[i]);
+    for (uint32_t i = 0; i < MaxComputeUav; ++i) a.uav[i] = keep(bindings.uav[i]);
+    a.groups[0] = groupsX; a.groups[1] = groupsY; a.groups[2] = groupsZ;
+    a.constantCount = bindings.constants ? (bindings.constantCount < MaxComputeConstants ? bindings.constantCount : MaxComputeConstants) : 0;
+    put(OpDispatch, a, bindings.constants, a.constantCount * 4);
+}
+
+void CommandList::drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex)
+{
+    put(OpDrawIndexedInstanced, DrawInstanced{ indices, instances, firstIndex, baseVertex });
+}
+
+void CommandList::drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount)
+{
+    put(OpDrawIndexedIndirect, DrawIndirect{ keep(arguments), offset, maxCount });
 }
 
 void CommandList::draw(uint32_t vertices, uint32_t firstVertex) { put(OpDraw, Draw{ vertices, firstVertex, 0 }); }

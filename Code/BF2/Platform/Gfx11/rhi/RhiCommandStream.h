@@ -10,7 +10,8 @@ namespace stream {
 enum : uint8_t {
     OpBeginPass, OpEndPass, OpViewport, OpScissor, OpClear, OpPipeline, OpStencilReference, OpBlendFactor,
     OpVertexBuffer, OpIndexBuffer, OpConstants, OpTexture, OpSampler, OpDraw, OpDrawIndexed, OpUpdateBuffer,
-    OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery
+    OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch, OpDrawIndexedIndirect, OpDrawIndexedInstanced,
+    OpConstantsAt
 };
 
 // Objects are stored as indices into CommandList::objects(); -1 is "none".
@@ -26,10 +27,14 @@ struct Bind { int32_t object; };
 struct VertexBuffer { uint32_t stream, offset, stride; int32_t object; };
 struct IndexBuffer { uint32_t wide, offset; int32_t object; };
 struct Slot { uint8_t stage; uint32_t slot; int32_t object; };
+struct ConstantsAt { uint8_t stage; uint32_t slot, size; uint64_t gpu; const void* data; };
 struct Draw { uint32_t count, first; int32_t baseVertex; };
 struct UpdateBuffer { int32_t object; uint32_t offset, discard; };
 struct UpdateTexture { int32_t object; Region region; uint32_t rowPitch, slicePitch; };
 struct CopyTexture { int32_t destination, source; Region to, from; };
+struct Dispatch { int32_t pipeline; int32_t srv[MaxComputeSrv], uav[MaxComputeUav]; uint32_t groups[3], constantCount; };   // the constants follow as payload
+struct DrawInstanced { uint32_t count, instances, first; int32_t baseVertex; };
+struct DrawIndirect { int32_t object; uint32_t offset, maxCount; };
 
 } // namespace stream
 
@@ -59,6 +64,8 @@ struct CommandSink {
     virtual void vertexBuffer(uint32_t stream, Buffer* buffer, uint32_t offset, uint32_t stride) = 0;
     virtual void indexBuffer(Buffer* buffer, bool wide, uint32_t offset) = 0;
     virtual void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) = 0;
+    // BF2_DX_CBDIRECT: constants that stand outside the list. A sink that has no use for the address takes them like any others.
+    virtual void constantsAt(Stage stage, uint32_t slot, const void* data, uint64_t gpu, uint32_t size) { (void)gpu; constants(stage, slot, data, size); }
     virtual void texture(Stage stage, uint32_t slot, Texture* texture) = 0;
     virtual void sampler(Stage stage, uint32_t slot, Sampler* sampler) = 0;
     virtual void draw(uint32_t vertices, uint32_t firstVertex) = 0;
@@ -69,6 +76,11 @@ struct CommandSink {
     virtual void copyTexture(Texture* destination, const Region& to, Texture* source, const Region& from) = 0;
     virtual void beginQuery(Query* query) = 0;
     virtual void endQuery(Query* query) = 0;
+    // Backends without compute never get here: their device refuses Storage buffers and compute pipelines. The default says so once instead of dropping the command silently.
+    virtual void dispatch(Pipeline* pipeline, Buffer* const* srv, Buffer* const* uav, const uint32_t* constants, uint32_t constantCount, const uint32_t groups[3]);
+    virtual void drawIndexedIndirect(Buffer* arguments, uint32_t offset, uint32_t maxCount);
+    // The two real backends override it. The default is for the scanners and the validator, which look at a draw once whatever its instance count.
+    virtual void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex) { (void)instances; drawIndexed(indices, firstIndex, baseVertex); }
 };
 
 // Calls the sink once per command, and endPass for a pass the list left open. False for an unknown command.

@@ -139,6 +139,34 @@ private:
     bf2rhi::CommandList local_;
 };
 
+// [TEMP] BF2_DX_UPLOADLOG=<frames>: every so many frames the ten resources that copied the most bytes through Unlock, with their size. Finds buffers that are written whole every frame.
+// [RETIRE-WHEN: uploads-measured] the per-frame uploads of the game are known and the large ones are gone.
+void uploadSeen(Device& device, const void* resource, const char* kind, unsigned a, unsigned b, size_t bytes)
+{
+    static const unsigned every = []() { const char* const text = std::getenv("BF2_DX_UPLOADLOG"); return text ? static_cast<unsigned>(std::atoi(text)) : 0u; }();
+    if (!every) return;
+    struct Row { const char* kind; unsigned a, b, count; size_t bytes; };
+    static std::mutex lock;
+    static std::map<const void*, Row> rows;
+    static uint64_t from = 0;
+    std::lock_guard<std::mutex> guard(lock);
+    const uint64_t now = device.frameCount();
+    if (now >= from + every) {
+        std::vector<Row> sorted;
+        size_t all = 0;
+        for (const auto& r : rows) { sorted.push_back(r.second); all += r.second.bytes; }
+        std::sort(sorted.begin(), sorted.end(), [](const Row& x, const Row& y) { return x.bytes > y.bytes; });
+        const double frames = static_cast<double>(now - from);
+        if (from) log("[TEMP upload] %.0f frames, %.1f KB per frame in %u resources", frames, all / 1024.0 / frames, unsigned(sorted.size()));
+        for (size_t i = 0; from && i < sorted.size() && i < 10; ++i)
+            log("[TEMP upload]   %s %u x %u: %.1f KB and %.2f writes per frame", sorted[i].kind, sorted[i].a, sorted[i].b, sorted[i].bytes / 1024.0 / frames, sorted[i].count / frames);
+        rows.clear();
+        from = now;
+    }
+    Row& row = rows[resource];
+    row.kind = kind; row.a = a; row.b = b; ++row.count; row.bytes += bytes;
+}
+
 } // namespace
 
 void Image::memoryFor(uint32_t sub)
@@ -201,6 +229,7 @@ void Image::upload(uint32_t sub, const RECT* rect)
     region.width = width;
     region.height = height;
     region.depth = l.depth;
+    uploadSeen(*device, this, "texture", data[0].width, data[0].height, packed.size());
     UploadSink sink(*device, ctxStamp);
     sink.list().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
                               static_cast<uint32_t>(packed.size()));
@@ -384,6 +413,91 @@ HRESULT VolumeTexture::LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box
 
 // ------------------------------------------------------------------------------------------------ buffers
 
+bool lockPlaceOn()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_LOCKPLACE"); return e && e[0] == '1'; }();
+    return on;
+}
+
+namespace {
+std::atomic<uint64_t> g_placeBytes{ 0 };          // all chunks of all rings
+constexpr uint64_t kPlaceLimit = 256ull << 20;
+constexpr size_t kPlaceChunks = 8;                // of one ring
+}
+
+PlaceRing::~PlaceRing()
+{
+    uint64_t bytes = now.size;
+    for (const Chunk& c : idle) bytes += c.size;
+    g_placeBytes.fetch_sub(bytes, std::memory_order_relaxed);
+}
+
+bool PlaceRing::take(Device& owner, bf2rhi::BufferKind kind, uint32_t size, uint32_t chunk)
+{
+    const uint32_t next = (base + used + 255u) & ~255u;
+    if (now.buffer && next <= now.size && now.size - next >= size) {
+        base = next;
+        used = 0;
+        return true;
+    }
+    Chunk fresh;
+    if (!idle.empty() && idle.front().size >= size && idle.front().frame <= owner.framesDone()) {
+        fresh = std::move(idle.front());
+        idle.erase(idle.begin());
+    } else {
+        chunk = std::max((chunk + 65535u) & ~65535u, size);
+        if (idle.size() + 1 >= kPlaceChunks || g_placeBytes.load(std::memory_order_relaxed) + chunk > kPlaceLimit) return false;
+        fresh.buffer = owner.gpu().createHostBuffer(kind, chunk, fresh.cpu);
+        if (!fresh.buffer) return false;
+        fresh.size = chunk;
+        g_placeBytes.fetch_add(chunk, std::memory_order_relaxed);
+    }
+    if (now.buffer) {
+        now.frame = owner.frameOpen();
+        idle.push_back(std::move(now));
+    }
+    now = std::move(fresh);
+    base = used = 0;
+    return true;
+}
+
+void BufferData::allowPlaces()
+{
+    canPlace = true;
+    views.reset(new View[kContextSlots + 2]);
+}
+
+BufferData::View& BufferData::view(Device& on)
+{
+    const uint32_t at = on.viewIndex();
+    View& v = views[at];
+    const uint64_t epoch = on.viewEpoch();
+    if (v.epoch != epoch || at > kContextSlots) {   // the first use in this recording (the owner: in this frame)
+        while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+        v = newest;
+        placeLock.clear(std::memory_order_release);
+        v.epoch = epoch;
+    }
+    return v;
+}
+
+// A new place for the whole buffer. keep: with the contents so far (draws recorded before still read the old place).
+void BufferData::placeAt(View& v, uint32_t size, bool keep)
+{
+    const uint8_t* const old = keep && v.placed ? v.cpu : nullptr;
+    const uint32_t kept = old ? v.used : 0;
+    v.placed = ring.take(*device, buffer->kind, size, size <= (1u << 20) ? size * 4 : size * 2);
+    if (kept) std::memcpy(v.placed ? ring.at() : memory.data(), old, kept);   // a full chunk is in ring.idle and stays as it is for this frame
+    v.used = v.placed ? kept : 0;
+    v.buffer = v.placed ? ring.now.buffer : nullptr;
+    v.cpu = v.placed ? ring.at() : nullptr;
+    v.base = ring.base;
+    if (v.placed) ring.used = kept;
+    while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+    newest = v;
+    placeLock.clear(std::memory_order_release);
+}
+
 HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
 {
     D9_SHARED_LOCK();
@@ -395,14 +509,31 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
         lockOffset = offset;
         lockSize = size;
         lockFlags = flags;
+        if (canPlace && !(flags & D3DLOCK_READONLY)) {
+            View& v = view(device->active());
+            const bool first = !v.placed && !generation;   // never written: nothing to keep, whatever the flags say
+            const bool last = v.placed && v.buffer == ring.now.buffer && v.base == ring.base;   // only the last place of the ring may still grow
+            if (first || (flags & D3DLOCK_DISCARD) || (v.placed && (!(flags & D3DLOCK_NOOVERWRITE) || !last))) {
+                const bool keep = !first && !(flags & D3DLOCK_DISCARD);
+                placeAt(v, static_cast<uint32_t>(memory.size()), keep);
+                if (keep && !v.placed) { lockOffset = 0; lockSize = static_cast<uint32_t>(memory.size()); lockFlags |= D3DLOCK_DISCARD; }
+            }
+        }
     } else {
         const uint32_t end = std::max(lockOffset + lockSize, offset + size);
         lockOffset = std::min(lockOffset, offset);
         lockSize = end - lockOffset;
     }
     ++locks;
-    *out = memory.data() + offset;
+    *out = const_cast<uint8_t*>(bytes(device->active())) + offset;
     return D3D_OK;
+}
+
+void BufferData::lockUsed(UINT size)
+{
+    D9_SHARED_LOCK();
+    if (!size && (lockFlags & D3DLOCK_DISCARD)) size = 4;   // the discard itself counts: a later no-overwrite lock relies on the fresh memory
+    if (locks == 1 && size < lockSize) lockSize = size;
 }
 
 HRESULT BufferData::unlock()
@@ -412,6 +543,18 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
+    if (canPlace) {
+        View& v = view(device->active());
+        if (v.placed) {
+            v.used = std::max(v.used, lockOffset + lockSize);
+            if (v.buffer == ring.now.buffer && v.base == ring.base) ring.used = std::max(ring.used, v.used);
+            while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+            if (newest.buffer == v.buffer && newest.base == v.base) newest.used = std::max(newest.used, v.used);
+            placeLock.clear(std::memory_order_release);
+            return D3D_OK;
+        }
+    }
+    uploadSeen(*device, this, (usage & D3DUSAGE_DYNAMIC) ? "dynamic buffer" : "buffer", static_cast<unsigned>(memory.size()), 1u, lockSize);
     {
         UploadSink sink(*device, ctxStamp);
         if (usage & D3DUSAGE_DYNAMIC) {

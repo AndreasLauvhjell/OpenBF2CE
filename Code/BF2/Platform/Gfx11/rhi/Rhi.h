@@ -31,7 +31,8 @@ enum class Format : uint8_t {
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
-enum class BufferKind : uint8_t { Vertex, Index, Constant };
+// Storage: a raw (byte address) buffer a compute shader reads and writes and a draw can read as indirect arguments. BF2_DX12_COMPUTE; D3D12 only (see Device::supportsCompute).
+enum class BufferKind : uint8_t { Vertex, Index, Constant, Storage };
 enum class Topology : uint8_t { PointList, LineList, LineStrip, TriangleList, TriangleStrip };
 enum class Compare : uint8_t { Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always };
 enum class StencilOp : uint8_t { Keep, Zero, Replace, IncrSat, DecrSat, Invert, Incr, Decr };
@@ -88,6 +89,8 @@ struct Object {
     Object& operator=(const Object&) = delete;
     const uint64_t id;
 };
+// [CHOSEN, not recovered] BF2_DX_CBDIRECT: ordinary (cached) memory of the process that the GPU can read too, see Device::createHostMemory. `gpu`: the address of its first byte for the GPU.
+struct HostMemory : Object { uint8_t* cpu = nullptr; uint64_t gpu = 0; uint32_t size = 0; };
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
@@ -138,6 +141,7 @@ struct ShaderBindings {
 struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
+    uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
 };
 using BufferRef = std::shared_ptr<Buffer>;
 using TextureRef = std::shared_ptr<Texture>;
@@ -161,6 +165,7 @@ struct PipelineDesc {
     uint32_t samples = 1;             // sample count of the pass the pipeline draws into
 };
 struct Pipeline : Object {
+    bool compute = false;   // made by createComputePipeline: only CommandList::dispatch takes it
     Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;
@@ -190,6 +195,17 @@ using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
 using SamplerRef = std::shared_ptr<Sampler>;
+
+// [CHOSEN, not recovered] Compute (BF2_DX12_COMPUTE, D3D12): one self-contained dispatch. The compute root signature is fixed: constants b0 = up to 16 dwords as root constants, ByteAddressBuffer t0-t3, RWByteAddressBuffer u0-u3
+// (root descriptors: no descriptor heap, no textures in this first version). A buffer may not be both srv and uav of one dispatch. A dispatch is outside a pass.
+enum : uint32_t { MaxComputeSrv = 4, MaxComputeUav = 4, MaxComputeConstants = 16 };
+struct ComputeBindings {
+    BufferRef srv[MaxComputeSrv], uav[MaxComputeUav];
+    const uint32_t* constants = nullptr;
+    uint32_t constantCount = 0;
+};
+// One record of DrawIndexedIndirect arguments, as D3D12_DRAW_INDEXED_ARGUMENTS.
+struct DrawIndexedArguments { uint32_t indexCount, instanceCount, firstIndex; int32_t baseVertex; uint32_t firstInstance; };
 
 struct TextureDesc {
     uint32_t width = 1, height = 1, depth = 1, levels = 1;
@@ -264,8 +280,17 @@ public:
     void setVertexBuffer(uint32_t stream, const BufferRef& buffer, uint32_t offset, uint32_t stride);
     void setIndexBuffer(const BufferRef& buffer, bool wide, uint32_t offset);
     void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
+    // [CHOSEN, not recovered] BF2_DX_CBDIRECT: the same without a copy into the list. `data` must stay as it is until the list was submitted; with a `gpu` address (0: none, else a multiple of 256
+    // inside a HostMemory) until the GPU is done with it (Device::submittedTicket).
+    void setConstantsAt(Stage stage, uint32_t slot, const void* data, uint64_t gpu, uint32_t size);
     void setTexture(Stage stage, uint32_t slot, const TextureRef& texture);
     void setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler);
+    // Compute (see ComputeBindings). The pipeline must come from Device::createComputePipeline. Ends an open pass.
+    void dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
+    // maxCount DrawIndexedArguments records from a Storage buffer, drawn with the bound pipeline, vertex and index buffers (inside a pass).
+    void drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount);
+    // BF2_DX_INSTANCE: one indexed draw of `instances` instances (SV_InstanceID 0..instances-1; no instance-rate stream, no firstInstance).
+    void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex);
     void draw(uint32_t vertices, uint32_t firstVertex);
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex);
     void updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard);
@@ -279,10 +304,17 @@ public:
     const std::vector<uint8_t>& data() const { return data_; }
     size_t memory() const { return data_.capacity() + objects_.capacity() * sizeof(objects_[0]); }
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
+    // Moves the references to the end of `out`: no reference count changes. The list must be reset before it is used again.
+    void giveObjects(std::vector<std::shared_ptr<Object>>& out)
+    {
+        out.insert(out.end(), std::make_move_iterator(objects_.begin()), std::make_move_iterator(objects_.end()));
+        objects_.clear();
+    }
 
 private:
     template<class T> void put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);
     int32_t keep(const std::shared_ptr<Object>& object);
+    uint32_t recent_[256] = {};   // where an object was put last, by its address; an entry counts only if the object really stands there
     std::vector<uint8_t> data_;
     uint32_t roomy_ = 0;          // recordings in a row that used little of data_ (reset)
     std::vector<std::shared_ptr<Object>> objects_;
@@ -293,6 +325,7 @@ struct DeviceDesc {
     bool debugLayer = false;
     bool software = false; // WARP
     bool gpuValidation = false; // D3D12, with debugLayer
+    void (*queueThreadStart)() = nullptr;   // BF2_DX12_QUEUETHREAD: runs on the queue thread now and then (which processors it may use)
 };
 
 // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1: a native command list that a context worker recorded ahead of the submit thread (see Device::recordAhead). Opaque to the caller; the object
@@ -314,8 +347,25 @@ public:
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
+    // Compute and Storage buffers: false/null where the backend has none (D3D11): the caller must refuse its switch, never go on without.
+    virtual bool compilesPipelines() const { return false; }   // createPipeline compiles the shaders for the graphics card: worth doing ahead (RhiPipelineAhead.h)
+    virtual bool supportsCompute() const { return false; }
+    virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
+
+    // [CHOSEN, not recovered] BF2_DX_CBDIRECT. Memory the draw thread writes like any other and shaders read in place as constant buffers. Null: the backend has none (D3D11), the caller uses
+    // ordinary memory. Any thread. Dropping the last reference is safe at any time; writing over data that a submitted list names is not before ticketDone().
+    virtual std::shared_ptr<HostMemory> createHostMemory(uint32_t size) { (void)size; return nullptr; }
+    // BF2_DX_LOCKPLACE: a vertex or index buffer in the same kind of memory, written by the CPU through `cpu` at any time. The caller keeps the bytes the GPU may still read. Null: not possible here.
+    virtual BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) { (void)kind; (void)size; cpu = nullptr; return nullptr; }
+    // Submit thread, after a submit: stands for everything given to the backend so far. ticketDone (any thread): the GPU has finished all of it. 0 is always done.
+    virtual uint64_t submittedTicket() { return 0; }
+    virtual bool ticketDone(uint64_t ticket) { (void)ticket; return true; }
+    // Any thread: blocks up to `milliseconds` until the ticket is done (an OS wait, no spinning). False: this backend has no real tickets, so ticketDone says nothing about the GPU.
+    virtual bool ticketWait(uint64_t ticket, uint32_t milliseconds) { (void)ticket; (void)milliseconds; return false; }
 
     virtual void submit(const CommandList& list) = 0;
+    // The same for a list the caller resets next: a backend that keeps the objects until the GPU is done takes the references of the list instead of making its own.
+    virtual void submitOwned(CommandList& list) { submit(list); }
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
@@ -331,6 +381,13 @@ public:
     // Submit thread only, under the caller's gpu mutex; the caller flushes before any other submit, before a present and at the end of its batch. Default: no merging.
     virtual bool submitRecordedMerge(RecordedList& recorded, uint64_t frame) { return submitRecorded(recorded, frame); }
     virtual void flushRecorded() {}
+    // [CHOSEN, not recovered] BF2_DX12_EXECLAZY (D3D12): a finished list may stay in the open native list while the submit thread has more work waiting, so one ExecuteCommandLists carries several
+    // lists. True: the caller has to call sendHeld() before it waits for work. Submit thread only, under the caller's gpu mutex.
+    virtual bool holdsLists() const { return false; }
+    // Where the submit thread's time went since the last call, in performance counter ticks: sending lists, the present call, waiting for the graphics card. False: the backend does not measure it.
+    struct SubmitTimes { uint64_t execute = 0, present = 0, wait = 0, executes = 0, signals = 0; };
+    virtual bool takeSubmitTimes(SubmitTimes& out) { (void)out; return false; }
+    virtual void sendHeld() {}
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.

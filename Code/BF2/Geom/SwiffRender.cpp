@@ -80,6 +80,7 @@ void* bufferManagerCreateVertexBuffer(unsigned int count, unsigned int stride,
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
                        unsigned int flags);
 bool  vertexBufferUnlock(void* wrapper);
+bool  vertexBufferUnlockUsed(void* wrapper, unsigned int usedVerts);   // [CHOSEN, not recovered] BufferManager.cpp: DX11/DX12 copy only what was written
 void  vertexBufferBindStream(void* wrapper, unsigned int stream);
 void  vertexBufferRelease(void* wrapper);                           // the shipped inline --ref dance
 void* vertexDeclarationCreate(const void* elements);
@@ -1069,7 +1070,7 @@ float* ringAdvance(SwiffRender* s)
     using namespace ::dice::hfe::dx9rend;
     if (s->locked)
     {
-        vertexBufferUnlock(s->vb[s->vbIndex]);
+        vertexBufferUnlockUsed(s->vb[s->vbIndex], s->vbCursor);
         s->locked = 0;
     }
     if (++s->vbIndex >= 3)
@@ -1233,7 +1234,7 @@ void flushStrip(SwiffRender* s)
 
     if (s->locked)                             // PE 0x10154240: the unlock is conditional on the lock flag
     {
-        vertexBufferUnlock(s->vb[s->vbIndex]);
+        vertexBufferUnlockUsed(s->vb[s->vbIndex], s->vbCursor);
         s->locked = 0;
     }
     vertexBufferBindStream(s->vb[s->vbIndex], 0);
@@ -1726,7 +1727,7 @@ void RD9_THUNK sr_endDisplay(void* self RD9_THUNK_EDX)
 
     if (s->locked)
     {
-        vertexBufferUnlock(s->vb[s->vbIndex]);
+        vertexBufferUnlockUsed(s->vb[s->vbIndex], s->vbCursor);
         s->locked = 0;
     }
     fontRendererUnlock(s->fontRenderer);                // 0x10154655
@@ -2786,7 +2787,7 @@ int RD9_THUNK sr_shutdown(void* self RD9_THUNK_EDX)
 
     if (s->locked)
     {
-        vertexBufferUnlock(s->vb[s->vbIndex]);
+        vertexBufferUnlockUsed(s->vb[s->vbIndex], s->vbCursor);
         s->locked = 0;
     }
     for (int i = 0; i < 3; ++i)
@@ -2848,7 +2849,7 @@ void RD9_THUNK sr_onDeviceLost(void* sub RD9_THUNK_EDX)
     hostSetFlagE81(s->swiffHost, 0);                                     // +0x27C setFlagE81(false)
     if (s->locked)
     {
-        vertexBufferUnlock(s->vb[s->vbIndex]);
+        vertexBufferUnlockUsed(s->vb[s->vbIndex], s->vbCursor);
         s->locked = 0;
     }
 }

@@ -42,20 +42,59 @@ const char* rendererName()
     return !active() ? "dx9" : (wantsD3D12() ? "dx12" : "dx11");
 }
 
-IDirect3D9* createDirect3D(unsigned sdkVersion)
+namespace {
+
+bool makeFolder(const std::string& path)
+{
+    CreateDirectoryA(path.c_str(), nullptr);
+    const DWORD attributes = GetFileAttributesA(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+// The engine keeps paths as UTF-8; the store uses the code page of Windows. Empty when a character does not exist there.
+std::string toCodePage(const char* utf8)
+{
+    wchar_t wide[MAX_PATH] = {};
+    char path[MAX_PATH] = {};
+    BOOL lost = FALSE;
+    if (!MultiByteToWideChar(CP_UTF8, 0, utf8, -1, wide, MAX_PATH) ||
+        !WideCharToMultiByte(CP_ACP, 0, wide, -1, path, MAX_PATH, nullptr, &lost) || lost)
+        return std::string();
+    return path;
+}
+
+// The store of compiled shaders. Its entries are named after the shader text, so mods and shader sets can share it.
+void openShaderStore(const char* homeUtf8)
+{
+    const std::string home = homeUtf8 && *homeUtf8 ? toCodePage(homeUtf8) : std::string();
+    std::string beside;                 // where it was before; still read
+    char path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
+    if (length && length < sizeof path) {
+        beside.assign(path, length);
+        beside = beside.substr(0, beside.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache";
+    }
+    if (!home.empty()) {
+        const std::string folder = home + "\\cache";
+        if (makeFolder(home) && makeFolder(folder) && makeFolder(folder + "\\_shared") &&
+            makeFolder(folder + "\\_shared\\" + rendererName())) {
+            setShaderCache(folder + "\\_shared\\" + rendererName(), beside);
+            return;
+        }
+    }
+    if (!beside.empty()) setShaderCache(beside);
+}
+
+} // namespace
+
+IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home)
 {
     if (active()) {
         const bool d3d12 = wantsD3D12();
         bf2d9::log("renderer: Direct3D %d", d3d12 ? 12 : 11);
         // [CHOSEN, not recovered] BF2_DX_REVDEPTH=1 (off by default): reversed float depth for the world, read once here, before any surface or projection exists (never for D3D9).
         { const char* const rev = std::getenv("BF2_DX_REVDEPTH"); bf2depth::setReversed(rev && rev[0] == '1'); if (bf2depth::reversed()) bf2d9::log("depth: reversed float (D32_FLOAT_S8X24)"); }
-        // compiled shaders are kept beside the game executable
-        char path[MAX_PATH] = {};
-        const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
-        if (length && length < sizeof path) {
-            std::string folder(path, length);
-            setShaderCache(folder.substr(0, folder.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache");   // dx11-shader-cache or dx12-shader-cache: one per renderer
-        }
+        openShaderStore(home);
         return bf2d9::createDirect3D9(environmentSet(d3d12 ? "BF2_GFX_DX12_DEBUG" : "BF2_GFX_DX11_DEBUG"), d3d12,
                                       d3d12 && environmentSet("BF2_GFX_DX12_GBV"));
     }

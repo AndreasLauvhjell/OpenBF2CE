@@ -88,28 +88,37 @@ bool preprocessEffect(const char* source, std::size_t size, const D3DXMACRO* mac
     return true;
 }
 
+enum BuildAnswer { BuildFailed, BuildDone, BuildBusy };
+
 // Runs on a thread. The backend writes every shader it compiles to the store; the effect itself is not kept.
-bool buildText(const std::string& text, std::atomic<unsigned int>& linked)
+// BuildBusy: a shader of it is being compiled by another thread (only when `wait` is false). What is ready is in the store.
+BuildAnswer buildText(const std::string& text, std::atomic<unsigned int>& linked, bool wait)
 {
+    bf2gfx11::shaderDoNotWait(!wait);
     try
     {
         bf2gfx11::Sm5Backend backend;
         bf2fx::Description description;
         std::string error;
         if (!bf2fx::build(text, backend, description, error, nullptr) || description.techniques.empty())
-            return false;
+            return BuildFailed;
         linked += bf2gfx11::linkEffect(description, backend);
-        return true;
+        return BuildDone;
+    }
+    catch (const bf2gfx11::ShaderBusy&)
+    {
+        return BuildBusy;
     }
     catch (...)
     {
-        return false;
+        return BuildFailed;
     }
 }
 
 struct Text
 {
     std::string text, path;
+    bool again = false;                   // it was put back once: a shader of it was busy
 };
 
 // The effects of BF2 that are not generated permutations, so that nothing names them at a level load: "shaders/rashader" +
@@ -127,7 +136,7 @@ struct ShaderPrecompile::Pool
 {
     Pool(ID3DXInclude* engine, const Writer& write)
         : include(engine), writer(write), queuedBytes(0), closing(false), fpuControl(mt::currentFpuControl()), built(0),
-          dropped(0), linked(0), lastPump(::GetTickCount())
+          dropped(0), linked(0), putBack(0), lastPump(::GetTickCount())
     {
     }
 
@@ -149,11 +158,26 @@ struct ShaderPrecompile::Pool
                     return 0;
                 job.text.swap(pool.texts.front().text);
                 job.path.swap(pool.texts.front().path);
+                job.again = pool.texts.front().again;
                 pool.texts.pop_front();
                 pool.queuedBytes -= job.text.size();
             }
             pool.room.notify_one();
-            if (!buildText(job.text, pool.linked))
+            // Permutations that stand next to each other share most of their shaders, so the threads kept waiting for one another. An effect with a busy shader goes to the end of the
+            // queue once; by then the shader is in the store.
+            const BuildAnswer answer = buildText(job.text, pool.linked, job.again);
+            if (answer == BuildBusy)
+            {
+                ++pool.putBack;
+                std::lock_guard<std::mutex> guard(pool.lock);
+                pool.texts.push_back(Text());
+                pool.queuedBytes += job.text.size();
+                pool.texts.back().text.swap(job.text);
+                pool.texts.back().path.swap(job.path);
+                pool.texts.back().again = true;
+                continue;
+            }
+            if (answer == BuildFailed)
             {
                 ++pool.dropped;
                 continue;
@@ -203,7 +227,7 @@ struct ShaderPrecompile::Pool
     std::size_t queuedBytes;
     bool closing;
     unsigned int fpuControl;
-    std::atomic<unsigned int> built, dropped, linked;
+    std::atomic<unsigned int> built, dropped, linked, putBack;
     std::vector<HANDLE> threads;          // calling thread only
     DWORD lastPump;
 };
@@ -288,6 +312,7 @@ void ShaderPrecompile::finish()
 unsigned int ShaderPrecompile::built() const { return m_pool->built; }
 unsigned int ShaderPrecompile::dropped() const { return m_pool->dropped; }
 unsigned int ShaderPrecompile::linked() const { return m_pool->linked; }
+unsigned int ShaderPrecompile::putBack() const { return m_pool->putBack; }
 
 std::vector<std::string> ShaderPrecompile::remembered()
 {

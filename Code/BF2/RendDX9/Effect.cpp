@@ -5,6 +5,7 @@
 
 #include "DrawList.h"
 #include "ShaderSource.h"
+#include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "AtomicRef.h"      // render 4: locked reference counts
 
 #include "../../RendDX9Abi/ThunkAbi.h"
@@ -238,6 +239,13 @@ void ShaderParameter::setOwner(ParameterOwner* owner)
         m_owner->release();
     m_owner = owner;
     m_owner->addRef();
+}
+
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (DrawRun.cpp): the effect's own parameter behind a ShaderParameter; null when the effect has no parameter of that name.
+void* shaderParameterTarget(void* parameter)
+{
+    ParameterOwner* const owner = parameter ? static_cast<ShaderParameter*>(parameter)->owner() : 0;
+    return owner != g_parameterOwner ? owner : 0;
 }
 
 // One queued value of the write queue at Effect +0x60 (0x830-byte node: the 28-byte semantic key,
@@ -1033,7 +1041,12 @@ Effect::Side* Effect::side() const
 // the end of the list (a technique pointer must not outlive an effect rebuild).
 void effectContextStateEnter()
 {
-    static const bool on = std::getenv("BF2_DX_CTXEFFECTSIDE") && std::getenv("BF2_DX_CTXEFFECTSIDE")[0] == '1';   // off: the retail fields on every thread
+    // Off: the retail fields on every thread. BF2_DX_CTXTERRPAR plays two lists of one effect at the same time and cannot work without it.
+    static const bool on = [] {
+        const char* const side = std::getenv("BF2_DX_CTXEFFECTSIDE");
+        const char* const terrain = std::getenv("BF2_DX_CTXTERRPAR");
+        return side ? side[0] == '1' : terrain && (terrain[0] == '1' || terrain[0] == '2');
+    }();
     if (!on)
         return;
     sideTable().clear();   // a state left from an earlier list may name a technique of an effect that was rebuilt since
@@ -1463,7 +1476,7 @@ static ::renddx9abi::EngineFileData readEffectSource(std::string& sourcePath)
             }
         }
     }
-    return ::renddx9abi::readEngineFile(sourcePath.c_str());
+    return ::renddx9abi::readEngineFile(shaderset::resolve(sourcePath).c_str());      // ShaderSet.h
 }
 
 bool effectSourceExists(const char* rawPath)
@@ -1492,7 +1505,7 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
         if (effectRetryDialog("dice::hfe::dx9rend::Effect::compile (1001E0C6 missing-file retry dialog)",
                               0, text.c_str(), "Error!") == 2)
             std::exit(99);
-        file = ::renddx9abi::readEngineFile(path);
+        file = ::renddx9abi::readEngineFile(shaderset::resolve(sourcePath).c_str());
     }
 
     // GSLoadObfuscated, read once and cached by the original. Its default is true.
@@ -1562,6 +1575,19 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
 
     ::renddx9abi::freeEngineFile(file);
 
+    if ((hr < 0 || !effect) && shaderset::canUseStock())
+    {
+        // [CHOSEN, not recovered] ShaderSet.h: an effect of a mod's set that does not compile is replaced by the stock one, when there is one.
+        const shaderset::Stock scope;
+        if (::renddx9abi::engineFileExists(sourcePath))
+        {
+            if (effect) effect->Release();
+            if (*errors) (*errors)->Release();
+            effect = compileEffectFile(rawPath, errors);
+            if (effect) shaderset::reportBroken(sourcePath);
+            return effect;
+        }
+    }
     if (hr < 0 || !effect)
     {
         ::renddx9abi::logf("compileEffectFromFile(\"%s\"): D3DXCreateEffect FAILED hr=0x%08X "

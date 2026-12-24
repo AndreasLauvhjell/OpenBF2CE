@@ -10,11 +10,14 @@
 #ifndef CORE_MT_RENDERTHREAD_H
 #define CORE_MT_RENDERTHREAD_H
 
+#include "CoreGroup.h"      // followCorePlan
 #include "MtSwitches.h"     // openDrawGate
+#include "CoreWait.h"
 #include "MtThread.h"
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -42,6 +45,22 @@ public:
     {
         static RenderThread thread("bf2-extract");
         return thread;
+    }
+
+    /// The thread that paints the HUD into a list (openbf2.mt.hudJob). [CHOSEN, not recovered] BF2_MT_HUDTHREAD=1 (off by default): a thread
+    /// of its own. Without it the extract thread paints. That thread also builds the draw lists of the frame before (openbf2.mt.listJob), so
+    /// the game thread had to wait for all of them before it could start the HUD and the object pass of the next frame.
+    static RenderThread& hud()
+    {
+        if (!hudOwn())
+            return extract();
+        static RenderThread thread("bf2-hud");
+        return thread;
+    }
+    static bool hudOwn()
+    {
+        static const bool on = [] { const char* e = std::getenv("BF2_MT_HUDTHREAD"); return e && std::atoi(e) > 0; }();
+        return on;
     }
 
     /// Runs job(argument) on the render thread and returns when it has finished. An exception thrown by the job is
@@ -104,7 +123,10 @@ public:
         if (!m_pending.load(std::memory_order_acquire))
             return;
         openDrawGate();                             // a draw that stands at the gate would never end
-        waitFor(Done);
+        {
+            const WaitScope waitScope(m_name);      // [TEMP] BF2_STAGETIMES
+            waitFor(Done);
+        }
         m_state.store(Idle, std::memory_order_relaxed);
         m_pending.store(false, std::memory_order_release);
         ++m_jobs;
@@ -154,6 +176,12 @@ private:
     RenderThread(const RenderThread&);
     RenderThread& operator=(const RenderThread&);
 
+    static bool listSplit()
+    {
+        static const bool on = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return (e && std::atoi(e) > 0) || hudOwn(); }();
+        return on;
+    }
+
     void start()
     {
         if (m_started)
@@ -176,6 +204,8 @@ private:
 #if defined(_WIN32) && defined(_M_IX86)
             applyFpuControl(m_fpuWord, state().fpuMask.load());
 #endif
+            if (m_longSpin)
+                followCorePlan(RoleDraw);       // openbf2.mt.domain 2 to 4
             try
             {
                 m_job(m_argument);
@@ -199,14 +229,27 @@ private:
             const int s = m_state.load(std::memory_order_acquire);
             if (s == wanted || (orQuit && s == Quit))
                 return;
+            if (coreWait() && spin < 2200)
+            {
+                // The same times as below, but the thread stands still until the state is written.
+                if (!spinStart)
+                    spinStart = nowNs();
+                if (nowNs() - spinStart < ((m_longSpin || listSplit()) && value(TailOverlap) && value(Render) >= 6 ? 400000 : 30000))
+                {
+                    restOn(m_state, s);
+                    continue;
+                }
+                spin = 2200;
+            }
             if (spin < 2000)
             {
                 cpuRelax();                 // a spinning thread must not slow its SMT sibling
                 continue;
             }
             // openbf2.mt.tailOverlap: a sleeping thread needs 50 to 100 us to wake, twice per frame. The hand-off is
-            // normally closer than that, so spin for up to 0.4 ms. Not on the menu (no frame ring) or for the extract thread.
-            if (m_longSpin && value(TailOverlap) && value(Render) >= 6)
+            // normally closer than that, so spin for up to 0.4 ms. Not on the menu (no frame ring), and for the extract thread
+            // only with BF2_DX_LISTSPLIT=1: the draw waits for the lists that it builds.
+            if ((m_longSpin || listSplit()) && value(TailOverlap) && value(Render) >= 6)
             {
                 if (spin == 2000)
                     spinStart = nowNs();

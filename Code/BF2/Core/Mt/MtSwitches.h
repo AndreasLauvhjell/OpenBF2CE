@@ -9,6 +9,9 @@
 #ifndef CORE_MT_MTSWITCHES_H
 #define CORE_MT_MTSWITCHES_H
 
+#include "CoreWait.h"     // waitTurn
+#include "WaitClock.h"    // [TEMP] BF2_STAGETIMES
+
 #include <atomic>
 #include <string>
 #include <chrono>
@@ -45,7 +48,7 @@ enum Item
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
     Workers,            // -1|0..N step 5: job pool size, 0 = every job runs serially, -1 = auto (physical cores minus 2, at most 3, none below 4 cores)
-    Domain,             // 0|1  1: the threads stay on one group of cores with a shared L3 cache, CoreGroup.h (default 1)
+    Domain,             // 0|1  1: the threads stay on one group of cores with a shared L3 cache, CoreGroup.h (default 1); client: 2 = the game and the draw thread also get a core of their own, 3 = and the threads of the DX11/DX12 layer the second group, 4 = and the drawing contexts too
     Shuffle,            // 0|1  step 5 debug: run jobs in random order
     NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
     TerrainCullEarly,   // 0|1  step 6: the terrain culler update (camera only) runs on the game thread before the draw stage
@@ -134,6 +137,7 @@ enum Item
     LightRetire,        // 0|1  client: an expansion pack light wrapper that the game removes is freed three light frames later, because the frame light lists of a draw in flight still point at it (default 1)
     ShaderTableLock,    // 0|1  client: the Ra shader table and the first build of a shader take one lock, because object pass workers, the game thread and the draw thread use them at once (default 1)
     DrawContexts,       // 0|1|2  DX11|DX12 layer, overlapped draw: engine lists (the shadow maps first; 2 = also the two terrain lists of the world pass) are recorded|1  DX11|DX12 layer, overlapped draw: engine lists (the shadow maps first) are recorded on a second thread into their own drawing context of the layer and joined in play order; 0 = every list plays on the draw thread as before (default 0). Needs openbf2.mt.render 4 or more
+    DecalsEarly,        // 0|1  client, with decalList on the spare thread: the decal list is recorded before draw phase 1, because the decal draw reads records and owner transforms that the next tick changes (default 1)
     CollisionPoseOwner, // 0|1  client: a soldier's collision skeleton asked for off the game thread (a ray search on a worker or the draw thread) is returned as it is, without the switch of the live character mode and animation systems that only the game thread may do (default 1)
     ItemCount
 };
@@ -142,7 +146,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire", "shaderTableLock", "drawContexts", "collisionPoseOwner" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire", "shaderTableLock", "drawContexts", "decalsEarly", "collisionPoseOwner" };
     return names[item];
 }
 
@@ -151,7 +155,7 @@ inline const char* itemName(int item)
 // header. kTableVersion is raised by hand whenever the layout or meaning of a field changes; the size and item count catch a forgotten bump.
 // [CHOSEN, not recovered]
 static const unsigned long kTableMagic = 0x4D543031UL;   // "MT01"
-static const unsigned long kTableVersion = 1;
+static const unsigned long kTableVersion = 2;
 
 struct Table
 {
@@ -187,6 +191,7 @@ struct Table
     // take their lock, and the measurement tables are left alone.
     alignas(64) std::atomic<int> parallelRegion;
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
+    void* freeRemovedLights;            // openbf2.mt.lightRetire: set by RendDX9.dll while removed lights wait to be freed, else null
 };
 
 inline void initialise(Table& t)
@@ -293,6 +298,7 @@ inline void initialise(Table& t)
     t.value[UnbuiltBones] = 1;
     t.value[LightRetire] = 1;
     t.value[ShaderTableLock] = 1;
+    t.value[DecalsEarly] = 1;
     t.value[CollisionPoseOwner] = 1;
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
@@ -496,8 +502,10 @@ inline bool drawStandsAtGate()
 inline void waitAtDrawGate()
 {
 #if BF2_MT_SHARED
-    while (table().drawGate.load(std::memory_order_acquire) != 0)
-        SwitchToThread();
+    unsigned turn = 0;
+    while (const int gate = table().drawGate.load(std::memory_order_acquire))
+        if (!waitTurn(table().drawGate, gate, turn))
+            SwitchToThread();
 #endif
 }
 
@@ -528,8 +536,23 @@ inline void waitForDraw()
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
+    const WaitScope waitScope("draw left the world");
+    unsigned turn = 0;
     while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && !waitGaveUp(start))
-        SwitchToThread();
+        if (!waitTurn(t.drawInFlight, 1, turn))
+            SwitchToThread();
+#endif
+}
+
+/// openbf2.mt.lightRetire. A removed lamp keeps its light source for three light frames. Before a check that no destroyed object is
+/// left (round reset, level unload) the game thread frees the waiting ones here, after the draw that may still read them.
+inline void freeRemovedLights()
+{
+#if BF2_MT_SHARED
+    if (!table().freeRemovedLights)
+        return;
+    waitForDraw();
+    reinterpret_cast<void (*)()>(table().freeRemovedLights)();
 #endif
 }
 
@@ -543,9 +566,16 @@ inline void waitForDrawPhase(int phase)
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
-    while (t.drawInFlight.load(std::memory_order_acquire) && t.drawPhase.load(std::memory_order_acquire) < phase
-           && !drawStandsAtGate() && !waitGaveUp(start))
-        SwitchToThread();
+    const WaitScope waitScope(phase >= 2 ? "draw phase 2" : "draw phase 1");
+    unsigned turn = 0;
+    for (;;)
+    {
+        const int now = t.drawPhase.load(std::memory_order_acquire);        // the end of the draw is seen after 4 us at most: it raises the phase before
+        if (!t.drawInFlight.load(std::memory_order_acquire) || now >= phase || drawStandsAtGate() || waitGaveUp(start))
+            break;
+        if (!waitTurn(t.drawPhase, now, turn))
+            SwitchToThread();
+    }
 #else
     (void)phase;
 #endif

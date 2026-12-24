@@ -59,6 +59,7 @@ public:
     // sub_100218E0 - the current owner is released (when set) and `owner` is taken with a
     // counted reference. Not a virtual slot.
     void         setOwner(ParameterOwner* owner);
+    ParameterOwner* owner() const { return m_owner; }   // [CHOSEN, not recovered] BF2_DX_DRAWRUN
 
 private:
     friend class Effect;

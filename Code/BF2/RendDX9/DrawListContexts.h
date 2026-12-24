@@ -15,6 +15,10 @@ namespace dx9rend {
 /// Draw thread. `slot` is the order of the play sites (shadows 0): the layer joins the recordings in slot order, ahead of what the owner records later.
 /// `level`: the openbf2.mt.drawContexts value a world list needs (2: terrain lists; 3: ordered contexts, the other world lists: they reserve their place in the owner's queue and do not make the next seal wait).
 void playList(const DrawList& list, unsigned slot, bool world = false, unsigned level = 2);
+/// Draw thread: starts a world list on its worker BEFORE its turn in the frame. playListPlace(slot) says later where it belongs; the draw thread may draw what comes first in between. The list starts
+/// from the draw thread's device state, effect values and shader constants as they are now. False: nothing was started (the switch, no free worker, or the layer refused): play it at its turn.
+bool playListAhead(const DrawList& list, unsigned slot);
+void playListPlace(unsigned slot);
 /// Draw thread: waits until every list given to playList has been recorded and hands the recordings to the layer. Needed before the list memory is
 /// reused and before the draw phase that says "poses are no longer read". Does nothing when no list is on a worker.
 void playListsJoin();
@@ -25,6 +29,19 @@ bool playListSlotIdle(unsigned slot);
 /// Draw thread: waits for EVERY worker including the carried HUD context (BF2_DX_CTXHUDLATE) and joins all contexts. For a device loss / Reset, a level unload and shutdown: nothing may play
 /// engine objects (effects, buffers, textures) while they are released.
 void playListsJoinAll();
+/// [CHOSEN, not recovered] BF2_DX_CTXFRAMELATE=1 (drawContexts 3, off by default; or a hex mask of slots): the draw thread does not wait at the end of the frame for the contexts of the plants, grass,
+/// roads, sky, decals, particles, weather and HUD. Present is queued behind their places and the next frame starts beside them. "A draw is in flight" (waitForDraw) then lasts until the last of them
+/// has finished, so what frees engine objects waits for them as before. Terrain, shadows and the ranges of the world queues are always waited for: the frame end reuses what they read.
+/// Draw thread, start of an overlapped draw: the number of the frame its game thread gave it. Lists given to playList until playListsJoin belong to it. 0: the frame waits for all its contexts.
+void playListsBeginFrame(unsigned frame);
+/// Draw thread, after the shadow maps: waits for the shadow list only; contexts carried over from the last frame go on.
+void playListsJoinShadows();
+/// Draw thread, when the draw has left the game objects: in place of setDrawInFlight(false). With contexts still recording the last one of them clears the flag.
+void playListsReleaseDraw();
+/// Game thread, right before setDrawInFlight(true) for the next draw: contexts of the last frame do not clear the flag any more.
+void playListsNextDraw();
+/// Any thread but a worker: waits for the contexts of every frame but `frame`. What frames use in turn (view copies, lists) may be written again then.
+void playListsWaitOlder(unsigned frame);
 /// Hud job thread: with BF2_DX_CTXHUDLATE=1 waits for the HUD context of the last frame before the deferred HUD list of two frames ago is cleared and filled again. Otherwise nothing.
 void hudJobWait();
 

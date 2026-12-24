@@ -19,6 +19,12 @@ struct DrawThreadState
 
 /// The values of the calling thread.
 DrawThreadState drawThreadStateCapture();
+/// The views and frame values of one slot, kept between frames (never freed).
+struct DrawThreadViews;
+/// The same with copies of the views, for a list that plays on another thread. RenderView works out its matrices when they are asked for, and the sun flare, the grass and the
+/// particles change the far plane for a moment: threads that share one view can read a matrix that is half written, or one with the wrong far plane. `own` is made at the first call;
+/// the thread that used it last must be done with it.
+DrawThreadState drawThreadStateCaptureOwn(DrawThreadViews*& own);
 /// Sets the values on the calling thread; returns what the thread had.
 DrawThreadState drawThreadStateApply(const DrawThreadState& state);
 

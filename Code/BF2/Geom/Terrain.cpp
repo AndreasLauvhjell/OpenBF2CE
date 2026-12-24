@@ -160,8 +160,8 @@ bool detailTextureCompanionExists(const std::string& name, const char* suffix)
 }
 
 // sub_100E11B0's guarded file static (dword_1025926C..74, guard bit 0 of dword_10259278).
-unsigned int g_originScratchGuard = 0;
-Vec3         g_originScratch;
+thread_local unsigned int g_originScratchGuard = 0;      // [CHOSEN, not recovered] per thread: passes are built on more than one thread
+thread_local Vec3         g_originScratch;
 
 } // anonymous namespace
 

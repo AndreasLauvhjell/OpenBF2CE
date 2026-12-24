@@ -15,6 +15,7 @@
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
 #include "../RendDX9Base.h"
+#include "../ShaderSet.h"       // [CHOSEN, not recovered] shader sets of a mod
 #include "../../Core/StringUtil.h"          // extractFileName (sub_10075190)
 #include "../../RendMisc/IRenderer.h"
 #include "../../IO/File/FileChangeManager.h"
@@ -267,7 +268,7 @@ bool engineGetFileTime(const std::string& path, unsigned int& low, unsigned int&
         return false;
 
     ::dice::hfe::io::FileInfo info;
-    const ::renddx9abi::HostString name = ::renddx9abi::makeHostString(path);
+    const ::renddx9abi::HostString name = ::renddx9abi::makeHostString(shaderset::resolve(path));    // [CHOSEN, not recovered] ShaderSet.h
     if (!::dice::hfe::fileManager->getFileInfo(name, info))
         return false;
 
@@ -518,7 +519,7 @@ bool MetaFx::readSource()
     fullName += m_extension;
 
     ::renddx9abi::EngineStream file;
-    if (!file.open(fullName, 2, 0, 0))
+    if (!file.open(shaderset::resolve(fullName), 2, 0, 0))
     {
         // RaShaderPermutator.cpp:81. The shipped diagnostic goes through the unread debug-stream
         // family (sub_10074300 severity 6 / sub_10074690); this image renders every recovered

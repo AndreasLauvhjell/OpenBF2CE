@@ -20,6 +20,9 @@
 #include "../../RendDX9Abi/HostFileAbi.h"
 #include <algorithm>
 #include <string>
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
 #include <mutex>
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"   // the twenty vertex-element descriptors
@@ -596,6 +599,22 @@ StaticMeshMaterial::StaticMeshMaterial()
     new (&m_map1F8) StreamDeclarationMap();
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT: most entries of a frame are static meshes and up to six contexts bind their materials at the same time. Each thread keeps the records it found last,
+// so that the common case takes no lock. A record stays where it is until its material goes; every material that goes makes all kept records invalid.
+namespace {
+std::atomic<unsigned int> g_streamRecordsGone(1);
+struct KeptStreamRecord { const void* material; unsigned int key, gone; const StaticMeshStreamDeclaration* record; };
+bool keptStreamRecords()
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_DX_CTXSPLIT"); return e && e[0] == '1'; }();
+    return on;
+}
+KeptStreamRecord& keptStreamRecord(const void* material)
+{
+    static thread_local KeptStreamRecord s_kept[1024] = {};
+    return s_kept[(static_cast<unsigned int>(reinterpret_cast<std::uintptr_t>(material) >> 4) * 2654435761u) >> 22];
+}
+}
 StaticMeshMaterial::~StaticMeshMaterial()
 {
     destroyMembers();
@@ -604,6 +623,7 @@ StaticMeshMaterial::~StaticMeshMaterial()
 // PE 0x1011F110. Release all members before restoring the abstract base table.
 void StaticMeshMaterial::destroyMembers()
 {
+    g_streamRecordsGone.fetch_add(1, std::memory_order_acq_rel);
     m_map1F8.~StreamDeclarationMap();
 
     ::renddx9abi::engineFree(m_vegetationIndices);
@@ -725,6 +745,11 @@ bool StaticMeshMaterial::applyStreams(void* shaderState)
     Ra::RaShader* const shader = static_cast<Ra::RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);        // +0x174
 
+    KeptStreamRecord* const kept = keptStreamRecords() ? &keptStreamRecord(this) : 0;
+    const unsigned int gone = g_streamRecordsGone.load(std::memory_order_acquire);
+    const StaticMeshStreamDeclaration* known = kept && kept->material == this && kept->key == key && kept->gone == gone ? kept->record : 0;
+    if (!known)
+    {
     std::unique_lock<std::mutex> declarationGuard(g_streamDeclarationLock);
     // Nearly every material is drawn with one shader, so the first node is the one ([CHOSEN, not recovered]).
     StreamDeclarationMap::iterator node = m_map1F8.begin();
@@ -775,8 +800,14 @@ bool StaticMeshMaterial::applyStreams(void* shaderState)
             return false;
     }
 
-    declarationGuard.unlock();   // map nodes keep their place: the record stays valid
-    const StaticMeshStreamDeclaration& record = node->second;
+    known = &node->second;       // map nodes keep their place: the record stays valid when the lock goes back
+    if (kept)
+    {
+        const KeptStreamRecord found = { this, key, gone, known };
+        *kept = found;
+    }
+    }
+    const StaticMeshStreamDeclaration& record = *known;
     ::dice::hfe::dx9rend::stateManagerSetVertexDeclaration(record.declaration);      // +0x5C
     const unsigned int count = static_cast<unsigned int>(record.streams.size());
     const unsigned int* const streams = count ? &record.streams[0] : 0;

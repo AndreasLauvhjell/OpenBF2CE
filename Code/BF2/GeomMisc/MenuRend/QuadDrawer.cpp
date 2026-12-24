@@ -18,6 +18,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
+#include "../../RendDX9/DrawRun.h"                // BF2_DX_DRAWRUN
 #include "../../RendDX9/Texture.h"                // textureAddRef / textureReleaseRef (BF2_DX_CTXHUDLATE)
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
@@ -55,6 +56,7 @@ void  vertexBufferRelease(void* wrapper);
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
                        unsigned int flags);          // sub_10014630
 bool  vertexBufferUnlock(void* wrapper);             // sub_10014690
+bool  vertexBufferUnlockUsed(void* wrapper, unsigned int usedVerts);   // [CHOSEN, not recovered] BufferManager.cpp: DX11/DX12 copy only what was written
 
 // Render-state and vertex-buffer operations used by the draw core.
 void  stateManagerPush();                            // sub_100261A0 on dword_1023B984
@@ -1271,6 +1273,12 @@ unsigned int batchPass(const DeferredBatch& b)
     return b.texture ? (b.texture2 ? 2u : 1u) : 0u;
 }
 
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN: two batches that differ only in their textures and vertices (they use the same pass).
+bool sameBatchState(const DeferredBatch& a, const DeferredBatch& b)
+{
+    return a.blend == b.blend && a.byte18 == b.byte18 && a.dw08 == b.dw08 && a.dw0C == b.dw0C && a.dw10 == b.dw10 && a.dw14 == b.dw14 && batchPass(a) == batchPass(b);
+}
+
 const std::string& quadTechniqueName()
 {
     static const std::string name("QuadWithTexture");
@@ -1431,7 +1439,7 @@ void QuadDrawer::flush()
                                                  0x2000 /* D3DLOCK_DISCARD */);
     if (dst)
         ::memcpy(dst, m_vertices, 44u * count);
-    ::dice::hfe::dx9rend::vertexBufferUnlock(m_vertexBuffer);
+    ::dice::hfe::dx9rend::vertexBufferUnlockUsed(m_vertexBuffer, count);
 
     ::dice::hfe::dx9rend::stateManagerPush();
 
@@ -1512,9 +1520,10 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
         void* const dst = ::dice::hfe::dx9rend::vertexBufferLock(vertexBuffer, 0, 0, 0x2000 /* D3DLOCK_DISCARD */);
         if (dst)
             ::memcpy(dst, &frame.vertices[first], sizeof(QuadVertex) * count);
-        ::dice::hfe::dx9rend::vertexBufferUnlock(vertexBuffer);
+        ::dice::hfe::dx9rend::vertexBufferUnlockUsed(vertexBuffer, count);
 
-        if (quadRunMode())
+        const bool runs = dx9rend::drawRunMode() != 0;
+        if (quadRunMode() || runs)
         {
             // [CHOSEN, not recovered] BF2_DX_QUADRUN=1: one push / technique / Begin / End for a run of
             // neighbour batches that use the same pass of the technique. Every batch still uploads its
@@ -1526,13 +1535,43 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
                 ::dice::hfe::dx9rend::stateManagerPush();
                 ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
                 ::dice::hfe::dx9rend::effectBegin(m_effect);
+                bool open = false;      // BF2_DX_DRAWRUN: the batches that follow with the same state are changes to the last normal draw
                 for (; i < end && batchPass(frame.batches[i]) == runPass; ++i)
                 {
                     const DeferredBatch& batch = frame.batches[i];
+                    bool check = false;
+                    if (open)
+                    {
+                        void* const parameters[2] = { m_params[12], m_params[13] };
+                        const void* const textures[2] = { batch.texture, batch.texture2 };
+                        const dx9rend::DrawRunAnswer answer = dx9rend::drawRunPlain(parameters, textures, runPass, batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
+                        check = answer == dx9rend::DrawRunCheck;
+                        const bool more = i + 1 < end && sameBatchState(batch, frame.batches[i + 1]);
+                        open = answer != dx9rend::DrawRunNormal && more;
+                        if (answer == dx9rend::DrawRunDone)
+                        {
+                            if (!more)
+                                dx9rend::drawRunClose();
+                            continue;
+                        }
+                    }
                     uploadBatchState(m_effect, m_params, batch, batch.texture2 != 0, frame.view, frame.projection);
                     ::dice::hfe::dx9rend::effectBeginPass(m_effect, runPass);
                     ::dice::hfe::dx9rend::vertexBufferBindStream(vertexBuffer, 0);
                     ::dice::hfe::dx9rend::rendererDrawPrimitive(batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
+                    if (check)
+                    {
+                        dx9rend::drawRunCompare();
+                        if (!open)
+                            dx9rend::drawRunClose();
+                    }
+                    else if (runs)
+                    {
+                        std::size_t next = i + 1;
+                        while (next < end && sameBatchState(batch, frame.batches[next]))
+                            ++next;
+                        open = next > i + 1 && dx9rend::drawRunOpen(static_cast<unsigned int>(next - i - 1));
+                    }
                 }
                 ::dice::hfe::dx9rend::effectEnd(m_effect);
                 ::dice::hfe::dx9rend::stateManagerPop();

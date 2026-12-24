@@ -38,7 +38,6 @@
 #include <cstdint>
 #include <set>
 #include <map>
-#include <tlhelp32.h>   // [TEMP] BF2_DX_SAMPLER module list
 #include <unordered_map>   // [CHOSEN, not recovered] Q2: packet bookkeeping lookups (lookup only, order never used)
 #include <unordered_set>
 #include <memory>
@@ -61,7 +60,6 @@ namespace dice {
 namespace hfe {
 namespace geom { void terrainStatsTake(unsigned long long& patches, unsigned long long& ranges); }   // Geom/QuadPatch.cpp
 namespace dx9rend {
-bool rendererWorldBeside();   // BF2Render.cpp
 
 // dword_1023E408 / dword_1023DE08 / dword_1023DDBC / dword_1023F3D8.
 // The last pointer owns the post-production mode selector, constructed in BF2Render.cpp.
@@ -1272,161 +1270,7 @@ void stageReport()
     g_stageFrames = 0;
 }
 }
-// [TEMP] BF2_DX_SAMPLER=1: a sampling profiler of our own, for the draw thread (the thread that runs drawStage). RETIRE-WHEN the gap to D3D9 is explained.
-// A small thread stops the draw thread about 1000 times per second, stores the instruction pointer and the first three words of its stack that point into
-// a loaded module, and lets it go at once. While it is stopped nothing is allocated, locked or looked up (arrays are made before; the stack read is
-// guarded by SEH). Every 20 s the counts are written to stderr as "[TEMP sampler]" lines with module+offset (resolve them with
-// tools\gfx11\resolve-samples.ps1 and the PDB of the module). Same code in every renderer, so D3D9 and DX12 can be compared.
-namespace {
-struct SamplerSample { unsigned long long ip, ret[3]; };
-struct SamplerRange { unsigned long long lo, hi; char name[40]; };
-SamplerRange g_samplerRanges[96];
-int g_samplerRangeCount = 0;
-std::vector<SamplerSample> g_samplerStore;
-size_t g_samplerCount = 0;
-unsigned long long g_samplerSkipped = 0;
-
-void samplerScanModules()
-{
-    SamplerRange found[96];
-    int count = 0;
-    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
-    if (snap == INVALID_HANDLE_VALUE) return;
-    MODULEENTRY32 e;
-    e.dwSize = sizeof e;
-    for (BOOL ok = Module32First(snap, &e); ok && count < 96; ok = Module32Next(snap, &e)) {
-        found[count].lo = reinterpret_cast<unsigned long long>(e.modBaseAddr);
-        found[count].hi = found[count].lo + e.modBaseSize;
-        std::strncpy(found[count].name, e.szModule, sizeof found[count].name - 1);
-        found[count].name[sizeof found[count].name - 1] = 0;
-        ++count;
-    }
-    CloseHandle(snap);
-    std::memcpy(g_samplerRanges, found, sizeof(SamplerRange) * count);
-    g_samplerRangeCount = count;   // published last; a reader at worst sees the shorter old count
-}
-bool samplerInModule(unsigned long long a)
-{
-    for (int i = 0; i < g_samplerRangeCount; ++i) if (a >= g_samplerRanges[i].lo && a < g_samplerRanges[i].hi) return true;
-    return false;
-}
-int samplerModuleOf(unsigned long long a)
-{
-    for (int i = 0; i < g_samplerRangeCount; ++i) if (a >= g_samplerRanges[i].lo && a < g_samplerRanges[i].hi) return i;
-    return -1;
-}
-// The first words above the stack pointer that point into a module: not exact (no unwind tables), good enough to see the caller.
-bool samplerReadStack(unsigned long long sp, SamplerSample& out)
-{
-    __try {
-        const unsigned long long* words = reinterpret_cast<const unsigned long long*>(sp);
-        int found = 0;
-        for (int i = 0; i < 48 && found < 3; ++i)
-            if (samplerInModule(words[i])) out.ret[found++] = words[i];
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-void samplerDump()
-{
-    struct Key { int module; unsigned long long offset; bool operator<(const Key& o) const { return module != o.module ? module < o.module : offset < o.offset; } };
-    std::map<Key, unsigned> byIp, byCaller;
-    for (size_t i = 0; i < g_samplerCount; ++i) {
-        const SamplerSample& s = g_samplerStore[i];
-        const int m = samplerModuleOf(s.ip);
-        Key k = { m, m >= 0 ? s.ip - g_samplerRanges[m].lo : s.ip };
-        ++byIp[k];
-        for (int r = 0; r < 3; ++r) {
-            const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
-            if (cm < 0) continue;
-            Key c = { cm, s.ret[r] - g_samplerRanges[cm].lo };
-            ++byCaller[c];
-            break;   // only the first word that points into a module
-        }
-    }
-    auto top = [&](const char* title, std::map<Key, unsigned>& m) {
-        std::vector<std::pair<unsigned, Key>> v;
-        for (auto it = m.begin(); it != m.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
-        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, Key>& a, const std::pair<unsigned, Key>& b) { return a.first > b.first; });
-        for (size_t i = 0; i < v.size() && i < 60; ++i)
-            std::fprintf(stderr, "[TEMP sampler] %s %6u  %s+0x%llx\n", title, v[i].first, v[i].second.module >= 0 ? g_samplerRanges[v[i].second.module].name : "(unknown)", v[i].second.offset);
-    };
-    std::fprintf(stderr, "[TEMP sampler] %zu samples of the draw thread (%llu failed reads)\n", g_samplerCount, g_samplerSkipped);
-    // per module totals first: which DLL the time is in
-    std::map<int, unsigned> perModule;
-    for (size_t i = 0; i < g_samplerCount; ++i) ++perModule[samplerModuleOf(g_samplerStore[i].ip)];
-    for (auto it = perModule.begin(); it != perModule.end(); ++it)
-        std::fprintf(stderr, "[TEMP sampler] module %6u  %s\n", it->second, it->first >= 0 ? g_samplerRanges[it->first].name : "(unknown)");
-    top("ip    ", byIp);
-    top("caller", byCaller);
-    // The samples whose ip is in ntdll (heap, locks, clock): the three module addresses above the stack pointer, as one chain, so the callers can be named.
-    {
-        std::map<std::string, unsigned> chains;
-        for (size_t i = 0; i < g_samplerCount; ++i) {
-            const SamplerSample& s = g_samplerStore[i];
-            const int m = samplerModuleOf(s.ip);
-            if (m < 0 || std::strcmp(g_samplerRanges[m].name, "ntdll.dll") != 0) continue;
-            char text[320];
-            int at = std::snprintf(text, sizeof text, "ip ntdll+0x%llx", s.ip - g_samplerRanges[m].lo);
-            for (int r = 0; r < 3 && at < 280; ++r) {
-                const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
-                if (cm >= 0) at += std::snprintf(text + at, sizeof text - at, " <- %s+0x%llx", g_samplerRanges[cm].name, s.ret[r] - g_samplerRanges[cm].lo);
-            }
-            ++chains[text];
-        }
-        std::vector<std::pair<unsigned, std::string>> v;
-        for (auto it = chains.begin(); it != chains.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
-        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, std::string>& a, const std::pair<unsigned, std::string>& b) { return a.first > b.first; });
-        for (size_t i = 0; i < v.size() && i < 40; ++i) std::fprintf(stderr, "[TEMP sampler] chain  %6u  %s\n", v[i].first, v[i].second.c_str());
-    }
-    std::fflush(stderr);
-    g_samplerCount = 0;   // every block is its own 20 s window (the menu and loading frames of the first blocks stay out of the last one)
-    g_samplerSkipped = 0;
-}
-DWORD WINAPI samplerMain(LPVOID parameter)
-{
-    const HANDLE target = static_cast<HANDLE>(parameter);
-    LARGE_INTEGER hz, now, next, lastDump, lastScan;
-    QueryPerformanceFrequency(&hz);
-    QueryPerformanceCounter(&now);
-    next = lastDump = lastScan = now;
-    for (;;) {
-        // wait for the next millisecond without sleeping through it (Sleep(1) rounds to the timer tick)
-        next.QuadPart += hz.QuadPart / 1000;
-        do { QueryPerformanceCounter(&now); if (next.QuadPart - now.QuadPart > hz.QuadPart / 500) Sleep(1); else YieldProcessor(); } while (now.QuadPart < next.QuadPart);
-        if (g_samplerCount < g_samplerStore.size() && SuspendThread(target) != static_cast<DWORD>(-1)) {
-            CONTEXT context;
-            context.ContextFlags = CONTEXT_CONTROL;
-            SamplerSample s = {};
-            bool ok = GetThreadContext(target, &context) != 0;
-#if defined(_M_X64)
-            if (ok) { s.ip = context.Rip; ok = samplerReadStack(context.Rsp, s); }
-#else
-            ok = false;   // the x86 client is not sampled
-#endif
-            ResumeThread(target);
-            if (ok) g_samplerStore[g_samplerCount++] = s; else ++g_samplerSkipped;
-        }
-        QueryPerformanceCounter(&now);
-        if (now.QuadPart - lastScan.QuadPart > 5 * hz.QuadPart) { samplerScanModules(); lastScan = now; }
-        if (now.QuadPart - lastDump.QuadPart > 20 * hz.QuadPart) { samplerDump(); lastDump = now; }
-    }
-}
-void samplerStart(unsigned long threadId)
-{
-    static bool started = false;
-    static const bool on = std::getenv("BF2_DX_SAMPLER") != nullptr;
-    if (started || !on) return;
-    started = true;
-    const HANDLE target = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, threadId);
-    if (!target) return;
-    g_samplerStore.resize(300000);   // 5 minutes at 1000 per second
-    samplerScanModules();
-    CreateThread(nullptr, 0, samplerMain, target, 0, nullptr);
-}
-}
-
+void drawSamplerStart(unsigned long threadId);   // [TEMP] DrawSampler.cpp, BF2_DX_SAMPLER
 void stageTimeEnter(const void* key, const char* name)
 {
     if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
@@ -1472,9 +1316,9 @@ void stageTimeLeave()
 }
 void stageFrameEnter()
 {
-    if (!stageOn()) { samplerStart(GetCurrentThreadId()); return; }   // the sampler works without the stage timers
+    if (!stageOn()) { drawSamplerStart(GetCurrentThreadId()); return; }   // the sampler works without the stage timers
     g_stageThread = GetCurrentThreadId();   // the thread that runs drawStage
-    samplerStart(g_stageThread);   // [TEMP] BF2_DX_SAMPLER
+    drawSamplerStart(g_stageThread);   // [TEMP] BF2_DX_SAMPLER
     g_stageFrameStart = stageNow();
     if (g_stageLastFrameStart) g_stageIntervalTicks += g_stageFrameStart - g_stageLastFrameStart;
     g_stageLastFrameStart = g_stageFrameStart;
@@ -1779,7 +1623,7 @@ struct RenderQueue
     // PE 0x1003B330.
     explicit RenderQueue(const std::string& title)
         : vptr(kRenderQueueVtable), drawMode(0), sortMode(1), profiler(title)
-        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; g_queueRanksValid = false; }
+        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; oneShader[0] = oneShader[1] = 0; mixedShaders[0] = mixedShaders[1] = false; arranged = false; g_queueRanksValid = false; }
 
     // PE 0x1003B2E0; member destruction releases name, entries, then profiler.
     ~RenderQueue()
@@ -1811,8 +1655,31 @@ struct RenderQueue
             listed[side] = true;
             g_filledQueues[side].push_back(this);
         }
+        if (entriesSide[side].empty())
+        {
+            oneShader[side] = entry->shader;
+            mixedShaders[side] = false;
+        }
+        else if (entry->shader != oneShader[side])
+            mixedShaders[side] = true;
         entriesSide[side].push_back(entry);
     }
+    /// Calls `with` for every shader that this side's entries use; a shader may come more than once. A queue normally holds the entries of one shader, and then no entry is read.
+    template <class Fn> void eachShader(Fn with)
+    {
+        const std::vector<RenderQueueEntry*>& entries = entriesNow();
+        if (!mixedShaders[t_ringSide & 1u])
+        {
+            if (!entries.empty())
+                with(oneShader[t_ringSide & 1u]);
+            return;
+        }
+        for (std::size_t i = 0; i < entries.size(); ++i)
+            with(entries[i]->shader);
+    }
+    const void* oneShader[2];        // the shader of the entries of each side, unless mixedShaders
+    bool mixedShaders[2];
+    bool arranged;                   // BF2_DX_CTXSPLIT: a part of another queue, its entries stand in drawing order already
     unsigned char enabled;           // +0x288
     unsigned char pad289[3];
     std::string  name;              // +0x28C
@@ -1820,6 +1687,8 @@ struct RenderQueue
     unsigned char pad2A9[3];
     unsigned int  sharedKey;         // +0x2AC
 
+    void arrange();                             // the sort of flushWithArg
+    void arrangeByMaterial();                   // BF2_DX_CTXSPLIT: arrange(), then the order in which the draw walk takes the entries
     void flushWithArg(unsigned char runDraws);  // +0x08
     void flush();                               // +0x0C
     void setSharedString(const std::string* value);   // +0x10
@@ -1958,6 +1827,22 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
     }
 
     profiler.begin();                                              // PE 0x10046EE0
+    if (!arranged)
+        arrange();
+
+    typedef void (__thiscall* WalkFn)(void*);
+    if (drawMode != 1u || rendererIsExpansionPack())              // renderer +0xAC
+        reinterpret_cast<WalkFn>(vptr[0x18 / 4])(this);
+    else
+        reinterpret_cast<WalkFn>(vptr[0x14 / 4])(this);
+
+    entriesNow().clear();                                               // sub_1003BF30(0, 0)
+    QueueProfiler::end();                                          // PE 0x10046EF0
+}
+
+// The sort of flushWithArg, by the mode of the queue.
+void RenderQueue::arrange()
+{
     // The shader queues are the opaque ones; the fixed table queues (RSMT...) keep the retail order.
     if (sortMode == 1u && !transparentPass && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::QueueGroup)
         && (drawMode != 1u || rendererIsExpansionPack()) && name.compare(0, 4, "RSMT") != 0)
@@ -1968,15 +1853,55 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
         std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryNearerFirst());
     else if (sortMode == 2u)
         std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryFartherFirst());
+}
 
-    typedef void (__thiscall* WalkFn)(void*);
-    if (drawMode != 1u || rendererIsExpansionPack())              // renderer +0xAC
-        reinterpret_cast<WalkFn>(vptr[0x18 / 4])(this);
-    else
-        reinterpret_cast<WalkFn>(vptr[0x14 / 4])(this);
-
-    entriesNow().clear();                                               // sub_1003BF30(0, 0)
-    QueueProfiler::end();                                          // PE 0x10046EF0
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT: drawWalkNear takes all entries of the first material, then those of the next one that is left. With the entries in that order a queue can be cut
+// anywhere, and its parts, walked one after the other, draw the same things in the same order. Draw thread only.
+void RenderQueue::arrangeByMaterial()
+{
+    arrange();
+    if (drawMode != 1u || rendererIsExpansionPack())
+        return;                                                         // drawWalkDefault goes through the entries as they stand
+    std::vector<RenderQueueEntry*>& entries = entriesNow();
+    // A table of materials with open addressing; a place counts only when it carries the number of this call, so nothing is cleared.
+    struct Place { const void* material; unsigned int group, call; };
+    static std::vector<Place> s_places;
+    static unsigned int s_call = 0;
+    static std::vector<unsigned int> s_groupOf, s_start;
+    static std::vector<RenderQueueEntry*> s_out;
+    std::size_t size = 256;
+    while (size < 2 * entries.size())
+        size *= 2;
+    if (s_places.size() < size || !++s_call)
+    {
+        s_places.assign((std::max)(size, s_places.size()), Place());
+        s_call = 1;
+    }
+    const std::size_t mask = s_places.size() - 1;
+    unsigned int next = 0;
+    s_groupOf.resize(entries.size());
+    s_start.assign(1, 0u);
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        const void* const material = entries[i]->material;
+        std::size_t at = (reinterpret_cast<std::uintptr_t>(material) >> 4) * 2654435761u >> 8 & mask;
+        while (s_places[at].call == s_call && s_places[at].material != material)
+            at = (at + 1) & mask;
+        if (s_places[at].call != s_call)
+        {
+            s_places[at] = { material, next++, s_call };
+            s_start.push_back(0u);
+        }
+        const unsigned int group = s_places[at].group;
+        s_groupOf[i] = group;
+        ++s_start[group + 1];
+    }
+    for (std::size_t g = 1; g < s_start.size(); ++g)
+        s_start[g] += s_start[g - 1];
+    s_out.resize(entries.size());
+    for (std::size_t i = 0; i < entries.size(); ++i)
+        s_out[s_start[s_groupOf[i]]++] = entries[i];
+    std::copy(s_out.begin(), s_out.end(), entries.begin());
 }
 
 // Draws entries while batching shader, technique, pass, and material changes.
@@ -1991,6 +1916,8 @@ void RenderQueue::drawWalkDefault()
     unsigned int  passCount  = 0;
     void*         lastMaterial = 0;
     unsigned int  lastKey    = 0;
+    const bool    runs       = drawRunMode(DrawRunMeshes) != 0;    // [CHOSEN, not recovered] BF2_DX_DRAWRUN (Ra/RaDrawRun.h)
+    bool          run        = false;
 
     for (unsigned int i = 0; ; ++i)
     {
@@ -2007,6 +1934,11 @@ void RenderQueue::drawWalkDefault()
         {
             if (shader)
             {
+                if (run)
+                {
+                    Ra::raDrawRunClose();
+                    run = false;
+                }
                 if (activePass != -1)
                 {
                     shader->endPass();
@@ -2054,6 +1986,9 @@ void RenderQueue::drawWalkDefault()
                 // openbf2.mt.unbuiltBones: its bones were left live by the extract; it is left out of this one frame.
                 if (draw && !renderPacketSkipUnbuilt(e))
                 {
+                    const DrawRunAnswer answer = run ? shader->runDraw(e, e) : DrawRunNormal;
+                    if (answer == DrawRunDone)
+                        continue;
                     shader->applyTemplateParameters(e);            // +0x14
                     shader->applyInstanceParameters(e);            // +0x10
                     if (transparentPass)
@@ -2066,12 +2001,28 @@ void RenderQueue::drawWalkDefault()
                         stateManagerSetRenderState(20, 6);         // D3DRS_DESTBLEND = invsrcalpha
                     }
                     shader->draw(e);                               // +0x18
+                    if (answer == DrawRunCheck)
+                    {
+                        if (!Ra::raDrawRunCompare())
+                            drawRunDetail("check: difference with shader ", shader->m_name.c_str());
+                    }
+                    else if (runs)
+                    {
+                        // The entries that follow with this shader and technique.
+                        unsigned int next = i + 1;
+                        const unsigned int end = static_cast<unsigned int>(entriesNow().size());
+                        while (next < end && next - i <= 64u && entriesNow()[next]->shader == shader && (sharedKey || entriesNow()[next]->techniqueKey == lastKey))
+                            ++next;
+                        run = passCount == 1 && shader->runOpen(e, e, next - i - 1);
+                    }
                 }
             }
             begunPass = 0;
         }
     }
 
+    if (run)
+        Ra::raDrawRunClose();
     if (shader)
     {
         if (activePass != -1)
@@ -2101,6 +2052,13 @@ void RenderQueue::drawWalkNear()
     shader->beginPass(0);
     const unsigned int count = static_cast<unsigned int>(entriesNow().size());
     const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
+    // [CHOSEN, not recovered] BF2_DX_DRAWRUN (Ra/RaDrawRun.h). While a run is open the effect keeps the template values of the entry that opened it: the entries whose template values the effect
+    // and the run have are noted here, and the set of a new material is applied by the first entry that needs it.
+    const bool runs = drawRunMode(DrawRunMeshes) != 0;
+    bool run = false;
+    unsigned int left = count;
+    RenderQueueEntry* effectTemplates = 0;
+    RenderQueueEntry* runTemplates = 0;
 
     for (unsigned int i = 0; i < count; )
     {
@@ -2108,7 +2066,12 @@ void RenderQueue::drawWalkNear()
         void* const material = items[i]->material;
         const bool applied = materialApplyStreams(material, shader);   // material +0x04
         items = &entriesNow()[0];
-        shader->applyTemplateParameters(items[i]);                 // +0x14
+        RenderQueueEntry* const templates = items[i];
+        if (!run)
+        {
+            shader->applyTemplateParameters(templates);            // +0x14
+            effectTemplates = templates;
+        }
 
         for (unsigned int j = i; j < count; ++j)
         {
@@ -2129,6 +2092,7 @@ void RenderQueue::drawWalkNear()
             if (e && e->material == material)
             {
                 items[j] = 0;
+                --left;
                 if (!applied)
                 {
 #if defined(BF2_GFX_DX11)
@@ -2150,8 +2114,29 @@ void RenderQueue::drawWalkNear()
                 }
                 else if (!renderPacketSkipUnbuilt(e))         // openbf2.mt.unbuiltBones
                 {
-                    shader->applyInstanceParameters(e);            // +0x10
-                    shader->draw(e);                               // +0x18
+                    const DrawRunAnswer answer = run ? shader->runDraw(runTemplates == templates ? 0 : templates, e) : DrawRunNormal;
+                    if (answer != DrawRunNormal)
+                        runTemplates = templates;
+                    if (answer != DrawRunDone)
+                    {
+                        if (effectTemplates != templates)
+                        {
+                            shader->applyTemplateParameters(templates);
+                            effectTemplates = templates;
+                        }
+                        shader->applyInstanceParameters(e);        // +0x10
+                        shader->draw(e);                           // +0x18
+                        if (answer == DrawRunCheck)
+                        {
+                            if (!Ra::raDrawRunCompare())
+                                drawRunDetail("check: difference with shader ", shader->m_name.c_str());
+                        }
+                        else if (runs)
+                        {
+                            run = shader->runOpen(templates, e, left);
+                            runTemplates = templates;
+                        }
+                    }
                 }
                 items = &entriesNow()[0];
             }
@@ -2165,6 +2150,8 @@ void RenderQueue::drawWalkNear()
         }
     }
 done:
+    if (run)
+        Ra::raDrawRunClose();
     shader->endPass();
     shader->end();                                                 // +0x0C
 }
@@ -2498,11 +2485,10 @@ RaConstantsImage::RaConstantsImage(const void* source) : m_previous(t_raConstant
     t_raConstantsImage = image.data();
 }
 
-std::vector<double> RaConstantsImage::snapshot()
+void RaConstantsImage::snapshot(std::vector<double>& out)
 {
-    std::vector<double> copy((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
-    std::memcpy(copy.data(), g_raShaderConstants, sizeof(RaShaderConstants));
-    return copy;
+    out.resize((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
+    std::memcpy(out.data(), g_raShaderConstants, sizeof(RaShaderConstants));
 }
 
 void RaConstantsImage::recordValue(DrawList& list, unsigned int retailByteOffset)
@@ -2861,6 +2847,7 @@ void destroyRenderEntryPool()
 {
     ::dice::hfe::mt::RenderThread::instance().shutdown();   // the render thread ends with the pool
     ::dice::hfe::mt::RenderThread::extract().shutdown();
+    ::dice::hfe::mt::RenderThread::hud().shutdown();
     textureSlotsDropSpares();
     for (unsigned int side = 0; side < 2; ++side)
     {
@@ -3051,12 +3038,140 @@ void createRenderQueues()
 // [CHOSEN, not recovered] openbf2.mt.worldBeside, see RendDX9Base.h.
 void renderQueuesCollectLate(std::vector<LateQueueEntry>* into) { t_lateEntries = into; }
 
+// BF2_DX_CTXQUEUES: the context slots of the ranges of the world queues.
+static const unsigned kRangeSlots[] = { 13, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27 };
+static const std::size_t kUsualRanges = 6;  // more only for BF2_DX_CTXSPLIT with a small BF2_DX_CTXSTEALMIN
+static const unsigned kMaxRanges = sizeof(kRangeSlots) / sizeof(kRangeSlots[0]);
+static const unsigned kLateSlot = 20;       // renderQueuesFlushLate
+static void waitForRanges() { for (unsigned slot : kRangeSlots) playListWait(slot); }
+
 void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries)
 {
+    waitForRanges();        // the ranges of the first flush are played and their queues empty
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
         renderStatsCountDraw();
         static_cast<RenderQueue*>(entries[i].queue)->append(entries[i].entry);
+    }
+}
+
+// BF2_DX_CTXQUEUES=2..12 (0 = off): how many ranges the opaque world queues are cut into.
+static unsigned rangesWanted()
+{
+    static const unsigned wanted = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > kMaxRanges ? kMaxRanges : n; }();
+    return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3 ? wanted : 0u;
+}
+// BF2_DX_CTXQUEUESALL=1 (off by default): the last range and the late entries go to a context too, the draw thread records none of the opaque meshes.
+static bool rangesAll()
+{
+    static const bool all = [] { const char* e = std::getenv("BF2_DX_CTXQUEUESALL"); return e && e[0] == '1'; }();
+    return all;
+}
+
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT=1 (off by default; needs BF2_DX_CTXQUEUESALL=1 and BF2_DX_CTXEFFECT=1): one queue may be cut into parts for several contexts, and two contexts may
+// draw with one shader (RaShader::begin). The number of ranges and their borders follow the entries alone. Seen 2026-12-24 on Karkand: one shader had 205 of the 255 entries, so one context
+// recorded for 1 ms while the others were done after 0.2 ms, and the draw thread waited for it.
+static bool rangesSplit()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXSPLIT"); const char* fx = std::getenv("BF2_DX_CTXEFFECT"); return e && e[0] == '1' && fx && fx[0] == '1'; }();
+    return on && rangesAll();
+}
+
+// The parts of queues that the contexts of one range slot draw. Kept for the next frame; the draw thread fills them after the slot has finished.
+struct QueueParts
+{
+    std::vector<RenderQueue*> queues;
+    std::size_t used;
+    QueueParts() : used(0) {}
+    RenderQueue* take(RenderQueue& from, std::size_t first, std::size_t last)
+    {
+        if (used == queues.size())
+        {
+            queues.push_back(new RenderQueue("world part"));
+            queues.back()->arranged = true;
+        }
+        RenderQueue* const part = queues[used++];
+        part->drawMode = from.drawMode;
+        part->sortMode = from.sortMode;
+        part->transparentPass = from.transparentPass;
+        part->sharedKey = from.sharedKey;
+        const std::vector<RenderQueueEntry*>& entries = from.entriesNow();
+        part->entriesNow().assign(entries.begin() + static_cast<std::ptrdiff_t>(first), entries.begin() + static_cast<std::ptrdiff_t>(last));
+        return part;
+    }
+};
+
+// [CHOSEN, not recovered] The late entries of the frame (openbf2.mt.worldBeside: the plants) after the world queues. Without ranges on contexts: added to their queues, which are flushed again.
+// With them the queues are still being walked by the workers, so the entries go into a second queue of the same kind (one per queue, kept) and are flushed from there, in the same order; nobody
+// waits. A shader that a worker uses at that moment is held by its use lock (RaShader::begin).
+void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries)
+{
+    if (rangesWanted() < 2 || drawListRecording())
+    {
+        renderQueuesAddLate(entries);
+        renderQueuesFlushWorldPass();
+        return;
+    }
+    static std::unordered_map<const void*, RenderQueue*> s_second;
+    static std::vector<std::pair<unsigned int, RenderQueue*> > s_order;
+    static std::vector<LateQueueEntry> s_other;             // of a queue that the world pass does not number: through the queue itself
+    s_order.clear();
+    s_other.clear();
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    RenderQueue* const defaultQueue = table->defaultShader ? static_cast<RenderQueue*>(table->defaultShader->queue()) : 0;
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        RenderQueue* const queue = static_cast<RenderQueue*>(entries[i].queue);
+        // BF2_DX_CTXSPLIT: no range holds the default queue itself, and a queue without a rank is in none; their entries go straight to them and nobody waits.
+        if (rangesSplit() && (!queue->worldRank || !queue->enabled || queue == defaultQueue))
+        {
+            renderStatsCountDraw();
+            queue->append(entries[i].entry);
+            continue;
+        }
+        if (!queue->worldRank || !queue->enabled || queue == defaultQueue)
+        {
+            s_other.push_back(entries[i]);
+            continue;
+        }
+        RenderQueue*& second = s_second[queue];
+        if (!second) second = new RenderQueue(queue->name);
+        std::vector<RenderQueueEntry*>& list = second->entriesNow();
+        if (list.empty())
+        {
+            second->drawMode = queue->drawMode;
+            second->sortMode = queue->sortMode;
+            second->transparentPass = queue->transparentPass;
+            second->sharedKey = queue->sharedKey;
+            s_order.push_back(std::make_pair(queue->worldRank, second));
+        }
+        renderStatsCountDraw();
+        list.push_back(entries[i].entry);
+    }
+    std::sort(s_order.begin(), s_order.end());
+    struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
+    if (rangesAll() && !s_order.empty())
+    {
+        static DrawList s_list;
+        playListWait(kLateSlot);
+        s_list.clear();
+        for (std::size_t i = 0; i < s_order.size(); ++i)
+        {
+            const QueueFlushCall call = { s_order[i].second, t_ringSide };
+            drawListAdd(s_list, call);
+        }
+        playList(s_list, kLateSlot, true, 3);
+        if (rangesSplit() && defaultQueue && !defaultQueue->entriesNow().empty()) defaultQueue->flushWithArg(1);
+    }
+    else
+    {
+        for (std::size_t i = 0; i < s_order.size(); ++i) s_order[i].second->flushWithArg(1);
+        if (defaultQueue && !defaultQueue->entriesNow().empty()) defaultQueue->flushWithArg(1);     // entries with starving streams moved there (drawWalkNear)
+    }
+    if (!s_other.empty())
+    {
+        renderQueuesAddLate(s_other);
+        renderQueuesFlushWorldPass();
     }
 }
 
@@ -3093,10 +3208,21 @@ bool renderQueueHasEntries(unsigned int slotByteOffset)
     return queue->enabled && !queue->entriesNow().empty();
 }
 
+/// [CHOSEN, not recovered] The number of entries that a flush of this queue would draw now.
+unsigned int renderQueueEntryCount(unsigned int slotByteOffset)
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    RenderQueue* const queue = table ? table->queue((slotByteOffset - 4u) / 4u) : 0;
+    return queue && queue->enabled ? static_cast<unsigned int>(queue->entriesNow().size()) : 0u;
+}
+
 // The two collections flush enabled, nonempty queues, then the default shader's queue.
 // PE 0x1003AD80 (also 0x1003AD30). Listing read; the collection-walk helper 0x1003AD30 (enabled, non-empty queue, flush) is inlined here.
 void RenderQueueTable::flushWorldPass()
 {
+    // The default shader's queue is flushed last. It is also one of the world queues: when it holds nothing now, no context touches it and the end of the pass need not wait for the contexts.
+    RenderQueue* const defaultQueue = defaultShader ? static_cast<RenderQueue*>(defaultShader->queue()) : 0;   // +4
+    const bool defaultUsed = defaultQueue && !defaultQueue->entriesNow().empty();
     std::vector<void*>* const collections[2] = { &worldQueues, &pointLightQueues };
     // [CHOSEN, not recovered] openbf2.mt.queueList: there are thousands of shader queues and a frame fills about a hundred. Take those
     // from the list and flush them in the order of the two collections.
@@ -3128,42 +3254,123 @@ void RenderQueueTable::flushWorldPass()
             if (filled[i]->worldRank && filled[i]->enabled && !filled[i]->entriesNow().empty())
                 order.push_back(std::make_pair(filled[i]->worldRank, filled[i]));
         std::sort(order.begin(), order.end());
-        // [CHOSEN, not recovered] Q2 (openbf2.mt.drawContexts 3, BF2_DX_CTXQUEUES=2|3): the opaque world queues are cut at queue borders (one queue = one shader/effect) into ranges
-        // with about the same number of entries. All but the last range are recorded on contexts (slots 13, 14), the last one by this thread; the layer keeps the order.
-        // Not when the world pass runs beside the lists or is recorded into a list: those flush the queues again after late adds.
-        static const unsigned wantedRanges = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > 3u ? 3u : n; }();
-        const bool rangesAllowed = wantedRanges >= 2 && order.size() >= 2 * wantedRanges && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3
-            && !drawListRecording() && !rendererWorldBeside();
+        // [CHOSEN, not recovered] Q2 (openbf2.mt.drawContexts 3, BF2_DX_CTXQUEUES=2..6): the opaque world queues are cut at queue borders (one queue = one shader/effect) into ranges
+        // with about the same number of entries. All but the last range are recorded on contexts (kRangeSlots), the last one by this thread; the layer keeps the order.
+        // Not when the pass is recorded into a list. When the world pass runs beside the lists (openbf2.mt.worldBeside) the plants come later: renderQueuesAddLate waits for both slots before it
+        // appends to queues that a context may still walk.
+        const unsigned wantedRanges = rangesWanted();
+        const bool allRanges = rangesAll();
+        std::size_t waiting = 0;
+        if (rangesSplit())
+            for (std::size_t i = 0; i < order.size(); ++i) waiting += order[i].second->entriesNow().size();
+        const bool rangesAllowed = wantedRanges >= 2 && !drawListRecording() && (rangesSplit() ? waiting >= 32 : order.size() >= 2 * wantedRanges);
         if (rangesAllowed)
         {
-            static DrawList s_rangeLists[2];
+            static DrawList s_rangeLists[kMaxRanges];
             struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
             std::size_t total = 0, at = 0, done = 0;
             for (std::size_t i = 0; i < order.size(); ++i) total += order[i].second->entriesNow().size();
             // Two queues that draw entries of one RaShader must not be on two threads: begin() writes the shader's active technique and its profiler.
             // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
             std::vector<std::size_t> reach(order.size());
+            const bool split = rangesSplit();
+            if (!split)
             {
-                std::unordered_map<const void*, std::size_t> lastQueueOf;
+                typedef std::pair<const void*, std::size_t> ShaderAt;       // a shader and a queue position that uses it
+                static std::vector<ShaderAt> s_uses;
+                s_uses.clear();
                 for (std::size_t i = 0; i < order.size(); ++i)
                 {
-                    const std::vector<RenderQueueEntry*>& entries = order[i].second->entriesNow();
-                    for (std::size_t k = 0; k < entries.size(); ++k) lastQueueOf[entries[k]->shader] = i;
+                    reach[i] = i;
+                    order[i].second->eachShader([i](const void* shader)
+                    {
+                        if (s_uses.empty() || s_uses.back() != ShaderAt(shader, i))
+                            s_uses.push_back(ShaderAt(shader, i));
+                    });
                 }
-                std::size_t running = 0;
-                for (std::size_t i = 0; i < order.size(); ++i)
+                std::sort(s_uses.begin(), s_uses.end());
+                std::size_t last = 0;
+                for (std::size_t k = s_uses.size(); k-- > 0; )              // the uses of one shader are neighbours, its last queue comes last
                 {
-                    const std::vector<RenderQueueEntry*>& entries = order[i].second->entriesNow();
-                    running = (std::max)(running, i);
-                    for (std::size_t k = 0; k < entries.size(); ++k) running = (std::max)(running, lastQueueOf[entries[k]->shader]);
-                    reach[i] = running;
+                    if (k + 1 == s_uses.size() || s_uses[k + 1].first != s_uses[k].first)
+                        last = s_uses[k].second;
+                    reach[s_uses[k].second] = (std::max)(reach[s_uses[k].second], last);
                 }
+                for (std::size_t i = 1; i < order.size(); ++i)
+                    reach[i] = (std::max)(reach[i], reach[i - 1]);
             }
             // [CHOSEN, not recovered] BF2_DX_CTXSTEAL=1 (off by default): the queues are cut into more, smaller ranges (at the same allowed borders, at least BF2_DX_CTXSTEALMIN entries each, default 48,
             // at most 8). In frame order each range goes to a context slot (13, 14) that has finished its last range; when both are busy the draw thread flushes that range itself and takes the next
             // free slot afterwards. The place of every range in the order of the frame stays the one it has here; only who records it changes. The last range is always the draw thread's.
             static const bool steal = [] { const char* e = std::getenv("BF2_DX_CTXSTEAL"); return e && e[0] == '1'; }();
-            if (steal)
+            // With BF2_DX_CTXQUEUESALL no range is for this thread, so there is nothing to take turns with: a frame with many entries gets more ranges instead, up to one per slot
+            // (BF2_DX_CTXSTEALMIN entries each, default 48). Seen 2026-12-24: with both switches the draw thread recorded a large part of the world on Karkand.
+            if (split)
+            {
+                static const std::size_t least = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
+                static const std::size_t smallest = 16;         // a cut never leaves a part of a queue below this: a part costs one begin of the shader more
+                static QueueParts s_parts[kMaxRanges];
+                const std::size_t ranges = (std::min)(static_cast<std::size_t>(kMaxRanges), (std::max)(static_cast<std::size_t>(wantedRanges), total / least));
+                static const bool sizes = std::getenv("BF2_DX_CTXLOG") != 0;       // [TEMP] BF2_DX_CTXLOG
+                static unsigned int s_frames = 0;
+                const bool say = sizes && ++s_frames % 600 == 0;
+                if (say) std::fprintf(stderr, "[ctx] world pass: %u queues, %u entries, ranges:", static_cast<unsigned>(order.size()), static_cast<unsigned>(total));
+                std::size_t from = 0;                           // the first entry of order[at] that has no range yet
+                bool arrangedNow = false;                       // order[at] was put in drawing order
+                for (std::size_t range = 0; at < order.size() && range < ranges; ++range)
+                {
+                    const unsigned slot = kRangeSlots[range];
+                    playListWait(slot);                         // the list of this slot from an earlier flush
+                    DrawList& list = s_rangeLists[range];
+                    QueueParts& parts = s_parts[range];
+                    list.clear();
+                    parts.used = 0;
+                    const std::size_t goal = range + 1 == ranges ? total : total * (range + 1) / ranges, before = done;
+                    if (done >= goal) continue;                 // a queue that stays whole has filled this range too
+                    while (at < order.size() && done < goal)
+                    {
+                        RenderQueue* const queue = order[at].second;
+                        const std::size_t count = queue->entriesNow().size(), left = count - from;
+                        std::size_t take = left;
+                        // drawWalkNear draws a whole queue with the shader of its first entry: a queue with more shaders stays in one part.
+                        if (done + left > goal && left >= 2 * smallest && !queue->mixedShaders[t_ringSide & 1u])
+                        {
+                            take = (std::max)(goal - done, smallest);
+                            if (left - take < smallest) take = left;
+                        }
+                        // The default queue is always handed over as a part: only this thread uses the queue itself, now and after the ranges.
+                        if (from == 0 && take == left && queue != defaultQueue)
+                        {
+                            const QueueFlushCall call = { queue, t_ringSide };
+                            drawListAdd(list, call);
+                        }
+                        else
+                        {
+                            if (!arrangedNow)
+                            {
+                                queue->arrangeByMaterial();
+                                arrangedNow = true;
+                            }
+                            const QueueFlushCall call = { parts.take(*queue, from, from + take), t_ringSide };
+                            drawListAdd(list, call);
+                        }
+                        done += take;
+                        from += take;
+                        if (from == count)
+                        {
+                            if (arrangedNow)
+                                queue->entriesNow().clear();    // all of it is in parts
+                            ++at;
+                            from = 0;
+                            arrangedNow = false;
+                        }
+                    }
+                    if (say) std::fprintf(stderr, " %u", static_cast<unsigned>(done - before));
+                    playList(list, slot, true, 3);
+                }
+                if (say) std::fprintf(stderr, " (split), on this thread %u queues\n", static_cast<unsigned>(order.size() - at));
+            }
+            else if (steal && !allRanges)
             {
                 static const std::size_t minEntries = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
                 const std::size_t pieces = (std::min)(static_cast<std::size_t>(8), (std::max)(static_cast<std::size_t>(wantedRanges), total / minEntries));
@@ -3204,9 +3411,20 @@ void RenderQueueTable::flushWorldPass()
                 at = order.size();
             }
             else
-            for (unsigned int range = 0; range + 1 < wantedRanges; ++range)
             {
-                const std::size_t goal = total * (range + 1) / wantedRanges;
+            unsigned int ranges = wantedRanges;
+            if (allRanges)
+            {
+                static const std::size_t least = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
+                ranges = static_cast<unsigned int>((std::min)((std::max)(kUsualRanges, static_cast<std::size_t>(wantedRanges)), (std::max)(static_cast<std::size_t>(wantedRanges), total / least)));
+            }
+            static const bool sizes = std::getenv("BF2_DX_CTXLOG") != 0;       // [TEMP] BF2_DX_CTXLOG
+            static unsigned int s_frames = 0;
+            const bool say = sizes && ++s_frames % 600 == 0;
+            if (say) std::fprintf(stderr, "[ctx] world pass: %u queues, %u entries, ranges:", static_cast<unsigned>(order.size()), static_cast<unsigned>(total));
+            for (unsigned int range = 0; at < order.size() && range + (allRanges ? 0u : 1u) < ranges; ++range)
+            {
+                const std::size_t goal = total * (range + 1) / ranges, before = done;
                 std::size_t end = at;
                 while (end < order.size() && (done < goal || end == at))
                 {
@@ -3218,8 +3436,8 @@ void RenderQueueTable::flushWorldPass()
                     done += order[end].second->entriesNow().size();
                     ++end;
                 }
-                if (end >= order.size()) break;                         // nothing left for the next range: the draw thread plays the rest
-                playListWait(13 + range);                  // the list of this slot from an earlier flush is still being recorded
+                if (end >= order.size() && !allRanges) break;           // nothing left for the next range: the draw thread plays the rest
+                playListWait(kRangeSlots[range]);                  // the list of this slot from an earlier flush is still being recorded
                 DrawList& list = s_rangeLists[range];
                 list.clear();
                 for (; at < end; ++at)
@@ -3227,7 +3445,10 @@ void RenderQueueTable::flushWorldPass()
                     const QueueFlushCall call = { order[at].second, t_ringSide };
                     drawListAdd(list, call);
                 }
-                playList(list, 13 + range, true, 3);
+                if (say) std::fprintf(stderr, " %u", static_cast<unsigned>(done - before));
+                playList(list, kRangeSlots[range], true, 3);
+            }
+            if (say) std::fprintf(stderr, ", on this thread %u queues\n", static_cast<unsigned>(order.size() - at));
             }
             for (; at < order.size(); ++at)
                 order[at].second->flushWithArg(1);
@@ -3258,11 +3479,12 @@ void RenderQueueTable::flushWorldPass()
 
     if (defaultShader)
     {
-        RenderQueue* const ownerQueue = static_cast<RenderQueue*>(defaultShader->queue());   // +4
-
-        playListWait(13);   // drawing contexts: the default queue is also in the world ranges; a range worker may still walk it
-        playListWait(14);
-        ownerQueue->flushWithArg(1);
+        if (defaultUsed && !rangesSplit())
+        {
+            waitForRanges();    // drawing contexts: a range worker may still walk it
+        }
+        // An entry with starving streams moves to this queue while the pass runs (drawWalkNear); only this thread adds them.
+        defaultQueue->flushWithArg(1);
     }
 }
 
@@ -3915,6 +4137,7 @@ void renderRingSetSide(unsigned int side, int arena)
     t_ringArena = arena;
 }
 unsigned int renderRingSide() { return t_ringSide & 1u; }
+bool renderOnDrawWorker() { return t_drawWorker; }
 int renderRingNewestArena() { return static_cast<int>(g_packetFrame & 1u); }
 // Frame end of the drawn side: the pool cursor goes back to zero (the retail frame end wrote the first word of the one pool).
 void renderRingResetPool()

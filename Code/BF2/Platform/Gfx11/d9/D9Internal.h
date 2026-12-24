@@ -123,7 +123,16 @@ void setContextLock(DeviceLock* lock);
 // M12c effect check-out: a thread bound to a recording context takes an effect's use lock at its first parameter access or Begin and keeps it until End (or the
 // end of the context's frame), so two contexts never write one effect's values at the same time. Waits at most 50 ms (then goes on and logs), so two
 // contexts that each hold an effect the other wants cannot deadlock. Not a context thread: no-op.
-bool contextBound();
+// Asked several times per draw by the effect facade, so it is read from the thread's own memory without a call. `bound`: the thread records into a context. `number`: the number of that
+// recording's open, 0 when no context is bound or its recording has ended. Written by Device::bindContext and at the end of a recording.
+#if defined(_MSC_VER)
+#define BF2_TLS_POD __declspec(thread)   // plain data: no check for a dynamic initializer at every use
+#else
+#define BF2_TLS_POD __thread
+#endif
+struct ThreadOpen { uint64_t number; bool bound; };
+extern BF2_TLS_POD ThreadOpen t_threadOpen;
+inline bool contextBound() { return t_threadOpen.bound; }
 bool contextsRecording();   // Q1 check: some drawing context is open (the owner thread asks it before it uses an effect)
 // [CHOSEN, not recovered] Q1: the constant block an effect packs for a device shader, per recording context. A thread bound to a context gets its own block (cleared when the context opens), so two contexts that
 // use one effect never write the same bytes; the owner thread (null) keeps the block inside the shader object. The stamp belongs to the bytes, so it is kept here.
@@ -133,11 +142,24 @@ ContextConstants* contextConstants(const void* shaderObject);
 class Device;
 Device* frameMemContext();
 // Q1 step 3: one object per (recording context, key) for the effect facade (its own state instance of an effect). Null: the thread is not a context. Dropped when the context opens again.
-struct ContextLocal { std::shared_ptr<void> object; };
+// `close` runs on the context's thread when its recording ends, while the object is still there: the facade hands what the context wrote to contextReturn().
+struct ContextLocal { std::shared_ptr<void> object; void (*close)(void* object, uint64_t epoch) = nullptr; };
+// [CHOSEN, not recovered] What a finished recording gives back to the shared state. apply() runs on the owner thread at its next join, newest open first: a value that a later recording or the owner
+// itself wrote stays. BF2_DX_CTXRETURN=0 turns it off (then a value that a context writes in one frame only is gone in the next frame, see EffectBase::closeContextLive).
+struct ContextReturn {
+    uint64_t epoch = 0;
+    virtual ~ContextReturn() = default;
+    virtual void apply() = 0;     // owner thread
+    virtual void recycle() = 0;   // owner thread, after apply; the object belongs to its maker again
+};
+bool contextReturnsOn();
+void contextReturn(ContextReturn* finished);   // any context thread
+void applyContextReturns();                    // owner thread
 // Q1 step 3 exact order: every contextOpen takes the next epoch number on the owner thread. A context knows the epoch of its open; the owner knows the latest one.
 // The owner saves an effect's values before its first write in an epoch while a context is open (EffectBase::ownerWillWrite), a context copies the snapshot of its epoch.
 uint64_t contextEpoch();          // the thread is bound to a context: the epoch of its open, else 0
 uint64_t currentContextEpoch();   // the latest epoch (owner thread)
+void openContextEpochs(uint64_t& oldest, uint64_t& newest);   // of the contexts whose thread still records; both 0 when none does
 ContextLocal* contextLocal(const void* key);
 void contextCheckout(std::timed_mutex& use);
 void contextCheckin(std::timed_mutex& use);
@@ -159,21 +181,28 @@ private:
 #define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
-struct PerfStats {
-    static constexpr unsigned PerfFrames = 600;
-    unsigned frames = 0;
+struct PerfCounters {   // only unsigned long long: perfGather() adds them up as a row
     unsigned long long effectPack = 0, effectPacks = 0, effectPackBytes = 0, effectPackSkips = 0; unsigned long long effectPlanPacks = 0, effectPlanApplies = 0, effectOldApplies = 0, effectPlanFast = 0, effectPlanDynamic = 0; /* M13 plan: constants written straight from the parameters */ // packConstantBuffer inside the effect apply (item 8 profile)
     unsigned long long effectDirect = 0, effectDirects = 0, effectMap = 0, effectMaps = 0;   // [TEMP] split of the constant work: direct block fill vs mapConstants+apply (BF2_DX_PERF=1)
     unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
     // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;
     unsigned long long effectFailed = 0;
-    std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
     unsigned long long listDraws = 0, listEffectBegins = 0;
+    unsigned long long runDraws = 0;   // BF2_DX_DRAWRUN: draws recorded as changes (also counted in draws)
     unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
-    unsigned long long lastWall = 0;
 };
-PerfStats& perfStats();
+struct PerfStats : PerfCounters {
+    static constexpr unsigned PerfFrames = 600;
+    unsigned frames = 0;
+    unsigned long long lastWall = 0;
+    std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
+};
+// The counters of this thread. Each thread that draws has its own: up to ten count at the same time, and one shared block cost each of them a cache miss at every count.
+PerfCounters& perfStats();
+// The sum over all threads, for the thread that presents. perfGather() adds what was counted since its last call.
+PerfStats& perfTotals();
+void perfGather();
 // PerfStats::techniques is a std::map that every thread that draws (the draw thread and the context threads) may insert into: only through this, and read/cleared under perfTechniqueLock().
 void perfCountTechnique(const std::string& name);
 std::mutex& perfTechniqueLock();
@@ -206,6 +235,15 @@ public:
         const uint64_t before = rc_.fetch_sub(kHold, std::memory_order_acq_rel);   // release on the decrement, acquire before the delete
         check(before, "drop");
         if (before == kHold) delete this;
+    }
+    // Lets a hold go when something else keeps the object alive; false: it is the last one and stays with the caller (who lets another thread destroy the object).
+    bool dropUnlessLast()
+    {
+        for (uint64_t v = rc_.load(std::memory_order_relaxed); v != kHold;) {
+            check(v, "drop");
+            if (rc_.compare_exchange_weak(v, v - kHold, std::memory_order_acq_rel, std::memory_order_relaxed)) return true;
+        }
+        return false;
     }
 
 protected:
@@ -302,6 +340,9 @@ struct Level {
     bool dropped = false;        // BF2_DX_DROPCOPY: the memory was given back, the contents are in the texture only
 };
 
+// Unique per object for the life of the process (a pointer can be reused after a delete, a serial never is).
+inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; }
+
 // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the open generation of the contexts that last bound this resource (written by a context thread, read by the owner).
 // Copying a resource does not copy the stamp.
 struct CtxStamp {
@@ -309,6 +350,8 @@ struct CtxStamp {
     CtxStamp() = default;
     CtxStamp(const CtxStamp&) {}
     CtxStamp& operator=(const CtxStamp&) { return *this; }
+    // Every context binds the same few objects many times per frame: only the first store of a generation writes to the memory that the others read.
+    void mark(uint64_t generation) { if (v.load(std::memory_order_acquire) != generation) v.store(generation, std::memory_order_release); }
 };
 uint64_t contextOpenGeneration();   // the number of the current set of open contexts (changes when the first context of a frame opens)
 
@@ -429,6 +472,23 @@ public:
 };
 
 // Vertex and index buffers: a copy in system memory, uploaded at Unlock.
+// [CHOSEN, not recovered] BF2_DX_LOCKPLACE=1 (off by default, D3D12 with the submit thread): a dynamic buffer locked with DISCARD gets its memory straight out of buffers that the GPU reads
+// (cached memory, so reading it back is fine). The caller writes there and the draws name it: no copy at Unlock, none in the translation, none on the submit thread, and no command in the
+// lists. A lock therefore ends no run of draws, and a list no longer depends on the updates of the lists before it (BF2_DX12_CTXRECORD can record it ahead).
+// A ring hands out places from its current chunk one after the other. A full chunk goes to `idle` and is used again when the GPU has finished the frame in which it was given up.
+struct PlaceRing {
+    struct Chunk { bf2rhi::BufferRef buffer; uint8_t* cpu = nullptr; uint32_t size = 0; uint64_t frame = 0; };
+    Chunk now;
+    uint32_t base = 0;             // the place in use: base .. base + used
+    uint32_t used = 0;
+    std::vector<Chunk> idle;       // oldest first
+    ~PlaceRing();
+    // Moves on to a place of `size` bytes (256-byte aligned). `chunk`: the size of a new chunk. False: no memory within the limits, the old place stays.
+    bool take(Device& owner, bf2rhi::BufferKind kind, uint32_t size, uint32_t chunk);
+    uint8_t* at() const { return now.cpu + base; }
+};
+bool lockPlaceOn();
+
 struct BufferData {
     CtxStamp ctxStamp;
     Device* device = nullptr;
@@ -445,7 +505,32 @@ struct BufferData {
     struct Converted { uint32_t generation = 0; bf2rhi::BufferRef buffer; };
     uint32_t generation = 0;
     std::map<std::string, Converted> converted;
+    const uint64_t serial = nextSerial();            // names this buffer in Device::convertedCopy: an address can be used again
+    // BF2_DX_LOCKPLACE. canPlace never changes after creation. A buffer is in a place of its ring from a discard lock on; `buffer` and `memory` are used again when the ring has no room.
+    // The three particle lists share one buffer and may play on three contexts at the same moment. In the lists each context saw its own contents, so each recording has a view of its own: the
+    // place of its last lock, or the newest place of all when it has not locked the buffer itself. A view is touched by the thread of its device only.
+    struct View { bf2rhi::BufferRef buffer; uint8_t* cpu = nullptr; uint32_t base = 0, used = 0; uint64_t epoch = 0; bool placed = false; };
+    bool canPlace = false;
+    std::unique_ptr<View[]> views;                   // the owner device, one per context slot, other threads
+    View newest;                                     // placeLock
+    std::atomic_flag placeLock = ATOMIC_FLAG_INIT;
+    PlaceRing ring;                                  // sharedMutex, as lock() and unlock()
+    void allowPlaces();
+    View& view(Device& on);
+    void placeAt(View& v, uint32_t size, bool keep);
+    // What a draw of the device `on` binds now, and where the contents start in it.
+    const bf2rhi::BufferRef& bound(Device& on, uint32_t& base)
+    {
+        base = 0;
+        if (!canPlace) return buffer;
+        const View& v = view(on);
+        if (!v.placed) return buffer;
+        base = v.base;
+        return v.buffer;
+    }
+    const uint8_t* bytes(Device& on) { return canPlace && view(on).placed ? view(on).cpu : memory.data(); }
     HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
+    void lockUsed(UINT size);      // only the first `size` bytes of the one outstanding lock were written
     HRESULT unlock();
 };
 

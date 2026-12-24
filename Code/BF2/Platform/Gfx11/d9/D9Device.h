@@ -1,8 +1,11 @@
 // [CHOSEN, not recovered] DX11 renderer: IDirect3D9 and IDirect3DDevice9 of the D3D9 shaped layer.
 #pragma once
 #include "D9Internal.h"
+#include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
+#include "../rhi/RhiPipelineAhead.h"
 #include "../rhi/RhiPipelineCache.h"
+#include "../../../Core/Mt/SpinSignal.h"
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -34,9 +37,6 @@ inline HRESULT functionBytes(const bf2fx::Bytes& code, void* out, UINT* size)
     return D3D_OK;
 }
 
-// Unique per object for the life of the process (a pointer can be reused after a delete, a serial never is).
-inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; }
-
 // [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1 (deferred draws only, off by default): effect constant blocks are packed into per-job memory and the draw packets point at
 // them, instead of vector -> shader vector -> packet vector copies. See META/notes/graphics/dx12/frame-memory-design-2026-12-23.md for the lifetime rules.
 // Arena header: never freed (headers are pooled and reused), so a block can ask after its arena even when the arena object is gone. `generation` goes up at every reset and when the arena
@@ -54,30 +54,26 @@ struct FrameBlock {
     bool readable() const { return header && header->generation.load(std::memory_order_acquire) == generation; }
 };
 // Bump memory in pages that never move: a pointer stays valid until reset(). Written by the draw thread only; read by the thread that consumes the job.
+// [CHOSEN, not recovered] BF2_DX_CBDIRECT=1: with `gpu` set the pages are memory that shaders read in place (Device::createHostMemory), so a constant block is written once and never copied again.
+// The arena may then be reset only when the GPU is done with the job (LimboEntry::ticket).
 class FrameArena {
 public:
-    FrameArena() : header_(acquireArenaHeader()) {}
+    explicit FrameArena(bf2rhi::Device* gpu = nullptr) : gpu_(gpu), header_(acquireArenaHeader()) {}
     ~FrameArena() { releaseArenaHeader(header_); }
     FrameArena(const FrameArena&) = delete;
     FrameArena& operator=(const FrameArena&) = delete;
     const ArenaHeader* header() const { return header_; }
     uint64_t generation() const { return header_->generation.load(std::memory_order_acquire); }
-    uint8_t* alloc(size_t bytes)
+    uint8_t* alloc(size_t bytes) { return take(bytes, 64); }
+    // A block that a constant buffer slot may point at: the GPU wants multiples of 256.
+    uint8_t* allocBlock(size_t bytes) { return take(bytes, gpu_ ? 256 : 64); }
+    // True when `at` lies in this arena. `gpu`: its address for shaders, 0 when the page is ordinary memory.
+    bool locate(const uint8_t* at, uint64_t& gpu) const
     {
-        const size_t need = (bytes + 63) & ~size_t(63);
-        while (cursor_ < pages_.size()) {
-            Page& p = pages_[cursor_];
-            if (p.size - p.used >= need) { uint8_t* r = p.base + p.used; p.used += need; return r; }
-            ++cursor_;
-        }
-        Page p;
-        p.size = need > kPage ? need : kPage;
-        p.mem.reset(new uint8_t[p.size + 64]);
-        p.base = reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(p.mem.get()) + 63) & ~uintptr_t(63));
-        p.used = need;
-        pages_.push_back(std::move(p));
-        cursor_ = pages_.size() - 1;
-        return pages_.back().base;
+        for (const Page& p : pages_)
+            if (at >= p.base && at < p.base + p.size) { gpu = p.host ? p.host->gpu + static_cast<uint64_t>(at - p.base) : 0; return true; }
+        gpu = 0;
+        return false;
     }
     // All pointers handed out so far become invalid. BF2_DX_FRAMEMEM_POISON=1 fills the memory with 0xDD first, so a late reader shows itself.
     void reset(bool poison)
@@ -89,14 +85,62 @@ public:
     size_t capacity() const { size_t n = 0; for (const Page& p : pages_) n += p.size; return n; }
 private:
     static const size_t kPage = size_t(256) * 1024;
-    struct Page { std::unique_ptr<uint8_t[]> mem; uint8_t* base = nullptr; size_t size = 0, used = 0; };
+    struct Page { std::unique_ptr<uint8_t[]> mem; std::shared_ptr<bf2rhi::HostMemory> host; uint8_t* base = nullptr; size_t size = 0, used = 0; };
+    uint8_t* take(size_t bytes, size_t alignment)   // alignment: a power of two
+    {
+        const size_t need = (bytes + alignment - 1) & ~(alignment - 1);
+        while (cursor_ < pages_.size()) {
+            Page& p = pages_[cursor_];
+            const size_t from = (p.used + alignment - 1) & ~(alignment - 1);
+            if (from <= p.size && p.size - from >= need) { p.used = from + need; return p.base + from; }
+            ++cursor_;
+        }
+        Page p;
+        p.size = need > kPage ? need : kPage;
+        if (gpu_) p.host = gpu_->createHostMemory(static_cast<uint32_t>(p.size));
+        if (p.host) {
+            p.base = p.host->cpu;
+        } else {   // no such memory in this backend: the translation copies the blocks as before
+            p.mem.reset(new uint8_t[p.size + 64]);
+            p.base = reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(p.mem.get()) + 63) & ~uintptr_t(63));
+        }
+        p.used = need;
+        pages_.push_back(std::move(p));
+        cursor_ = pages_.size() - 1;
+        return pages_.back().base;
+    }
+    bf2rhi::Device* gpu_;
     std::vector<Page> pages_;
     size_t cursor_ = 0;
     ArenaHeader* header_;
 };
 
+// BF2_DX_INSTANCE: the instanced variant of one vertex shader, compiled on a helper thread. state: 0 building, 1 ready, 2 failed (error says why).
+struct InstanceBuild {
+    std::atomic<int> state{ 0 };
+    bf2gfx11::InstanceVariant variant;
+    std::string error;
+};
+// What translateDraw needs to draw a group of equal draws as one: the variant shader, the per-instance rows (instances * rows * 16 bytes) and the instance count.
+struct InstanceDraw {
+    bf2rhi::ShaderRef shader;
+    const uint8_t* rows = nullptr;
+    uint32_t bytes = 0, instances = 0;
+};
+
+// Moves when a vertex or pixel shader goes away: what threads remember about shaders by address (Device::linkShared) is not valid any more.
+inline std::atomic<uint32_t>& shadersGone() { static std::atomic<uint32_t> n{ 1 }; return n; }
+
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
+    ~VertexShader() override { shadersGone().fetch_add(1, std::memory_order_acq_rel); }
+    std::shared_ptr<const bf2gfx11::PixelSource> source;   // BF2_DX_INSTANCE: the effect source (null: not kept)
+    std::mutex instMutex;                     // the fields below
+    std::vector<uint32_t> instRows;           // the rows of $Globals that differed between draws of a group so far (only grows)
+    std::shared_ptr<InstanceBuild> instBuild;
+    bf2rhi::ShaderRef instShader;
+    uint32_t instRebuilds = 0;
+    bool instNever = false;
     const uint64_t serial = nextSerial();
     FrameBlock frameBlock;                    // BF2_DX_FRAMEMEM: the block the effect packed last (size 0: use `constants`)
     bf2fx::Bytes code;                        // DXBC
@@ -113,6 +157,7 @@ public:
 
 class PixelShader final : public Com<Stub_IDirect3DPixelShader9, IDirect3DPixelShader9> {
 public:
+    ~PixelShader() override { shadersGone().fetch_add(1, std::memory_order_acq_rel); }
     // The largest constant buffer of any link of this shader, 0 = not linked yet (written by the translating thread, read by the capturing thread).
     // captureDraw copies only that many device registers for a shader without an effect block. [CHOSEN, not recovered]
     std::atomic<uint32_t> linkedConstantMax{ 0 };
@@ -159,6 +204,7 @@ public:
     bf2rhi::QueryRef query;
     Device* device = nullptr;
     bool flushed = false;
+    uint64_t issuedFrame = 0;   // Device::frameCount at the last Issue
     unsigned polls = 0;   // BF2_DX_FASTQUERY: polls of the last Event wait
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     D3DQUERYTYPE STDMETHODCALLTYPE GetType() override { return type; }
@@ -170,6 +216,8 @@ public:
 // ------------------------------------------------------------------------------------------------ state
 
 enum : uint32_t { kStages = 20, kVertexStage0 = 16, kStreams = 8 };
+
+constexpr uint32_t kContextSlots = 28;   // openbf2.mt.drawContexts: recording contexts of one owner device (RendDX9/DrawListContexts.cpp has the same number of workers)
 
 struct State {
     DWORD render[256] = {};
@@ -220,6 +268,9 @@ private:
 void compiledMemory(size_t& count, size_t& bytes);   // BF2_DX_MEMLOG: the registry of compiled shaders (byte code only)
 void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
 bool findCompiled(const DWORD* function, bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource>& source);
+// BF2_DX_INSTANCE: the effect source of vertex shaders (kept apart from the list above, which D3DXGetShaderVersion reads: a source there would change its answer for a vertex shader).
+void registerCompiledVertex(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
+std::shared_ptr<const bf2gfx11::PixelSource> findCompiledVertex(const bf2fx::Bytes& code);
 
 class Direct3D final : public Com<Stub_IDirect3D9, IDirect3D9> {
 public:
@@ -254,6 +305,20 @@ class SwapChain;
 // only when they differ from the last one. A packet names its entries by index. The draw thread owns the lists until enqueue() hands them to the job.
 struct RenderSnap { DWORD v[256]; };
 struct SamplerSnap { DWORD v[kStages][14]; };
+// [CHOSEN, not recovered] BF2_DX_DRAWRUN (DrawRunApi.h): a draw recorded as a change to the draw before. The records stand in the job arena behind the packet they belong to (DrawPacket::run),
+// their references in the packet (runTextures, runBuffers); plain data, so nothing has to be destroyed.
+struct RunTexture { uint32_t stage, ref; };
+struct RunStream { uint32_t stream, ref, offset, stride; };
+struct RunDraw {
+    const uint8_t* block[2];                  // vertex, pixel: the whole new constant block, null = as before (the sizes are those of the packet)
+    const RunTexture* textures;
+    const RunStream* streams;
+    uint32_t textureCount, streamCount;
+    uint32_t indexBuffer;                     // runBuffers, kNoRef = as before
+    uint32_t indexWide;
+    uint32_t count, first;
+    int32_t base;
+};
 struct DrawPacket {
     VertexShader* vs = nullptr;
     PixelShader* ps = nullptr;
@@ -292,6 +357,12 @@ struct DrawPacket {
     bool indexSet = false, indexWide = false, indexed = false;
     uint32_t indexOffset = 0, count = 0, first = 0;
     int32_t base = 0;
+    // BF2_DX_DRAWRUN: the draws that follow this one as changes
+    const RunDraw* run = nullptr;
+    uint32_t runCount = 0;
+    std::vector<bf2rhi::TextureRef> runTextures;   // only when the packet is not byIndex: the run of a byIndex packet names entries of the job's lists too
+    std::vector<bf2rhi::BufferRef> runBuffers;
+    void clearRun() { run = nullptr; runCount = 0; runTextures.clear(); runBuffers.clear(); }
 };
 // [CHOSEN, not recovered] BF2_DX_SMALLPACKET step c: the one reader translateDraw works from. Every packet kind fills it; translateDraw has a single path. It holds references into the packet,
 // so it must not outlive it. Textures, streams and the index buffer are asked for by slot (they live in the job lists, or in the packet when it is not byIndex).
@@ -333,8 +404,13 @@ struct DeferredItem {
     uint32_t index = 0;                       // DrawPacket (Draw) or PassDesc (Pass)
 };
 
-class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9> {
+class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9>, public bf2drawrun::Recorder {
 public:
+    // BF2_DX_DRAWRUN, see DrawRunApi.h
+    bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) override;
+    unsigned char* runMemory(unsigned bytes) override { return arena_->allocBlock(bytes); }
+    bool runDraw(const bf2drawrun::Draw& draw) override;
+    bool runCompare() override;
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
     // [CHOSEN, not recovered] M12c recording context (alternative B): a second Device that shares the owner's GPU backend, resources and D3D9 objects but
     // owns its own state, targets, list, items, packets and elision state. It records one engine list on a worker thread (beginChildFrame ... play ...
@@ -347,7 +423,7 @@ public:
     bf2rhi::Device& gpu() { return *gpuRef_; }
     // BF2_DX_FRAMEMEM: true when effect constants of this device are packed into the job's arena (deferred draws, not a recording context, switch on).
     bool frameMemOn() const { return frameMem_; }
-    void stateReplaced() { ++renderVersion_; ++samplerVersion_; ++textureVersion_; ++viewVersion_; }   // the whole state was assigned or rewritten behind SetRenderState/SetSamplerState
+    void stateReplaced() { ++renderVersion_; ++samplerVersion_; ++textureVersion_; ++viewVersion_; ++registerVersion_; }   // the whole state was assigned or rewritten behind SetRenderState/SetSamplerState
     bool onDrawThread() const { return drawThreadId_.load(std::memory_order_relaxed) == GetCurrentThreadId(); }   // the thread that last presented this device
     void markPresentThread() { drawThreadId_.store(GetCurrentThreadId(), std::memory_order_relaxed); }
     bool hasFrameArena() const { return arena_ != nullptr; }
@@ -357,7 +433,7 @@ public:
     uint64_t frameCount() const { return (owner_ ? owner_->frameCount_ : frameCount_).load(std::memory_order_relaxed); }
     // The block the effect just packed at `block` (in this device's arena).
     FrameBlock frameMake(const uint8_t* block, uint32_t bytes) const { FrameBlock b; b.data = block; b.size = bytes; b.epoch = frameEpoch_; b.header = arena_->header(); b.generation = arena_->generation(); return b; }
-    uint8_t* frameAlloc(size_t bytes) { return arena_->alloc(bytes); }
+    uint8_t* frameAlloc(size_t bytes) { return arena_->allocBlock(bytes); }   // constant blocks
     // A block the effect may keep using at the next apply: written in this chunk or the one before.
     bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.readable(); }
     bool frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
@@ -372,6 +448,8 @@ public:
     static Device* boundContext() { return t_context_; }
     ContextConstants* constantSlot(const void* shader) { return &constantSlots_[shader]; }
     ContextLocal* localSlot(const void* key) { return &locals_[key]; }
+    void dropLocals();
+    void closeLocals();
     uint64_t epoch() const { return epoch_; }
     // The effect block a draw of this device reads for a shader: a context's own, else the one inside the shader object (null: none, the device registers are the source).
     const std::vector<uint8_t>* effectBlock(const void* shader, bool held, const std::vector<uint8_t>& own) const {
@@ -384,14 +462,16 @@ public:
     Device& active() { return (t_context_ && t_context_->owner_ == this) ? *t_context_ : *this; }
     static void bindContext(Device* context);   // this thread records into `context` (null: back to the main device)
     Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
-    void beginChildFrame(bool ordered = false);                     // owner thread: the context starts from a copy of the owner's state and targets
+    void placeContext(uint32_t slot);   // owner thread: the place of a context that was opened with placeLater is here (after what the owner has recorded so far)
+    void placeAllContexts();            // owner thread: the same for every such context that has no place yet (a join, Present or Reset came first)
+    void beginChildFrame(bool ordered = false, bool placeLater = false);                     // owner thread: the context starts from a copy of the owner's state and targets
     void endChildFrame();                       // worker thread: the recording becomes a job waiting for joinChildren
     void contextPiece();                        // worker thread (ordered contexts, BF2_DX_CTXCHUNK): the draws so far become a job in the reserved place; a new place follows it
     // Owner thread, never under a device lock: waits for every active context (slot order = the order of the engine's play sites) and queues their jobs
     // for translation and submission. flushOwnerFirst: what the owner has recorded so far goes first (a list that plays in the middle of the owner's
     // draws, such as sky or decals); false: the contexts come before the owner's draws of this chunk (shadows, which play first). The owner's next
     // draws open a new pass (the chunk hand-off of BF2_DX_CHUNK does the same). Returns the number of jobs queued.
-    uint32_t joinChildren(bool flushOwnerFirst, int keepSlot = -1);   // keepSlot: an ordered context of this slot is left recording (BF2_DX_CTXHUDLATE), see carriedSlot_
+    uint32_t joinChildren(bool flushOwnerFirst, uint32_t keepMask = 0, bool waitCarried = true);   // keepMask: ordered contexts of these slots are left recording (BF2_DX_CTXHUDLATE, BF2_DX_CTXFRAMELATE), see carriedMask_
     void retireCarried(uint32_t slot);   // owner thread: waits for the carried context of this slot and counts it as joined (before the slot opens again)
     // Owner thread: how many contexts have started and are not joined yet. While it is above 0 the owner hands nothing to the submit thread (no chunk
     // hand-off); flush, syncGpu, Present and Reset join first, outside every device lock. ownerIdle(): the owner has recorded nothing since its last hand-off.
@@ -414,6 +494,12 @@ public:
     void handOverUploads();
     void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
     void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
+    bool framePace(unsigned ring);   // bf2gfx11::framePace
+    // BF2_DX_LOCKPLACE, any thread. frameOpen: the number of the frame being recorded (the first is 1). framesDone: the last frame the GPU has finished, its present included.
+    uint64_t frameOpen() const { return (owner_ ? owner_->frameOpen_ : frameOpen_).load(std::memory_order_acquire); }
+    uint64_t framesDone();
+    uint32_t viewIndex() const { return owner_ ? slot_ + 1 : onDrawThread() ? 0 : kContextSlots + 1; }   // BufferData::view; the last one: a loading thread that fills a buffer
+    uint64_t viewEpoch() const { return owner_ ? epoch_ : frameOpen(); }       // changes with every recording of a context, and with every frame of the owner
     void queueEarly(bf2rhi::CommandList& list);   // owner thread: the list becomes a job in front of the first unfilled place
 
     // For the effect layer: bind shaders and their constant blocks.
@@ -545,7 +631,7 @@ private:
     std::vector<std::unique_ptr<Device>> contexts_;   // by slot (owner)
     DeviceLock lock_;                           // the lock of this context's thread (see deviceMutex)
     std::mutex childMutex_;                     // context: guards finished_/childDone_/childActive_
-    std::condition_variable childCv_;
+    ::dice::hfe::mt::SpinSignal childSignal_;
     bool childActive_ = false, childDone_ = false;
     std::atomic<uint32_t> activeChildren_{ 0 };   // owner: contexts started and not yet joined
     std::atomic<bool> resetting_{ false };
@@ -559,12 +645,26 @@ private:
     uint64_t epoch_ = 0;   // context: the epoch number of its open (set on the owner thread)
     std::vector<std::weak_ptr<Image>> images_;   // owner, under the shared lock: every image that was made (BF2_DX_DROPCOPY, BF2_DX_MEMLOG; else empty)
     size_t imageCursor_ = 0;
-    Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
+    Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_ (or in unplaced_)
+    // Owner (queueMutex_): the jobs of a context that was opened ahead of its place in the frame (contextOpen placeLater), in order. placeContext puts them into queue_; until then they are
+    // not counted in pendingJobs_.
+    struct Unplaced { bool waiting = false; std::vector<std::unique_ptr<Job>> jobs; } unplaced_[kContextSlots];
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
     uint64_t presentsEnqueued_ = 0;             // owner: presents handed to the queue so far (the frame number of the next job, BF2_DX12_CTXRECORD)
+    // BF2_DX_FRAMEFENCE, see bf2gfx11::framePace. presentsSent_ and presentTicket_: written by the submit thread under queueMutex_; handedAt_ (performance counter): draw thread only.
+    static constexpr uint32_t kPaceFrames = 8;
+    uint64_t presentsSent_ = 0;
+    uint64_t presentTicket_[kPaceFrames] = {};
+    long long handedAt_[kPaceFrames] = {};
+    uint64_t framesDone_ = 0;                   // queueMutex_
+    std::atomic<uint64_t> frameOpen_{ 1 };
+    bool placeOn_ = false;
+    PlaceRing scratchPlace_[2];
     uint64_t placeFrame_ = 0;                   // context: presentsEnqueued_ of the owner when this recording's place was reserved
-    int carriedSlot_ = -1;                      // owner: slot of an ordered context that was not joined at the end of the frame (BF2_DX_CTXHUDLATE); -1 none
+    uint32_t carriedMask_ = 0;                  // owner: slots of ordered contexts that were not joined at the end of the last frame (one bit per slot)
+    uint64_t openFrame_ = ~0ull;                // owner: presentsEnqueued_ when a context opened last
+    uint64_t openGen_ = 0;                      // context: g_openGeneration of its open
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
     Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);
@@ -583,6 +683,7 @@ private:
     // integer vertex elements of the draw being prepared: where they are read and where the float copy goes
     struct ConvertedElement { uint32_t source, target; BYTE type; };
     std::vector<ConvertedElement> converted_[kStreams];
+    uint64_t capturedPlan_ = 0;              // captureDraw: the plan that converted_ and convertedStride_ belong to, 0 = none
     uint32_t convertedStride_[kStreams] = {};
     // The vertex input layout of a draw depends only on the vertex shader, the declaration and the stream strides: built once.
     struct ElementPlan {
@@ -598,6 +699,9 @@ private:
     unsigned long long lastPlanVs_ = 0, lastPlanDecl_ = 0;   // the inputs of lastPlan_: compared as plain data, no key string built for a repeat
     UINT lastPlanStrides_[kStreams] = {};
     void bindVertexStream(uint32_t stream);
+    // The float copy of a vertex buffer whose integer elements the backend cannot read, for the layout of the last prepared draw (converted_). `make` false: only when it exists and is current.
+    // `make` true converts it (stream `i` of the state must be this buffer then). The reference stays right until the buffer is written again or goes.
+    const bf2rhi::BufferRef& convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
@@ -614,17 +718,20 @@ private:
     // everything for every draw as before. Every place that starts a list or writes state into list_ itself calls resetEmitted().
     struct Emitted {
         bool pipeline = false, stencil = false, blendFactor = false, viewport = false, scissor = false;
-        bf2rhi::PipelineRef pipelineRef;
+        // What the emit list holds now. Plain pointers: the list keeps every object it names, and this state is reset whenever the list is new or emptied (resetEmitted), so an address cannot be
+        // used again while it is compared. (Reference counts that three threads change cost a cache miss each.)
+        const bf2rhi::Pipeline* pipelineRef = nullptr;
         uint8_t stencilRef = 0;
         float factor[4] = {};
         bf2rhi::Viewport viewportValue;
         bf2rhi::Rect scissorValue;
         std::vector<uint8_t> constants[2][bf2rhi::MaxConstantSlots];
         bool constantsSet[2][bf2rhi::MaxConstantSlots] = {};
+        const uint8_t* constBlock[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CBDIRECT: the block a slot points at (null: the constants were copied into the list)
         uint32_t constAt[2][bf2rhi::MaxConstantSlots] = {}, constSize[2][bf2rhi::MaxConstantSlots] = {};   // BF2_DX_CONSTREF: where the last constants of a slot stand in the emit list (an offset: the list memory moves when it grows)
-        bf2rhi::TextureRef textures[2][bf2rhi::MaxTextures];
+        const bf2rhi::Texture* textures[2][bf2rhi::MaxTextures] = {};
         bool texturesSet[2][bf2rhi::MaxTextures] = {};
-        bf2rhi::SamplerRef samplers[2][bf2rhi::MaxTextures];
+        const bf2rhi::Sampler* samplers[2][bf2rhi::MaxTextures] = {};
         bool samplersSet[2][bf2rhi::MaxTextures] = {};
     } emitted_;
     void resetEmitted();          // the list is new or something else wrote state into it
@@ -636,6 +743,7 @@ private:
     void emitViewport(const bf2rhi::Viewport& viewport);
     void emitScissor(const bf2rhi::Rect& rect);
     void emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void emitConstantBlock(bf2rhi::Stage stage, uint32_t slot, const uint8_t* block, uint32_t size);   // a block in the arena of the job being translated
     void emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture);
     void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
     struct Job {
@@ -655,6 +763,7 @@ private:
         std::vector<RenderSnap> renderSnaps;       // BF2_DX_PACKSTATE
         std::vector<SamplerSnap> samplerSnaps;
         size_t packetCount = 0;
+        uint64_t gpuTicket = 0;               // BF2_DX_CBDIRECT: the GPU is done with the job when this ticket is (set by the submit thread)
         std::vector<Held*> held;              // dropped by the draw thread once the job is done
         bf2rhi::CommandList expanded;         // list + translation, built by the submit thread
         std::vector<std::unique_ptr<bf2rhi::CommandList>> parts;   // BF2_DX_PARALLELX: lists that follow `expanded`, replayed in order
@@ -684,11 +793,13 @@ private:
     bf2rhi::PassDesc xlPass_;                 // pass of the translated list
     bf2rhi::CommandList* emitList_ = &list_;  // where emit*() writes
     // BF2_DX_PARALLELX: a worker translating a range of draws uses its own emitted state, pass and list (thread-local override).
-    struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; };
+    struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; const FrameArena* arena; };
     static thread_local TranslateScope* scope_;
     Emitted& em() { return scope_ ? *scope_->emitted : emitted_; }
     bf2rhi::CommandList& el() { return scope_ ? *scope_->list : *emitList_; }
     bf2rhi::PassDesc& xp() { return scope_ ? *scope_->pass : xlPass_; }
+    const FrameArena*& xa() { return scope_ ? scope_->arena : xlArena_; }
+    const FrameArena* xlArena_ = nullptr;     // the arena of the job being translated: the memory its packets point at
     uint32_t queriesOpen_ = 0;                // draw thread: Begin issued without End
   public:
     void noteQuery(bool begin) { if (begin) ++queriesOpen_; else if (queriesOpen_) --queriesOpen_; }
@@ -697,12 +808,17 @@ private:
     std::atomic<bool> xActive_{ false };
     bool xAlways_ = false;   // Q9: xActive_ stays true
     std::mutex translateMutex_;
-    bf2rhi::SamplerRef samplerShared(uint32_t stage, const DWORD (&s)[14]);
+    // For several translating threads: each remembers its last answers, so the lock and the reference counts that all of them would change are only touched for something new.
+    const bf2rhi::SamplerRef& samplerShared(uint32_t stage, const DWORD (&s)[14]);
+    PixelShader::Linked* linkShared(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
+    const uint64_t cacheSerial_ = nextSerial();   // names this device in what those threads remember
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
-    std::mutex pipelineMutex_;                // pipelines_ is used by the translation and by blit()
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,
-                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps);
+                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps, const InstanceDraw* instance = nullptr);
+    // BF2_DX_INSTANCE: looks at the draw items from `first` on; when it and its equal neighbours differ only in vertex constants it translates them as one instanced draw and returns how many
+    // items it used (>= 2), else it does nothing and returns 1.
+    size_t instanceRun(Job& job, size_t first, size_t itemCount, bf2rhi::CommandList& out);
     void expand(Job& job, bool standalone = false);
     // [CHOSEN, not recovered] Q9 (BF2_DX_CTXEXPAND=1): called on the thread that recorded a context, as owner_->expandStandalone(job): translates the job into job.expanded with an own emitted state, pass and
     // list (the TranslateScope of the PARALLELX workers), starting from a full state as every expand() does. The owner and the translate thread then only play it. Needs xActive_ (the shared caches lock).
@@ -710,9 +826,53 @@ private:
     void setEmitList(bf2rhi::CommandList* list) { if (scope_) scope_->list = list; else emitList_ = list; }
     void invalidateEmitted();                 // raw commands changed state behind the translation's back
     DrawPacket* pending_ = nullptr;           // the packet prepareDraw has filled and finishDraw has not queued yet (draw thread)
+    // BF2_DX_DRAWRUN: the run that takes records now (the thread that records into this device)
+    struct RunState { bool open = false, check = false, indexed = true; size_t packet = 0; D3DPRIMITIVETYPE type = D3DPT_TRIANGLELIST; RunDraw* draws = nullptr; uint32_t count = 0, most = 0; uint32_t size[2] = {}; } run_;
+    struct RunCheck;                          // =2: what the records say a draw is, compared with the packet of the normal path
+    std::shared_ptr<RunCheck> runCheck_;
     void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host = nullptr);   // host: whose refStamp names the entry (BF2_DX_PACKREF)
     void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset, BufferData* host = nullptr);
     // BF2_DX_PACKREF: the entry of an object in the reference lists of the job being recorded (put there on first use in this job)
+    // BF2_DX_CTXOPENFAST=2
+    struct OpenSnap { State state; Target targets[4], depth; uint64_t registers = 0, frame = 0; std::atomic<int> users{ 0 }; };   // users: contexts that have not copied it yet
+    std::vector<std::unique_ptr<OpenSnap>> openSnaps_;   // owner
+    uint64_t openSnapSweep_ = 0;
+    OpenSnap* lastOpenSnap_ = nullptr;                   // owner: what a context that opens now may share when nothing changed
+    OpenSnap* openFrom_ = nullptr;                       // context: opened, not started
+    std::mutex lateMutex_;                               // owner: last holds that a worker found; the owner thread destroys the objects
+    std::vector<Held*> late_;
+    std::atomic<bool> lateDrops_{ false };
+    OpenSnap* takeOpenSnap();
+    void dropOpenSnaps();
+    void dropLate();
+    void startRecording();
+    // BF2_DX_CTXPACK (D9Draw.cpp)
+    struct LocalRef { const void* key = nullptr; uint64_t serial = 0; uint32_t index = 0; };
+    // [CHOSEN, not recovered] A drawing context binds and unbinds the same few objects again and again, and other contexts do the same with the same objects. A hold that a slot of the state
+    // lets go of stays here and the next bind of that object takes it over, so the shared count changes about once per object and recording. Every hold is real; the rest goes back at the end of
+    // the recording (dropSpareHolds). BF2_DX_CTXHOLD=0 takes and gives every hold at the object itself.
+    struct SpareHold { Held* object = nullptr; uint32_t count = 0; };
+    static constexpr size_t kSpareHolds = 256;
+    SpareHold spareHolds_[kSpareHolds];
+    void bindHold(Held* now, Held* before);
+    void dropSpareHolds();
+    template<class T> void bindState(T*& slot, T* value)
+    {
+        if (slot == value) return;   // hold and drop would cancel
+        bindHold(value, slot);
+        slot = value;
+    }
+    static constexpr size_t kLocalRefs = 512, kHeldSeen = 256;
+    LocalRef localRefs_[kLocalRefs], heldSeen_[kHeldSeen];
+    template <class Ref> uint32_t refLocal(std::vector<Ref>& refs, const Ref& object);
+    void holdForJob(Held* object);
+    // The lists change places with those of `job`; what is recorded next names entries of new lists.
+    void swapRefs(Job& job)
+    {
+        texRefs_.swap(job.texRefs); bufRefs_.swap(job.bufRefs); renderSnaps_.swap(job.renderSnaps); samplerSnaps_.swap(job.samplerSnaps);
+        refSerial_ = nextSerial();
+    }
+    static void swapRefs(Job& a, Job& b) { a.texRefs.swap(b.texRefs); a.bufRefs.swap(b.bufRefs); a.renderSnaps.swap(b.renderSnaps); a.samplerSnaps.swap(b.samplerSnaps); }
     std::vector<bf2rhi::TextureRef> texRefs_;
     std::vector<bf2rhi::BufferRef> bufRefs_;
     std::vector<RenderSnap> renderSnaps_;     // BF2_DX_PACKSTATE
@@ -738,20 +898,34 @@ private:
     void submitMain();
     std::mutex gpuMutex_;                 // held by whoever uses the device context
     std::mutex queueMutex_;
-    std::condition_variable queueCv_;
+    // Who may wait on queueMutex_: the draw thread (room, a frame slot, a drained queue), the translate thread (a filled job in queue_, room in ready_), the submit thread (a job for it).
+    ::dice::hfe::mt::SpinSignal drawSignal_, translateSignal_, submitSignal_;
+    unsigned handOffUs_ = 0;                  // BF2_DX_HANDOFF
+    enum { WakeDraw = 1, WakeTranslate = 2, WakeSubmit = 4, WakeAll = 7 };
+    void wake(unsigned who)
+    {
+        if (!handOffUs_) who = WakeAll;       // as one shared condition variable
+        if (who & WakeTranslate) translateSignal_.notify();
+        if (who & WakeSubmit) submitSignal_.notify();
+        if (who & WakeDraw) drawSignal_.notify();
+    }
+    void wakeConsumers() { wake(split_ ? WakeTranslate : WakeSubmit); }   // queue_ got a job, or a reserved place was filled
     std::deque<std::unique_ptr<Job>> queue_;
     std::vector<std::unique_ptr<Job>> free_;
     // BF2_DX_FRAMEMEM (see frame-memory-design-2026-12-23.md). Draw thread only. arena_ takes the blocks of the chunk being recorded; enqueue() moves it into the job. A finished
     // job's arena waits two more enqueues in limbo_ before it is reset, because a shader may still hold a block of the previous chunks (the effect re-packs a block older than one chunk).
     bool frameMem_ = false;
     bool frameMemPoison_ = false;
+    bool constDirect_ = false;                // [CHOSEN, not recovered] BF2_DX_CBDIRECT=1 (needs BF2_DX_FRAMEMEM): the lists name the constant blocks where they stand; D3D12 shaders read them there
+    std::unique_ptr<FrameArena> newArena() { return std::unique_ptr<FrameArena>(new FrameArena(constDirect_ ? gpuRef_ : nullptr)); }
     uint64_t frameEpoch_ = 1;
     std::atomic<uint64_t> frameCount_{ 0 };   // owner: ++ at Present
     size_t limboBytes_ = 0;                   // owner: the bytes of the arenas in limbo_ (cap, see trimLimbo)
     std::unique_ptr<FrameArena> arena_;
-    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame; size_t bytes; };
+    struct LimboEntry { std::unique_ptr<FrameArena> arena; uint64_t frame; size_t bytes; uint64_t ticket; };   // ticket: see Job::gpuTicket
     std::deque<LimboEntry> limbo_;   // arena + the frame count and epoch at its push: released when 3 frames were presented since (or at once past the cap, see trimLimbo)
     std::deque<std::unique_ptr<FrameArena>> spare_;
+    std::vector<std::unique_ptr<Job>> jobStash_;   // owner thread: jobs taken from free_ and not used yet (takeJob)
     std::vector<std::unique_ptr<Job>> stock_;   // context: clean jobs for the pieces of one recording (filled by the owner at open, so the worker never touches free_)
     std::vector<std::unique_ptr<FrameArena>> arenaStock_;   // context: arenas for the pieces (from the owner's spare_ at open)
     size_t lastPieces_ = 0;                     // context: pieces the last recording used
@@ -759,7 +933,7 @@ private:
     // [CHOSEN, not recovered] BF2_DX12_RECWORKERS=<0-3> (default 0, needs BF2_DX12_CTXRECORD=1 and SPLIT): threads that record the owner's translated pieces into native lists. The translate thread hands a piece over
     // (it keeps its place in ready_); the submit thread takes a piece that no thread has started on and records it the serial way, and waits only for a piece that is being recorded.
     std::mutex recMutex_;
-    std::condition_variable recCv_;
+    ::dice::hfe::mt::SpinSignal recSignal_;
     std::deque<Job*> recQueue_;
     std::vector<std::thread> recThreads_;
     bool recStop_ = false;
@@ -789,6 +963,7 @@ private:
     // that sees the version it saw at the draw before skips the 1 KB and 1.1 KB compares against the last snapshot. =2 compares anyway and counts a compare that differs although the version did not move.
     uint64_t textureVersion_ = 1, textureSeen_ = 0, lastTexSerial_ = 0;   // step a: SetTexture (changed value) and stateReplaced move textureVersion_
     uint32_t lastTexIdx_[kStages] = {};
+    uint64_t registerVersion_ = 1, registersFrom_ = 0, registersOwn_ = 0;   // the constant registers of `state`; context: the owner's and its own version at the last open (copyStateFast)
     uint64_t viewVersion_ = 1;   // step b: SetViewport, SetScissorRect, the reset in SetRenderTarget and stateReplaced move it (the small packet names viewport+scissor by one index)
     uint64_t renderVersion_ = 1, samplerVersion_ = 1, renderSeen_ = 0, samplerSeen_ = 0;
     std::atomic<DWORD> drawThreadId_{ 0 };   // set at every Present; the arena of the draw thread (frameAlloc) may only be used from this thread
@@ -808,7 +983,8 @@ private:
     Target targets_[4];
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
-    bf2rhi::PipelineCache pipelines_;
+    std::unique_ptr<bf2rhi::PipelineAhead> pipelineAhead_;   // BF2_DX12_PIPEAHEAD, else empty; pipelines_ asks it
+    bf2rhi::PipelineCache pipelines_;         // used by every translating thread and by blit()
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface

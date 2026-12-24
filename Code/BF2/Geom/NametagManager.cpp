@@ -19,6 +19,7 @@
 #include "LcgRandom.h"                        // lcgrandStep - sub_1009EF30
 #include "../Core/PerfCache.h"
 #include <memory>
+#include <cstring>
 
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -910,10 +911,9 @@ void nametagManagerUpdateEarly()
     }
 }
 
-void NametagManager::draw()
+// What draw() does in front of the renderers: the update when no other thread ran it, this frame's values, the name texts and the viewport.
+const NtDrawFrame* NametagManager::beginDraw()
 {
-    static dx9rend::QueueProfiler profiler(std::string("Nametags"));
-    profiler.begin();
     if (s_updatedEarly)
         s_updatedEarly = false;               // update() already ran this frame on the game thread (openbf2.mt.nametagUpdate)
     else
@@ -928,12 +928,46 @@ void NametagManager::draw()
         frame = &liveFrame;
     }
     g_ntDrawFrame = frame;
+    std::memcpy(g_ntViewport, dx9rend::rendererGetRenderViewDup()->getViewport(), sizeof(g_ntViewport));
     ntRunTextJobs(frame->textEnd);
+    return frame;
+}
+
+void NametagManager::draw()
+{
+    static dx9rend::QueueProfiler profiler(std::string("Nametags"));
+    profiler.begin();
+    if (g_ntContextWait)
+        g_ntContextWait();
+    beginDraw();
     for (int type = TTObject; type >= TTPlayer; --type)   // 0x70C0, 0x3860, 0 - renderers 2, 1, 0
     {
         m_renderers[type].draw();
     }
     dx9rend::QueueProfiler::end();
+}
+
+// [CHOSEN, not recovered] BF2_DX_CTXLISTS bit 0x800. The caller has waited for the context that played the last tags.
+bool NametagManager::prepareContextDraw()
+{
+    static NtDrawFrame heldFrame;             // the ring side belongs to the game thread again before a late context is done
+    heldFrame = *beginDraw();
+    g_ntDrawFrame = &heldFrame;
+    if (!heldFrame.hasViewer)
+        return false;
+    for (int type = TTObject; type >= TTPlayer; --type)
+    {
+        m_renderers[type].uploadSlots();      // draw() finds nothing left to upload
+    }
+    return true;
+}
+
+void NametagManager::drawOnContext()
+{
+    for (int type = TTObject; type >= TTPlayer; --type)
+    {
+        m_renderers[type].draw();
+    }
 }
 
 // Adds a player nametag. PE 0x101309D0

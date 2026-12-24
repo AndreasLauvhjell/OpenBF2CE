@@ -5,6 +5,7 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#include "../DrawRun.h"            // DrawRunAnswer (BF2_DX_DRAWRUN)
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "../RendDX9Base.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
@@ -138,6 +139,11 @@ public:
     // +0x18, sub_1004AF30: the state manager's pre-draw apply, then the device's
     // DrawIndexedPrimitive from the material's getters; nothing for a material with no primitives.
     void draw(RenderQueueEntry* entry);
+    // [CHOSEN, not recovered] BF2_DX_DRAWRUN (RaDrawRun.h), for the queue walks. runOpen: right after draw(entry), whose template values came from `templates`: may up to `entries` entries
+    // that follow be changes to it? runDraw: one of them; `templates` null = the template values of the entry before it hold. DrawRunNormal ends the run: the effect then has the values of the
+    // entry that opened it, template values included, so both sets have to be applied again.
+    bool runOpen(RenderQueueEntry* templates, RenderQueueEntry* entry, unsigned int entries);
+    DrawRunAnswer runDraw(RenderQueueEntry* templates, RenderQueueEntry* entry);
     // sub_1004AEE0 / sub_1004AF10 - BeginPass / EndPass, effect-gated.
     void beginPass(unsigned int pass);
     void endPass();

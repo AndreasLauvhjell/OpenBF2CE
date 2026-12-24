@@ -326,6 +326,8 @@ const float kAmmoStatusScale = 0.06666667f;   // flt_10221DCC = 0x3D888889 (1/15
 // [CHOSEN, not recovered] openbf2.mt.nametagFrame. The tests below are those the five draws made per item, in the same order;
 // only their place moved. A value of 1.0 means "no bar".
 const NtDrawFrame* g_ntDrawFrame = 0;
+float g_ntViewport[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+void (*g_ntContextWait)() = 0;
 
 static world::IAbilityGLComp* ntViewerAbility(world::IPlayer* viewer)
 {
@@ -392,6 +394,11 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
         std::memcpy(frame.colors[type], manager->getColors(type), colorCounts[type] * 4 * sizeof(float));
         std::memcpy(frame.transformations[type], manager->getTransformations(type), sizeof(frame.transformations[type]));
         std::memcpy(frame.alpha[type], manager->getAlphaArray(type), sizeof(frame.alpha[type]));
+        // [CHOSEN, not recovered] openbf2.mt.tagParked, as for the items below: x, y, z, w of a parked slot are 0, 0, -1, 0.
+        frame.namesShown[type] = !::dice::hfe::mt::value(::dice::hfe::mt::TagParked);
+        const float* const place = &frame.transformations[type][0];
+        for (int slot = 0; slot < 64 && !frame.namesShown[type]; ++slot)
+            frame.namesShown[type] = place[slot * 4 + 2] != -1.0f || place[slot * 4 + 3] != 0.0f || place[slot * 4] != 0.0f || place[slot * 4 + 1] != 0.0f;
     }
     if (world::IAbilityGLComp* const ability = ntViewerAbility(viewer))
     {
@@ -521,9 +528,13 @@ void NameTagRenderer::uploadSlots()
 // PE 0x101B0750
 void NameTagRenderer::drawNames()
 {
+    const bool shown = g_ntDrawFrame->namesShown[m_type];         // else only the parameters, which the later techniques share
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametag);   // result dropped
-    dx9rend::effectBegin(s_effect);
-    dx9rend::effectBeginPass(s_effect, 0);
+    if (shown)
+    {
+        dx9rend::effectBegin(s_effect);
+        dx9rend::effectBeginPass(s_effect, 0);
+    }
 
     float fadeOut[2];
     fadeOut[0] = 0.001f;
@@ -540,6 +551,8 @@ void NameTagRenderer::drawNames()
     s_texLayer0->setValue(m_nameTexture, 0);
     s_alphaArray->setValue(g_ntDrawFrame->alpha[m_type],
                            static_cast<unsigned int>(m_slotCount));              // +0x3C
+    if (!shown)
+        return;
 
     dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
     dx9rend::indexBufferBind(m_indexBuffer);
@@ -574,10 +587,8 @@ void NameTagRenderer::drawArrows()
     dx9rend::effectBeginPass(s_effect, 0);
     s_texLayer0->setValue(s_arrowTexture, 0);
 
-    dx9rend::IRenderView* const heightView = ntRenderer()->getRenderViewDup();   // +0x50
-    dx9rend::IRenderView* const widthView  = ntRenderer()->getRenderViewDup();   // +0x50 again
-    const float* const heightViewport = heightView->getViewport();              // +0x14
-    const float* const widthViewport  = widthView->getViewport();
+    const float* const heightViewport = g_ntViewport;                           // NametagManager read it from the render view (+0x50, +0x14)
+    const float* const widthViewport  = g_ntViewport;
     float aspectMul[4];
     aspectMul[1] = static_cast<float>(dx9rend::textureDims(s_arrowTexture)[0]) / heightViewport[3];
     aspectMul[0] = static_cast<float>(dx9rend::textureDims(s_arrowTexture)[0]) / widthViewport[2];
@@ -672,7 +683,7 @@ void NameTagRenderer::drawHealthBars()
 
         Vec4 translation = ntTransformations(m_type)[item.m_slot];
         const float invHalfHeight =
-            1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);     // +0x48, +0x14
+            1.0f / (g_ntViewport[3] * 0.5f);     // +0x48, +0x14
         const int fillStart = bar->second.fillStart;
         const int fillRange = bar->second.fillEnd - fillStart;
         translation.y = translation.y - invHalfHeight * 16.0f;
@@ -746,7 +757,7 @@ void NameTagRenderer::drawAmmoBars()
 
         Vec4 translation = ntTransformations(m_type)[item.m_slot];
         const float invHalfHeight =
-            1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
+            1.0f / (g_ntViewport[3] * 0.5f);
         translation.y = translation.y - invHalfHeight * 10.0f;       // flt_101E2B00
         ntParameter(s_effect, "HealthBarTrans")
             ->setValue(&translation, 0);
@@ -833,7 +844,7 @@ void NameTagRenderer::drawIcons()
 
         Vec4 translation = ntTransformations(m_type)[item.m_slot];   // copied inline here
         const float invHalfHeight =
-            1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
+            1.0f / (g_ntViewport[3] * 0.5f);
         const unsigned int iconWidth  = dx9rend::textureDims(icon->second.texture)[0];
         const unsigned int iconHeight = dx9rend::textureDims(icon->second.texture)[1];
         if (!item.m_arrowMode || ntFlag(item, 3))
@@ -952,7 +963,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
 
             Vec4 translation = ntTransformations(m_type)[item.m_slot];
             const float invHalfHeight =
-                1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
+                1.0f / (g_ntViewport[3] * 0.5f);
             const int fillStart = bar->second.fillStart;
             const int fillRange = bar->second.fillEnd - fillStart;
             translation.y = translation.y - invHalfHeight * 16.0f;
@@ -1020,7 +1031,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
 
             Vec4 translation = ntTransformations(m_type)[item.m_slot];
             const float invHalfHeight =
-                1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
+                1.0f / (g_ntViewport[3] * 0.5f);
             const unsigned int iconWidth = dx9rend::textureDims(icon->second.texture)[0];
             translation.y = translation.y - invHalfHeight * 32.0f;  // flt_10221E4C
             if (medic)

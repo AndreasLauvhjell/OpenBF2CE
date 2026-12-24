@@ -26,6 +26,7 @@
 #include "../Core/Mt/JobPool.h"     // onGameThread
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.shadowList
+#include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "DrawListContexts.h"   // playList / playListsJoin: openbf2.mt.drawContexts
 #include "DrawThreadState.h"
 #include "../../RendDX9Abi/PluginModules.h"
@@ -58,6 +59,8 @@
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
 #include "../Geom/ObjectDrawer.h"
 #include "../Geom/NametagManager.h"
+#include "../Geom/NametagDrawFrame.h"    // g_ntContextWait
+#include "../Platform/Gfx11/Switch.h"     // active
 #include "../Geom/StaticMesh.h"                  // staticMeshPrepareJobPass
 #include "../Geom/StaticMeshRenderer.h"          // the frame's culled-material reset
 #include "../Geom/DecalSystem/DecalManager.h"    // typed update / render-path draw
@@ -119,6 +122,9 @@
 #include <stddef.h>
 #include "../Core/Mt/RenderThread.h"         // openbf2.mt.render
 #include "../Core/Mt/MtSwitches.h"
+#include "../Core/Mt/SpinSignal.h"
+#include <exception>
+#include <functional>
 #include "../Core/PerfCache.h"
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
@@ -401,8 +407,12 @@ struct DrawFrameValues
     bool         postActive;        // then: postProductionPrepare was due for this frame
     struct FrameDrawLists* lists;   // openbf2.mt.shadowList: parts of the frame as finished calls, null: the draw builds them itself
 };
+/// [CHOSEN, not recovered] BF2_DX_CTXTERRPAR=2 with BF2_DX_CTXEFFECT=1: the second terrain list records beside the first one and the world pass.
+static bool terrainAheadWanted() { static const bool on = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '2' && b && b[0] == '1'; }(); return on; }
+static int listSplit() { static const int v = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e ? std::atoi(e) : 0; }(); return v; }
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
 static const int kListsDone = 5;
+static const int kListsRoadsSky = 6;    // BF2_DX_LISTSPLIT: the roads and the sky are done, the particles may still be missing; else the same as kListsDone
 struct FrameDrawLists
 {
     class Renderer*  self;
@@ -412,7 +422,8 @@ struct FrameDrawLists
     const DrawFrameValues* values;
     unsigned int     side;
     int              arena;
-    std::atomic<int> ready;             // 1: the shadow maps, 2: particles and overgrowth, 3: terrain, 4: grass, 5 (kListsDone): all
+    alignas(64) std::atomic<int> ready; // 1: the shadow maps, 2: particles and overgrowth, 3: terrain, 4: grass, 5 (kListsDone): all
+    std::atomic<int> readyParts;        // BF2_DX_LISTSPLIT: Part bits, else 0. The waits read both, so it stands in the cache line of `ready`
     bool             stages;            // openbf2.mt.listStages
     bool             beside;            // openbf2.mt.worldBeside: 2 is the terrain and 3 the plants and particles, the draw flushes the world queues meanwhile
     std::vector<LateQueueEntry> plants; // then: the queue entries of the overgrowth
@@ -424,6 +435,7 @@ struct FrameDrawLists
     DrawList         sky[3];            // openbf2.mt.skyList: dome, lightning, rain
     DrawList         roads;             // openbf2.mt.roadList
     DrawList         terrain[2];        // openbf2.mt.terrainList: begin, end of the world pass
+    DrawList         terrainSetup;      // the per-frame terrain constants (played on the owner before list 0)
     DrawList         grass;             // openbf2.mt.grassList
     DrawList         overgrowth;        // openbf2.mt.overgrowthList: its plants are queue entries, this holds only what it does besides
     float            time;
@@ -433,28 +445,82 @@ struct FrameDrawLists
     bool             objectsRead;       // dx12-enhanced: the draw itself reads soldiers and vehicles after the shadow maps, so it reports phase 1, not the thread that builds the lists
     bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
+    // BF2_DX_LISTSPLIT: two threads record the parts in an order that depends on which of them is free, so each part has its own bit. Without it always 0.
+    enum Part { PartPlants = 1, PartParticles = 2, PartGrass = 4, PartRoadsSky = 8, PartTerrainBegin = 16 };
+
+    bool stageDone(int stage) const
+    {
+        const int now = ready.load(std::memory_order_acquire);
+        if (now >= (stage == kListsRoadsSky ? kListsDone : stage))
+            return true;
+        const int part = stage == 3 && beside ? PartPlants : stage == 4 ? PartGrass : stage == kListsRoadsSky ? PartRoadsSky : 0;
+        return part && (readyParts.load(std::memory_order_acquire) & part) != 0;
+    }
+
+    /// BF2_DX_LISTSPLIT=3, only with `beside`: the terrain setup and the first terrain list are finished (or there are none).
+    bool terrainBeginDone() const { return stageDone(2) || (readyParts.load(std::memory_order_acquire) & PartTerrainBegin) != 0; }
+    void waitTerrainBegin() const
+    {
+        if (terrainBeginDone())
+            return;
+        const ::dice::hfe::mt::WaitScope timed("lists terrain begin");      // [TEMP] BF2_STAGETIMES
+        for (unsigned int spin = 0; !terrainBeginDone(); ++spin)
+        {
+            const int parts = readyParts.load(std::memory_order_acquire);
+            if (terrainBeginDone())
+                break;
+            if (spin < 20000)
+                ::dice::hfe::mt::restOn(readyParts, parts);
+            else
+                std::this_thread::yield();
+        }
+    }
+
     /// Draw thread: returns when the lists of this stage are finished.
     void waitReady(int stage) const
     {
         if (stage > 1 && !stages)
             stage = kListsDone;
-        for (unsigned int spin = 0; ready.load(std::memory_order_acquire) < stage; ++spin)
+        if (stageDone(stage))
+            return;
+        static const char* const places[kListsRoadsSky + 1] = { "lists 0", "lists 1 shadows", "lists 2 terrain", "lists 3 plants, particles", "lists 4 grass", "lists 5 all", "lists 6 roads, sky" };
+        const ::dice::hfe::mt::WaitScope timed(places[stage]);     // [TEMP] BF2_STAGETIMES
+        for (unsigned int spin = 0; ; ++spin)
         {
+            const int now = ready.load(std::memory_order_acquire), parts = readyParts.load(std::memory_order_acquire);
+            if (stageDone(stage))
+                break;
             if (spin < 20000)
-                ::dice::hfe::mt::cpuRelax();
+            {
+                if (stage < 3)
+                    ::dice::hfe::mt::restOn(ready, now);
+                else
+                    ::dice::hfe::mt::restOn(readyParts, parts);     // both stand in one cache line
+            }
             else
                 std::this_thread::yield();
         }
     }
 };
 static FrameDrawLists s_frameDrawLists[2];
+
+// [CHOSEN, not recovered] Game thread, before renderer resources are released or made again (device reset and loss, path targets, renderer events): waits for the thread that builds the draw lists,
+// which reads the same resources (hemi scratch textures, path targets). Not while a listAhead build waits for its hand-off, which only this thread gives (same helper as bf2cebase-mt).
+void waitForDrawListBuilder()
+{
+    playListsWaitOlder(0);      // BF2_DX_CTXFRAMELATE: and for the contexts that the last draw left recording
+    for (unsigned int i = 0; i < 2; ++i)
+        if (s_frameDrawLists[i].ahead && s_frameDrawLists[i].handed.load(std::memory_order_acquire) == 0)
+            return;
+    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
+}
 static const FrameDrawLists* s_postedLists = 0;     // game thread: the lists of the draw that was posted last, null without them
 
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
 /// True on the draw thread while it draws a frame that carries its own number (RendDX9Draw.cpp: beginScene does not count then).
 bool rendererDrawHasOwnOrdinal() { return g_drawFrame != 0; }
-bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && ::dice::hfe::mt::onOverlappedDrawThread(); }
+bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && (::dice::hfe::mt::onOverlappedDrawThread() || renderOnDrawWorker()); }
 // render 6 row 3: the draw thread reads a copy of the ObjectDrawer made at the hand-off (its visible and draw sets, occluders, flags), so the game
 // thread may cull the next frame into the real drawer while the draw still runs.
 static thread_local void* g_drawDrawerOverride = 0;
@@ -468,6 +534,31 @@ DrawThreadState drawThreadStateCapture()
     DrawThreadState s;
     s.frame = g_drawFrame; s.view = g_drawViewOverride; s.drawer = g_drawDrawerOverride;
     s.ringSide = t_ringSide; s.ringArena = t_ringArena; s.worker = t_drawWorker;
+    return s;
+}
+struct DrawThreadViews { ViewSnapshot view, view2; DrawFrameValues values; };
+// [CHOSEN, not recovered] The matrices that nearly every list reads are brought up to date first, so that they are worked out once and not once in each copy.
+static IRenderView* copyOwnView(ViewSnapshot& to, IRenderView& from)
+{
+    from.getViewProjectionMatrixPtr();
+    from.getFrustumPtr();
+    return Rend::renderViewCopyConstruct(to.bytes, from);
+}
+DrawThreadState drawThreadStateCaptureOwn(DrawThreadViews*& own)
+{
+    DrawThreadState s = drawThreadStateCapture();
+    if (!g_drawViewOverride)            // render below 6: the draw works on the live view
+        return s;
+    if (!own)
+        own = new DrawThreadViews();
+    s.view = copyOwnView(own->view, *g_drawViewOverride);
+    if (g_drawFrame)
+    {
+        own->values = *g_drawFrame;
+        if (own->values.view2)
+            own->values.view2 = copyOwnView(own->view2, *own->values.view2);
+        s.frame = &own->values;
+    }
     return s;
 }
 DrawThreadState drawThreadStateApply(const DrawThreadState& s)
@@ -1098,7 +1189,10 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
     // render 4: renderer events (level load and unload, device changes) change what the overlapped draw reads.
     // Not for id 5: renderFrame posts it every frame, and no arm below handles it.
     if (id != 5)
+    {
         ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
+        waitForDrawListBuilder();   // drawContexts: the draw-list builder reads the same renderer resources (hemi scratch, path targets); [CHOSEN, not recovered] found 2026-12-23: it ran while the path resources were released
+    }
 
     // `lea ecx, [esi-538h]` - the handler's own `this` is the Renderer's +0x538 subobject.
     Renderer* const renderer = rendererFromEventHandler(self);
@@ -1262,6 +1356,9 @@ inline EngineTexture*& pathTarget(Renderer* renderer, unsigned int retailOffset)
 
 void releaseRendererPathResources(Renderer* renderer)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [CHOSEN, not recovered] drawContexts: the draw and the draw-list builder read these targets (found 2026-12-23: the builder ran between release and create)
+    waitForDrawListBuilder();
+    ::renddx9abi::logf("[TEMP hemi] path resources released on thread %lu (render thread idle: %d)", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()), static_cast<int>(!::dice::hfe::mt::RenderThread::instance().pending()));   // [TEMP] find who nulls the hemi scratch texture
     IDirect3DSurface9*& backBuffer = renderer->m_backBuffer;      // +0x76C
     IDirect3DSurface9*& depth      = renderer->m_depthStencil;    // +0x770
     if (backBuffer) backBuffer->Release();
@@ -1297,6 +1394,9 @@ inline int scaledViewportExtent(float extent, float scale)
 // (quarter sizes are signed divisions by four); the other arm uses fixed 512x512, 512x128 and 128x128.
 void createRendererPathResources(Renderer* renderer)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [CHOSEN, not recovered] drawContexts: the draw and the draw-list builder read these targets (found 2026-12-23: the builder ran between release and create)
+    waitForDrawListBuilder();
+    ::renddx9abi::logf("[TEMP hemi] path resources created on thread %lu", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()));   // [TEMP]
     const int oldManaged = dx9rend::textureManagerSwapManaged(0);
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(
         reinterpret_cast<RendDX9Base*>(renderer)->renderView);
@@ -2586,6 +2686,7 @@ void Renderer::geometryStreamTick()
     const float* vfMatrix = vf->m_transformation.m;                         // frustum +0x174
     if (!streamScanDue(vfMatrix))
         return;
+    playListsWaitOlder(0);      // BF2_DX_CTXFRAMELATE: contexts of the last draw may still use what is freed here
 
     m_dword74C = 0;
     m_dword750 = 0;
@@ -2625,16 +2726,101 @@ void Renderer::geometryStreamTick()
 }
 
 
-bool rendererWorldBeside() { return g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside; }   // Q2: RenderQueues.cpp asks whether the world queues are flushed again after late adds
-
 // [CHOSEN, not recovered] Q4 (openbf2.mt.drawContexts 3): the world lists that play in the middle of the draw thread's recording can be recorded on a context beside it,
 // each in its own slot; the layer keeps their place in the order of the owner's commands. BF2_DX_CTXLISTS is a hex mask of the lists that go
 // (1 overgrowth, 2 grass, 4 roads, 8 sky, 0x10 decals, 0x20 particles 0, 0x40 particles 1, 0x80 sky 1, 0x100 sky 2, 0x200 particles 2). Default 0: none.
-static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
+// [CHOSEN, not recovered] BF2_DX_CTXTERRAIN: hex mask of the terrain lists that go to a context (1 list 0, 2 list 1). Default 1: with both on contexts (drawContexts 2/3) the far terrain drew black
+// (12 % of the picture, DX11 and DX12; either list alone on a context is fine). Likely list 1 relies on the effect state that list 0 leaves in the shared TerrainShader effect. Open: make both work.
+static bool terrainCtx(unsigned bit)
+{
+    static const unsigned m = [] { const char* e = std::getenv("BF2_DX_CTXTERRAIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 3u; }();   // both again with the terrain setup list + kept constant slots (the black far terrain, 2026-12-23); BF2_DX_CTXTERRAIN=1/2 selects one
+    return (m & bit) != 0;
+}
+// [CHOSEN, not recovered] BF2_DX_CTXLISTS bit 0x400: the HUD plays on a context (slot 15); bit 0x800 with it: the nametags and the visible sun flare, which come right before the HUD, play in the same
+// context. They cost the draw thread no context start of their own.
+static bool hudOnContext(bool withTags)
+{
+    static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); const char* fx = std::getenv("BF2_DX_CTXEFFECT");
+                                      return e && fx && fx[0] == '1' ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();   // the HUD context needs its own effect state
+    return (mask & 0x400u) != 0 && (!withTags || (mask & 0x800u) != 0);
+}
+static bool g_flareOnHudContext = false;    // draw thread: the last HUD list drew the sun flare, so its context may still use the SkyDome effect
+static void nametagContextWait() { playListWait(15); }
+// Draw thread, before it (or the sky list) uses the SkyDome effect: the sky list of this frame and the HUD context of the last one use the same effect object.
+/// Each context has its own copy of an effect: the parameter values (BF2_DX_CTXEFFECT) and the technique and pass state (Effect.cpp: effectContextStateEnter).
+static bool effectsPerContext()
+{
+    static const bool on = [] {
+        const char* const values = std::getenv("BF2_DX_CTXEFFECT");
+        const char* const side = std::getenv("BF2_DX_CTXEFFECTSIDE");
+        const char* const terrain = std::getenv("BF2_DX_CTXTERRPAR");
+        return values && values[0] == '1' && (side ? side[0] == '1' : terrain && (terrain[0] == '1' || terrain[0] == '2'));
+    }();
+    return on;
+}
+
+// The draw thread uses the sky effect next. It waited for the sky list right after it had handed it over, so the sky, and with BF2_DX_CTXPOOL every list in front of it, was never drawn beside it.
+static void skyEffectWait()
+{
+    if (effectsPerContext())
+        return;
+    playListWait(6);
+    if (g_flareOnHudContext)
+    {
+        playListWait(15);
+        g_flareOnHudContext = false;
+    }
+}
+static unsigned worldListMask()
 {
     static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();
-    if (mask & bit) playList(list, slot, true, 3);
+    return mask;
+}
+// BF2_DX_CTXLISTS bit 0x1000: the particles, the weather and the transparent queues go to a context only in a frame that has much of them. The start of a context costs about as much as this many
+// calls or queue entries (BF2_DX_CTXBUSY, default 24).
+static bool worthContext(unsigned amount)
+{
+    static const unsigned least = [] { const char* e = std::getenv("BF2_DX_CTXBUSY"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 24ul; return n > 0xFFFFul ? 0xFFFFu : static_cast<unsigned>(n); }();
+    return amount >= least;
+}
+static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
+{
+    const unsigned mask = worldListMask();
+    if ((mask & bit) || ((mask & 0x1000u) && (bit & 0x3E0u) && worthContext(list.calls()))) playList(list, slot, true, 3);
     else list.play();
+}
+unsigned int renderQueueEntryCount(unsigned int slotByteOffset);    // RenderQueues.cpp
+
+// [CHOSEN, not recovered] BF2_DX_CTXLISTS bit 0x1000: the water, transparent and additive queues of a frame above water, one after the other, as one list on a context. False: not worth it.
+// The entries live until renderPacketEndFrame and renderRingResetPool, which run after the join at the end of the frame.
+static bool flushTransparentOnContext()
+{
+    static const unsigned int slots[] = { 0x28, 0x08, 0x48, 0x18, 0x58, 0x2C };     // RSMTWater, Transparency, Aux0, Delta, Aux1, Additive
+    static const unsigned kSlot = 21;
+    if (!(worldListMask() & 0x1000u) || ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) < 3 || drawListRecording())
+        return false;
+    unsigned int entries = 0;
+    for (unsigned int slot : slots)
+        entries += renderQueueEntryCount(slot);
+    if (!worthContext(entries))
+        return false;
+    const bool transparent = entries != renderQueueEntryCount(0x2C);       // asked before the context empties the queues
+    static DrawList s_list;
+    playListWait(kSlot);
+    s_list.clear();
+    {
+        const DrawListRecorder record(s_list);
+        for (unsigned int slot : slots)
+            renderQueueFlush(slot, slot == 0x2Cu ? 1 : -1);
+    }
+    playList(s_list, kSlot, true, 3);
+    if (!transparent)
+        return true;
+    // What the last transparent draw leaves on the device (RenderQueue::drawWalkDefault): the draws that follow on this thread start from it, as before.
+    static const unsigned int left[][2] = { { 15, 1 }, { 24, 0 }, { 25, 5 }, { 27, 1 }, { 19, 5 }, { 20, 6 } };
+    for (const unsigned int (&state)[2] : left)
+        stateManagerSetRenderState(state[0], state[1]);
+    return true;
 }
 
 
@@ -2830,7 +3016,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
-                playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
+                playListsJoinShadows();          // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
             geom::enhancedAirFlowFrame();                      // dx12-enhanced: openbf2.gfx.enhanced.wind
             geom::enhancedSunMapDraw();                        // dx12-enhanced: openbf2.gfx.enhanced.sunMap
             geom::enhancedLampShadowDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.lampShadow
@@ -2942,10 +3128,43 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
             const bool worldBeside = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside;
-            waitList(worldBeside ? 2 : 3);
+            // BF2_DX_LISTSPLIT=3: the first terrain list is enough to go on, the second one follows behind the world queues.
+            const bool terrainInTwo = worldBeside && listSplit() == 3 && terrainAheadWanted() && terrainCtx(1u) && terrainCtx(2u);
+            if (terrainInTwo)
+                g_drawFrame->lists->waitTerrainBegin();
+            else
+                waitList(worldBeside ? 2 : 3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
+            bool terrainAhead = false;
             if (terrainLists)
-                playList(terrainLists[0], 1, true);     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
+            {
+                g_drawFrame->lists->terrainSetup.play();   // [CHOSEN, not recovered] the setup on the owner: the contexts copy the owner's effect values at open
+                // [CHOSEN, not recovered] drawContexts 2: the terrain list records on a worker at once, so the world pass constants (accumulation map and projection, hemi map)
+                // that the next block sets must be on the owner BEFORE the context opens (without it the far terrain recorded black, found 2026-12-23). The block below sets the same values again.
+                if (sw(1693))
+                {
+                    Renderer* const early = static_cast<Renderer*>(g_Renderer);
+                    if (early->getHemiScratchTexture())
+                    {
+                        raShaderConstantsSetAccumulationMap(early->getHemiScratchTexture());
+                        const Math::Vec2 earlyTexel = geom::textureHalfTexelSize(early->getHemiScratchTexture());
+                        static const Vec4 earlyScale = { 0.5f, -0.5f, 1.0f, 1.0f };
+                        static const Vec4 earlyOffset = { earlyTexel.x + 0.5f, earlyTexel.y + 0.5f, 0.0f, 0.0f };
+                        raShaderConstantsSetAccumulationProjection(&earlyScale.x, &earlyOffset.x);
+                    }
+                    geom::HemiMap* const earlyHemi = geom::g_HemiMapManager->getBaseHemiMap();
+                    if (earlyHemi)
+                    {
+                        raShaderConstantsSetHemiMapTexture(earlyHemi->texture);
+                        const geom::HemiMapInfo& earlyInfo = geom::g_HemiMapManager->getHemiMapInfo(earlyHemi);
+                        raShaderConstantsSetHemiMapInfo(&earlyInfo.positionX);
+                    }
+                }
+                if (terrainCtx(1u)) playList(terrainLists[0], 1, true); else terrainLists[0].play();
+                // [CHOSEN, not recovered] BF2_DX_CTXTERRPAR=2 with BF2_DX_CTXEFFECT=1 (off by default): the second terrain list records now too, beside the first one and the world pass; section 07
+                // gives it its place in the frame. Its values and caches do not depend on the first list (recordWorldPasses), and only the first list locks the dynamic index buffer.
+                terrainAhead = terrainAheadWanted() && terrainCtx(2u) && (!terrainInTwo || g_drawFrame->lists->stageDone(2)) && playListAhead(terrainLists[1], 2);
+            }     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
             else if (sw(1701) && terrain)
             {
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
@@ -2992,6 +3211,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // size. Both are copied into the constants block on every world pass. The scale
                 // has a guard bit in retail because its type has a constructor; here it is a
                 // constant aggregate, and nothing can observe the difference.
+                if (!static_cast<Renderer*>(g_Renderer)->getHemiScratchTexture())
+                    ::renddx9abi::logf("[TEMP hemi] world pass without a hemi scratch texture on thread %lu", static_cast<unsigned long>(::dice::hfe::mt::currentThreadId()));   // [TEMP]
                 raShaderConstantsSetAccumulationMap(
                     static_cast<Renderer*>(g_Renderer)->getHemiScratchTexture());
                 const Math::Vec2 halfTexel = geom::textureHalfTexelSize(
@@ -3030,6 +3251,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     stateManagerSetTransparencyAA(false);
 
                 renderQueuesFlushWorldPass();
+                if (terrainInTwo && terrainLists && !terrainAhead)
+                {
+                    waitList(2);
+                    terrainAhead = playListAhead(terrainLists[1], 2);
+                }
                 if (worldBeside)
                 {
                     // The same queues again with the plants only. All of it is opaque with depth test and write.
@@ -3037,10 +3263,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     if (g_drawFrame->lists->hasOvergrowth)
                         playWorldList(g_drawFrame->lists->overgrowth, 3, 0x1);
                     if (!g_drawFrame->lists->plants.empty())
-                    {
-                        renderQueuesAddLate(g_drawFrame->lists->plants);
-                        renderQueuesFlushWorldPass();
-                    }
+                        renderQueuesFlushLate(g_drawFrame->lists->plants);
                 }
 
                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.grassBlend: the foot of the grass takes the colour of the ground. Here the ground has only its light, the colours come with
@@ -3053,19 +3276,23 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             stageMark("07 pre-detail terrain, roads");   // [TEMP] BF2_STAGETIMES
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
-            if (terrainLists)
+            if (terrainAhead)
+                playListPlace(2);
+            else if (terrainLists)
             {
+                if (terrainInTwo)
+                    waitList(2);
                 static const bool terrainParallel = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '1' && b && b[0] == '1'; }();
                 // BF2_DX_CTXTERRPAR=1 with BF2_DX_CTXEFFECT=1 (off by default): no wait. The effect state is per context then. The calls of both lists were recorded one after the other by one thread (the engine's
                 // pass cache and the dynamic index buffer lock run at record time); at play only list 0 locks the dynamic index buffer.
                 if (!terrainParallel)
                 playListWait(1);   // [CHOSEN, not recovered] both terrain lists draw with the one TerrainShader effect (technique and pass state live in the Effect object): one after the other
-                playList(terrainLists[1], 2, true);     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
+                if (terrainCtx(2u)) playList(terrainLists[1], 2, true); else terrainLists[1].play();     // openbf2.mt.drawContexts 2: beside the roads, sky, decals and particles
             }
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
 
-            waitList(kListsDone);
+            waitList(kListsRoadsSky);
             if (sw(1700))
                 roadQueuePass();
             if (sw(1700))
@@ -3098,18 +3325,20 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     // The SkyDome's RenderPathListener subobject (retail +0x04), slot +0x0C.
                     RenderPathListener* const skyListener =
                         static_cast<geom::SkyDome*>(geom::g_SkyDome);
+                    skyEffectWait();
                     if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasSky)
                         playWorldList(g_drawFrame->lists->sky[0], 6, 0x8);             // openbf2.mt.skyList
                     else
                         skyListener->onRenderPathNotification(0);
                     if (sw(1715))
-                        skyDome()->drawFlare(0);
+                        skyDome()->drawFlare(0);   // draws nothing in mode 0, so it does not wait for the sky list that uses the same effect
                 }
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
             }
 
             stageMark("08 fog pass, decals, water");   // [TEMP] BF2_STAGETIMES
+            waitList(kListsDone);
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
             // dx12-enhanced: contact shadow and the colour of the haze, on the solid world and the sky only. Everything drawn below stays untouched.
@@ -3154,8 +3383,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner && !isCameraUnderWater()
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
                 enhancedDrawWaterSource();
-            renderQueueFlush(0x28, -1);                      // RSMTWater
-            if (sw(1693))
+            const bool transparentAway = sw(1693) && !isCameraUnderWater() && flushTransparentOnContext();
+            if (!transparentAway)
+                renderQueueFlush(0x28, -1);                  // RSMTWater
+            if (sw(1693) && !transparentAway)
             {
                 if (!isCameraUnderWater())
                 {
@@ -3186,7 +3417,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                skyDome()->drawFlare(1);
+                { skyEffectWait(); skyDome()->drawFlare(1); }
             }
             enhancedJitterPause();                         // dx12-enhanced: temporalAA
             if (sw(1717) && g_PostProductionFrameWorkOwner
@@ -3292,19 +3523,50 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 }
                 ::dice::hfe::mt::setDrawPhase(2);
             }
+            static DrawList s_hudContext;           // what slot 15 plays: the nametags and the flare (bit 0x800), then the HUD
+            const bool tagsOnHud = g_drawHudList >= 0 && sw(1713) && m_hudManager && hudOnContext(true)
+                && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3 && ::bf2gfx11::active();
+            if (tagsOnHud)
+            {
+                skyEffectWait();                    // the context draws the flare
+                playListWait(15);
+                s_hudContext.clear();
+            }
             if (sw(1704))
             {
                 void* nametags = classManager
                     ? classManager->getSingleton(renddx9abi::HostString("NametagManager")) : 0;
                 if (nametags)
-                    static_cast<geom::NametagManager*>(nametags)->draw();
+                {
+                    static const bool waitSet = (geom::g_ntContextWait = &nametagContextWait, true);
+                    (void)waitSet;
+                    geom::NametagManager* const tags = static_cast<geom::NametagManager*>(nametags);
+                    if (!tagsOnHud)
+                        tags->draw();
+                    else if (tags->prepareContextDraw())
+                    {
+                        struct TagCall { geom::NametagManager* tags; static void run(const void* p) { static_cast<const TagCall*>(p)->tags->drawOnContext(); } };
+                        const TagCall call = { tags };
+                        drawListAdd(s_hudContext, call);
+                    }
+                }
             }
 
             // PE 0x100307EA..0x10030806: sky pass 2 follows the nametags. The shipped call does
             // not null-test the SkyDome global; this function guards it like its other sky calls.
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                skyDome()->drawFlare(2);
+                if (tagsOnHud)
+                {
+                    const DrawListRecorder record(s_hudContext);
+                    skyDome()->drawFlare(2);        // reads the query and the view here; its calls go to the list
+                    g_flareOnHudContext = true;
+                }
+                else
+                {
+                    skyEffectWait();
+                    skyDome()->drawFlare(2);
+                }
             }
 
             {
@@ -3320,12 +3582,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 {
                     // [CHOSEN, not recovered] Q3 (BF2_DX_CTXLISTS bit 0x400, drawContexts 3): the recorded HUD list is translated on a context (slot 15) while this thread goes on
                     // with the overlay texture, the present and the next frame work. The place in the order of commands is the one of this call.
-                    static const bool onContext = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); const char* fx = std::getenv("BF2_DX_CTXEFFECT"); return e && (std::strtoul(e, 0, 16) & 0x400u) != 0 && fx && fx[0] == '1'; }();   // the HUD context needs its own effect instance
-                    if (onContext)
+                    if (hudOnContext(false))
                     {
-                        static DrawList s_hudContext;
-                        playListWait(15);
-                        s_hudContext.clear();
+                        if (!tagsOnHud)
+                        {
+                            playListWait(15);
+                            s_hudContext.clear();
+                        }
                         struct HudCall { int list; static void run(const void* p) { geom::quadDrawerPlayDeferredOnContext(static_cast<const HudCall*>(p)->list); } };
                         const HudCall call = { g_drawHudList };
                         drawListAdd(s_hudContext, call);
@@ -3508,37 +3771,114 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 // renderFrame unchanged so that the render thread can run it.
 // [CHOSEN, not recovered] openbf2.mt.shadowList: builds the passes of one frame as lists of calls. Runs on the game thread, or with
 // openbf2.mt.listJob on the spare thread. Then the tick may start after the shadow maps, as when the draw thread built them.
+// [CHOSEN, not recovered] BF2_DX_LISTSPLIT=1 (needs openbf2.mt.listJob and listStages): a second thread records the grass, the roads and the sky while the first one records the terrain,
+// the plants and the particles. The draw cannot be shorter than the time these lists take, and with drawing contexts the draw thread has little else to wait for.
+namespace {
+// A part that neither has started (particles; roads and sky) goes to the thread that is free first. =2: the roads and the sky also start beside the shadow maps, when the frame is complete already
+// (not with openbf2.mt.listAhead, whose lists start before that) and the decals are recorded early (openbf2.mt.decalsEarly).
+// =3: as 1, and the draw starts with the first terrain list while the second one is recorded; the plants too go to the thread that is free first. Only with openbf2.mt.worldBeside.
+
+class SecondBuilder
+{
+public:
+    static SecondBuilder& instance() { static SecondBuilder* const one = new SecondBuilder; return *one; }      // never destroyed: its thread waits in it at process exit
+
+    /// Runs `job` on the other thread with the per-thread engine values of the caller and its own copies of the views. One job at a time.
+    void post(const std::function<void()>& job)
+    {
+        if (!m_started)
+        {
+            m_started = true;
+            ::dice::hfe::mt::startEngineThread("bf2-extract-2", [this] { run(); }).detach();
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_state = drawThreadStateCaptureOwn(m_views);
+            m_job = &job;
+            m_error = std::exception_ptr();
+            m_busy = true;
+        }
+        m_posted.notify();
+    }
+
+    /// The caller of post: returns when the job has ended. `job` must live until then.
+    std::exception_ptr wait()
+    {
+        const ::dice::hfe::mt::WaitScope timed("build waits for the second thread");      // [TEMP] BF2_STAGETIMES
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_finished.wait(lock, 200, [this] { return !m_busy; });
+        return m_error;
+    }
+
+private:
+    SecondBuilder() : m_views(0), m_job(0), m_busy(false), m_started(false) {}
+
+    void run()
+    {
+        ::dice::hfe::mt::onHudJob() = true;         // the logging tables belong to the game thread
+        for (;;)
+        {
+            const std::function<void()>* job = 0;
+            DrawThreadState state{};
+            {
+                std::unique_lock<std::mutex> lock(m_mutex);
+                m_posted.wait(lock, 300, [this] { return m_job != 0; });
+                job = m_job;
+                m_job = 0;
+                state = m_state;
+            }
+            std::exception_ptr error;
+            try
+            {
+                const DrawThreadStateScope values(state);
+                (*job)();
+            }
+            catch (...)
+            {
+                error = std::current_exception();
+            }
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                m_error = error;
+                m_busy = false;
+            }
+            m_finished.notify();
+        }
+    }
+
+    std::mutex                      m_mutex;
+    ::dice::hfe::mt::SpinSignal     m_posted, m_finished;
+    DrawThreadViews*                m_views;
+    DrawThreadState                 m_state;
+    const std::function<void()>*    m_job;
+    std::exception_ptr              m_error;
+    bool                            m_busy, m_started;
+};
+} // anonymous namespace
+
 void Renderer::buildDrawLists(FrameDrawLists& lists)
 {
     Renderer* const self = lists.self;
     // Known before anything is published: the draw asks for it early.
     lists.hasParticles = self->sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
-    lists.shadows.clear();
+    // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
+    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
+    const auto recordDecals = [&]()
     {
-        const DrawListRecorder recorder(lists.shadows);
-        geom::g_LightManager->renderShadowMaps();
-    }
-    lists.ready.store(1, std::memory_order_release);
-    if (lists.ahead)
-    {
-        // The rest needs what the hand-off prepares: the constants, the copy of the drawer, the values of the frame.
-        for (unsigned int spin = 0; lists.handed.load(std::memory_order_acquire) == 0; ++spin)
-        {
-            if (spin < 20000)
-                ::dice::hfe::mt::cpuRelax();
-            else
-                std::this_thread::yield();
-        }
-        if (lists.handed.load(std::memory_order_acquire) < 0)
-            return;
-        g_drawFrame = lists.values;
-        g_drawDrawerOverride = lists.drawer;
-    }
-    if (!::dice::hfe::mt::onGameThread() && !lists.objectsRead)
-        ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
-
+        const ::dice::hfe::mt::WaitScope timed("build decals");
+        lists.decals.clear();
+        const DrawListRecorder recorder(lists.decals);
+        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
+            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
+        decalListener->onRenderPathNotification(0);
+    };
+    // [CHOSEN, not recovered] openbf2.mt.decalsEarly: the decal draw walks the collected records and the transforms of their
+    // owners without the decal lock. After draw phase 1 the tick runs: it moves the owners (frame interpolation, physics) and
+    // DecalObject::add frees the oldest record when the ring is full. Recorded before phase 1, the tick waits for it.
+    const bool decalsEarly = lists.hasDecals && ::dice::hfe::mt::value(::dice::hfe::mt::DecalsEarly) != 0;
     const auto recordParticles = [&]()
     {
+        const ::dice::hfe::mt::WaitScope timed("build particles");
         if (lists.hasParticles)
         {
             geom::IParticleSystemManager* const particles = geom::asParticleSystemManager(geom::g_ParticleSystemManager);
@@ -3558,6 +3898,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     };
     const auto recordPlants = [&]()
     {
+        const ::dice::hfe::mt::WaitScope timed("build plants");
         // Its plants become queue entries of this ring side, which the draw reads after stage 2 only. After the decals, as in the draw.
         lists.hasOvergrowth = self->sw(1693) && self->sw(1703) && g_OverGrowth && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
         if (lists.hasOvergrowth)
@@ -3572,74 +3913,201 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
         }
     };
+    const bool shareMore = listSplit() == 3 && lists.stages && lists.beside && !::dice::hfe::mt::onGameThread();
+    void (*const beginReady)(void*) = [](void* p)
+    {
+        FrameDrawLists& of = *static_cast<FrameDrawLists*>(p);
+        of.hasTerrain = true;
+        of.readyParts.fetch_or(FrameDrawLists::PartTerrainBegin, std::memory_order_release);
+    };
     const auto recordTerrain = [&]()
     {
-        lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
-                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
+        const ::dice::hfe::mt::WaitScope timed("build terrain");
+        const bool recorded = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
+                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1], lists.terrainSetup, shareMore ? beginReady : 0, &lists);
+        if (lists.hasTerrain != recorded || !shareMore)     // with shareMore the draw may read it already
+            lists.hasTerrain = recorded;
+    };
+    const auto recordGrass = [&]()
+    {
+        const ::dice::hfe::mt::WaitScope timed("build grass");
+        lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
+                      && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
+    };
+    const auto recordRest = [&]()
+    {
+        const ::dice::hfe::mt::WaitScope timed("build roads, sky");
+        // The draw writes the constant block meanwhile. Only on the spare thread: capture() has made the copy there.
+        const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
+        lists.hasRoads = self->sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList);
+        if (lists.hasRoads)
+        {
+            // The object pass of this frame has queued its roads on this ring side.
+            lists.roads.clear();
+            const DrawListRecorder recorder(lists.roads);
+            geom::roadCompiledRendererDraw();
+        }
+        lists.hasSky = ::dice::hfe::mt::value(::dice::hfe::mt::SkyList) != 0;
+        if (lists.hasSky)
+        {
+            for (int i = 0; i < 3; ++i)
+                lists.sky[i].clear();
+            if (self->sw(1714) && geom::g_SkyDome)
+            {
+                const DrawListRecorder recorder(lists.sky[0]);
+                RenderPathListener* const skyListener = static_cast<geom::SkyDome*>(geom::g_SkyDome);
+                skyListener->onRenderPathNotification(0);
+            }
+            if (self->m_weatherManager && self->sw(1695))
+            {
+                const DrawListRecorder recorder(lists.sky[1]);
+                geom::asWeatherManager(self->m_weatherManager)->render();
+            }
+            if (self->m_rainManager && self->sw(1695))
+            {
+                const DrawListRecorder recorder(lists.sky[2]);
+                geom::asRainManager(self->m_rainManager)->render();
+            }
+        }
+        if (lists.hasDecals && !decalsEarly)
+            recordDecals();
     };
     lists.plants.clear();
+    const bool split = listSplit() > 0 && lists.stages && !::dice::hfe::mt::onGameThread();
+    const bool restFirst = split && listSplit() == 2 && !lists.ahead && (decalsEarly || !lists.hasDecals);
+    std::atomic<bool> particlesTaken(false), restTaken(false), plantsTaken(false);
+    std::atomic<int> grassMayStart(0);              // 1: the shadow maps and the decals are recorded, -1: they never will be
+    const auto shareParticles = [&]()
+    {
+        if (particlesTaken.exchange(true))
+            return;
+        recordParticles();
+        lists.readyParts.fetch_or(FrameDrawLists::PartParticles, std::memory_order_release);
+    };
+    const auto shareRest = [&]()
+    {
+        if (restTaken.exchange(true))
+            return;
+        recordRest();
+        lists.readyParts.fetch_or(FrameDrawLists::PartRoadsSky, std::memory_order_release);
+    };
+    const auto sharePlants = [&]()                  // with `beside` only: the plants go to a list of their own, and their packets to the arena that nobody else fills now
+    {
+        if (plantsTaken.exchange(true))
+            return;
+        recordPlants();
+        lists.readyParts.fetch_or(FrameDrawLists::PartPlants, std::memory_order_release);
+    };
+    const std::function<void()> second = [&]()
+    {
+        if (restFirst)
+        {
+            shareRest();
+            for (unsigned int spin = 0; grassMayStart.load(std::memory_order_acquire) == 0; ++spin)     // the grass reads the shadow records
+            {
+                if (spin < 20000)
+                    ::dice::hfe::mt::cpuRelax();
+                else
+                    std::this_thread::yield();
+            }
+            if (grassMayStart.load(std::memory_order_acquire) < 0)
+                return;
+        }
+        recordGrass();
+        lists.readyParts.fetch_or(FrameDrawLists::PartGrass, std::memory_order_release);
+        shareRest();
+        if (shareMore)                  // BF2_DX_LISTSPLIT=3: the first thread is still busy with the terrain
+            sharePlants();
+        if (lists.beside)               // else the first thread has recorded them before this started
+            shareParticles();
+    };
+    struct Join                         // the second thread uses this frame's lists: never leave before it has ended
+    {
+        bool open;
+        std::exception_ptr close() { if (!open) return std::exception_ptr(); open = false; return SecondBuilder::instance().wait(); }
+        ~Join() { close(); }
+    } join = { false };
+    struct MayStart
+    {
+        std::atomic<int>& state;
+        ~MayStart() { int none = 0; state.compare_exchange_strong(none, -1); }
+    } const mayStart = { grassMayStart };
+    if (restFirst)
+    {
+        SecondBuilder::instance().post(second);
+        join.open = true;
+    }
+    lists.shadows.clear();
+    {
+        const ::dice::hfe::mt::WaitScope timed("build shadows");      // [TEMP] BF2_STAGETIMES, also below
+        const DrawListRecorder recorder(lists.shadows);
+        geom::g_LightManager->renderShadowMaps();
+    }
+    lists.ready.store(1, std::memory_order_release);
+    if (lists.ahead)
+    {
+        // The rest needs what the hand-off prepares: the constants, the copy of the drawer, the values of the frame.
+        for (unsigned int spin = 0; lists.handed.load(std::memory_order_acquire) == 0; ++spin)
+        {
+            if (spin < 20000)
+                ::dice::hfe::mt::cpuRelax();
+            else
+                std::this_thread::yield();
+        }
+        if (lists.handed.load(std::memory_order_acquire) < 0)
+            return;
+        g_drawFrame = lists.values;
+        g_drawDrawerOverride = lists.drawer;
+    }
+    if (decalsEarly)
+    {
+        const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
+        recordDecals();
+    }
+    if (!::dice::hfe::mt::onGameThread() && !lists.objectsRead)
+        ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
+
+    grassMayStart.store(1, std::memory_order_release);
+    if (split && !restFirst && lists.beside)
+    {
+        SecondBuilder::instance().post(second);
+        join.open = true;
+    }
     if (lists.beside)
     {
         recordTerrain();
         lists.ready.store(2, std::memory_order_release);
-        recordPlants();
-        recordParticles();
+        sharePlants();
+        shareParticles();
     }
     else
     {
+        particlesTaken.store(true);
         recordParticles();
         recordPlants();
         // openbf2.mt.listStages: from here the draw runs beside this and waits for each part when it gets there.
         lists.ready.store(2, std::memory_order_release);
+        if (split && !restFirst)        // the plants are entries of the world queues here: the second thread starts after them
+        {
+            SecondBuilder::instance().post(second);
+            join.open = true;
+        }
         recordTerrain();
+        if (split)
+            lists.ready.store(3, std::memory_order_release);
     }
-    lists.ready.store(3, std::memory_order_release);
-    lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
-                  && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
-    lists.ready.store(4, std::memory_order_release);
+    if (split)
     {
-    // The draw writes the constant block meanwhile. Only on the spare thread: capture() has made the copy there.
-    const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
-    lists.hasRoads = self->sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList);
-    if (lists.hasRoads)
-    {
-        // The object pass of this frame has queued its roads on this ring side.
-        lists.roads.clear();
-        const DrawListRecorder recorder(lists.roads);
-        geom::roadCompiledRendererDraw();
+        shareRest();
+        if (const std::exception_ptr error = join.close())
+            std::rethrow_exception(error);
     }
-    lists.hasSky = ::dice::hfe::mt::value(::dice::hfe::mt::SkyList) != 0;
-    if (lists.hasSky)
+    else
     {
-        for (int i = 0; i < 3; ++i)
-            lists.sky[i].clear();
-        if (self->sw(1714) && geom::g_SkyDome)
-        {
-            const DrawListRecorder recorder(lists.sky[0]);
-            RenderPathListener* const skyListener = static_cast<geom::SkyDome*>(geom::g_SkyDome);
-            skyListener->onRenderPathNotification(0);
-        }
-        if (self->m_weatherManager && self->sw(1695))
-        {
-            const DrawListRecorder recorder(lists.sky[1]);
-            geom::asWeatherManager(self->m_weatherManager)->render();
-        }
-        if (self->m_rainManager && self->sw(1695))
-        {
-            const DrawListRecorder recorder(lists.sky[2]);
-            geom::asRainManager(self->m_rainManager)->render();
-        }
-    }
-    // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
-    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
-    if (lists.hasDecals)
-    {
-        lists.decals.clear();
-        const DrawListRecorder recorder(lists.decals);
-        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
-            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
-        decalListener->onRenderPathNotification(0);
-    }
+        lists.ready.store(3, std::memory_order_release);
+        recordGrass();
+        lists.ready.store(4, std::memory_order_release);
+        recordRest();
     }
     // [CHOSEN, not recovered] openbf2.mt.phaseEarly: every part that reads state of the game thread is a list now, or does not
     // run. The queue entries own copies of their object, bone and material blocks (packet, packetMaterials).
@@ -3718,7 +4186,13 @@ void Renderer::presentTail(bool doPresent)
         // [TEMP] BF2_DX_FENCERING=N (1..5): ring length for a test row; the engine default is 2.
         static const unsigned int s_ringOverride = std::getenv("BF2_DX_FENCERING") ? static_cast<unsigned int>(std::atoi(std::getenv("BF2_DX_FENCERING"))) : 0u;
         const unsigned int count = (s_ringOverride >= 1 && s_ringOverride <= 5) ? s_ringOverride : m_renderAheadLimit;
-        if (count)
+        const long long paceFrom = stageFenceNow();   // [TEMP] BF2_STAGETIMES
+        if (count && ::bf2gfx11::active() && ::bf2gfx11::framePace(static_cast<RendDX9Base*>(g_rendererBase)->device, count))   // BF2_DX_FRAMEFENCE
+        {
+            if (paceFrom)
+                stageFenceNote(stageFenceNow() - paceFrom, 1);
+        }
+        else if (count)
         {
             queryIssueEnd(m_frameFences[m_fenceCursor % count]);
             const unsigned int cursor = ++m_fenceCursor;
@@ -3730,6 +4204,7 @@ void Renderer::presentTail(bool doPresent)
 
 bool Renderer::renderFrame(double time, float deltaTime)
 {
+    const ::dice::hfe::mt::WaitScope wholeFrame("renderFrame, waits included");   // [TEMP] BF2_STAGETIMES
     if (!restoreLostDevice(this))                      // openbf2.mt.deviceRestore
         hostCalls::systemSleep(10);                    // still lost: the frame runs, its present fails
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
@@ -3793,7 +4268,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         g_hudListNext = -1;
         if (::dice::hfe::mt::value(::dice::hfe::mt::HudJob) && m_hudManager && sw(1713))
         {
-            ::dice::hfe::mt::RenderThread::extract().waitIdle();
+            ::dice::hfe::mt::RenderThread::hud().waitIdle();
             hudManagerFramePrep(deltaTime);
             g_hudPrepDone = true;
             static unsigned int s_hudList = 0;
@@ -3802,11 +4277,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
             call.hud = m_hudManager;
             call.list = static_cast<int>(++s_hudList & 1u);
             g_hudListNext = call.list;
-            ::dice::hfe::mt::RenderThread::extract().post(
+            ::dice::hfe::mt::RenderThread::hud().post(
                 [](void* p)
                 {
                     const HudCall& c = *static_cast<HudCall*>(p);
                     const ::dice::hfe::mt::ParallelRegion region;       // the lazy caches of the objects take their lock
+                    const ::dice::hfe::mt::WaitScope timed("HUD paint");    // [TEMP] BF2_STAGETIMES
                     ::dice::hfe::mt::onHudJob() = true;
                     // setRenderView of the paint changes this thread's view only.
                     g_drawViewOverride = static_cast<IRenderView*>(static_cast<RendDX9Base*>(g_rendererBase)->renderView);
@@ -4028,6 +4504,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (g_destroyDrainPending)
     {
         g_destroyDrainPending = false;
+        // [CHOSEN, not recovered] BF2_DX_CTXFRAMELATE: drawing contexts of the last frame may still be at work here, then the frees wait for the next frame. Not for ever: every eighth time this waits.
+        static unsigned int s_drainsMissed = 0;
+        if (!::dice::hfe::mt::drawInFlight())
+            s_drainsMissed = 0;
+        else if (++s_drainsMissed >= 8)
+        {
+            s_drainsMissed = 0;
+            ::dice::hfe::mt::waitForDraw();
+        }
         if (objectManager)
             reinterpret_cast<world::ObjectManager*>(objectManager)->destroyObjects();   // the deferred frees of render 4
     }
@@ -4097,6 +4582,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (s_restWasOwned && !restOwned)
     {
         ::dice::hfe::mt::RenderThread::instance().waitIdle();
+        playListsWaitOlder(0);
         postProductionHandBack();
     }
     s_restWasOwned = restOwned;
@@ -4171,10 +4657,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
+            struct OverlapCall { unsigned int frame; Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
+            static unsigned int s_frame = 0;      // of the draw that was posted last, never 0
+            playListsWaitOlder(s_frame);          // BF2_DX_CTXFRAMELATE: contexts of the draw before that one may still read this slot
+            if (++s_frame == 0) s_frame = 1;
             OverlapCall& oc = calls[nextCall++ & 1u];
+            oc.frame = s_frame;
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false; oc.values.ownRest = false;
@@ -4182,7 +4672,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
             if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
-                ::dice::hfe::mt::RenderThread::extract().waitIdle();
+                ::dice::hfe::mt::RenderThread::hud().waitIdle();
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
             {
                 // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
@@ -4227,6 +4717,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
             {
                 ::dice::hfe::mt::RenderThread::instance().waitIdle();
+                if (!listAhead)         // else it builds the lists of this draw already
+                    ::dice::hfe::mt::RenderThread::extract().waitIdle();    // that draw waited for its lists, so this is short: the values below are read by the thread
                 pendingStreamTick();
             }
             if (closeGate)
@@ -4234,6 +4726,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             g_drawReadsParticles.store(!drawLists || listJob || !drawLists->hasParticles, std::memory_order_release);
             g_particlesOnListJob.store(listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList), std::memory_order_release);
             s_postedLists = drawLists;
+            playListsNextDraw();
             ::dice::hfe::mt::setDrawInFlight(true);
             if (drawLists && !listJob && !drawLists->objectsRead)
                 ::dice::hfe::mt::setDrawPhase(drawLists->complete ? 2 : 1);     // this draw never reads the poses: the tick may start at once
@@ -4262,6 +4755,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     OverlapCall* c = static_cast<OverlapCall*>(p);
                     ::dice::hfe::mt::setDrawThread();
+                    playListsBeginFrame(c->frame);
                     bf2inputlat::drawStamp() = c->inputStamp;   // [TEMP dx inputlat]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
@@ -4299,7 +4793,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     } inFlightOnThrow = { true };
                     c->self->drawStage(c->time, c->timeF, 0);
                     inFlightOnThrow.armed = false;
-                    ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
+                    playListsReleaseDraw();                        // the game objects are not read any more (or: when the last drawing context has finished)
+                    playListsBeginFrame(0);
                     c->self->presentTail(c->doPresent);
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;
@@ -4337,13 +4832,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ListAhead))
         {
             const bool drawDone = ::dice::hfe::mt::RenderThread::instance().finished();
-            const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished();
+            const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished() && ::dice::hfe::mt::RenderThread::hud().finished();
             listAhead = drawDone && paintDone;
         }
         if (listAhead)
         {
             ::dice::hfe::mt::RenderThread::instance().waitIdle();       // ended: takes over its error, if any
             ::dice::hfe::mt::RenderThread::extract().waitIdle();
+            ::dice::hfe::mt::RenderThread::hud().waitIdle();
             pendingStreamTick();                                        // may free textures: before anything is recorded
             ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;       // the shadow frame stamps carry the number of this frame
             drawLists = &s_frameDrawLists[renderRingSide()];
@@ -4371,6 +4867,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->ahead = true;
             drawLists->handed.store(0, std::memory_order_relaxed);
             drawLists->ready.store(0, std::memory_order_relaxed);
+            drawLists->readyParts.store(0, std::memory_order_relaxed);
             handOver.lists = drawLists;
             ::dice::hfe::mt::RenderThread::extract().post(&buildDrawListsJob, drawLists);
             const ::dice::hfe::mt::ParallelRegion region;
@@ -4399,6 +4896,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->objectsRead = enhancedDrawReadsObjects();
             drawLists->ahead = false;
             drawLists->ready.store(0, std::memory_order_relaxed);
+            drawLists->readyParts.store(0, std::memory_order_relaxed);
             if (!listJob)
                 buildDrawLists(*drawLists);
         }
@@ -8066,7 +8564,8 @@ bool selectShaderArchive(const char* levelName)
             archive = "mods/bf2/Shaders_Client.zip";
         }
 
-        if (changed || g_shaderArchiveMountPending)
+        const bool remount = changed || g_shaderArchiveMountPending;
+        if (remount)
         {
             fileManager->permitMountArchives(true);
             fileManager->unmountArchive(renddx9abi::HostString("Shaders_client.zip"));
@@ -8078,6 +8577,10 @@ bool selectShaderArchive(const char* levelName)
                                "(changed=%d)", levelName, map.isNightMap ? 1 : 0,
                                archive.c_str(), changed ? 1 : 0);
         }
+
+        // [CHOSEN, not recovered] ShaderSet.h: the set of the mod for this map, over the archive that is mounted now. Off by default.
+        if (shaderset::select(modDirectory, levelName, map.isNightMap, remount))
+            changed = true;
     }
 
     return changed;
@@ -8145,6 +8648,7 @@ void Renderer::shutdown()
     // and fonts released below. Exceptions there are moot at shutdown.
     try { ::dice::hfe::mt::RenderThread::instance().waitIdle(); } catch (...) {}
     try { ::dice::hfe::mt::RenderThread::extract().waitIdle(); } catch (...) {}
+    try { ::dice::hfe::mt::RenderThread::hud().waitIdle(); } catch (...) {}
     ::dice::hfe::eventManager->unregisterEventHandler(
         ECCore, reinterpret_cast<IEventListener*>(&m_evHandlerVptr));             // +0x30
     if (m_consoleFont)                                                            // +0x5CC

@@ -92,6 +92,12 @@ bool objectType(const View& t)
            t == "Texture2D" || t == "Texture3D" || t == "TextureCube" || t == "SamplerState" || t == "SamplerComparisonState";
 }
 
+// True when token i opens the annotation of a texture or sampler: "texture Map < string File = "x"; >;". Not the type in "Texture2D<float4> Map".
+bool opensAnnotation(const std::vector<View>& t, size_t first, size_t i)
+{
+    return t[i] == "<" && i > first + 1 && nameStart(t[i - 1][0]) && objectType(t[first]);
+}
+
 // The name under which a declaration can be left out, or empty when it must stay. `end` is one past its last token.
 View removableName(const std::vector<View>& t, size_t first, size_t end)
 {
@@ -125,7 +131,7 @@ View removableName(const std::vector<View>& t, size_t first, size_t end)
     if (!free || commas) return View();
     // "static const float4 name[3] = ..." : the last name before "[", "=" or ";".
     size_t i = first;
-    while (i < end && t[i] != "[" && t[i] != "=" && t[i] != ";" && t[i] != ":") ++i;
+    while (i < end && t[i] != "[" && t[i] != "=" && t[i] != ";" && t[i] != ":" && !opensAnnotation(t, first, i)) ++i;
     if (i == end || i == first || !nameStart(t[i - 1][0])) return View();
     // a list behind the first value declares more names
     depth = 0;
@@ -161,6 +167,8 @@ std::string shaderKeyText(const std::string& source, const std::string& entry)
         int depth = 0;
         bool body = false, assigned = false;
         for (; i < tokens.size(); ++i) {
+            if (depth == 0 && opensAnnotation(tokens, piece.first, i))
+                while (i + 1 < tokens.size() && tokens[i] != ">") ++i;     // its ";" and "=" do not end or assign anything
             const View t = tokens[i];
             if (t == "(" || t == "[" || t == "{") {
                 if (depth == 0 && t == "{" && !assigned && !named) body = buffer || !removableName(tokens, piece.first, i).empty();

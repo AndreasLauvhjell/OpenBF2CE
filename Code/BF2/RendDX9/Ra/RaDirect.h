@@ -10,6 +10,7 @@
 #define RENDDX9_RA_RADIRECT_H
 
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
+#include "RaDrawRun.h"
 
 #include <vector>
 
@@ -50,6 +51,7 @@ struct RaDirectBinding
     std::vector<unsigned char>  last;
     bf2fastparams::Api*         fast;           // BF2_DX_RADIRECT: the facade's fast setter for this parameter (null: normal setters)
     void*                       fastToken;
+    RaRunTarget                 run;            // BF2_DX_DRAWRUN: where the value goes in the constant blocks of the open pass
 };
 
 /// One step of the flat list a parameter set is applied with: one register range, or one parameter that goes the long way.
@@ -85,6 +87,10 @@ struct RaTechniqueBindings
 {
     RaDirectSet templates[5];
     RaDirectSet instances[5];
+    ID3DXEffect*         effect;
+    bf2fastparams::Api*  api;           // BF2_DX_DRAWRUN: null with D3DX
+    bool                 registers;     // a parameter goes to registers of the state manager: no draw runs
+    RaTechniqueBindings() : effect(0), api(0), registers(false) {}
 };
 
 /// Applies one set to the state manager. `offsets` is the registry of the block: holder offsets by parameter index.

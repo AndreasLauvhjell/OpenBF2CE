@@ -418,6 +418,7 @@ bool  rendererPerformanceFlag(unsigned int bit);
 unsigned int rendererFrameOrdinal();
 void effectCommitChanges(void* effect);     // [CHOSEN, not recovered] Effect.cpp
 unsigned int renderRingSide();             // [CHOSEN, not recovered] RenderQueues.cpp: the ring side of the calling thread
+bool renderOnDrawWorker();                 // [CHOSEN, not recovered] openbf2.mt.drawContexts: the calling thread plays a list of the draw thread
 bool rendererDrawHasOwnOrdinal();          // [CHOSEN, not recovered] openbf2.mt.frameValues, BF2Render.cpp
 bool rendererDrawHasOwnRest();             // [CHOSEN, not recovered] openbf2.mt.frameRest: the overlapped draw thread only
 int   readIntSetting(const char* name, int defaultValue);
@@ -649,6 +650,7 @@ struct RenderQueueEntry;
 struct LateQueueEntry { void* queue; RenderQueueEntry* entry; };
 void renderQueuesCollectLate(std::vector<LateQueueEntry>* into);
 void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries);
+void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries);    // the entries are drawn now, after the world queues
 void stateManagerCopyMirrors(float (*constants)[4], void** textures);
 // sub_10022420 - ShaderManager +0xA0, the active Ra effect the pre-draw apply commits first.
 // RaShader::begin installs it, RaShader::end clears it.  ShaderManager.cpp.
