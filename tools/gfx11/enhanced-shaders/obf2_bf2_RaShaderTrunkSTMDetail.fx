@@ -20,6 +20,9 @@ int OBF2_Active_bf2_RaShaderTrunkSTMDetail = OBF2_TIER;   // proof marker, read 
 #include "shaders/OpenBF2_Wind.hlsli"
 scalar	ObjRadius = 2;
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_PlantLight.hlsli"      // switch manyLights: lamps, fires and explosions
+#endif
 
 #ifndef _HASSHADOW_
 #define _HASSHADOW_ 0
@@ -51,6 +54,10 @@ struct VS_OUTPUT
 #if !_HASSHADOW_
 	float3 OBF2Shade : TEXCOORD5;    // as Color, but without the sun
 #endif
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float4 OBF2Clip : TEXCOORD6;     // place in the picture (OpenBF2_PlantLight.hlsli)
+	float3 OBF2Side : TEXCOORD7;     // normal in the world
 #endif
 };
 
@@ -119,6 +126,10 @@ VS_OUTPUT basicVertexShader
 #endif
 
   	normal = normal * NormalUnpack.x + NormalUnpack.y;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.OBF2Clip = Out.Pos;
+	Out.OBF2Side = mul(normal, (float3x3)World);
+#endif
 
 	//scalar LdotN	= saturate( (dot(normal, -Lights[0].dir ) + 0.6 ) / 1.4 );
 	scalar LdotN	= saturate( dot(normal, -Lights[0].dir ));
@@ -193,6 +204,9 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	#endif
 #endif
 
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	vertexColor.rgb += OBF2_TrunkLamps(VsOut.OBF2Side, VsOut.OBF2Clip);
+#endif
 	//tl: use compressed color register to avoid this being compiled as a 2.0 shader.
 	return vec4(vertexColor.rgb * diffuseMap * 4, VsOut.Color.a * 2);
 };

@@ -49,6 +49,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_RealGloss.hlsli` | 2026 realistic: one mirror by roughness and metal for vehicles, weapons, crates and houses (`realGloss`), in place of the picture of the surroundings and `skyShine` on them |
 | `OpenBF2_SkyShine.hlsli` | 2026 realistic: the sky shows in roads, metal, windows, walls, vehicles and weapons at a flat angle (`skyShine`) |
 | `OpenBF2_Crown.hlsli` | 2026 realistic: shade inside and under the crown of a tree (`crownShade`) |
+| `OpenBF2_PlantLight.hlsli` | lamps, fires, explosions and headlights on leaves and trunks (`manyLights`) |
 | `OpenBF2_DepthLift.hlsli` | 2020+: less flicker where a part of a house lies on a wall (`depthLift`); `gen-depthlift.py` makes the list of the parts |
 | `OpenBF2_Mirror.hlsli`, `OpenBF2_SoftSmoke.hlsli`, `OpenBF2_CloudShade.hlsli` | reflections, soft smoke, cloud shadows |
 | `OpenBF2_Wind.hlsli` | wind in grass, trees and tree shadows, push from explosions and helicopters |

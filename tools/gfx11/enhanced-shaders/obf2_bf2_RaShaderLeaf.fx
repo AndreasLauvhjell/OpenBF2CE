@@ -37,6 +37,9 @@ int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the ren
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_Wind.hlsli"
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+#include "shaders/OpenBF2_PlantLight.hlsli"      // switch manyLights: lamps, fires and explosions
+#endif
 // Also for distant trees (OVERGROWTH): OverGrowthCell's draw sets ObjectSpaceCamPos = camera - middle of the cell, in metres, and PosUnpack = metres per packed unit
 // (submitCellStream in Geom/Overgrowth/OverGrowthCellRender.cpp). The vertices themselves stay packed there, so the view vector unpacks them.
 #if OBF2_TIER >= 2015 && OBF2_SM5 && !defined(_POINTLIGHT_)
@@ -94,6 +97,10 @@ struct VS_OUTPUT
 #if !_HASSHADOW_
 	float3 OBF2Shade : TEXCOORD6;    // as Color, but without the sun
 #endif
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5 && !defined(_POINTLIGHT_)
+	float4 OBF2Clip : TEXCOORD7;     // place in the picture (OpenBF2_PlantLight.hlsli)
+	float3 OBF2Side : TEXCOORD8;     // normal in the world
 #endif
 };
 
@@ -175,6 +182,15 @@ VS_OUTPUT basicVertexShader
 	Out.Tex0 *= TexUnpack;
 #endif	
 	
+#if OBF2_TIER >= 2020 && OBF2_SM5 && !defined(_POINTLIGHT_)
+	Out.OBF2Clip = Out.Pos;
+	#ifdef OVERGROWTH
+	Out.OBF2Side = normal;                                       // the cells of distant trees do not turn
+	#else
+	Out.OBF2Side = mul(normal, (float3x3)World);
+	#endif
+#endif
+
 #ifdef _POINTLIGHT_
 	vec3 lightVec = vec3(Lights[0].pos.xyz - inPos);
 	float LdotN	= 1;//saturate( (dot(normal, -normalize(lightVec))));
@@ -239,6 +255,9 @@ VS_OUTPUT basicVertexShader
 #ifdef _POINTLIGHT_
 	Out.Color.rgb *= 1 - saturate(dot(lightVec, lightVec) * Lights[0].attenuation);
 	Out.Color.rgb *= calcFog(OBF2_FogWay(Out.Pos));
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	if (OBF2_ManyLightsOn()) Out.Color.rgb = 0;                  // the main pass has this light already
+#endif
 #endif
 	Out.Color.a = Transparency;
 	Out.Color = Out.Color * 0.5;
@@ -374,6 +393,9 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	}
 #endif
 
+#if OBF2_TIER >= 2020 && OBF2_SM5 && !defined(_POINTLIGHT_)
+	vertexColor.rgb += OBF2_LeafLamps(VsOut.OBF2Side, VsOut.OBF2Clip);
+#endif
 	//tl: use compressed color register to avoid this being compiled as a 2.0 shader.
 	vec4 outCol = diffuseMap * vertexColor * 2;
 	

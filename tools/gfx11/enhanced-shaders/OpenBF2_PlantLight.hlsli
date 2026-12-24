@@ -1,0 +1,26 @@
+// OpenBF2: lamps, fires, explosions, shots and headlights light trees too (switch openbf2.gfx.enhanced.manyLights, tier 2020 and up). Own code. Before, a tree beside a fire stayed dark: only the
+// ground and the houses round it had the light. Include after OpenBF2_Tier.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
+//
+// Leaves are thin and stand in all directions, so a crown has no hard edge between light and dark: the side that looks at the lamp gets most, the edge a third, the far side nothing.
+// The walls between lamp and tree count (switch lampShadow).
+#ifndef OBF2_PLANTLIGHT_HLSLI
+#define OBF2_PLANTLIGHT_HLSLI
+#include "shaders/OpenBF2_ManyLightsApply.hlsli"
+
+#define OBF2_LEAF_ROUND 0.5              // length of the normal for leaves, 1 = a hard surface
+#define OBF2_LEAF_FRONT 1.6              // the side that looks at the lamp gets nearly what a wall there gets
+
+float3 obf2PlantPlace(float4 clip)       // the place in the world, from the interpolated clip position
+{
+	return float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw) + OBF2ClipToWorld[0].w, dot(OBF2ClipToWorld[1].xyz, clip.xyw) + OBF2ClipToWorld[1].w, dot(OBF2ClipToWorld[2].xyz, clip.xyw) + OBF2ClipToWorld[2].w);
+}
+
+// Light to add to sun and sky. clip = the interpolated clip position, normal = in the world, need not have the length 1. The point-light passes of the original give nothing while the switch is on.
+float3 OBF2_LeafLamps(float3 normal, float4 clip)
+{
+	if (!OBF2_ManyLightsOn()) return float3(0, 0, 0);
+	float2 ndc = clip.xy / clip.w;
+	return OBF2_LEAF_FRONT * OBF2_ManyLightsDiffuse(obf2PlantPlace(clip), normal * (OBF2_LEAF_ROUND * rsqrt(max(dot(normal, normal), 1e-6))), float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * OBF2ManyLightsParams.yz, 0.0);
+}
+float3 OBF2_TrunkLamps(float3 normal, float4 clip) { return OBF2_ManyLightsAtWorld(obf2PlantPlace(clip), normal, clip); }
+#endif

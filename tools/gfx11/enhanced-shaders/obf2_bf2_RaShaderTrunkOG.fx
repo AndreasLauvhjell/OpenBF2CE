@@ -18,6 +18,7 @@ int OBF2_Active_bf2_RaShaderTrunkOG = OBF2_TIER;   // proof marker, read by the 
 #define OBF2_TRUNK_FAR 1.0        // metres: what is closer than this to a trunk throws no shadow on it
 #endif
 #include "shaders/OpenBF2_Wind.hlsli"
+#include "shaders/OpenBF2_PlantLight.hlsli"      // switch manyLights: lamps, fires and explosions
 #endif
  
 Light Lights[1];
@@ -31,6 +32,10 @@ struct VS_OUTPUT
 #if OBF2_SHARP_SUN
 	float3 OBF2World : TEXCOORD2;    // place in the world (OpenBF2_SunMap.hlsli)
 	float3 OBF2Shade : TEXCOORD3;    // as Color, but without the sun
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	float4 OBF2Clip : TEXCOORD4;     // place in the picture (OpenBF2_PlantLight.hlsli)
+	float3 OBF2Side : TEXCOORD5;     // normal in the world
 #endif
 	float Fog	: FOG;
 };
@@ -79,6 +84,10 @@ float2 tex0	: TEXCOORD0
 	Out.Tex0	= tex0 / 32767.0f;
 
 	normal = normal * 2.0f - 1.0f;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.OBF2Clip = Out.Pos;
+	Out.OBF2Side = normal;                                       // the cells of distant trees do not turn
+#endif
 
 	float LdotN	= saturate((dot(normal, -Lights[0].dir)));
 #if OBF2_REALISM && OBF2_SM5
@@ -118,6 +127,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 #if OBF2_SHARP_SUN
 	VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR) * OBF2_ThingPlant(1.0, VsOut.OBF2World));      // shade of houses and of the leaves over it, 1 with the switch sunMap off
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	VsOut.Color.rgb += OBF2_TrunkLamps(VsOut.OBF2Side, VsOut.OBF2Clip);
 #endif
 	float3 color = diffuseMap.rgb * VsOut.Color.rgb;
 	return float4(color, Transparency.a);
