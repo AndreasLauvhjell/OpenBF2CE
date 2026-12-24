@@ -23,7 +23,7 @@ It is chosen when the game starts, on the command line. The shader zip does not 
 | `+dx12 1` | Direct3D 12 |
 | `+dx12 2` | Direct3D 12 with the speed switches |
 
-`+dx12` wins over `+dx11`. When Direct3D 12 cannot start, the game uses Direct3D 11 and writes a line to its log.
+`+dx12` wins over `+dx11`. The variables `BF2_GFX_DX11=1` and `BF2_GFX_DX12=1` do the same; the start option wins over them. When Direct3D 12 cannot start, the game uses Direct3D 11 and writes a line to its log.
 
 What the zip and the settings file do choose:
 
@@ -32,7 +32,7 @@ What the zip and the settings file do choose:
 | Which shaders are used | the zip in `ClientArchives.con` of your mod |
 | Your own sets, for example day and night | `ShaderSets_client.zip` and `openbf2.gfx.useModShaders 1` in `openbf2-clientsettings.con`: [shader sets](tutorial-shader-sets.md) (not run in the game yet) |
 
-Ship ONE zip for all three versions. Compiled shaders are kept in a folder for each version, so they do not mix.
+Ship ONE zip for all three versions. The zip is part of the content check of a server, so all players need the same one. Compiled shaders are kept in a folder for each version, so they do not mix.
 
 ## What is different
 
@@ -124,7 +124,8 @@ renderer (`wip/cedar`). Without it the `#if` part is left out, and the shader st
 - Do give each loop a fixed upper limit: `for (int k = 0; k < 32; ++k) { if (k >= count) break; ... }`.
 - Do put textures that you add at the end, and count them. 16 is the most, and the engine and the enhanced shaders use some.
 - Do keep the alpha of grass, leaves and smoke as it is. Else players hide better or worse than others.
-- Do include what several shaders share as one file, so a repair reaches all of them.
+- Do include what several shaders share as one file, so a repair reaches all of them. After a change in it, test every effect that includes it.
+- Do set every render state that your pass needs in the pass itself. Do not count on what the draw before left behind: with several drawing threads that is another one.
 
 ## Don't
 
@@ -153,6 +154,7 @@ while (k < 100) { sum += tex2Dlod(s, float4(uv * k, 0, 0)); k += stepSize; }    
 
 Windows stops a graphics card that does not answer for about 2 seconds [D3D]. The game then loses its device and ends or stays black. The same happens when one draw is only far too slow, for
 example 500 texture reads per pixel in 4K. So: fixed upper limits, and test the heaviest place in 4K.
+With `BF2_GFX_DX12_DRED=1` the log says after a lost device what the card was working on.
 
 **Picture stops for a moment.** The first use of a shader compiles it. A large one takes seconds (13 to 15 seconds for the largest enhanced shader). This is not a crash. Do fewer variants (`#if` on many
 switches makes many shaders), and start the game once before you measure or film. The second start reads the store in `Documents\Battlefield 2\cache`.
@@ -190,7 +192,7 @@ switches makes many shaders), and start the game once before you measure or film
 
 ## Find the fault
 
-1. Set `BF2_RENDDX9_LOG=<file>` before you start the game. Search the file for `FAILED`, `SHADERFAIL`, `shader set`.
+1. Set `BF2_RENDDX9_LOG=<file>` before you start the game. Search the file for `FAILED`, `SHADERFAIL`, `shader set`. For a freeze of the engine, search both logs for `[mt]`, `[queue wait]` and `[ctx]`.
 2. Lines with `bf2dx11:` go to the error output (stderr). Start with `BF2.exe ... 2> log.txt`. Search for `error X`, `shader link`, `unsupported`. `error X` lines are from the HLSL compiler and name the line.
 3. Make the pixel shader return one plain colour. Is the thing there? Then the fault is in the pixel shader. Add half of it again, then the next half.
 4. To find a NaN: `if (any(color != color)) return float4(1, 0, 1, 1);` at the end. The places turn pink. (`isnan` can be left out by the compiler.) Remove it afterwards.
