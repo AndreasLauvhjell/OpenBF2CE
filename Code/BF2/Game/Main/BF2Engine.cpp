@@ -495,6 +495,11 @@ void playTraceTick()
     std::fflush(stderr);
 }
 
+#endif
+#if !DEDICATED
+#if !defined(__APPLE__) && !defined(BF2_LINUX_CLIENT)
+namespace bf2hitch { inline bool enabled() { return false; } inline void section(int, double) {} inline void frame(bool) {} }    // the hitch trace is a part of the ports
+#endif
 // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: macos-client-perf-understood]
 // BF2_FRAME_TRACE=1: once a second (wall clock), one stderr line with the frame count, the mean and
 // worst frame time, and the mean wall time of each mainLoop section.
@@ -540,8 +545,8 @@ inline void end(int ticks, bool inGame)
     const double window = std::chrono::duration<double>(s_mark - s_windowStart).count();
     if (window < 1.0) return;
     const double n = s_frames ? s_frames : 1;
-    std::fprintf(stderr, "[FRAME] %s fps=%.1f mean=%.1fms max=%.1fms ticks=%d | pre %.1f update %.1f script %.1f "
-                         "objects %.1f render %.1f tail %.1f\n",
+    std::fprintf(stderr, "[FRAME] %s fps=%.1f mean=%.3fms max=%.1fms ticks=%d | pre %.3f update %.3f script %.3f "
+                         "objects %.3f render %.3f tail %.3f\n",
                  inGame ? "game" : "menu", s_frames / window, s_frameSum / n, s_frameMax, s_ticks,
                  s_sum[Pre] / n, s_sum[Update] / n, s_sum[Script] / n, s_sum[Objects] / n, s_sum[Render] / n,
                  s_sum[Tail] / n);
@@ -2307,7 +2312,7 @@ bool BF2Engine::mainLoop()
     if (quitNextFrameFlag)
         return false;
     { static const bool mtMain = (::dice::hfe::mt::captureMainThread(), true); (void)mtMain; }
-#if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
+#if !DEDICATED
     frametrace::begin();                                            // [TEMP] BF2_FRAME_TRACE
 #endif
 #if defined(__APPLE__) && !DEDICATED
@@ -2867,7 +2872,7 @@ bool BF2Engine::mainLoop()
     // externally detectable. CheckServerAliveThread is the producer side.
     if (isDedicated())                                              // BF2.exe 0x40CA80: `if (sub_440510() && sub_440510())` -
         markAsStillRunning();                                       // the call site's test and the inlined body's own
-#if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
+#if !DEDICATED
     frametrace::end(ticks, game != 0 && menuLogic == 0);            // [TEMP] BF2_FRAME_TRACE
 #endif
 
