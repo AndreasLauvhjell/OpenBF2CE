@@ -78,8 +78,9 @@ float2 obf2WetMask(float alpha, float wide)
 	return float2(water, max(water, lerp(OBF2_WET_MUD, 1.0, smoothstep(0.0, OBF2_WET_TO, wide)))) * OBF2GroundLook.w;
 }
 
-// shown = the lit ground as the picture shows it, before the fog. mask of obf2WetMask. toEye: length 1.
-float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, float3 sky)
+// shown = the lit ground as the picture shows it, before the fog. mask of obf2WetMask. toEye: length 1. sky = colour of the fog. clear = share that the
+// fog of this place leaves: the shader puts the fog over the result, and the picture that is mirrored has fog in it already. So take that much out first, or a far puddle was a white spot.
+float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, float3 sky, float clear)
 {
 	float flat = 1.0 - saturate(toEye.y), part = flat * flat;
 	part = 0.02 + 0.98 * part * part * flat;                                 // Schlick, water
@@ -89,6 +90,7 @@ float3 obf2WetColour(float3 shown, float2 mask, float3 place, float3 toEye, floa
 	[branch] if (part > 0.0)
 	{
 		float3 mirrored = obf2WetMirror(place, normalize(float3(-toEye.x, max(toEye.y, 0.01), -toEye.z)), sky);
+		mirrored = max(mirrored - sky * (1.0 - clear), 0.0) / max(clear, 0.2);
 		shown = pow(lerp(pow(max(shown, 1e-4), 2.2), pow(max(mirrored, 1e-4), 2.2), part), 1.0 / 2.2);      // light adds up in light, not in the numbers of the picture
 	}
 	return shown;

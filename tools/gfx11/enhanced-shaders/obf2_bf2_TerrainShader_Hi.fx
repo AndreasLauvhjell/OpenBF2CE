@@ -1082,7 +1082,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	[branch] if (obf2Wet.y > 0.0)
 	{
 		obf2Mirror *= 1.0 - saturate(OBF2GroundLook.w);
-		outColor = 0.5 * obf2WetColour(2.0 * outColor, obf2Wet, indata.OBF2WPos, normalize(vCamerapos.xyz - indata.OBF2WPos), FogColor.rgb);
+		outColor = 0.5 * obf2WetColour(2.0 * outColor, obf2Wet, indata.OBF2WPos, normalize(vCamerapos.xyz - indata.OBF2WPos), FogColor.rgb, saturate(indata.FogAndFade2.x));
 	}
 #endif
 	outColor = lerp(outColor, envmapColor, obf2Mirror);

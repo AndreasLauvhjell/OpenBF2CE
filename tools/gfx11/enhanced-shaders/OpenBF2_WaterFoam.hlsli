@@ -74,14 +74,14 @@ float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metr
 		float deep = world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv, 0, 0)).y;
 		[branch] if (deep > -0.3 && deep < OBF2_FOAM_SEA)
 		{
-			// Waves need room. By the sea nearly half of the places 45 m round here lie in deep water, in a river two of eight at most: up and down the river. (Two lines of foam lay in the narrow river of Clean Sweep.)
+			// Waves need room. By the sea nearly half of the places 80 m round here lie in deep water, in a river two of eight at most: up and down the river. (Two lines of foam lay in the narrow river of Clean Sweep. Drawn on the height maps of Clean Sweep, Wake Island, Gulf of Oman and Sharqi: the coasts keep their waves, the rivers have none.)
 			obf2FoamSea = OBF2WaterFoam[0].w;
 			[branch] if (obf2FoamSea > 0.0)
 			{
 				const float2 round8[8] = { float2(1, 0), float2(0.71, 0.71), float2(0, 1), float2(-0.71, 0.71), float2(-1, 0), float2(-0.71, -0.71), float2(0, -1), float2(0.71, -0.71) };
 				float wet = 0.0;
-				[loop] for (int k = 0; k < 8; ++k) wet += saturate(world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv + round8[k] * 45.0 * OBF2WaterFoam[0].x, 0, 0)).y - 0.5);
-				obf2FoamSea *= smoothstep(2.0, 3.2, wet);
+				[loop] for (int k = 0; k < 8; ++k) wet += saturate(world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv + round8[k] * 80.0 * OBF2WaterFoam[0].x, 0, 0)).y - 0.5);
+				obf2FoamSea *= smoothstep(1.8, 2.8, wet);
 			}
 			float amount = obf2FoamAmount(world.xz, max(deep, 0.0));
 			float2 at = world.xz + clamp(normal.xz, -1.0, 1.0) * 0.12;            // the ripples carry it
