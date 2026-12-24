@@ -33,6 +33,94 @@
 namespace bf2rhi {
 namespace {
 
+// [CHOSEN, not recovered] BF2_DX12_QUEUETHREAD=1 (off by default; a larger number = microseconds the thread looks for more work before it sleeps, 1 = 50). ExecuteCommandLists, Signal and Present
+// leave the submit thread: they go in order through this queue to a thread of their own. What that asks of the rest of the backend:
+// - a command list object may be reset only after the queue thread has sent it (sent() against the number that push returned);
+// - the back buffer of the next frame is counted, not asked for: each present writes the real index beside the counted one (D3D12Device::present checks it);
+// - before the swap chain is resized or let go the queue is empty (drain()).
+class GpuQueueThread {
+public:
+    struct Op {
+        enum Kind { Lists, Signal, Present } kind = Lists;
+        std::vector<ID3D12CommandList*> lists;
+        uint64_t value = 0;      // Signal: the fence value. Present: the index counted for the next frame
+        UINT interval = 0, flags = 0;
+    };
+    std::function<void(Op&)> run;
+    void (*started)() = nullptr;
+
+    bool active() const { return thread_.joinable(); }
+    void start(uint32_t spinMicroseconds)
+    {
+        LARGE_INTEGER f; QueryPerformanceFrequency(&f);
+        spin_ = static_cast<uint64_t>(f.QuadPart) * spinMicroseconds / 1000000u;
+        thread_ = std::thread([this] { loop(); });
+    }
+    void stop()
+    {
+        if (!active()) return;
+        drain();
+        stop_.store(true);
+        { std::lock_guard<std::mutex> lock(mutex_); }
+        wake_.notify_one();
+        thread_.join();
+    }
+    // One caller at a time (the submit thread, or who holds the layer's lock for it). The operation is filled in place, then push() hands it over; returns its number.
+    Op& next()
+    {
+        const uint64_t at = pushed_.load(std::memory_order_relaxed);
+        while (at - done_.load(std::memory_order_acquire) >= Size) std::this_thread::yield();
+        return ops_[at % Size];
+    }
+    uint64_t push()
+    {
+        const uint64_t number = pushed_.fetch_add(1) + 1;   // seq_cst, against sleeping_ below
+        if (sleeping_.load()) {
+            { std::lock_guard<std::mutex> lock(mutex_); }
+            wake_.notify_one();
+        }
+        return number;
+    }
+    uint64_t issued() const { return pushed_.load(std::memory_order_relaxed); }
+    uint64_t sent() const { return done_.load(std::memory_order_acquire); }
+    void drain() const { while (sent() != issued()) std::this_thread::yield(); }
+
+private:
+    static constexpr uint64_t Size = 256;
+    static uint64_t now() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return static_cast<uint64_t>(t.QuadPart); }
+    void loop()
+    {
+        for (;;) {
+            const uint64_t at = done_.load(std::memory_order_relaxed);
+            if (pushed_.load(std::memory_order_acquire) == at) {
+                bool found = false;
+                for (const uint64_t from = now(); !found && now() - from < spin_;) {
+                    for (int i = 0; i < 32 && !found; ++i) { YieldProcessor(); found = pushed_.load(std::memory_order_acquire) != at; }
+                }
+                if (!found) {
+                    std::unique_lock<std::mutex> lock(mutex_);
+                    sleeping_.store(true);
+                    wake_.wait(lock, [&] { return stop_.load() || pushed_.load() != at; });
+                    sleeping_.store(false);
+                    if (pushed_.load() == at) return;   // stop
+                }
+            }
+            Op& op = ops_[at % Size];
+            if (started && op.kind == Op::Present) started();
+            run(op);
+            done_.store(at + 1, std::memory_order_release);
+        }
+    }
+
+    Op ops_[Size];
+    std::thread thread_;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::atomic<uint64_t> pushed_{ 0 }, done_{ 0 };
+    std::atomic<bool> sleeping_{ false }, stop_{ false };
+    uint64_t spin_ = 0;
+};
+
 using Microsoft::WRL::ComPtr;
 
 struct FormatInfo { DXGI_FORMAT resource, view, depth; uint32_t bytes; bool block; };
@@ -390,6 +478,7 @@ class D3D12Device final : public Device {
 public:
     ~D3D12Device() override;
     bool init(const DeviceDesc& desc, std::string& error);
+    void startQueueThread(const DeviceDesc& desc);   // BF2_DX12_QUEUETHREAD, after init
 
     BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) override;
     TextureRef createTexture(const TextureDesc& desc) override;
@@ -447,6 +536,17 @@ public:
     };
     // ExecuteCommandLists for all paths, counted and timed.
     void send(UINT count, ID3D12CommandList* const* lists)
+    {
+        if (queueThread_.active()) {
+            GpuQueueThread::Op& op = queueThread_.next();
+            op.kind = GpuQueueThread::Op::Lists;
+            op.lists.assign(lists, lists + count);
+            queueThread_.push();
+            return;
+        }
+        sendNow(count, lists);
+    }
+    void sendNow(UINT count, ID3D12CommandList* const* lists)
     {
         TimeInto time(timeExecute_);
         countExecutes_.fetch_add(1, std::memory_order_relaxed);
@@ -544,6 +644,14 @@ private:
     uint64_t signalled_ = 0;
     ComPtr<ID3D12GraphicsCommandList> list_;
     bool open_ = false;
+    // BF2_DX12_QUEUETHREAD
+    GpuQueueThread queueThread_;
+    void runQueued(GpuQueueThread::Op& op);
+    std::deque<std::pair<ComPtr<ID3D12GraphicsCommandList>, uint64_t>> sentLists_;   // the serial list objects handed over, with the number to wait for before the next Reset
+    UINT backIndex_ = 0;                          // the back buffer this frame draws to
+    std::atomic<HRESULT> queuedPresent_{ S_OK };  // the first present that failed on the queue thread
+    std::atomic<bool> backMissed_{ false };       // a counted index was not the real one
+    uint32_t presentsInStep_ = 0;                 // presents since the chain was made or since a miss: the first ones are waited for and compared
     std::mutex presentLock_;                 // [TEMP] BF2_DX_INPUTLAT: the signal values taken after each Present (submit thread writes, draw thread reads)
     std::deque<uint64_t> presentFences_;
     uint64_t presentsDone_ = 0;
@@ -554,6 +662,7 @@ private:
     struct Recorder {
         ComPtr<ID3D12GraphicsCommandList> list;
         ComPtr<ID3D12CommandAllocator> allocator[FramesInFlight];
+        uint64_t sentAt = 0;   // BF2_DX12_QUEUETHREAD: not reset before the queue thread is past this number
     };
     struct Pool {
         std::vector<std::thread> threads;
@@ -988,6 +1097,7 @@ bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
 D3D12Device::~D3D12Device()
 {
     if (queue_ && fence_) waitIdle();
+    queueThread_.stop();
     pool_.shutdown();
     for (Frame& f : frames_) f.retained.clear();
     running_.clear();
@@ -1159,6 +1269,15 @@ void D3D12Device::open()
 {
     if (open_) return;
     Frame& f = frames_[frameNumber_ % FramesInFlight];
+    if (!list_) {   // BF2_DX12_QUEUETHREAD: the last one was handed over; take the oldest that is sent, or make one (it starts open)
+        if (!sentLists_.empty() && sentLists_.front().second <= queueThread_.sent()) {
+            list_ = std::move(sentLists_.front().first);
+            sentLists_.pop_front();
+        } else if (!check(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, f.allocator.Get(), nullptr, IID_PPV_ARGS(&list_)), "CreateCommandList") || !check(list_->Close(), "command list Close")) {
+            list_.Reset();
+            return;
+        }
+    }
     if (!check(list_->Reset(f.allocator.Get(), nullptr), "command list Reset")) return;
     open_ = true;
     draws_ = 0;
@@ -1190,6 +1309,7 @@ void D3D12Device::execute()
     if (!check(list_->Close(), "command list Close")) return;
     ID3D12CommandList* lists[] = { list_.Get() };
     send(1, lists);
+    if (queueThread_.active()) { sentLists_.emplace_back(std::move(list_), queueThread_.issued()); list_.Reset(); }
     signal();
     for (const auto& q : unexecuted_) static_cast<D3D12Query&>(*q).fence = signalled_;
     unexecuted_.clear();
@@ -1199,7 +1319,13 @@ void D3D12Device::execute()
 void D3D12Device::signal()
 {
     countSignals_.fetch_add(1, std::memory_order_relaxed);
-    check(queue_->Signal(fence_.Get(), ++signalled_), "Signal");
+    ++signalled_;
+    if (queueThread_.active()) {
+        GpuQueueThread::Op& op = queueThread_.next();
+        op.kind = GpuQueueThread::Op::Signal;
+        op.value = signalled_;
+        queueThread_.push();
+    } else check(queue_->Signal(fence_.Get(), signalled_), "Signal");
     frames_[frameNumber_ % FramesInFlight].fence = signalled_;
     std::lock_guard<std::mutex> guard(graveyard_->lock);
     graveyard_->next = signalled_ + 1;
@@ -1218,6 +1344,37 @@ void D3D12Device::waitIdle()
     execute();
     signal();
     wait(signalled_);
+    if (queueThread_.active()) queueThread_.drain();
+}
+
+void D3D12Device::startQueueThread(const DeviceDesc& desc)
+{
+    const char* const e = std::getenv("BF2_DX12_QUEUETHREAD");
+    const int n = e ? std::atoi(e) : 0;
+    if (n <= 0) return;
+    queueThread_.run = [this](GpuQueueThread::Op& op) { runQueued(op); };
+    queueThread_.started = desc.queueThreadStart;
+    queueThread_.start(n == 1 ? 50u : static_cast<uint32_t>(std::min(n, 2000)));
+    std::fprintf(stderr, "bf2dx12: BF2_DX12_QUEUETHREAD: ExecuteCommandLists, Signal and Present run on a thread of their own\n");
+}
+
+// On the queue thread.
+void D3D12Device::runQueued(GpuQueueThread::Op& op)
+{
+    switch (op.kind) {
+    case GpuQueueThread::Op::Lists:
+        sendNow(static_cast<UINT>(op.lists.size()), op.lists.data());
+        break;
+    case GpuQueueThread::Op::Signal:
+        check(queue_->Signal(fence_.Get(), op.value), "Signal");
+        break;
+    case GpuQueueThread::Op::Present: {
+        HRESULT shown;
+        { TimeInto time(timePresent_); shown = chain_->Present(op.interval, op.flags); }
+        if (FAILED(shown)) { HRESULT none = S_OK; queuedPresent_.compare_exchange_strong(none, shown); }
+        if (chain_->GetCurrentBackBufferIndex() != static_cast<UINT>(op.value)) backMissed_.store(true, std::memory_order_release);
+        break; }
+    }
 }
 
 std::string D3D12Device::memoryText()
@@ -3355,6 +3512,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     for (size_t g = 0; g < groups; ++g) all.push_back(recorders_[g].list.Get());
     send(static_cast<UINT>(all.size()), all.data());
     signal();
+    if (queueThread_.active()) queueThread_.drain();   // recorders_ are reset by the next batch
     for (size_t i = 0; i < count; ++i) {
         frame->retained.insert(frame->retained.end(), lists[i]->objects().begin(), lists[i]->objects().end());
         draws_ += drawCounts[i];
@@ -3366,10 +3524,13 @@ D3D12Device::Recorder* D3D12Device::acquireAhead()
 {
     std::lock_guard<std::mutex> lock(aheadLock_);
     Recorder* r = nullptr;
-    if (!aheadFree_.empty()) {
-        r = aheadFree_.back();
-        aheadFree_.pop_back();
-    } else {
+    const uint64_t sent = queueThread_.sent();
+    for (size_t i = aheadFree_.size(); i-- > 0 && !r;)
+        if (aheadFree_[i]->sentAt <= sent) {   // always true without BF2_DX12_QUEUETHREAD
+            r = aheadFree_[i];
+            aheadFree_.erase(aheadFree_.begin() + i);
+        }
+    if (!r) {
         if (aheadAll_.size() >= 64) return nullptr;
         std::unique_ptr<Recorder> fresh(new Recorder);
         for (auto& a : fresh->allocator)
@@ -3519,11 +3680,13 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
     }
     if (merge) {
         mergePending_.push_back(a.recorder->list.Get());
+        if (queueThread_.active()) a.recorder->sentAt = queueThread_.issued() + 1;   // the collected lists are the next operation: everything else sends them first
         if (mergePending_.size() >= 8) flushRecorded();   // the cap
     } else {
         flushRecorded();
         ID3D12CommandList* lists[] = { a.recorder->list.Get() };
         send(1, lists);
+        if (queueThread_.active()) a.recorder->sentAt = queueThread_.issued();
         signal();
     }
     current->retained.insert(current->retained.end(), a.objects.begin(), a.objects.end());
@@ -3601,7 +3764,7 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
 {
     auto t = std::static_pointer_cast<D3D12Texture>(texture);
     if (!t || t->depth > 1) return false;
-    ID3D12Resource* source = t->swap ? t->buffers[chain_->GetCurrentBackBufferIndex()].Get() : t->resource.Get();
+    ID3D12Resource* source = t->swap ? t->buffers[backIndex_].Get() : t->resource.Get();
     D3D12_RESOURCE_STATES sourceRest = t->rest;
     ComPtr<ID3D12Resource> resolved;
     if (t->samples > 1) { // resolve into a single-sample copy first
@@ -3767,7 +3930,10 @@ TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
         out->bufferViews[i] = targetViews_->take();
         device_->CreateRenderTargetView(out->buffers[i].Get(), nullptr, out->bufferViews[i]);
     }
-    const UINT current = chain_->GetCurrentBackBufferIndex();
+    const UINT current = backIndex_ = chain_->GetCurrentBackBufferIndex();
+    presentsInStep_ = 0;
+    backMissed_.store(false);
+    queuedPresent_.store(S_OK);
     out->resource = out->buffers[current];
     out->targets.assign(1, out->bufferViews[current]);
     back_ = out;
@@ -3780,9 +3946,35 @@ bool D3D12Device::present(uint32_t interval)
     execute();
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT shown;
-    { TimeInto time(timePresent_); shown = chain_->Present(interval, flags); }
-    if (!check(shown, "Present")) return false;
-    signal();
+    if (!queueThread_.active()) {
+        { TimeInto time(timePresent_); shown = chain_->Present(interval, flags); }
+        if (!check(shown, "Present")) return false;
+        signal();
+    } else {
+        // The buffers of a flip chain take turns, so the next index is known before the present has run. The first presents of a chain are waited for and compared, and so are 64 more after any miss.
+        backIndex_ = (backIndex_ + 1) % swapBuffers_;
+        GpuQueueThread::Op& op = queueThread_.next();
+        op.kind = GpuQueueThread::Op::Present;
+        op.interval = interval;
+        op.flags = flags;
+        op.value = backIndex_;
+        queueThread_.push();
+        signal();
+        const bool missed = backMissed_.load(std::memory_order_acquire);
+        if (missed || presentsInStep_ < 64) {
+            queueThread_.drain();
+            if (backMissed_.exchange(false)) {
+                static std::atomic<unsigned> count{ 0 };
+                const unsigned n = ++count;
+                if (n <= 4 || n % 256 == 0) std::fprintf(stderr, "bf2dx12: [queue] the back buffer after a present was %u, not the counted %u (%u times)\n", chain_->GetCurrentBackBufferIndex(), backIndex_, n);
+                presentsInStep_ = 0;
+            }
+            backIndex_ = chain_->GetCurrentBackBufferIndex();
+        }
+        if (presentsInStep_ < 64) ++presentsInStep_;
+        shown = queuedPresent_.exchange(S_OK);
+        if (!check(shown, "Present")) return false;
+    }
     static const bool inputLat = std::getenv("BF2_DX_INPUTLAT") != nullptr;
     if (inputLat) {   // [TEMP] BF2_DX_INPUTLAT: the signal value of this present; entries the GPU has passed are counted and dropped here too, so the list stays short when nobody asks
         std::lock_guard<std::mutex> lock(presentLock_);
@@ -3814,7 +4006,8 @@ bool D3D12Device::present(uint32_t interval)
             else ++i;
     }
     if (latency_) { TimeInto time(timeWait_); WaitForSingleObjectEx(latency_, 1000, TRUE); }
-    const UINT current = chain_->GetCurrentBackBufferIndex();
+    if (!queueThread_.active()) backIndex_ = chain_->GetCurrentBackBufferIndex();
+    const UINT current = backIndex_;
     back_->resource = back_->buffers[current];
     back_->targets.assign(1, back_->bufferViews[current]);
     return true;
@@ -3844,6 +4037,7 @@ std::unique_ptr<Device> createD3D12Device(const DeviceDesc& desc, std::string& e
 {
     std::unique_ptr<D3D12Device> device(new D3D12Device);
     if (!device->init(desc, error)) return nullptr;
+    device->startQueueThread(desc);
     return std::move(device);
 }
 

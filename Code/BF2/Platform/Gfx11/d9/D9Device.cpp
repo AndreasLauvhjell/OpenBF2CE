@@ -423,6 +423,7 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     desc.debugLayer = debugLayer;
     std::string error;
     desc.gpuValidation = gpuValidation;
+    desc.queueThreadStart = [] { ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleRecord); };   // BF2_DX12_QUEUETHREAD
     std::unique_ptr<bf2rhi::Device> gpu;
     if (d3d12) {
         gpu = bf2rhi::createD3D12Device(desc, error);

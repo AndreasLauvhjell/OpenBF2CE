@@ -324,6 +324,7 @@ struct DeviceDesc {
     bool debugLayer = false;
     bool software = false; // WARP
     bool gpuValidation = false; // D3D12, with debugLayer
+    void (*queueThreadStart)() = nullptr;   // BF2_DX12_QUEUETHREAD: runs on the queue thread now and then (which processors it may use)
 };
 
 // [CHOSEN, not recovered] BF2_DX12_CTXRECORD=1: a native command list that a context worker recorded ahead of the submit thread (see Device::recordAhead). Opaque to the caller; the object
