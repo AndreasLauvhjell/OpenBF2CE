@@ -98,9 +98,9 @@ float4 OBF2_WakeOver(float4 water, float mapAlpha, float2 place, float metres, f
 		covers = lerp(covers, obf2WakeFoam * 0.5, saturate(metres / 60.0 - 0.4));      // far away the holes are finer than a pixel
 		float there = saturate(mapAlpha * 8.0);                           // where the map shows no water there is no foam
 		float milk = OBF2_WAKE_MILK * obf2WakeMilk * there;
-		water.rgb = lerp(water.rgb, OBF2_FOAM_WHITE * light * float3(0.45, 0.62, 0.60), milk);
+		water.rgb = lerp(water.rgb, 0.70 * light * float3(0.45, 0.62, 0.60), milk);
 		covers *= there;
-		float3 foam = min(OBF2_FOAM_WHITE * light, 0.92);
+		float3 foam = obf2FoamColour(light);
 		float alpha = water.a + covers - water.a * covers;
 		water = float4((foam * covers + water.rgb * water.a * (1.0 - covers)) / max(alpha, 0.001), alpha);
 	}

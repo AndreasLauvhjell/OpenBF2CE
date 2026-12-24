@@ -322,7 +322,11 @@
 #define OBF2_WAKE_LIFE           14.0                                              // wake of boats (switch waterWake): seconds until it is gone. The same number as kLife in Geom/EnhancedWake.cpp
 #define OBF2_WAKE_STEEP          0.30                                              // ... steepest slope of the bow waves beside a fast boat
 #define OBF2_WAKE_MILK           0.35                                              // ... how much the bubbles under the surface lighten the water behind the stern
-#define OBF2_FOAM_WHITE          0.70                                              // ... how white foam is, for the light on open ground
+#if OBF2_REALISM
+#define OBF2_FOAM_WHITE          1.10                                              // ... how white foam is, for the light on open ground. On the beach of Wake Island 0.70 was only half as bright as the sand beside it
+#else
+#define OBF2_FOAM_WHITE          0.70
+#endif
 #define OBF2_CONTACT_FULL        OBF2_PICK(  0,     0,     0,     0,     0     )   // contact shadow: 1 = worked out at full size (75 reads per pixel), 0 = at half size (35). The picture itself always stays at full size
 #define OBF2_BLOOM_FULL          OBF2_PICK(  1,     1,     1,     1,     0     )   // bloom and sun rays: 1 = every read (2026: 61), 0 = fewer reads in better places (19 to 47, about 33)
 #define OBF2_BLOOM_STRENGTH      OBF2_PICK(  0.60,  0.60,  0.60,  0.70,  0.90  )   // light that bright spots give to the darker pixels around them (an evenly bright sky stays)

@@ -47,6 +47,16 @@ float obf2FoamHills(float2 at)
 	return lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
 }
 
+// Foam in this light. The bubbles throw the light round so often that foam looks white in every light: half of the colour of the light goes away (it was brown in the sun and violet in the shade).
+float3 obf2FoamColour(float3 light)
+{
+	light *= OBF2_FOAM_WHITE;
+#if OBF2_REALISM
+	light = 0.5 * (light + dot(light, float3(0.299, 0.587, 0.114)));
+#endif
+	return min(light, 0.92);
+}
+
 // How much foam lies at a depth (metres), 0..1, without the holes. place = world x, z.
 float obf2FoamAmount(float2 place, float deep)
 {
@@ -95,7 +105,7 @@ float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metr
 			float covers = smoothstep(0.0, 0.85, thick * 1.5 - holes * (1.0 - 0.55 * thick)) * clamp(0.2 + 0.95 * thick, 0.0, 0.9);      // thin foam lets the water show
 			covers = lerp(covers, amount * 0.5, saturate(metres / 40.0 - 0.3));   // far away the holes are finer than a pixel
 			covers *= strength * saturate(mapAlpha * 8.0);                        // where the map shows no water there is no foam. Not water.a: with waterDepthColor that is nearly 0 in the last clear centimetres
-			float3 foam = min(OBF2_FOAM_WHITE * (OBF2WaterFoam[1].rgb * shade + OBF2WaterFoam[2].rgb), 0.92);
+			float3 foam = obf2FoamColour(OBF2WaterFoam[1].rgb * shade + OBF2WaterFoam[2].rgb);
 			float alpha = water.a + covers - water.a * covers;
 			water = float4((foam * covers + water.rgb * water.a * (1.0 - covers)) / max(alpha, 0.001), alpha);
 		}

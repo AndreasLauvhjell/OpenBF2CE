@@ -16,7 +16,7 @@
 texture OBF2MirrorAtlas;
 sampler OBF2MirrorAtlasSampler = sampler_state { Texture = (OBF2MirrorAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2LocalMirror[4];
-static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky
+static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky, and what is far away and lies on the horizon
 static float obf2LocalKnown = 0.0;        // after OBF2_LocalMirror: how well the pictures know this place, also where no picture is sure of the point that the ray meets
 
 // The pictures hold no fog. Without it a hill on the far side of a misty river stood dark and clear in glass and water. metres = from the surface to the wall. 1 = no fog. The fog gives the light of the sky.
@@ -122,7 +122,8 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		sure += part * one.a;
 		part *= one.a;
 		sum += part;
-		things += thing * part;
+		// A ray that goes up only a little and meets something far away: a texel of the picture is 2 degrees high, so it holds the sea or the ground below the horizon too. Far water got dark teeth from that, one for each texel.
+		things += thing * part * (dir.y > 0.0 ? max(smoothstep(0.02, 0.07, dir.y), saturate(2.0 - metres / 60.0)) : 1.0);
 		seen += lerp(OBF2_LOCAL_FOG, one.rgb * OBF2LocalMirror[3].rgb, lerp(1.0, OBF2_LOCAL_CLEAR(metres), thing)) * part;
 		if (next <= third) break;
 		part = next - third;
