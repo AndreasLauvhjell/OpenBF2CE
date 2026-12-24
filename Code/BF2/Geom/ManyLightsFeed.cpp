@@ -66,6 +66,11 @@ std::unordered_map<std::uintptr_t, std::chrono::steady_clock::time_point> g_pict
 unsigned int g_picturedLevel = 0;          // the pictures that these times belong to: the next level has other lamps
 const float kLampComes = 0.5f;             // seconds in which one takes the place of the other
 
+const float kSameFire = 2.5f;              // metres between the light of the flames and the light that the effect of the fire has from the original game
+
+// The light of flames: EnhancedFlames.cpp marks it with a number that no cone has.
+bool isFire(const ::bf2gfx11::lights::SceneLight& light) { return light.spotScale > 0.0f && light.spotCosOuter < -2.0f && light.spotCosOuter > -3.5f; }
+
 // A lamp with a direction takes the place of its light in the light map. The length of the direction says how much of it (OpenBF2_ManyLightsTex.hlsli), so both fade together.
 void dim(::bf2gfx11::lights::SceneLight& light, float part)
 {
@@ -131,7 +136,7 @@ void manyLightsFrame()
             if (src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate()))) visible.push_back(src);
     }
 
-    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; };
+    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; bool burns = false; };
     static std::vector<Item> items;
     items.clear();
     items.reserve(visible.size());
@@ -196,6 +201,20 @@ void manyLightsFrame()
         enhancedFlamesCollect(flashes);
         enhancedRealFlashMotorsCollect(flashes);
         for (const FlashItem& f : flashes) { Item it; it.quick = true; it.carried = false; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
+    }
+    // The effect of a fire has a small light of the original game too. It sits in the fire, not on a soldier or a vehicle: what stops the light of the flames stops this one.
+    for (Item& it : items)
+    {
+        if (!it.carried) continue;
+        for (const Item& flame : items)
+        {
+            if (!isFire(flame.light)) continue;
+            const float dx = it.light.position[0] - flame.light.position[0], dy = it.light.position[1] - flame.light.position[1], dz = it.light.position[2] - flame.light.position[2];
+            if (dx * dx + dy * dy + dz * dz > kSameFire * kSameFire) continue;
+            it.carried = false;
+            it.burns = true;
+            break;
+        }
     }
     static uint64_t counter = 0;
     frame.number = ++counter;
@@ -274,8 +293,8 @@ void manyLightsFrame()
         const float dx = it.light.position[0] - cam[0], dy = it.light.position[1] - cam[1], dz = it.light.position[2] - cam[2];
         float shadow[4];
         const L::SceneLight& l = it.light;
-        const bool fire = l.spotScale > 0.0f && l.spotCosOuter < -2.0f && l.spotCosOuter > -3.5f;      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
-        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
+        const bool fire = isFire(l);      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
+        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire || it.burns, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
             { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.key, it.light.position, it.range, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);

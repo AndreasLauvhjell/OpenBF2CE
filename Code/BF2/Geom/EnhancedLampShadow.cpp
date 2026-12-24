@@ -68,6 +68,7 @@ constexpr float kLeastPlant = 0.75f;               // metres, half the size of a
 constexpr float kPlantSeen = 0.1f;                 // half its size, as a share of the way from a short light: a tree farther away stops little of it
 constexpr float kPlantNear = 12.0f;                // metres: a tree that is closer to the light has its fine mesh
 constexpr float kBurning = 9.0f;                   // metres: the longest vehicle that a fire can sit in
+constexpr float kBurnsNear = 1.5f;                 // metres round a fire in which the doors, the roof and the seats of a burning car stop no light. Its floor and the bed of a lorry do
 constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded. All lamps are new
 
 struct Slice                                       // the work of one frame
@@ -387,7 +388,7 @@ unsigned int sidesOfCone(const float* axis, float cosOuter)
     return sides;
 }
 
-// A car that burns does not stop the light of its own fire. A trailer beside a fire does.
+// A fire sits in this car, or on the bed of this lorry: only a part of it stops the light, see ownOf.
 bool burnsIn(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
 {
     if (!lamp.fire) return false;
@@ -405,8 +406,9 @@ bool burnsIn(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world
 }
 
 // How near to the light a part of this object can be and not stop it. shader: wayOf in openbf2_lampshadow.fx, from a number of the matrix that no position needs
-float ownOf(const Lamp& lamp, const StaticMeshTemplate& mesh)
+float ownOf(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
 {
+    if (burnsIn(lamp, mesh, world)) return -kBurnsNear;
     if (lamp.quick) return kOwnWall;
     const MeshBounds& b = mesh.m_bounds;
     return (std::min)(b.max.x - b.min.x, b.max.z - b.min.z) > kHouse ? kOwnWall : kOwnLamp;
@@ -474,10 +476,10 @@ bool walk(const Lamp& lamp, std::vector<Draw>& out)
             const double radius = ballOf(mesh->m_bounds, *it.m_transform, middle);
             double way2 = 0.0;
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
-            if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *mesh, *it.m_transform)) continue;
+            if (way2 > (radius + lamp.reach) * (radius + lamp.reach)) continue;
             const std::size_t before = out.size();
             if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
-            setOwn(out, before, ownOf(lamp, *mesh));
+            setOwn(out, before, ownOf(lamp, *mesh, *it.m_transform));
         }
     }
     gatherPlants(lamp, out);
@@ -501,11 +503,11 @@ void gather(const Lamp& lamp, std::vector<Draw>& out)
             const double radius = ballOf(placed.mesh->m_bounds, *it.m_transform, middle);
             double way2 = 0.0;
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
-            if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *placed.mesh, *it.m_transform)) continue;
+            if (way2 > (radius + lamp.reach) * (radius + lamp.reach)) continue;
             if (radius * radius * texels * texels < way2) continue;            // narrower than a texel
             const std::size_t before = out.size();
             if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
-            setOwn(out, before, ownOf(lamp, *placed.mesh));
+            setOwn(out, before, ownOf(lamp, *placed.mesh, *it.m_transform));
         }
     };
     add(g_index.now.large);

@@ -4,7 +4,7 @@
 // Inputs by SEMANTIC (Geom/EnhancedLampShadow.cpp):
 //   LAMPPLACE   xyz = the lamp, w = metres that the picture is deep
 //   LAMPSIDE    [0] right, w = part of the picture that shows the 90 degrees   [1] up, w = 1 / texels on a side   [2] ahead
-//   LAMPWORLD   the object in the world; the last number of its first row = metres: what of it lies nearer does not stop the light
+//   LAMPWORLD   the object in the world; the last number of its first row = metres: what of it lies nearer does not stop the light. Below 0: a fire sits in it or on it
 //   LAMPWORLD, LAMPUNPACK, TEXLAYER0   as in openbf2_sunmap.fx
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -35,7 +35,14 @@ VS_OUT lampVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 float4 wayOf(float4 way)
 {
 	float l = length(way.xyz);
-	clip(l - way.w);      // 0.35 for a lamp: its glass and its shade. 0.06 for walls and roofs, and for all with an explosion
+	float3 n = cross(ddx(way.xyz), ddy(way.xyz));
+	if (way.w >= 0.0) clip(l - way.w);      // 0.35 for a lamp: its glass and its shade. 0.06 for walls and roofs, and for all with an explosion
+	else
+	{
+		// A fire in a car or on a lorry. Flames come out of all windows, so what stands close round them stops nothing. What lies flat under them does: the floor, the bed of the lorry.
+		bool under = way.y < -0.1 && n.y * n.y > 0.36 * dot(n, n);
+		clip(under ? l - 0.06 : l + way.w);
+	}
 	return l * (1.0 / 256.0);
 }
 
