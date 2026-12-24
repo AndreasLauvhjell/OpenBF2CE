@@ -11,6 +11,10 @@ Object::Object() : id([] { static std::atomic<uint64_t> next(1); return next.fet
 
 void CommandList::reset()
 {
+    // One large upload (a level load) would otherwise stay as memory in every pooled list. It goes when eight recordings in a row used less than a quarter of it.
+    if (data_.capacity() > size_t(1) << 20 && data_.size() < data_.capacity() / 4) {
+        if (++roomy_ >= 8) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
+    } else roomy_ = 0;
     data_.clear();
     objects_.clear();
     inPass_ = false;

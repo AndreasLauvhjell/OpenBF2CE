@@ -301,6 +301,7 @@ public:
 
     // Backend access.
     const std::vector<uint8_t>& data() const { return data_; }
+    size_t memory() const { return data_.capacity() + objects_.capacity() * sizeof(objects_[0]); }
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
     // Moves the references to the end of `out`: no reference count changes. The list must be reset before it is used again.
     void giveObjects(std::vector<std::shared_ptr<Object>>& out)
@@ -314,6 +315,7 @@ private:
     int32_t keep(const std::shared_ptr<Object>& object);
     uint32_t recent_[256] = {};   // where an object was put last, by its address; an entry counts only if the object really stands there
     std::vector<uint8_t> data_;
+    uint32_t roomy_ = 0;          // recordings in a row that used little of data_ (reset)
     std::vector<std::shared_ptr<Object>> objects_;
     bool inPass_ = false;
 };
