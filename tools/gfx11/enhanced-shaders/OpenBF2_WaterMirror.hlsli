@@ -2,7 +2,7 @@
 // Include after OpenBF2_WaterLook.fxh, inside `#if OBF2_TIER >= 2020 && OBF2_SM5`.
 //
 // The mirrored ray of a water pixel is followed through the picture that openbf2_watersource.fx made just before the water. Where it meets something, the water shows that
-// colour; everywhere else it shows the sky map of the original game. So the water can only mirror what is in the picture already: nobody sees round a corner with it.
+// colour; everywhere else it shows the sky map of the original game, in "2026 realistic" the sky of the picture where the ray leaves for a place in it. So the water can only mirror what is in the picture already: nobody sees round a corner with it.
 // Only the mirrored COLOUR changes. How much the water mirrors (openbf2.gfx.enhanced.waterFresnel) stays.
 //
 //   OBF2WaterSource      texture: rgb = the scene without water, a = distance along the view in metres
@@ -22,6 +22,22 @@ float3 obf2MirrorAt(float3 start, float3 along, float metres)
 	float w = max(c.z, 0.05);
 	return float3(c.x / w * 0.5 + 0.5, 0.5 - c.y / w * 0.5, c.z);
 }
+
+#if OBF2_REALISM
+// The sky and all that is far away, for a ray that meets nothing: the colour of the picture where the ray leaves for. Without it a dark area with a hard edge lay on the river of Songhua: up to the edge the
+// ray met the bank and got its light fog, and beside it the ray went over the bank and got the sky without any fog. dir = the mirrored direction, length 1. Call it before all that puts near things into envcol.
+float3 OBF2_WaterFarColour(float3 envcol, float3 dir)
+{
+	float3 along = float3(dot(OBF2WaterMirror[0].xyz, dir), dot(OBF2WaterMirror[1].xyz, dir), dot(OBF2WaterMirror[2].xyz, dir));
+	float2 away = float2(along.x, -along.y) / max(along.z, 0.02) * 0.5 + 0.5;
+	float4 far = tex2Dlod(OBF2WaterSourceSampler, float4(saturate(away), 0, 0));
+	float2 inside = saturate((0.5 - abs(away - 0.5)) * float2(10.0, 8.0));
+	// Only what is so far away that the camera and the water see it in the same direction.
+	float sure = inside.x * inside.y * saturate(along.z * 4.0) * saturate(far.a / 150.0 - 1.0) * saturate(OBF2WaterMirror[3].x);
+	float left = max(OBF2WaterFogAway.w, 0.25);                             // the water adds its fog after this
+	return lerp(envcol, max((far.rgb - OBF2WaterFogAway.rgb * (1.0 - left)) / left, 0.0), sure);
+}
+#endif
 
 // envcol = the colour from the sky map. world = position of the water, view = from the camera to it, normal = with ripples, slope = slope of the sea waves (0 = calm).
 float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 normal, float2 slope)

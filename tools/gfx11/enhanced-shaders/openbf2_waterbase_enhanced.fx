@@ -192,6 +192,7 @@ in OPENBF2_VS_OUT VsData
 		// Switch skyMirror: the clouds that stand over the water now. Far water has more ripples in one pixel than the normal map shows: a wider part of the sky.
 		float least = OBF2_SkyLeast(way);
 		[branch] if (OBF2_SkyIsThere()) envcol = pow(OBF2_SkySeen(way, lerp(0.1, 0.35, saturate(length(lookup) / 150.0)), least), 1.0 / 2.2);
+		envcol = OBF2_WaterFarColour(envcol, way);           // the same sky with the fog that stands before it, 0 change while waterMirror is off
 		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
 		// stays the one of the sky map: it has the clouds.
 		float3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;      // a white thing in the sun
