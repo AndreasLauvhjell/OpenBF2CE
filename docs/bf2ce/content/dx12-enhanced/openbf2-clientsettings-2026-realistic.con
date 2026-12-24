@@ -144,7 +144,7 @@ rem Free-standing tufts of grass in place of wide cards. Read when a map is load
 openbf2.gfx.enhanced.grassTufts 1
 rem The foot of the grass takes the colour of the ground. 0 to 1. Default 0.
 openbf2.gfx.enhanced.grassBlend 1
-rem Gusts in grass and trees, plants react to explosions. 0 or 1. Default 0.
+rem Plants and water react to rotors, low jets and explosions. Nearly still without a wind on the map. 0 or 1. Default 0.
 openbf2.gfx.enhanced.wind 1
 rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1

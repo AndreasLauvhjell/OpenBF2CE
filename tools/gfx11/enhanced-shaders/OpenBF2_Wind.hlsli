@@ -16,6 +16,11 @@ float4 OBF2WindParams;
 float4 OBF2WindPush[4];
 float4 OBF2WindPushState;
 
+// Up to 4 machines that move the air: rotors that turn, and fast jets (Geom/EnhancedAirFlow.cpp). The used ones come first.
+//   [2i]     : xyz = middle, w = radius of the rotor in metres, below 0 = a jet, 0 = not used
+//   [2i + 1] : rotor: xyz = air right under it, m/s. Jet: xyz = its speed in m/s, w = strength 0..1
+float4 OBF2AirMachines[8];
+
 static const float OBF2_WIND_TURN = 6.2831853 / 512.0;      // one turn in 512 seconds
 static const float OBF2_WIND_FAR_LIFT = 32.0;               // value of the byte 255 for distant trees, squared scale; kWindLiftRange in OverGrowthCellRender.cpp
 
@@ -29,8 +34,49 @@ float OBF2_WindGust(float2 p)
 	     + 0.2 * sin(along * 0.530 + across * 0.205 - t * 262.0 + 4.1);
 }
 
+// The air of rotors and jets at a place in m/s. Own formulas after measured outwash of helicopters: under the rotor the air falls, near the ground it turns and runs away to all sides. It is fastest
+// at 1.3 times the radius of the rotor and goes in rings, because each blade leaves a whirl. Behind a jet a tube of air rushes after its exhaust and to the sides, and it gets wide and weak.
+float3 OBF2_MachineAir(float3 p)
+{
+	float3 sum = float3(0.0, 0.0, 0.0);
+	float t = OBF2WindParams.y * OBF2_WIND_TURN;
+	[loop] for (int i = 0; i < 4; i++)
+	{
+		float4 body = OBF2AirMachines[2 * i], move = OBF2AirMachines[2 * i + 1];
+		if (body.w == 0.0) break;
+		float3 d = p - body.xyz;
+		float speed = max(length(move.xyz), 0.01);
+		float3 ahead = move.xyz / speed;
+		float along = dot(d, ahead);
+		float3 aside = d - ahead * along;
+		float r = length(aside);
+		float3 out1 = aside / max(r, 0.3);
+		if (body.w > 0.0)
+		{
+			float x = r / body.w, q = x / 1.3, high = max(along, 0.0) / (4.0 * body.w);
+			if (x > 9.0 || along < -0.3 * body.w) continue;
+			float reaches = 1.0 / ((1.0 + high * high) * (1.0 + high * high));                       // from high up little of it comes down here
+			float turn = atan2(d.z, abs(d.x) < 1e-4 ? 1e-4 : d.x);
+			float rings = 0.72 + 0.28 * sin(t * 1222.0 - r * 1.3 + 0.7 * sin(turn * 2.0 + t * 163.0)) + 0.16 * sin(turn * 5.0 + r * 0.6 - t * 407.0);
+			float run = 2.0 * q / (1.0 + q * q) / (1.0 + x * x * 0.04) * smoothstep(9.0, 6.0, x);
+			float core = exp(-x * x * x * x);
+			sum += (out1 * (run * rings) + ahead * (core * saturate(along / body.w + 0.3) * 0.8)) * (speed * reaches);
+		}
+		else
+		{
+			float behind = -along;                                                                    // metres: the jet has been here
+			if (behind < 0.0 || behind > speed * 1.6) continue;
+			float wide = 5.0 + 0.2 * behind, x = r / wide;
+			if (x > 2.5) continue;
+			float whirl = 0.75 + 0.25 * sin(t * 1467.0 - behind * 0.35 + dot(p.xz, float2(0.31, 0.23)));
+			sum += (out1 * 0.8 - ahead * 0.6) * (32.0 * move.w * exp(-x * x - 1.8 * behind / speed) * whirl);
+		}
+	}
+	return sum;
+}
+
 // The push at a place: direction x, z, length 0..1. It is 0 right in the middle and grows over 4 m, so it opens no hole in the grass.
-float2 OBF2_WindPush(float3 p)
+float2 obf2EffectPush(float3 p)
 {
 	float2 sum = float2(0.0, 0.0);
 	[loop] for (int i = 0; i < 4; i++)
@@ -47,6 +93,13 @@ float2 OBF2_WindPush(float3 p)
 			power = -state * (0.6 + 0.4 * sin(OBF2WindParams.y * OBF2_WIND_TURN * 652.0 - r * 1.6));
 		sum += d.xz / max(length(d.xz), 0.5) * (away * power);
 	}
+	return sum / max(length(sum), 1.0);
+}
+
+// Both together: 25 m/s is the full push.
+float2 OBF2_WindPush(float3 p)
+{
+	float2 sum = obf2EffectPush(p) + OBF2_MachineAir(p).xz * (1.0 / 25.0);
 	return sum / max(length(sum), 1.0);
 }
 

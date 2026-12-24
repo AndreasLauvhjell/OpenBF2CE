@@ -7,6 +7,7 @@
 #include "EnhancedObjectBreak.h"
 #include "EnhancedRealLight.h"
 #include "EnhancedLampShadow.h"
+#include "EnhancedAirFlow.h"
 #include "EnhancedSunMap.h"
 #include "EnhancedHillShade.h"
 #include "EnhancedMirrors.h"
@@ -48,12 +49,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotLampShadowMap = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotWaterFoamMap = 34, SlotWaterFoam = 35, SlotGrass = 36, SlotGrassGround = 37, SlotGroundLook = 38, SlotHillMap = 39, SlotHill = 40, SlotLampShadow = 41, SlotMirrorAtlas = 42, SlotLocalMirror = 43, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29, 31, 34, 37, 39 and 42 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotLampShadowMap = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotWaterFoamMap = 34, SlotWaterFoam = 35, SlotGrass = 36, SlotGrassGround = 37, SlotGroundLook = 38, SlotHillMap = 39, SlotHill = 40, SlotLampShadow = 41, SlotMirrorAtlas = 42, SlotLocalMirror = 43, SlotAirMachines = 44, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29, 31, 34, 37, 39 and 42 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2LampShadowMap", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail", "OBF2WaterFoamMap", "OBF2WaterFoam", "OBF2GrassParams", "OBF2GrassGround", "OBF2GroundLook", "OBF2HillShadeMap", "OBF2HillShade", "OBF2LampShadowParams", "OBF2MirrorAtlas", "OBF2LocalMirror" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2LampShadowMap", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail", "OBF2WaterFoamMap", "OBF2WaterFoam", "OBF2GrassParams", "OBF2GrassGround", "OBF2GroundLook", "OBF2HillShadeMap", "OBF2HillShade", "OBF2LampShadowParams", "OBF2MirrorAtlas", "OBF2LocalMirror", "OBF2AirMachines" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the enhanced shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -73,6 +74,7 @@ struct Values
     float wind[4] = { 0, 0, 0, 0 };             // all zero = the plants move as in the original game
     float push[16] = {};                        // explosions and helicopters that push the plants; reach 0 = not used
     float pushState[4] = { 0, 0, 0, 0 };
+    float air[kAirFloats] = {};                 // rotors and jets near the camera (OpenBF2_Wind.hlsli); radius 0 = not used
     float surface[4] = { 0, 0, 0, 0 };          // first three zero = the highlight as without the switch `surface`, fourth = realGloss (OpenBF2_RealGloss.hlsli)
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
     float depthLift[4] = { 0, 0, 0, 0 };        // all zero = parts that lie on a wall keep the depth of the original game
@@ -121,7 +123,7 @@ const Field kFields[] = {
     OBF2_MAP(SlotSunMapTexture, sunMapTexture), OBF2_FLOATS(SlotSunMap, sunMap), OBF2_FLOATS(SlotDepthLift, depthLift), OBF2_MAP(SlotHandDepth, handDepth), OBF2_FLOATS(SlotHandShade, hand),
     OBF2_MAP(SlotStreetSource, streetSource), OBF2_FLOATS(SlotStreetMirror, street), OBF2_FLOATS(SlotCloseDetail, closeDetail),
     OBF2_MAP(SlotWaterFoamMap, waterFoamMap), OBF2_FLOATS(SlotWaterFoam, waterFoam), OBF2_FLOATS(SlotGrass, grass), OBF2_MAP(SlotGrassGround, grassGround),
-    OBF2_FLOATS(SlotGroundLook, groundLook), OBF2_MAP(SlotHillMap, hillMap), OBF2_FLOATS(SlotHill, hill), OBF2_MAP(SlotMirrorAtlas, mirrorAtlas), OBF2_FLOATS(SlotLocalMirror, localMirror) };
+    OBF2_FLOATS(SlotGroundLook, groundLook), OBF2_MAP(SlotHillMap, hillMap), OBF2_FLOATS(SlotHill, hill), OBF2_MAP(SlotMirrorAtlas, mirrorAtlas), OBF2_FLOATS(SlotLocalMirror, localMirror), OBF2_FLOATS(SlotAirMachines, air) };
 #undef OBF2_FLOATS
 #undef OBF2_MAP
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
@@ -316,6 +318,8 @@ double cloudSeconds()
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
+constexpr float kCalmAir = 0.12f;      // strength of the wind on a map without one, 0..1. Not 0: that would mean "switch off"
+
 // The camera rows of this view when many lights are off (they set the rows themselves). False = there are none.
 bool viewRows(Values& v)
 {
@@ -371,17 +375,20 @@ void fillWind(Values& v)
         seconds += std::fabs(error) > 1.0 ? error : error * (std::min)(1.0, step * 2.0);     // a new round or a long stop: jump
         seconds = std::fmod(seconds + period, period);
     }
-    // No map sets a wind, so plants have a light wind of their own. With a wind on the map they follow its direction, and the gusts of openbf2.wind.gusts are in its speed.
+    // The maps of the game have no wind: there the air stands nearly still, and only machines and explosions move it. With a wind on the map plants follow its direction, and the gusts of openbf2.wind.gusts are in its speed.
     float x = 0.0f, z = 0.0f;
     waterWindVector(x, z);
     const float speed = std::sqrt(x * x + z * z);
-    v.wind[0] = speed > 0.1f ? (std::min)(1.0f, 0.4f + speed / 12.0f) : 0.7f;
+    v.wind[0] = speed > 0.1f ? (std::min)(1.0f, 0.4f + speed / 12.0f) : kCalmAir;
     v.wind[1] = static_cast<float>(seconds);
     v.wind[2] = speed > 0.1f ? x / speed : 0.6f;
     v.wind[3] = speed > 0.1f ? z / speed : 0.8f;
     if (dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView())
         if (const Mat4* const camera = view->getViewMatrixPtr())
+        {
             effectPlantPushes(&camera->m[12], v.push, v.pushState);
+            enhancedAirFlow(&camera->m[12], v.air);
+        }
 }
 
 // Fills `v` for a view of this size. Constant values stay constant, so a view with many lights and cloud shadows off changes nothing after the first one.

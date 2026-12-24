@@ -6,12 +6,11 @@
 #define OBF2_AIRFLOW_HLSLI
 #include "shaders/OpenBF2_Wind.hlsli"
 
-#define OBF2_AIR_FULL 25.0      // speed for a push of length 1, under a helicopter close to the ground
+#define OBF2_AIR_FULL 25.0      // m/s for a push of length 1 from the blast of an explosion
 
-// [CHOSEN, not recovered] For now the pushes that exist already (explosions and helicopters, OpenBF2_Wind.hlsli). Jet engines are not in them yet.
 float3 OBF2_AirFlow(float3 p)
 {
-	float2 push = OBF2_WindPush(p) * OBF2_AIR_FULL;
-	return float3(push.x, 0.0, push.y);
+	float2 blast = obf2EffectPush(p) * OBF2_AIR_FULL;
+	return float3(blast.x, 0.0, blast.y) + OBF2_MachineAir(p);
 }
 #endif

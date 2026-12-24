@@ -123,6 +123,7 @@
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedLampShadow.h"       // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedAirFlow.h"
 #include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedDepthLift.h"
 
@@ -2811,6 +2812,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
                 playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
+            geom::enhancedAirFlowFrame();                      // dx12-enhanced: openbf2.gfx.enhanced.wind
             geom::enhancedSunMapDraw();                        // dx12-enhanced: openbf2.gfx.enhanced.sunMap
             geom::enhancedLampShadowDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.lampShadow
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses

@@ -48,6 +48,7 @@
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_WaterMirror.hlsli"
 #include "shaders/OpenBF2_WaterFoam.hlsli"
+#include "shaders/OpenBF2_WaterAir.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_LocalMirror.hlsli"
@@ -164,6 +165,9 @@ in OPENBF2_VS_OUT VsData
 #endif
 
 	vec3 lookup = -(WorldSpaceCamPos - VsData.Position);
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	TN = OBF2_WaterAirNormal(TN, VsData.Position, length(lookup));      // under a helicopter, switch wind
+#endif
 	vec3 reflection = reflect(lookup, TN);
 	vec3 envcol = texCUBE(CubeMapSampler, reflection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -228,6 +232,7 @@ in OPENBF2_VS_OUT VsData
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	finalColor = OBF2_WaterFoamOver(float4(finalColor.rgb, saturate(finalColor.a)), saturate(lightmap.r + _WaterColor.w), VsData.Position, length(lookup), TN, saturate(shadFac));     // openbf2.gfx.enhanced.waterFoam, 0 change while it is off
+	finalColor = OBF2_WaterAirSpray(finalColor, saturate(shadFac));
 #endif
 #if OBF2_SM5
 	finalColor.a = saturate(finalColor.a);               // the sum above goes over 1 in deep water. A target of 8 bits stops it, a float target (openbf2.gfx.enhanced.floatScene) does not

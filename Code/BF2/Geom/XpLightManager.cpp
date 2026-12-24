@@ -9388,6 +9388,8 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out)
     }
 }
 
+bool lightManagerIsBundledMesh(const MovingCaster& caster) { return geometryReflectionType(caster.geometry) == kBundledMeshReflectionType; }
+
 void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t count, const Mat4& view, const Mat4& projection)
 {
     static LightShadowRecord record;                                       // draw thread only

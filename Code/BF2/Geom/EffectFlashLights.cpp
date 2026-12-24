@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EffectFlashLights.h. Built 2026-12-22 and run on one map, see docs/bf2ce/dx12-enhanced.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EffectFlashLights.h"
+#include "EnhancedAirFlow.h"
 #include "EnhancedFlames.h"
 #include "EnhancedRealFlash.h"
 #include "HeatHazeSources.h"
@@ -250,6 +251,7 @@ void effectPlantPushes(const float camera[3], float places[16], float state[4])
     {
         double level = (std::min)(1.0, now - d.start);                              // one second to grow, one second to fade
         if (d.stopAt >= 0.0) level *= 1.0 - (now - d.stopAt);
+        if (enhancedAirRotorNear(d.pos)) level = 0.0;                               // the rotor itself is known: OpenBF2_Wind.hlsli makes its air
         if (level > 0.001) list.push_back(Near{ gap(d.pos) - kDraftReach, d.pos, kDraftReach, -kDraftPower * static_cast<float>(level) });
     }
     const size_t n = (std::min)(list.size(), static_cast<size_t>(4));
