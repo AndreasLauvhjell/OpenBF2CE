@@ -152,7 +152,7 @@ inline const char* itemName(int item)
 // header. kTableVersion is raised by hand whenever the layout or meaning of a field changes; the size and item count catch a forgotten bump.
 // [CHOSEN, not recovered]
 static const unsigned long kTableMagic = 0x4D543031UL;   // "MT01"
-static const unsigned long kTableVersion = 1;
+static const unsigned long kTableVersion = 2;
 
 struct Table
 {
@@ -188,6 +188,7 @@ struct Table
     // take their lock, and the measurement tables are left alone.
     alignas(64) std::atomic<int> parallelRegion;
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
+    void* freeRemovedLights;            // openbf2.mt.lightRetire: set by RendDX9.dll while removed lights wait to be freed, else null
 };
 
 inline void initialise(Table& t)
@@ -532,6 +533,18 @@ inline void waitForDraw()
     const unsigned long start = GetTickCount();
     while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && !waitGaveUp(start))
         SwitchToThread();
+#endif
+}
+
+/// openbf2.mt.lightRetire. A removed lamp keeps its light source for three light frames. Before a check that no destroyed object is
+/// left (round reset, level unload) the game thread frees the waiting ones here, after the draw that may still read them.
+inline void freeRemovedLights()
+{
+#if BF2_MT_SHARED
+    if (!table().freeRemovedLights)
+        return;
+    waitForDraw();
+    reinterpret_cast<void (*)()>(table().freeRemovedLights)();
 #endif
 }
 

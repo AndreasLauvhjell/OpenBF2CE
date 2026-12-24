@@ -2644,6 +2644,9 @@ void ObjectManager::deleteAllRegisteredObjects()
         }
     }
     destroyObjects();
+#if !DEDICATED
+    ::dice::hfe::mt::freeRemovedLights();   // [CHOSEN, not recovered] openbf2.mt.lightRetire: they hold the last reference to their light sources
+#endif
 
     if (!m_allRegisteredObjects.empty())                                 // +0x98 - the binary aborts
     {

@@ -3009,13 +3009,29 @@ void xpFreeRetired(bool all)
     {
         if (all || g_xpLightFrame - g_retiredXpLights[i].frame >= 3u)
         {
-            destroyXpLight(g_retiredXpLights[i].light);
-            ::renddx9abi::engineFree(g_retiredXpLights[i].light);
+            XpLight* const light = g_retiredXpLights[i].light;
+            if (all)
+            {   // earlier than the three light frames: the lists of the last light frame may still name it
+                std::vector<XpLight*>& still = g_xpCoordinator.staticFrame;
+                std::vector<XpLight*>& moving = g_xpCoordinator.dynamicFrame;
+                still.erase(std::remove(still.begin(), still.end(), light), still.end());
+                moving.erase(std::remove(moving.begin(), moving.end(), light), moving.end());
+            }
+            destroyXpLight(light);
+            ::renddx9abi::engineFree(light);
         }
         else
             g_retiredXpLights[kept++] = g_retiredXpLights[i];
     }
     g_retiredXpLights.resize(kept);
+    if (!kept)
+        ::dice::hfe::mt::table().freeRemovedLights = 0;
+}
+
+// mt::freeRemovedLights: called by the program module on the game thread, with no draw in flight.
+void xpFreeAllRetired()
+{
+    xpFreeRetired(true);
 }
 
 void lmRemoveXpLight(world::LightSource* light)
@@ -3037,6 +3053,7 @@ void lmRemoveXpLight(world::LightSource* light)
     {
         const RetiredXpLight retired = { xp, g_xpLightFrame };
         g_retiredXpLights.push_back(retired);
+        ::dice::hfe::mt::table().freeRemovedLights = reinterpret_cast<void*>(&xpFreeAllRetired);
         return;
     }
     destroyXpLight(xp);

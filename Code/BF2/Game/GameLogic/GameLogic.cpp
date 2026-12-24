@@ -2139,6 +2139,9 @@ void GameLogic::resetAllObjects()
         static_cast<world::ObjectSpawner*>(it->second)->reset();
 
     world::objectManager->destroyObjects();                                    // +0x98
+#if !DEDICATED
+    ::dice::hfe::mt::freeRemovedLights();      // [CHOSEN, not recovered] openbf2.mt.lightRetire: else the check below takes their light sources for leaked objects
+#endif
 
     {
         const std::map<unsigned int, world::IObject*>& objects = world::objectManager->getAllRegisteredObjects();
