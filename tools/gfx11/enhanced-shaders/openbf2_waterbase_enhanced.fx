@@ -182,6 +182,21 @@ in OPENBF2_VS_OUT VsData
 
 	vec3 lookup = -(WorldSpaceCamPos - VsData.Position);
 #if OBF2_TIER >= 2020 && OBF2_SM5
+	{
+		// Short ripples. The normal map of the game lies 29 metres wide on the water, so its smallest ripples are half a metre long, and the mirror shows them soft and large, like syrup (Clean Sweep). The same map
+		// again, 6 and 2 metres wide. Each size ends where its ripples get as small as two pixels. 2.2 and 3.6 are the roots of 4.7 and 13.3: shorter ripples change faster, but not as much as they are shorter.
+		float2 wide = max(abs(ddx(VsData.Tex.xy)), abs(ddy(VsData.Tex.xy)));
+		float pixel = max(wide.x, wide.y);
+		float2 shown = saturate(1.6 - pixel * float2(4.7, 13.3) * 24.0);
+		[branch] if (shown.x > 0.0)
+		{
+			obf2Ripples = (tex3Dlod(WaterMapSampler, float4(VsData.Tex.yx * 4.7 + 0.31, VsData.Tex.z * 2.2, 0)).xz * 2.0 - 1.0).yx * shown.x;
+			[branch] if (shown.y > 0.0) obf2Ripples += (tex3Dlod(WaterMapSampler, float4(VsData.Tex.xy * float2(13.3, -13.3) + 0.67, VsData.Tex.z * 3.6, 0)).xz * 2.0 - 1.0) * float2(1.0, -1.0) * shown.y;
+			obf2Ripples *= OBF2_WATER_FINE;
+		}
+	}
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
 	TN = OBF2_WaterAirNormal(TN, VsData.Position, length(lookup));      // under a helicopter, switch wind
 #endif
 	vec3 reflection = reflect(lookup, TN);

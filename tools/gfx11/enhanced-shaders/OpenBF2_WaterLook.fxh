@@ -37,10 +37,11 @@
 
 #if defined(OBF2_SM5) && OBF2_TIER >= 2020
 static float2 OBF2WaterWaves = float2(0, 0);          // the part of TN.xz that comes from the sea waves, 0 = flat water
-// The normal with only a share of the ripples of the normal map, which are too steep. The waves have their true slope and keep all of it.
+static float2 obf2Ripples = float2(0, 0);                // slope of the short ripples (openbf2_waterbase_enhanced.fx)
+// The normal with only a share of the ripples of the normal map, which are too steep. The waves have their true slope and keep all of it, and so do the short ripples.
 float3 obf2Calmer(float3 normal, float share)
 {
-	return float3(lerp(OBF2WaterWaves, normal.xz, share), max(normal.y, 0.2)).xzy;
+	return float3(lerp(OBF2WaterWaves, normal.xz, share) + obf2Ripples, max(normal.y, 0.2)).xzy;
 }
 #endif
 

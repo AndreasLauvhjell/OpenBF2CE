@@ -75,9 +75,10 @@ float obf2FoamAmount(float2 place, float deep)
 }
 
 // water = colour and alpha for the usual blending, mapAlpha = how much water the map shows here (the alpha of the original water), world = position of the water, metres = distance from the camera, normal = with ripples, shade = 1 in the sun.
+static float obf2FoamBlown = 0.0;      // 0..1: the air of a rotor breaks the waves on the beach (OBF2_WaterAirNormal sets it before)
 float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metres, float3 normal, float shade)
 {
-	float strength = OBF2WaterFoam[0].z * saturate(2.0 - metres / 150.0);
+	float strength = OBF2WaterFoam[0].z * saturate(2.0 - metres / 150.0) * (1.0 - obf2FoamBlown);
 	float2 uv = world.xz * OBF2WaterFoam[0].x + 0.5;
 	strength *= saturate((0.499 - max(abs(uv.x - 0.5), abs(uv.y - 0.5))) * 40.0);      // no edge where the map of the foam ends
 	[branch] if (strength > 0.0)

@@ -11,6 +11,7 @@ static float obf2AirSpray = 0.0;      // 0..1, how white the water is here
 float3 OBF2_WaterAirNormal(float3 normal, float3 p, float metres)
 {
 	obf2AirSpray = 0.0;
+	obf2FoamBlown = 0.0;
 	[branch] if (OBF2AirMachines[0].w != 0.0)
 	{
 		float3 air = OBF2_MachineAir(p);
@@ -19,6 +20,7 @@ float3 OBF2_WaterAirNormal(float3 normal, float3 p, float metres)
 		{
 			float2 way = air.xz / speed;
 			float t = OBF2WindParams.y * OBF2_WIND_TURN, power = saturate((speed - 0.8) / 14.0);
+			obf2FoamBlown = saturate((speed - 0.8) / 5.0);
 			// The distance along the air: the rings of a rotor lie round its middle, those of a jet lie across its way.
 			float along = OBF2AirMachines[0].w > 0.0 ? length(p.xz - OBF2AirMachines[0].xz) : dot(p.xz, way);
 			float uneven = obf2FoamHills(p.xz * 0.55 - way * (t * 163.0)) * 5.0, fine = saturate(1.5 - metres / 60.0), rough = saturate(2.0 - metres / 120.0);

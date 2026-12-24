@@ -297,6 +297,7 @@
 #define OBF2_MIRROR_STEPS        OBF2_PICK(  0,     0,     0,     18,    22    )   // calm water mirrors its banks (off by default): steps of the ray, each longer than the one before
 #define OBF2_MIRROR_GROW         OBF2_PICK(  1.0,   1.0,   1.0,   1.42,  1.35  )   // ... how much longer. 18 steps reach 155 m, 22 steps reach 218 m
 #define OBF2_MIRROR_RIPPLE       OBF2_PICK(  0.0,   0.0,   0.0,   0.15,  0.15  )   // ... share of the ripples that bend the mirrored picture
+#define OBF2_WATER_FINE          0.45                                              // ... slope of the short ripples, of the slope of the normal map. More breaks the mirrored bank into dots
 #define OBF2_MIRROR_FAR          0.45                                              // ... how much of the mirrored bank is left on water at 150 metres and more: ripples smaller than a pixel break it
 #define OBF2_LOCAL_BORDER 0.15     // localMirror: width of the soft border between two cells of the list, on each side, as part of a cell of 8 m
 #define OBF2_MARK_DEPTH          0.10                                              // bullet holes (2026 realistic, switches realLight and parallax): depth of a black place, as a part of the size of the mark
