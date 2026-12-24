@@ -138,6 +138,7 @@ struct ContextLocal { std::shared_ptr<void> object; };
 // The owner saves an effect's values before its first write in an epoch while a context is open (EffectBase::ownerWillWrite), a context copies the snapshot of its epoch.
 uint64_t contextEpoch();          // the thread is bound to a context: the epoch of its open, else 0
 uint64_t currentContextEpoch();   // the latest epoch (owner thread)
+void openContextEpochs(uint64_t& oldest, uint64_t& newest);   // of the contexts whose thread still records; both 0 when none does
 ContextLocal* contextLocal(const void* key);
 void contextCheckout(std::timed_mutex& use);
 void contextCheckin(std::timed_mutex& use);

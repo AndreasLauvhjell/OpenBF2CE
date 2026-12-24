@@ -117,6 +117,18 @@ void releaseArenaHeader(ArenaHeader* header)
 static std::atomic<uint64_t> g_epochCounter{ 0 };
 uint64_t contextEpoch() { Device* const c = Device::boundContext(); return c ? c->epoch() : 0; }
 uint64_t currentContextEpoch() { return g_epochCounter.load(std::memory_order_acquire); }
+// The epoch of the recording that each context slot has open, 0 when its thread has finished (that may be long before the owner joins it).
+static std::atomic<uint64_t> g_openEpochs[16];
+void openContextEpochs(uint64_t& oldest, uint64_t& newest)
+{
+    oldest = newest = 0;
+    for (const std::atomic<uint64_t>& slot : g_openEpochs) {
+        const uint64_t e = slot.load(std::memory_order_acquire);
+        if (!e) continue;
+        if (!oldest || e < oldest) oldest = e;
+        if (e > newest) newest = e;
+    }
+}
 static std::atomic<uint64_t> g_openGeneration{ 0 };
 uint64_t contextOpenGeneration() { return g_openGeneration.load(std::memory_order_acquire); }
 ContextLocal* contextLocal(const void* key)
@@ -879,6 +891,7 @@ void Device::beginChildFrame(bool ordered)
     constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
     dropLocals();               // the effect instances of the last recording end with it
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
+    g_openEpochs[slot_ & 15u].store(epoch_, std::memory_order_release);
     if (openFast()) {
         holdMove(state, o.state);
         copyStateFast(state, o.state);
@@ -1017,6 +1030,7 @@ void Device::endChildFrame()
         static const bool pooled = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
         if (pooled) { dropLocals(); epoch_ = 0; }
     }
+    g_openEpochs[slot_ & 15u].store(0, std::memory_order_release);   // no effect value is read for this recording any more
     {
         std::lock_guard<std::mutex> lock(childMutex_);
         if (!reserved) finished_ = std::move(job);   // ordered: the content is in the reserved job already

@@ -605,8 +605,19 @@ public:
         }
         const std::uint64_t epoch = bf2d9::currentContextEpoch();
         if (snapEpoch == epoch || pool) return;
+        // contextsRecording() stays true until the owner joins, so an effect that is only written between the first open and the join of a frame never came to the clear() above: one
+        // snapshot was added per frame and all of them stayed (memory grew by gigabytes in a minute, found 2026-12-24). What no recording thread can ask for any more goes here.
+        std::uint64_t oldest = 0, newest = 0;
+        bf2d9::openContextEpochs(oldest, newest);
         SnapGuard guard(snapLock);
-        snaps.emplace_back(epoch, newLive(ownerLive));
+        std::size_t gone = 0;
+        while (gone < snaps.size() && (!oldest || snaps[gone].first < oldest)) ++gone;
+        snaps.erase(snaps.begin(), snaps.begin() + static_cast<std::ptrdiff_t>(gone));
+        if (newest && (snaps.empty() || snaps.back().first < newest)) {   // a context that still records has no snapshot yet
+            snaps.emplace_back(epoch, newLive(ownerLive));
+            static std::atomic<int> noted{ 0 };
+            if (snaps.size() > 16 && noted.fetch_add(1) < 6) std::fprintf(stderr, "[ctx] COUNT: %zu snapshots of one effect\n", snaps.size());
+        }
         snapEpoch = epoch;
 #endif
     }
