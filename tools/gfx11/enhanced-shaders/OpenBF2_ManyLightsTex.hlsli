@@ -134,6 +134,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				if (amount <= 0.0 && obf2LampsBaked < 0.5) continue; // the surface looks away: its colour is not needed
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
 				float3 lamp = 0;                                     // on the scale of real light
+				float3 outside = 0;                                  // of a fire in a window, on the wall round the window
 				bool isBurst = false;
 				obf2LampSize = 0.06;                                  // a bulb, a shot
 				if (b.w > 0.0)
@@ -162,6 +163,20 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : facing > edge ? facing : pow(max(facing + edge, 0.0), 2.0) / (4.0 * max(edge, 1e-3))));
 						isBurst = d.w < -3.5;                          // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
 						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;
+						// A fire in a window: its middle is in the room or in the opening, so the wall stops its light to the wall's own outside. But the flames come out. When the middle lies less than its own size
+						// behind the plane of the wall AND nothing stands between it and a place outside (straight out: only an opening lets that through), the part that is outside lights the wall.
+						// A fire behind a closed wall still gives nothing. Only walls of houses: people and vehicles would get light round their own corners.
+						float over = dot(normal, toLight), size = obf2LampSize;                                 // metres, below 0 = behind the wall
+						float part = saturate(1.0 + over / max(size, 0.05)) * saturate(1.0 - over / (0.15 * size + 0.01));       // none for a fire that burns before the wall
+						[branch] if (!isBurst && obf2LampsBaked > 0.5 && abs(normal.y) < 0.6 && size > 0.2 && part > 0.0)
+						{
+							float3 to = toLight + normal * (0.5 * size - over);                                   // from here to the flames that are outside
+							float far2 = dot(to, to), close = saturate(1.0 - far2 / (36.0 * size * size));          // what stands between the two is not known: not farther than 6 times the size
+							obf2LampSize = 0.0;
+							outside = b.xyz * (OBF2_FLAME_LIGHT * part * close * window * window * d.x / (far2 + d.x) * 0.5 * size * rsqrt(max(far2, 1e-4)));
+							[branch] if (close > 0.0) outside *= OBF2_LampShadow(id, a.xyz + normal * (size - over), float3(0, 0, 0));
+							obf2LampSize = size;
+						}
 						amount = 0.0;
 					}
 					else if (obf2LampsBaked > 0.5 && d.w < -100.0) continue;
@@ -178,10 +193,10 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					}
 				}
 				float3 plain = b.xyz * amount;
-				if (dot(plain + lamp, 1.0) <= 0.0) continue;
+				if (dot(plain + lamp + outside, 1.0) <= 0.0) continue;
 				float open = OBF2_LampShadow(id, worldPos, normal);       // last: it reads four texels
 				if (isBurst) burst += lamp * open;
-				else lamps += lamp * open;
+				else lamps += max(lamp * open, outside);
 				if (isFlash) flash += plain * open;
 				else sum += plain * open;
 #ifdef OBF2_CONTACT
