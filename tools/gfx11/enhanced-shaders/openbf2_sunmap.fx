@@ -46,6 +46,62 @@ sampler ThingSampler = sampler_state { Texture = (ThingTex); MinFilter = POINT; 
 float4 thingVS(float4 pos : POSITION) : POSITION { return float4(pos.xy, 0, 1); }
 float4 thingPS(float4 pixel : VPOS) : COLOR { return tex2Dlod(ThingSampler, float4((floor(pixel.xy) + 0.5) / ThingSize.x, 0, 0)).r; }
 
+// The finished picture of the still world: cables, wires and thin poles get a minus sign, so OBF2SunMap knows them. The levels draw them two to three times as thick as they are, and the picture cannot
+// be finer than a texel. A place is thin when the light passes on both sides of it and goes on for two metres or more, and when it is a part of a straight line. Leaves are no lines.
+//   THINGSIZE   x = texels on a side, y = metres of the whole way, z = the widest line in texels, w = metres per texel      TEXLAYER1   the picture
+float thinWay(float2 p) { return tex2Dlod(ThingSampler, float4((clamp(p, 0.0, ThingSize.x - 1.0) + 0.5) / ThingSize.x, 0, 0)).r * ThingSize.y; }
+
+float4 thinPS(float4 pixel : VPOS) : COLOR
+{
+	float2 p = floor(pixel.xy);
+	float way = thinWay(p), mark = 1.0;
+	[branch] if (way < 0.999 * ThingSize.y)
+	{
+		const float2 across[4] = { float2(1, 0), float2(0, 1), float2(1, 1), float2(1, -1) };
+		float open = way + 2.0, narrow = 0.0;
+		[loop] for (int i = 0; i < 4; ++i)
+		{
+			float2 d = across[i];
+			float a = thinWay(p - d) > open ? 1.0 : thinWay(p - 2.0 * d) > open ? 2.0 : 9.0;
+			float b = thinWay(p + d) > open ? 1.0 : thinWay(p + 2.0 * d) > open ? 2.0 : 9.0;
+			if (a + b < ThingSize.z + 1.5) narrow = 1.0;
+		}
+		[branch] if (narrow > 0.5)
+		{
+			// The 32 texels of the square ring 4 texels away: a line meets it at two opposite places, at depths that lie on one straight line with this one
+			float ring[32], hit = 0.0, straight = 0.0;
+			[loop] for (int k = 0; k < 16; ++k)
+			{
+				float2 d = k < 8 ? float2(4.0, float(k) - 4.0) : float2(12.0 - float(k), 4.0);
+				ring[k] = thinWay(p + d) - way;
+				ring[k + 16] = thinWay(p - d) - way;
+				hit += (abs(ring[k]) < 2.0 ? 1.0 : 0.0) + (abs(ring[k + 16]) < 2.0 ? 1.0 : 0.0);
+			}
+			[branch] if (hit < 8.5)
+			{
+				[loop] for (int j = 0; j < 48; ++j)
+				{
+					float a = ring[j % 16], b = ring[(j % 16 + 15 + j / 16) % 32];
+					if (abs(a) < 2.0 && abs(b) < 2.0 && abs(a + b) < 0.15 + 2.0 * ThingSize.w) straight = 1.0;
+				}
+				if (straight > 0.5) mark = -1.0;
+			}
+		}
+	}
+	return mark * way / ThingSize.y;
+}
+
+technique OpenBF2SunThin
+{
+	pass Mark
+	{
+		VertexShader = compile vs_3_0 thingVS();
+		PixelShader  = compile ps_3_0 thinPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; FogEnable = FALSE; StencilEnable = FALSE;
+		ScissorTestEnable = FALSE; ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
 technique OpenBF2SunThings
 {
 	pass Copy

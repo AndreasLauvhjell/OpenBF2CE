@@ -468,16 +468,41 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
     holes->setValue(0, 0);                                                     // the effect keeps no reference
 }
 
-bool copyToMap(const dx9rend::EngineTexture& picture, const RECT& place)
+bool copyInto(const dx9rend::EngineTexture& picture, const dx9rend::EngineTexture& other, const RECT& place)
 {
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     IDirect3DSurface9* from = 0;
     IDirect3DSurface9* to = 0;
     const bool good = device && SUCCEEDED(static_cast<IDirect3DTexture9*>(picture.baseTexture)->GetSurfaceLevel(0, &from))
-        && SUCCEEDED(static_cast<IDirect3DTexture9*>(g_picture.map->baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, 0, to, &place, D3DTEXF_NONE));
+        && SUCCEEDED(static_cast<IDirect3DTexture9*>(other.baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, 0, to, &place, D3DTEXF_NONE));
     if (from) from->Release();
     if (to) to->Release();
     return good;
+}
+
+bool copyToMap(const dx9rend::EngineTexture& picture, const RECT& place) { return copyInto(picture, *g_picture.map, place); }
+
+// The finished picture of the still world: cables and thin poles get a minus sign (thinPS in openbf2_sunmap.fx). It is made in the target of the moving things, which is free until drawThings writes over
+// it. Without that target, or with another size, cables stay as dark as they are thick.
+void markThin(const Slice& slice, dx9rend::Effect* effect)
+{
+    if (!g_picture.thingTarget || g_picture.things != g_picture.size) return;
+    const LONG size = static_cast<LONG>(g_picture.size);
+    const RECT whole = { 0, 0, size, size };
+    const float scale[4] = { static_cast<float>(size), static_cast<float>(2.0 * kReach), slice.range ? 1.0f : 2.0f, static_cast<float>(2.0 * kRange[slice.range].half / size) };
+    lightManagerSetRenderTargetTexture(0, g_picture.thingTarget);
+    dx9rend::stateManagerSetDepthStencilSurface(g_picture.depth);
+    dx9rend::flushRenderTargetsSeam();                                         // sets the viewport to the whole picture
+    dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2SunThin"));
+    dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("THINGSIZE"))->setValue(scale, 0);
+    dx9rend::ShaderParameter* const from = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
+    from->setValue(g_picture.target, 0);
+    dx9rend::effectBegin(effect);
+    dx9rend::effectBeginPass(effect, 0);
+    fsQuadDrawerDrawCurrentEffect(0u);
+    dx9rend::effectEnd(effect);
+    from->setValue(0, 0);                                                      // the effect keeps no reference
+    copyInto(*g_picture.thingTarget, *g_picture.target, whole);
 }
 
 // World to the picture for the shadow passes of the game: the same place as sunMapVS in openbf2_sunmap.fx, and the depth is the share of the whole way.
@@ -636,6 +661,7 @@ void enhancedSunMapDraw()
         drawSlice(slice, effect);
         g_picture.draws += static_cast<unsigned int>(slice.draws.size());
         if (!slice.last) continue;
+        markThin(slice, effect);
         g_picture.range = slice.range;
         g_picture.targetPlace = slice.place;
         g_picture.complete = true;

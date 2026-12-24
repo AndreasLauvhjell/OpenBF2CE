@@ -6,7 +6,7 @@
 // houses and trees, but smeared: one texel of them is half a metre on the ground. So close to a shadow of these pictures the smeared edge is taken out, and everywhere else the darker one of
 // the two counts.
 //
-//   OBF2SunMapTexture   red = how far the light gets, 0..1 of the whole way
+//   OBF2SunMapTexture   red = how far the light gets, 0..1 of the whole way. Below 0: the same, and a cable, a wire or a thin pole stops it (first two pictures)
 //   OBF2SunMap          [0], [1] = place in the picture (0..1) of a place in the world      [2] = its metres along the light
 //                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture      [4] to [7] = the same for the coarse picture
 //                       [8] to [19] = the same for three pictures with soldiers and vehicles, 1.25 cm, 5 cm and 20 cm for each texel (switch thingShadows). The third has vehicles only
@@ -29,6 +29,7 @@ float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #define OBF2_SUNMAP_DISC 0.00465                 // half the width of the sun, for each metre between the thing and the place where its shadow falls
 #define OBF2_SUNMAP_WIDEST 3.5                   // texels: the softest edge
 #define OBF2_SUNMAP_LONG float2(3.0, 5.0)        // texels: a pixel that covers more than this takes the mean along its longest side. Between the two numbers one way goes over to the other
+#define OBF2_SUNMAP_THIN 0.5                     // share of the sun that passes a cable, see obf2SunMapPale
 #define OBF2_SUNMAP_COARSE float2(0.4, 0.8)      // metres on the longest side of a pixel, where the coarse picture takes over from the sharp one
 
 float4 OBF2SunMap[21];
@@ -66,12 +67,16 @@ float3 obf2SunMapPlace(float3 world, int m)
 	return float3(float2(dot(OBF2SunMap[m], p), dot(OBF2SunMap[m + 1], p)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2], p));
 }
 
+static bool obf2SunMapThin = false;              // the last texel that obf2SunMapWay read holds a cable or a thin pole
+
 // Metres that the light gets, in one texel
 float obf2SunMapWay(float2 cell, int m)
 {
 	float2 corner = float2(m == OBF2_SUNMAP_WIDE ? OBF2SunMap[20].z : m == OBF2_SUNMAP_THINGS + 4 ? OBF2SunMap[20].w : 0.0, m >= OBF2_SUNMAP_THINGS ? OBF2SunMap[20].z + (m == OBF2_SUNMAP_THINGS + 8 ? OBF2SunMap[20].w : 0.0) : 0.0);
 	float2 uv = (clamp(cell, 0.0, 1.0 / OBF2SunMap[m + 3].x - 1.0) + 0.5 + corner) * OBF2SunMap[20].xy;
-	return tex2Dlod(OBF2SunMapSampler, float4(uv, 0, 0)).r * OBF2SunMap[m + 3].z;
+	float way = tex2Dlod(OBF2SunMapSampler, float4(uv, 0, 0)).r;
+	obf2SunMapThin = way < 0.0;
+	return abs(way) * OBF2SunMap[m + 3].z;
 }
 
 // 1 = the picture counts here, 0 = beside it or too far from the camera
@@ -93,12 +98,22 @@ float obf2SunMapGap(float2 cell, float3 place, float2 slope, float lift, float c
 	return place.z + dot(slope, off) - obf2SunMapWay(cell, m) - lift - length(off) * OBF2SunMap[m + 3].y * cone;
 }
 
+// The levels draw cables two to three times as thick as they are. High over the ground the sun reaches round a real one, and only a pale line is left. Close to it (a fence, a window bar) nothing changes.
+float obf2SunMapPale(float gap) { return OBF2_SUNMAP_THIN * smoothstep(2.0, 6.0, gap); }
+
+// Share of the sun that gets through one texel
+float obf2SunMapLit(float2 cell, float3 place, float2 slope, float lift, int m)
+{
+	float gap = obf2SunMapGap(cell, place, slope, lift, 1.0, m);
+	return gap <= 0.0 ? 1.0 : obf2SunMapThin ? obf2SunMapPale(gap) : 0.0;
+}
+
 // Share of the sun at one place, from the four texels round it
 float obf2SunMapFour(float3 place, float2 slope, float lift, int m)
 {
 	float2 first = floor(place.xy - 0.5), part = place.xy - 0.5 - first;
-	float a = obf2SunMapGap(first, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0, b = obf2SunMapGap(first + float2(1, 0), place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0;
-	float c = obf2SunMapGap(first + float2(0, 1), place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0, d = obf2SunMapGap(first + float2(1, 1), place, slope, lift, 1.0, m) > 0.0 ? 0.0 : 1.0;
+	float a = obf2SunMapLit(first, place, slope, lift, m), b = obf2SunMapLit(first + float2(1, 0), place, slope, lift, m);
+	float c = obf2SunMapLit(first + float2(0, 1), place, slope, lift, m), d = obf2SunMapLit(first + float2(1, 1), place, slope, lift, m);
 	return lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
 }
 
@@ -123,11 +138,11 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 			float2(3, 0), float2(2, 2), float2(0, 3), float2(-2, 2), float2(-3, 0), float2(-2, -2), float2(0, -3), float2(2, -2) };
 		float2 middle = floor(place.xy);
 		float gap = 0.0, found = 0.0;
-		uint dark = 0u;                              // one bit for each of the first 9 texels
+		uint dark = 0u, thin = 0u;                   // one bit for each of the first 9 texels
 		[loop] for (int s = 0; s < 17; ++s)          // the 9 texels round the place, then a ring round them
 		{
 			float g = obf2SunMapGap(middle + around[s], place, slope, lift, 1.0, m);
-			if (g > 0.0) { gap += g; found += 1.0; if (s < 9) dark |= 1u << uint(s); }
+			if (g > 0.0) { gap += g; found += 1.0; if (s < 9) { dark |= 1u << uint(s); if (obf2SunMapThin) thin |= 1u << uint(s); } }
 		}
 		if (found > 0.5) obf2SunMapWants = gap / found * OBF2_SUNMAP_DISC;      // in the middle of the shadow too: the soft edge must not end at a line there
 		if (found > 16.5) share = 0.0;
@@ -144,7 +159,7 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 				{
 					float2 cell = middle + around[k];
 					float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
-					lit += (dark >> uint(k)) & 1u ? 0.0 : part.x * part.y;
+					lit += ((dark >> uint(k)) & 1u ? ((thin >> uint(k)) & 1u ? obf2SunMapPale(gap / found) : 0.0) : 1.0) * part.x * part.y;
 				}
 			}
 			else
@@ -155,7 +170,7 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 					{
 						float2 cell = first + float2(x, y);
 						float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
-						lit += obf2SunMapGap(cell, place, slope, lift, 1.0, m) > 0.0 ? 0.0 : part.x * part.y;
+						lit += obf2SunMapLit(cell, place, slope, lift, m) * part.x * part.y;
 					}
 				}
 			}
