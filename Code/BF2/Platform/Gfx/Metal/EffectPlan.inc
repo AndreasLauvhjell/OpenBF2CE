@@ -90,6 +90,15 @@
     static bool planEnabled() { return passPlanEnabled(); }
     static bool planChecking() { static const bool on = std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
 
+    // [CHOSEN, not recovered] The sampler parameter that a pass state names, null when the state is anything else. BF2_DX_PLANSAMPLERREF=0 keeps such passes on the old walk.
+    const bf2fx::Value* planNamedSampler(const bf2fx::Value& v) const {
+        static const bool off = [] { const char* e = std::getenv("BF2_DX_PLANSAMPLERREF"); return e && e[0] == '0'; }();
+        if (off || v.expressionType != 1) return nullptr;
+        const auto h = live().runtime.getParameterByName(v.reference);
+        if (!h) return nullptr;
+        const bf2fx::Value& named = live().runtime.description().parameters[h.parameter].value;
+        return named.expression.empty() && named.type.type >= bf2fx::Sampler && named.type.type <= 14 ? &named : nullptr;
+    }
     // A sampler value as the plan holds it. False: something dynamic or unknown, the old path keeps the pass.
     bool planSampler(const bf2fx::Value& s, std::uint32_t stage, std::uint32_t slot, PlanSampler& out, std::string& why) {
         auto plain = [](const bf2fx::Value& v) {
@@ -215,7 +224,9 @@
             const bf2fx::Value& v = st.value;
             PlanOp op;
             const bool dynamicValue = !v.expression.empty();
-            if (dynamicValue && (st.id == 146 || st.id == 147 || st.id == 178)) { why = st.id == 178 ? "sampler state with an expression" : "shader assignment with an expression"; return false; }
+            // `Sampler[1] = (sampler0Clamp);` in a pass with an assembler shader: the value of the named sampler parameter, which nothing writes (its texture is a parameter of its own and is read live).
+            const bf2fx::Value* const namedSampler = dynamicValue && st.id == 178 ? planNamedSampler(v) : nullptr;
+            if (dynamicValue && !namedSampler && (st.id == 146 || st.id == 147 || st.id == 178)) { why = st.id == 178 ? "sampler state with an expression" : "shader assignment with an expression"; return false; }
             if (st.id == 146 || st.id == 147) {
                 const std::uint32_t stage = st.id == 146 ? bf2fx::VertexShader : bf2fx::PixelShader;
                 const bf2fx::Shader* shader = nullptr;
@@ -256,7 +267,7 @@
             }
             if (st.id == 178) {
                 PlanSampler s;
-                if (!planSampler(v, bf2fx::PixelShader, st.index, s, why)) return false;
+                if (!planSampler(namedSampler ? *namedSampler : v, bf2fx::PixelShader, st.index, s, why)) return false;
                 op.kind = PlanOp::Sampler; op.sampler = std::uint32_t(plan.samplers.size());
                 plan.samplers.push_back(std::move(s));
                 plan.ops.push_back(op);
@@ -319,15 +330,19 @@
 #if defined(BF2_FX_FACADE_D3D11)
     // [CHOSEN, not recovered] BF2_DX_DRAWRUN. A pass takes draw runs when a commit of it only copies parameter words into the constant blocks and sets textures: every shader has the direct
     // constant copy, the inputs of every computed state are known (a run may not change them), and no texture stage is written by two samplers with different textures (the last one would win, which a single change does not know).
-    static bool planTakesRuns(const PassPlan& plan) {
+    static bool planTakesRuns(const PassPlan& plan, const char*& why) {
+        why = "no shader";
         if (plan.shaders.empty()) return false;
+        why = "a state with an unknown input";
         for (const PlanDynamic& d : plan.dynamics) if (!d.known || d.target == PlanDynamic::Other) return false;   // runParameter answers for the inputs of the others
         bool seen[2] = { false, false };
+        why = "constants without a direct copy";
         for (const PlanShader& ps : plan.shaders) {
             const int kind = ps.vertex ? 0 : 1;
             if ((!ps.direct && (!ps.params.empty() || !ps.shader->preshader.instructions.empty())) || seen[kind]) return false;   // a shader without parameters has the same constants in every draw
             seen[kind] = true;
         }
+        why = "one stage, two textures";
         for (std::size_t i = 0; i < plan.samplers.size(); ++i)
             for (std::size_t k = i + 1; k < plan.samplers.size(); ++k) {
                 const PlanSampler& a = plan.samplers[i];
@@ -344,7 +359,11 @@
         if (!plan) return false;
         if (!plan->serial) {
             plan->serial = planSerial();
-            plan->runs = planTakesRuns(*plan) ? 1 : 2;
+            const char* why = "";
+            plan->runs = planTakesRuns(*plan, why) ? 1 : 2;
+            static const bool log = planChecking() || std::getenv("BF2_DX_DRAWRUNLOG") != nullptr;   // [TEMP] RETIRE-WHEN: BF2_DX_DRAWRUN is on by default
+            if (log && plan->runs == 2)
+                std::fprintf(stderr, "[DRAWRUN] technique %s pass %d takes no runs: %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str(), live().active, why);
         }
         if (plan->runs != 1) return false;
         out.pass = plan->serial;

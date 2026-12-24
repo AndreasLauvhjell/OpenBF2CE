@@ -15,7 +15,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <map>
 #include <mutex>
+#include <string>
 #include <thread>
 #include "RendDX9Base.h"
 #include "../Platform/Gfx11/DrawRunApi.h"
@@ -77,6 +79,9 @@ namespace {
 
 struct Statistics { std::atomic<unsigned long long> sequences{ 0 }, draws{ 0 }, changes{ 0 }, why[DrawRunWhyCount]; };
 Statistics& statistics(int part) { static Statistics s[DrawRunParts]; return s[part]; }
+// Which value, or which length of a sequence, stood behind a reason. Only filled while the log is on.
+struct Details { std::mutex mutex; std::map<std::string, unsigned long long> count; };
+Details& details() { static Details* const d = new Details; return *d; }
 bool statisticsOn()
 {
     static const bool on = []
@@ -100,6 +105,10 @@ bool statisticsOn()
                         std::fprintf(stderr, "%s %s %llu", i ? "," : "", kWhy[i], s.why[i].exchange(0));
                     std::fprintf(stderr, "\n");
                 }
+                std::map<std::string, unsigned long long> count;
+                { std::lock_guard<std::mutex> lock(details().mutex); count.swap(details().count); }
+                for (const auto& entry : count)
+                    std::fprintf(stderr, "[DRAWRUN]   %s: %llu\n", entry.first.c_str(), entry.second);
             }
         }).detach();
         return true;
@@ -144,6 +153,36 @@ const std::size_t kOpBytes = (sizeof(Op) + 7u) & ~static_cast<std::size_t>(7u);
 const void* opData(const Op& op) { return reinterpret_cast<const char*>(&op) + kOpBytes; }
 
 void note(DrawRunWhy why) { drawRunNote(DrawRunLists, why); }
+void noteDetail(const std::string& what)
+{
+    std::lock_guard<std::mutex> lock(details().mutex);
+    ++details().count[what];
+}
+// The recorded value that ended a sequence.
+void noteValue(const Op& op)
+{
+    if (!statisticsOn())
+        return;
+    static const char* const kKind[] = { "values", "value", "texture", "stream", "index buffer", "draw" };
+    std::string what = std::string("ended by ") + kKind[op.kind];
+    if (op.kind <= Op::Texture)
+    {
+        void* effect = 0;
+        const void* handle = 0;
+        parameterEffectAndHandle(op.object, effect, handle);
+        D3DXPARAMETER_DESC desc = {};
+        if (effect && handle && SUCCEEDED(static_cast<ID3DXEffect*>(effect)->GetParameterDesc(reinterpret_cast<D3DXHANDLE>(const_cast<void*>(handle)), &desc)) && desc.Name)
+            what += std::string(" of ") + desc.Name;
+        if (op.kind == Op::Texture)
+        {
+            const void* texture;
+            std::memcpy(&texture, opData(op), sizeof(texture));
+            if (!texture || !static_cast<const EngineTexture*>(texture)->baseTexture)
+                what += " (none)";
+        }
+    }
+    noteDetail(what);
+}
 
 // The recorded call the way it always was.
 void playNormal(const Op& op)
@@ -186,6 +225,8 @@ public:
         drawRunCount(DrawRunLists, 1, left, 0);
         if (!enough)
             note(DrawRunShort);
+        if (statisticsOn())
+            noteDetail("sequence of " + std::string(left < 3 ? "1-2" : left < 10 ? "3-9" : left < 30 ? "10-29" : "30 or more") + " draws");
         bool open = false;
         bool refused = !enough;         // this effect or pass takes no runs: not asked again for this sequence
         for (; at != end; at += static_cast<const Op*>(static_cast<const void*>(at))->size * 8u)
@@ -198,6 +239,7 @@ public:
                 else if (!change(op))
                 {
                     note(DrawRunParameter);
+                    noteValue(op);
                     close();
                     open = false;
                     playNormal(op);

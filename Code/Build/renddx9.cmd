@@ -204,6 +204,7 @@ set SOURCES=^
  "%BF2%\RendDX9\ShaderSet.cpp" ^
  "%BF2%\RendDX9\StateManager.cpp" ^
  "%BF2%\RendDX9\DrawListContexts.cpp" ^
+ "%BF2%\RendDX9\DrawSampler.cpp" ^
  "%BF2%\RendDX9\DrawRun.cpp" ^
  "%BF2%\RendDX9\RendDX9Draw.cpp" ^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^

@@ -38,7 +38,6 @@
 #include <cstdint>
 #include <set>
 #include <map>
-#include <tlhelp32.h>   // [TEMP] BF2_DX_SAMPLER module list
 #include <unordered_map>   // [CHOSEN, not recovered] Q2: packet bookkeeping lookups (lookup only, order never used)
 #include <unordered_set>
 #include <memory>
@@ -1271,161 +1270,7 @@ void stageReport()
     g_stageFrames = 0;
 }
 }
-// [TEMP] BF2_DX_SAMPLER=1: a sampling profiler of our own, for the draw thread (the thread that runs drawStage). RETIRE-WHEN the gap to D3D9 is explained.
-// A small thread stops the draw thread about 1000 times per second, stores the instruction pointer and the first three words of its stack that point into
-// a loaded module, and lets it go at once. While it is stopped nothing is allocated, locked or looked up (arrays are made before; the stack read is
-// guarded by SEH). Every 20 s the counts are written to stderr as "[TEMP sampler]" lines with module+offset (resolve them with
-// tools\gfx11\resolve-samples.ps1 and the PDB of the module). Same code in every renderer, so D3D9 and DX12 can be compared.
-namespace {
-struct SamplerSample { unsigned long long ip, ret[3]; };
-struct SamplerRange { unsigned long long lo, hi; char name[40]; };
-SamplerRange g_samplerRanges[96];
-int g_samplerRangeCount = 0;
-std::vector<SamplerSample> g_samplerStore;
-size_t g_samplerCount = 0;
-unsigned long long g_samplerSkipped = 0;
-
-void samplerScanModules()
-{
-    SamplerRange found[96];
-    int count = 0;
-    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
-    if (snap == INVALID_HANDLE_VALUE) return;
-    MODULEENTRY32 e;
-    e.dwSize = sizeof e;
-    for (BOOL ok = Module32First(snap, &e); ok && count < 96; ok = Module32Next(snap, &e)) {
-        found[count].lo = reinterpret_cast<unsigned long long>(e.modBaseAddr);
-        found[count].hi = found[count].lo + e.modBaseSize;
-        std::strncpy(found[count].name, e.szModule, sizeof found[count].name - 1);
-        found[count].name[sizeof found[count].name - 1] = 0;
-        ++count;
-    }
-    CloseHandle(snap);
-    std::memcpy(g_samplerRanges, found, sizeof(SamplerRange) * count);
-    g_samplerRangeCount = count;   // published last; a reader at worst sees the shorter old count
-}
-bool samplerInModule(unsigned long long a)
-{
-    for (int i = 0; i < g_samplerRangeCount; ++i) if (a >= g_samplerRanges[i].lo && a < g_samplerRanges[i].hi) return true;
-    return false;
-}
-int samplerModuleOf(unsigned long long a)
-{
-    for (int i = 0; i < g_samplerRangeCount; ++i) if (a >= g_samplerRanges[i].lo && a < g_samplerRanges[i].hi) return i;
-    return -1;
-}
-// The first words above the stack pointer that point into a module: not exact (no unwind tables), good enough to see the caller.
-bool samplerReadStack(unsigned long long sp, SamplerSample& out)
-{
-    __try {
-        const unsigned long long* words = reinterpret_cast<const unsigned long long*>(sp);
-        int found = 0;
-        for (int i = 0; i < 48 && found < 3; ++i)
-            if (samplerInModule(words[i])) out.ret[found++] = words[i];
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-void samplerDump()
-{
-    struct Key { int module; unsigned long long offset; bool operator<(const Key& o) const { return module != o.module ? module < o.module : offset < o.offset; } };
-    std::map<Key, unsigned> byIp, byCaller;
-    for (size_t i = 0; i < g_samplerCount; ++i) {
-        const SamplerSample& s = g_samplerStore[i];
-        const int m = samplerModuleOf(s.ip);
-        Key k = { m, m >= 0 ? s.ip - g_samplerRanges[m].lo : s.ip };
-        ++byIp[k];
-        for (int r = 0; r < 3; ++r) {
-            const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
-            if (cm < 0) continue;
-            Key c = { cm, s.ret[r] - g_samplerRanges[cm].lo };
-            ++byCaller[c];
-            break;   // only the first word that points into a module
-        }
-    }
-    auto top = [&](const char* title, std::map<Key, unsigned>& m) {
-        std::vector<std::pair<unsigned, Key>> v;
-        for (auto it = m.begin(); it != m.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
-        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, Key>& a, const std::pair<unsigned, Key>& b) { return a.first > b.first; });
-        for (size_t i = 0; i < v.size() && i < 60; ++i)
-            std::fprintf(stderr, "[TEMP sampler] %s %6u  %s+0x%llx\n", title, v[i].first, v[i].second.module >= 0 ? g_samplerRanges[v[i].second.module].name : "(unknown)", v[i].second.offset);
-    };
-    std::fprintf(stderr, "[TEMP sampler] %zu samples of the draw thread (%llu failed reads)\n", g_samplerCount, g_samplerSkipped);
-    // per module totals first: which DLL the time is in
-    std::map<int, unsigned> perModule;
-    for (size_t i = 0; i < g_samplerCount; ++i) ++perModule[samplerModuleOf(g_samplerStore[i].ip)];
-    for (auto it = perModule.begin(); it != perModule.end(); ++it)
-        std::fprintf(stderr, "[TEMP sampler] module %6u  %s\n", it->second, it->first >= 0 ? g_samplerRanges[it->first].name : "(unknown)");
-    top("ip    ", byIp);
-    top("caller", byCaller);
-    // The samples whose ip is in ntdll (heap, locks, clock): the three module addresses above the stack pointer, as one chain, so the callers can be named.
-    {
-        std::map<std::string, unsigned> chains;
-        for (size_t i = 0; i < g_samplerCount; ++i) {
-            const SamplerSample& s = g_samplerStore[i];
-            const int m = samplerModuleOf(s.ip);
-            if (m < 0 || std::strcmp(g_samplerRanges[m].name, "ntdll.dll") != 0) continue;
-            char text[320];
-            int at = std::snprintf(text, sizeof text, "ip ntdll+0x%llx", s.ip - g_samplerRanges[m].lo);
-            for (int r = 0; r < 3 && at < 280; ++r) {
-                const int cm = s.ret[r] ? samplerModuleOf(s.ret[r]) : -1;
-                if (cm >= 0) at += std::snprintf(text + at, sizeof text - at, " <- %s+0x%llx", g_samplerRanges[cm].name, s.ret[r] - g_samplerRanges[cm].lo);
-            }
-            ++chains[text];
-        }
-        std::vector<std::pair<unsigned, std::string>> v;
-        for (auto it = chains.begin(); it != chains.end(); ++it) v.push_back(std::make_pair(it->second, it->first));
-        std::sort(v.begin(), v.end(), [](const std::pair<unsigned, std::string>& a, const std::pair<unsigned, std::string>& b) { return a.first > b.first; });
-        for (size_t i = 0; i < v.size() && i < 40; ++i) std::fprintf(stderr, "[TEMP sampler] chain  %6u  %s\n", v[i].first, v[i].second.c_str());
-    }
-    std::fflush(stderr);
-    g_samplerCount = 0;   // every block is its own 20 s window (the menu and loading frames of the first blocks stay out of the last one)
-    g_samplerSkipped = 0;
-}
-DWORD WINAPI samplerMain(LPVOID parameter)
-{
-    const HANDLE target = static_cast<HANDLE>(parameter);
-    LARGE_INTEGER hz, now, next, lastDump, lastScan;
-    QueryPerformanceFrequency(&hz);
-    QueryPerformanceCounter(&now);
-    next = lastDump = lastScan = now;
-    for (;;) {
-        // wait for the next millisecond without sleeping through it (Sleep(1) rounds to the timer tick)
-        next.QuadPart += hz.QuadPart / 1000;
-        do { QueryPerformanceCounter(&now); if (next.QuadPart - now.QuadPart > hz.QuadPart / 500) Sleep(1); else YieldProcessor(); } while (now.QuadPart < next.QuadPart);
-        if (g_samplerCount < g_samplerStore.size() && SuspendThread(target) != static_cast<DWORD>(-1)) {
-            CONTEXT context;
-            context.ContextFlags = CONTEXT_CONTROL;
-            SamplerSample s = {};
-            bool ok = GetThreadContext(target, &context) != 0;
-#if defined(_M_X64)
-            if (ok) { s.ip = context.Rip; ok = samplerReadStack(context.Rsp, s); }
-#else
-            ok = false;   // the x86 client is not sampled
-#endif
-            ResumeThread(target);
-            if (ok) g_samplerStore[g_samplerCount++] = s; else ++g_samplerSkipped;
-        }
-        QueryPerformanceCounter(&now);
-        if (now.QuadPart - lastScan.QuadPart > 5 * hz.QuadPart) { samplerScanModules(); lastScan = now; }
-        if (now.QuadPart - lastDump.QuadPart > 20 * hz.QuadPart) { samplerDump(); lastDump = now; }
-    }
-}
-void samplerStart(unsigned long threadId)
-{
-    static bool started = false;
-    static const bool on = std::getenv("BF2_DX_SAMPLER") != nullptr;
-    if (started || !on) return;
-    started = true;
-    const HANDLE target = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, threadId);
-    if (!target) return;
-    g_samplerStore.resize(300000);   // 5 minutes at 1000 per second
-    samplerScanModules();
-    CreateThread(nullptr, 0, samplerMain, target, 0, nullptr);
-}
-}
-
+void drawSamplerStart(unsigned long threadId);   // [TEMP] DrawSampler.cpp, BF2_DX_SAMPLER
 void stageTimeEnter(const void* key, const char* name)
 {
     if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
@@ -1471,9 +1316,9 @@ void stageTimeLeave()
 }
 void stageFrameEnter()
 {
-    if (!stageOn()) { samplerStart(GetCurrentThreadId()); return; }   // the sampler works without the stage timers
+    if (!stageOn()) { drawSamplerStart(GetCurrentThreadId()); return; }   // the sampler works without the stage timers
     g_stageThread = GetCurrentThreadId();   // the thread that runs drawStage
-    samplerStart(g_stageThread);   // [TEMP] BF2_DX_SAMPLER
+    drawSamplerStart(g_stageThread);   // [TEMP] BF2_DX_SAMPLER
     g_stageFrameStart = stageNow();
     if (g_stageLastFrameStart) g_stageIntervalTicks += g_stageFrameStart - g_stageLastFrameStart;
     g_stageLastFrameStart = g_stageFrameStart;

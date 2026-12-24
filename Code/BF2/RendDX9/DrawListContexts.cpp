@@ -1,12 +1,14 @@
 #include "DrawListContexts.h"
 #include "../Core/Mt/CoreGroup.h"     // followCorePlan
 #include "../Core/Mt/MtSwitches.h"
+#include "../Core/Mt/MtThread.h"       // setThreadName
 #include "../Core/Mt/SpinSignal.h"
 
 #if defined(BF2_GFX_DX11) && defined(BF2_IMAGE_RENDDX9)
 
 #include <atomic>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <cstdio>
 #include <cstdlib>
@@ -128,6 +130,7 @@ void waitForWorker(Worker& w)
 
 void run(Worker* w)
 {
+    ::dice::hfe::mt::setThreadName(("ctx-" + std::to_string(w->slot)).c_str());
     for (;;)
     {
         const DrawList* list = 0;
