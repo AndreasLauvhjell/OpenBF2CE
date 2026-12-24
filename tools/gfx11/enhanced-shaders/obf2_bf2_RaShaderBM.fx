@@ -550,12 +550,14 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if OBF2_SHARP_SUN && OBF2_SM5
 	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX], dirShadow);      // switch softShadows: no teeth at the edge
 	#if !_POINTLIGHT_
+		obf2ThingSeat = 0.07;
 		dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // switch thingShadows
 	#endif
 #endif
 #else
 	scalar dirShadow = 1.f;
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
+	obf2ThingSeat = 0.07;
 	dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // the game gives this thing no shadow map, for example too far away: the pictures have its shadow
 #endif
 #endif

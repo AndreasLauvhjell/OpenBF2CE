@@ -246,6 +246,10 @@ float obf2ThingKnown(float3 place, int m)
 	return saturate(min(inside.x, inside.y) * (m > OBF2_SUNMAP_THINGS + 4 ? 0.02 : m > OBF2_SUNMAP_THINGS ? 0.08 : 0.4));
 }
 
+// Metres, more room between a vehicle and its own shadow close to the eye. The player inside sees another mesh, made for the view from the seat, and the picture has the one that all others see: they lie
+// centimetres apart, and the seat, the hood or the wings would get stripes. RaShaderBM sets it.
+static float obf2ThingSeat = 0.0;
+
 // The shadow of soldiers and vehicles, on themselves and on everything else. moving = share of the sun from the moving shadow map of the game, whose texels are a decimetre wide; it stays where the two
 // pictures end, and within a metre of the camera, where your own hands and weapon are: the picture has the soldier as the others see him. n = OBF2_SunMapNormal, span = OBF2_SunMapSpan.
 float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
@@ -284,6 +288,7 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 			float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[m].xyz), dot(n, OBF2SunMap[m + 1].xyz)) * (whole * texel / -tilt) : float2(0.0, 0.0);
 			// A round thing has flat sides, but its light goes round it smoothly. A side that just looks away from the sun still has light, and the thing is thin there: no shadow on itself.
 			float lift = obf2SunMapLift(facing, 0.012 + 0.25 * length(slope) + (facing < 0.0 ? obf2SunMapSimpler(world, facing) : 0.0), 0.6);
+			lift += obf2ThingSeat * (1.0 - smoothstep(3.0, 6.0, eye));
 			float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 			wants = obf2SunMapWants;
 			sun = lerp(sun, share, known);
