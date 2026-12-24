@@ -446,6 +446,7 @@ static FrameDrawLists s_frameDrawLists[2];
 // which reads the same resources (hemi scratch textures, path targets). Not while a listAhead build waits for its hand-off, which only this thread gives (same helper as bf2cebase-mt).
 void waitForDrawListBuilder()
 {
+    playListsWaitOlder(0);      // BF2_DX_CTXFRAMELATE: and for the contexts that the last draw left recording
     for (unsigned int i = 0; i < 2; ++i)
         if (s_frameDrawLists[i].ahead && s_frameDrawLists[i].handed.load(std::memory_order_acquire) == 0)
             return;
@@ -2831,7 +2832,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
-                playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
+                playListsJoinShadows();          // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
@@ -4017,6 +4018,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (g_destroyDrainPending)
     {
         g_destroyDrainPending = false;
+        // [CHOSEN, not recovered] BF2_DX_CTXFRAMELATE: drawing contexts of the last frame may still be at work here, then the frees wait for the next frame. Not for ever: every eighth time this waits.
+        static unsigned int s_drainsMissed = 0;
+        if (!::dice::hfe::mt::drawInFlight())
+            s_drainsMissed = 0;
+        else if (++s_drainsMissed >= 8)
+        {
+            s_drainsMissed = 0;
+            ::dice::hfe::mt::waitForDraw();
+        }
         if (objectManager)
             reinterpret_cast<world::ObjectManager*>(objectManager)->destroyObjects();   // the deferred frees of render 4
     }
@@ -4086,6 +4096,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (s_restWasOwned && !restOwned)
     {
         ::dice::hfe::mt::RenderThread::instance().waitIdle();
+        playListsWaitOlder(0);
         postProductionHandBack();
     }
     s_restWasOwned = restOwned;
@@ -4160,10 +4171,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
+            struct OverlapCall { unsigned int frame; Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
+            static unsigned int s_frame = 0;      // of the draw that was posted last, never 0
+            playListsWaitOlder(s_frame);          // BF2_DX_CTXFRAMELATE: contexts of the draw before that one may still read this slot
+            if (++s_frame == 0) s_frame = 1;
             OverlapCall& oc = calls[nextCall++ & 1u];
+            oc.frame = s_frame;
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false; oc.values.ownRest = false;
@@ -4223,6 +4238,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             g_drawReadsParticles.store(!drawLists || listJob || !drawLists->hasParticles, std::memory_order_release);
             g_particlesOnListJob.store(listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList), std::memory_order_release);
             s_postedLists = drawLists;
+            playListsNextDraw();
             ::dice::hfe::mt::setDrawInFlight(true);
             if (drawLists && !listJob)
                 ::dice::hfe::mt::setDrawPhase(drawLists->complete ? 2 : 1);     // this draw never reads the poses: the tick may start at once
@@ -4251,6 +4267,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     OverlapCall* c = static_cast<OverlapCall*>(p);
                     ::dice::hfe::mt::setDrawThread();
+                    playListsBeginFrame(c->frame);
                     bf2inputlat::drawStamp() = c->inputStamp;   // [TEMP dx inputlat]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
@@ -4288,7 +4305,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     } inFlightOnThrow = { true };
                     c->self->drawStage(c->time, c->timeF, 0);
                     inFlightOnThrow.armed = false;
-                    ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
+                    playListsReleaseDraw();                        // the game objects are not read any more (or: when the last drawing context has finished)
+                    playListsBeginFrame(0);
                     c->self->presentTail(c->doPresent);
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;

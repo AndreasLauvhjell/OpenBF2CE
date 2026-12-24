@@ -51,9 +51,10 @@ IDirect3DDevice9* contextDeviceOf(void* handle);
 bool onContextThread();
 // Owner thread, outside every lock: waits for the open contexts and queues their jobs ahead of the owner's next ones. Present and Reset do it too.
 void contextJoin(IDirect3DDevice9* owner);
-// BF2_DX_CTXHUDLATE=1 (drawContexts 3): the same, but the ordered context of `keepSlot` is not waited for. Its place stays in the owner's queue, Present is queued behind it, and the owner
-// waits for it only when it opens that slot again (contextOpen), at Reset, or at the next full join. Anything else joins as before.
-void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepSlot);
+// BF2_DX_CTXHUDLATE, BF2_DX_CTXFRAMELATE (drawContexts 3): the same, but ordered contexts whose slot is in `keepMask` are not waited for. Their places stay in the owner's queue, Present is
+// queued behind them, and the owner waits for one only when it opens that slot again (contextOpen), at Reset, or at the next full join. waitCarried: a context that was already left
+// recording by an earlier frame is waited for all the same.
+void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepMask, bool waitCarried);
 // [CHOSEN, not recovered] BF2_DX_FRAMEFENCE=1 (D3D12). Draw thread, right after Present: does the work of the engine's fence ring of length `ring` (waits until the graphics card has finished
 // the frame ring-1 before the one just presented) with the numbers the submit thread keeps anyway. The ring's own event query costs one more command list, one more ExecuteCommandLists and one
 // more signal in every frame. BF2_DX_PACEMS=<ms>: a frame that was handed over less than this long ago may stay unfinished (one frame more than `ring`), so a short frame does not wait for the

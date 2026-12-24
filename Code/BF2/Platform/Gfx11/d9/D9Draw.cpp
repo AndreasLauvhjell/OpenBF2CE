@@ -1671,7 +1671,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     if (!run_.open || (!run_.check && run_.count == run_.most) || draw.type != static_cast<unsigned>(run_.type) || draw.indexed != run_.indexed || !draw.primitives) return false;
     D9_DEVICE_LOCK();   // the textures and buffers are read as captureDraw reads them
     if (!run_.check && items_.back().offset != list_.data().size()) { run_.open = false; return false; }   // an upload since the first draw (a buffer locked with DISCARD): it would come after the records
-    const uint64_t generation = owner_ ? contextOpenGeneration() : 0;
+    const uint64_t generation = openGen_;
     DrawPacket* const k = run_.check ? nullptr : &packets_[run_.packet];
     RunCheck* const c = run_.check ? runCheck_.get() : nullptr;
     RunDraw r = {};

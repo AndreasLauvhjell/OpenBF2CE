@@ -468,7 +468,7 @@ public:
     // for translation and submission. flushOwnerFirst: what the owner has recorded so far goes first (a list that plays in the middle of the owner's
     // draws, such as sky or decals); false: the contexts come before the owner's draws of this chunk (shadows, which play first). The owner's next
     // draws open a new pass (the chunk hand-off of BF2_DX_CHUNK does the same). Returns the number of jobs queued.
-    uint32_t joinChildren(bool flushOwnerFirst, int keepSlot = -1);   // keepSlot: an ordered context of this slot is left recording (BF2_DX_CTXHUDLATE), see carriedSlot_
+    uint32_t joinChildren(bool flushOwnerFirst, uint32_t keepMask = 0, bool waitCarried = true);   // keepMask: ordered contexts of these slots are left recording (BF2_DX_CTXHUDLATE, BF2_DX_CTXFRAMELATE), see carriedMask_
     void retireCarried(uint32_t slot);   // owner thread: waits for the carried context of this slot and counts it as joined (before the slot opens again)
     // Owner thread: how many contexts have started and are not joined yet. While it is above 0 the owner hands nothing to the submit thread (no chunk
     // hand-off); flush, syncGpu, Present and Reset join first, outside every device lock. ownerIdle(): the owner has recorded nothing since its last hand-off.
@@ -659,7 +659,9 @@ private:
     bool placeOn_ = false;
     PlaceRing scratchPlace_[2];
     uint64_t placeFrame_ = 0;                   // context: presentsEnqueued_ of the owner when this recording's place was reserved
-    int carriedSlot_ = -1;                      // owner: slot of an ordered context that was not joined at the end of the frame (BF2_DX_CTXHUDLATE); -1 none
+    uint32_t carriedMask_ = 0;                  // owner: slots of ordered contexts that were not joined at the end of the last frame (one bit per slot)
+    uint64_t openFrame_ = ~0ull;                // owner: presentsEnqueued_ when a context opened last
+    uint64_t openGen_ = 0;                      // context: g_openGeneration of its open
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
     Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);

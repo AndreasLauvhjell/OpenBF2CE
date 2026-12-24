@@ -50,6 +50,7 @@ struct Worker
     void*                   manager = 0;    // the context's StateManager handle (made on the worker, once)
     std::thread             thread;
     unsigned                slot = 0;
+    unsigned                frame = 0;      // playListsBeginFrame: the frame of the list it was given last
     std::vector<uint32_t>   states;         // the render states of the draw thread at the call (written while the worker is idle)
     std::vector<double>     constants;      // world lists: the shader constants of the draw thread at the call
     // [TEMP] per-list counters (BF2_DX_CTXLOG=1): lists, draw packets and record time on the worker; printed every 300 lists
@@ -57,7 +58,22 @@ struct Worker
     double                  maxMs = 0;
 };
 
-Worker* g_worker[kSlots];
+std::atomic<Worker*> g_worker[kSlots];      // written by the draw thread; the HUD job and the game thread look for workers to wait for
+unsigned g_frame = 0;                       // draw thread: playListsBeginFrame
+
+// BF2_DX_CTXFRAMELATE, see playListsReleaseDraw.
+std::mutex g_releaseLock;
+bool g_releaseLeft = false;                 // the last worker that finishes says that the draw has left the game objects
+const unsigned kMayStay = 0x9FF8u;          // slots 3..12 and 15 (kContextSlots of the layer)
+unsigned lateMask()
+{
+    static const unsigned mask = [] {
+        const char* e = std::getenv("BF2_DX_CTXFRAMELATE");
+        const unsigned v = e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u;
+        return (v == 1u ? kMayStay : v) & kMayStay;
+    }();
+    return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3 ? mask : 0u;
+}
 std::atomic<unsigned> g_busyWorkers(0);     // workers with `busy` set
 
 // [TEMP] BF2_DX_CTXLOG=1: what the owner thread does around the contexts, summed per frame and printed every 300 frames (playListsJoin ends a frame).
@@ -77,6 +93,7 @@ double msSince(std::chrono::steady_clock::time_point t) { return std::chrono::du
 // network threads ~ 8 beside the context workers. The limit is the processors the process may use (affinity mask) minus that, 0..10. BF2_DX_CTXMAX=<n> sets it by hand; BF2_DX_CTXBASE=<n> changes the 8.
 unsigned maxBusyWorkers()
 {
+    // BF2_DX_CTXFRAMELATE: the callers allow four more, for the workers that are still at the last frame.
     static const unsigned limit = [] {
         if (const char* e = std::getenv("BF2_DX_CTXMAX")) return static_cast<unsigned>(std::strtoul(e, 0, 10));
         unsigned base = 8;
@@ -204,6 +221,15 @@ void run(Worker* w)
             g_busyWorkers.fetch_sub(1, std::memory_order_acq_rel);
         }
         w->finished.notify();
+        if (lateMask())
+        {
+            std::lock_guard<std::mutex> lock(g_releaseLock);
+            if (g_releaseLeft && !busyWorkers())
+            {
+                g_releaseLeft = false;
+                ::dice::hfe::mt::setDrawInFlight(false);
+            }
+        }
     }
 }
 
@@ -239,7 +265,7 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
         list.play();
         return;
     }
-    if (busyWorkers() >= maxBusyWorkers())   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
+    if (busyWorkers() >= maxBusyWorkers() + (lateMask() ? 4u : 0u))   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
     {
         if (ctxLog()) { ++g_owner.calls; ++g_owner.plainBusy; }
         list.play();
@@ -260,13 +286,14 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
         if (ctxLog()) { ++g_owner.calls; ++g_owner.refused; g_owner.openMs += msSince(openStart); }
         return false;
     }
-    Worker*& slotWorker = g_worker[slot];
+    Worker* slotWorker = g_worker[slot];
     if (!slotWorker)
     {
         slotWorker = new Worker;
         slotWorker->slot = slot;
         slotWorker->thread = std::thread(run, slotWorker);
         slotWorker->thread.detach();
+        g_worker[slot] = slotWorker;
     }
     Worker& w = *slotWorker;
     {
@@ -276,6 +303,7 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
         stateManagerSnapshotRenderStates(w.states);
         if (world) w.constants = RaConstantsImage::snapshot(); else w.constants.clear();
         w.list = &list;
+        w.frame = g_frame;
         w.busy = true;
         g_busyWorkers.fetch_add(1, std::memory_order_acq_rel);
     }
@@ -297,7 +325,7 @@ bool playListSlotIdle(unsigned slot)
 {
     namespace mt = ::dice::hfe::mt;
     if (slot >= kSlots || mt::value(mt::DrawContexts) < 3 || mt::value(mt::Render) < 4 || !::bf2gfx11::active()) return false;
-    if (busyWorkers() >= maxBusyWorkers()) return false;
+    if (busyWorkers() >= maxBusyWorkers() + (lateMask() ? 4u : 0u)) return false;
     Worker* const w = g_worker[slot];
     if (!w) return true;
     std::lock_guard<std::mutex> lock(w->mutex);
@@ -306,15 +334,56 @@ bool playListSlotIdle(unsigned slot)
 
 // [CHOSEN, not recovered] BF2_DX_CTXHUDLATE=1 (drawContexts 3, off by default): the HUD context (slot 15) is not waited for at the end of the frame. Present is queued behind its
 // place; the draw thread waits for it when it plays the HUD again (playListWait(15)), before the hud job fills the same deferred list (hudJobWait), and at Reset.
+namespace {
 bool hudLate()
 {
     static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXHUDLATE"); return e && e[0] == '1'; }();
     return on && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3;
 }
+}
 
 void hudJobWait()
 {
-    if (hudLate()) playListWait(15);
+    if (hudLate() || (lateMask() & 0x8000u)) playListWait(15);
+}
+
+void playListsBeginFrame(unsigned frame) { g_frame = frame; }
+
+void playListsJoinShadows()
+{
+    if (!lateMask()) { playListsJoin(); return; }
+    playListWait(0);
+    if (g_rendererBase) ::bf2gfx11::contextJoinKeep(static_cast<RendDX9Base*>(g_rendererBase)->device, ~1u, false);
+}
+
+void playListsReleaseDraw()
+{
+    if (lateMask() && g_frame)
+    {
+        std::lock_guard<std::mutex> lock(g_releaseLock);
+        if (busyWorkers()) { g_releaseLeft = true; return; }
+    }
+    ::dice::hfe::mt::setDrawInFlight(false);
+}
+
+void playListsNextDraw()
+{
+    if (!lateMask()) return;
+    std::lock_guard<std::mutex> lock(g_releaseLock);
+    g_releaseLeft = false;
+}
+
+void playListsWaitOlder(unsigned frame)
+{
+    if (!lateMask()) return;
+    for (unsigned slot = 0; slot < kSlots; ++slot)
+    {
+        Worker* const w = g_worker[slot];
+        if (!w) continue;
+        std::unique_lock<std::mutex> lock(w->mutex);
+        if (w->busy && w->frame != frame)
+            w->finished.wait(lock, ownerSpinUs(), [w, frame] { return !w->busy || w->frame == frame; });
+    }
 }
 
 void playListsJoinAll()
@@ -331,19 +400,21 @@ void playListsJoinAll()
 void playListsJoin()
 {
     const auto joinStart = std::chrono::steady_clock::now();
-    const bool late = hudLate();
+    // What may go on recording: the HUD (BF2_DX_CTXHUDLATE), and with BF2_DX_CTXFRAMELATE the lists of an overlapped frame. A slot that an earlier frame left recording and this frame did not
+    // use again is waited for: its list and the values of its frame are written again for the frame after this one.
+    const unsigned late = (hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() : 0u);
     for (unsigned slot = 0; slot < kSlots; ++slot)
     {
         Worker* const w = g_worker[slot];
         if (!w)
             continue;
-        if (late && slot == 15)
+        if ((late >> slot & 1u) && (w->frame == g_frame || !lateMask()))
             continue;
         waitForWorker(*w);
     }
     if (g_rendererBase)
     {
-        if (late) ::bf2gfx11::contextJoinKeep(static_cast<RendDX9Base*>(g_rendererBase)->device, 15);
+        if (late) ::bf2gfx11::contextJoinKeep(static_cast<RendDX9Base*>(g_rendererBase)->device, late, lateMask() != 0);
         else ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
     }
     if (ctxLog())
@@ -379,6 +450,11 @@ bool playListSlotIdle(unsigned) { return false; }
 void playListsJoin() {}
 void playListsJoinAll() {}
 void hudJobWait() {}
+void playListsBeginFrame(unsigned) {}
+void playListsJoinShadows() {}
+void playListsReleaseDraw() { ::dice::hfe::mt::setDrawInFlight(false); }
+void playListsNextDraw() {}
+void playListsWaitOlder(unsigned) {}
 
 } // namespace dx9rend
 } // namespace hfe

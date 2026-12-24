@@ -996,8 +996,10 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
     finished_.reset();
     childDone_ = false;
     childActive_ = true;
-    if (o.activeChildren_.fetch_add(1, std::memory_order_acq_rel) == 0) { g_openGeneration.fetch_add(1, std::memory_order_acq_rel); o.ownerRecordedOpen_.store(false, std::memory_order_release); }   // a new set of open contexts: the stamps of the last set are stale
+    if (o.activeChildren_.fetch_add(1, std::memory_order_acq_rel) == 0 || o.openFrame_ != o.presentsEnqueued_) { g_openGeneration.fetch_add(1, std::memory_order_acq_rel); o.ownerRecordedOpen_.store(false, std::memory_order_release); }   // a new set of open contexts: the stamps of the last set are stale
     g_recordingContexts.fetch_add(1, std::memory_order_acq_rel);
+    o.openFrame_ = o.presentsEnqueued_;
+    openGen_ = g_openGeneration.load(std::memory_order_acquire);
     {   // what the owner had bound when the context opened is bound in the context too
         const uint64_t gen = g_openGeneration.load(std::memory_order_acquire);
         const bool fast = openFast();   // stores only when the value changes
@@ -1223,7 +1225,7 @@ void Device::retireCarried(uint32_t slot)
         active = c.childActive_;
     }
     if (active) {
-        if (ordered_ || carriedSlot_ == static_cast<int>(slot)) {   // ordered: the content is in the reserved place of the queue already, nothing to hand over
+        if (ordered_ || (carriedMask_ >> slot & 1u)) {   // ordered: the content is in the reserved place of the queue already, nothing to hand over
             std::unique_lock<std::mutex> lock(c.childMutex_);
             c.childSignal_.wait(lock, handOffUs_, [&c] { return c.childDone_; });
             c.childActive_ = false;
@@ -1233,32 +1235,34 @@ void Device::retireCarried(uint32_t slot)
         else
             joinChildren(false);   // not ordered: its finished job may not be queued yet and must keep the slot order of the others, so all of them are joined
     }
-    if (carriedSlot_ == static_cast<int>(slot)) carriedSlot_ = -1;
+    carriedMask_ &= ~(1u << slot);
 }
 
-uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
+// waitCarried: a context that an earlier frame left recording is waited for even when keepMask names its slot.
+uint32_t Device::joinChildren(bool flushOwnerFirst, uint32_t keepMask, bool waitCarried)
 {
     if (owner_ || contexts_.empty()) return 0;
     placeAllContexts();
+    if (waitCarried) keepMask &= ~carriedMask_;
     std::vector<std::unique_ptr<Job>> ready;
     for (size_t index = 0; index < contexts_.size(); ++index) {   // fixed order: slot 0, 1, 2 ...
         auto& c = contexts_[index];
         if (!c) continue;
         std::unique_lock<std::mutex> lock(c->childMutex_);
         if (!c->childActive_) continue;
-        if (keepSlot >= 0 && static_cast<int>(index) == keepSlot && ordered_ && !c->childDone_) {   // still recording, ordered: its job is in the queue already, the owner does not need its end
-            carriedSlot_ = keepSlot;
+        if ((keepMask >> index & 1u) && ordered_ && !c->childDone_) {   // still recording, ordered: its job is in the queue already, the owner does not need its end
+            carriedMask_ |= 1u << index;
             continue;
         }
         c->childSignal_.wait(lock, handOffUs_, [&c] { return c->childDone_; });
         c->childActive_ = false;
-        if (static_cast<int>(index) == carriedSlot_) carriedSlot_ = -1;
+        carriedMask_ &= ~(1u << index);
         activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
         g_recordingContexts.fetch_sub(1, std::memory_order_acq_rel);
         if (c->finished_) ready.push_back(std::move(c->finished_));
     }
-    if (keepSlot < 0) carriedSlot_ = -1;   // everything was waited for
-    if (keepSlot < 0 && activeChildren_.load(std::memory_order_acquire) != 0) {   // every slot was joined: nothing may be counted as active any more
+    if (!keepMask) carriedMask_ = 0;   // everything was waited for
+    if (!keepMask && activeChildren_.load(std::memory_order_acquire) != 0) {   // every slot was joined: nothing may be counted as active any more
         static std::atomic<int> noted{ 0 };
         if (noted.fetch_add(1) < 6) log("[ctx] COUNT: %u contexts still counted as active after a full join", activeChildren_.load());
     }
@@ -1280,7 +1284,7 @@ uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
 void Device::joinPending(bool keepCarried)
 {
     if (owner_ || !activeChildren_.load(std::memory_order_acquire)) return;
-    joinChildren(false, keepCarried ? carriedSlot_ : -1);        // a context only starts while the owner has recorded nothing, so its job goes first
+    joinChildren(false, keepCarried ? carriedMask_ : 0, false);        // a context only starts while the owner has recorded nothing, so its job goes first
 }
 
 bool Device::ownerIdle()
@@ -1676,7 +1680,7 @@ void Device::enqueue(bool present, uint32_t interval)
 bool Device::uploadsGoEarly(const CtxStamp& stamp)
 {
     static const bool off = std::getenv("BF2_DX_CTXEARLY") && std::getenv("BF2_DX_CTXEARLY")[0] == '0';
-    if (off || owner_ || !ordered_ || carriedSlot_ >= 0 || !activeChildren_.load(std::memory_order_acquire)) return false;   // a carried context of the last frame holds the first place: nothing may go in front of it
+    if (off || owner_ || !ordered_ || openFrame_ != presentsEnqueued_ || !activeChildren_.load(std::memory_order_acquire)) return false;   // no context of this frame yet: contexts carried over come before the last present, the normal order is right
     if (!list_.empty() || !items_.empty()) {   // the owner has recorded since the contexts opened: its own commands may read the old contents, so the write keeps the normal order
         static std::atomic<int> noted{0};
         if (noted.fetch_add(1) < 4) log("[ctx] an upload while contexts are open stays in the owner's order (the owner has recorded already)");
@@ -1746,7 +1750,9 @@ void Device::queueEarly(bf2rhi::CommandList& list)
     job->interval = 0;
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        auto at = std::find_if(queue_.begin(), queue_.end(), [](const std::unique_ptr<Job>& j) { return j->pending; });   // the first place a context has not filled yet
+        // the first place of this frame that a context has not filled yet: places before the last present belong to contexts that were carried over
+        const auto present = std::find_if(queue_.rbegin(), queue_.rend(), [](const std::unique_ptr<Job>& j) { return j->present; });
+        auto at = std::find_if(present.base(), queue_.end(), [](const std::unique_ptr<Job>& j) { return j->pending; });
         queue_.insert(at, std::move(job));
     }
     wakeConsumers();
@@ -3101,7 +3107,7 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     const int i = stageIndex(stage);
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
-    if (owner_) if (BaseTexture* b = fromInterface(texture)) if (b->image) b->image->ctxStamp.v.store(g_openGeneration.load(std::memory_order_acquire), std::memory_order_release);   // a context binds it: the owner's later write to it keeps its order
+    if (owner_) if (BaseTexture* b = fromInterface(texture)) if (b->image) b->image->ctxStamp.v.store(openGen_, std::memory_order_release);   // a context binds it: the owner's later write to it keeps its order
     if (state.textures[i] == texture) return D3D_OK;   // the same object: hold and drop would cancel
     ++textureVersion_;
     if (Held* h = heldOfTexture(texture)) h->hold();
@@ -3169,7 +3175,7 @@ HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UIN
     touch(state.streams[stream]);
     touch(state.streamOffset[stream]);
     touch(state.streamStride[stream]);
-    if (owner_ && buffer) static_cast<VertexBuffer*>(buffer)->data.ctxStamp.v.store(g_openGeneration.load(std::memory_order_acquire), std::memory_order_release);
+    if (owner_ && buffer) static_cast<VertexBuffer*>(buffer)->data.ctxStamp.v.store(openGen_, std::memory_order_release);
     bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
     state.streamOffset[stream] = offset;
     state.streamStride[stream] = stride;
@@ -3207,7 +3213,7 @@ HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)
 {
     D9_STATE_LOCK();
     touch(state.indices);
-    if (owner_ && indices) static_cast<IndexBuffer*>(indices)->data.ctxStamp.v.store(g_openGeneration.load(std::memory_order_acquire), std::memory_order_release);
+    if (owner_ && indices) static_cast<IndexBuffer*>(indices)->data.ctxStamp.v.store(openGen_, std::memory_order_release);
     bindHeld(state.indices, static_cast<IndexBuffer*>(indices));
     return D3D_OK;
 }
@@ -3517,9 +3523,9 @@ void contextJoin(IDirect3DDevice9* ownerDevice)
     if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinPending();
 }
 
-void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepSlot)
+void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepMask, bool waitCarried)
 {
-    if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinChildren(false, static_cast<int>(keepSlot));
+    if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinChildren(false, keepMask, waitCarried);
 }
 
 } // namespace bf2gfx11
