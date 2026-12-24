@@ -44,11 +44,15 @@ float3 OBF2_FogOnScreen(float4 fog[4], float c, float up, float lit)
 	return obf2FogCurve(light);
 }
 
+// 1 = the fog of the map is as bright as on a day, 0.36 on Operation Clean Sweep.
+float obf2FogBright(float3 map) { return pow(clamp(dot(map, float3(0.299, 0.587, 0.114)) / 0.6, 0.1, 1.0), 1.8); }
 // The glow towards the sun, softly limited: the painted sky has a glow of its own already, and nobody may vanish in a white area. `map` = the fog colour of the map.
 float3 OBF2_FogGlow(float3 light, float3 map)
 {
+	// Under a dark sky (Operation Clean Sweep, a dark blue morning) the full glow was brighter than the fog itself: a bright white-blue wall towards the sun. So a dark fog gets less.
+	float top = OBF2_FOGR_GLOW * obf2FogBright(map);
 	float3 more = max(light - map, 0.0);
-	return max(min(light, map), OBF2_FOGR_SHADE * map) + OBF2_FOGR_GLOW * (1.0 - exp(-more / OBF2_FOGR_GLOW));
+	return max(min(light, map), OBF2_FOGR_SHADE * map) + top * (1.0 - exp(-more / top));
 }
 
 // Thin dust that the sun shines on. `picture` = the finished colour behind it, c = cosine between the view and the direction to the sun, dust = 0..1, part of the reach of the dust that is in the sun.
@@ -57,6 +61,7 @@ float3 OBF2_DustOnScreen(float4 fog[4], float3 picture, float c, float dust)
 {
 	float depth = fog[3].w * OBF2_DUST_REACH * dust;
 	if (depth <= 0.0) return picture;
+	depth *= obf2FogBright(OBF2_FogOnScreen(fog, 0.0, 0.0, 1.0));                            // at right angles to the sun this is the fog colour of the map: a dark one gets less dust, as with the glow
 	float3 light = fog[0].rgb * (exp(-fog[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD) * depth);
 	float3 before = obf2FogCurveBack(picture);
 	return picture + obf2FogCurve(before + light) - obf2FogCurve(before);

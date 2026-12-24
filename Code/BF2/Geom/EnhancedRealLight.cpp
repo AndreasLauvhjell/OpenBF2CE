@@ -163,11 +163,30 @@ float yellowOfLevel(float height)      // 1 = not yellow, 0.72 on Karkand: how m
     if (!(red > 0.05f && green > 0.05f && blue > 0.05f)) return 1.0f;
     return std::pow((std::min)((std::max)(blue / (0.9f * std::sqrt(red * green)), 0.5f), 1.0f), 0.8f);
 }
+// [CHOSEN] A blue morning or evening (Operation Clean Sweep, Midnight Sun): the sun is low and the light of the original game on open ground is dim and blue. Eyes do not take all of that away. With the full
+// gain and an eye that opened as in the shade of a bright day, the dark blue morning was a pale and yellow day (2026-12-24).
+// dim = brightness against an ordinary day, as light: 1 = a day, 0.29 on Clean Sweep. blue = how much more blue than red and green it has: 1 = none, 1.27 there. Both are 1 where the sun is higher than 37 degrees.
+void duskOfLevel(float height, float& dim, float& blue)
+{
+    dim = blue = 1.0f;
+    const float low = (std::min)((0.6f - height) / 0.2f, 1.0f);
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain || low <= 0.0f) return;
+    Vec3 sun, sky;
+    terrain->getSunColor(&sun);
+    terrain->getGIColorTimes2(&sky);
+    const Vec3 open = { 0.75f * sun.x * height + sky.x, 0.75f * sun.y * height + sky.y, 0.75f * sun.z * height + sky.z };      // as in violetOfLevel
+    if (!(open.x > 0.05f && open.y > 0.05f && open.z > 0.05f)) return;
+    dim = 1.0f + (std::pow((std::min)((std::max)(brightness(open) / 0.9f, 0.4f), 1.0f), 2.2f) - 1.0f) * low;
+    blue = 1.0f + ((std::min)((std::max)(open.z / (1.08f * std::sqrt(open.x * open.y)), 1.0f), 1.4f) - 1.0f) * low;
+}
 void whiteBalance(const float* v, float height, float gain[3])
 {
     const Vec3 open = { v[0] * height + v[3], v[1] * height + v[4], v[2] * height + v[5] };
     const float warm = (std::min)((std::max)((open.x / open.z - 1.0f) / 0.29f, 0.0f), 1.0f);              // 0 = grey weather, 1 = a clear day
-    const Vec3 want = { 1.0f + 0.02f * warm, 1.0f, (1.0f - 0.07f * warm) * (1.0f + (yellowOfLevel(height) - 1.0f) * warm) };
+    float dim, blue;
+    duskOfLevel(height, dim, blue);
+    const Vec3 want = { (1.0f + 0.02f * warm) / std::sqrt(blue), 1.0f, (1.0f - 0.07f * warm) * (1.0f + (yellowOfLevel(height) - 1.0f) * warm) * blue };
     const float level = brightness(open) / brightness(want);
     gain[0] = want.x * level / open.x; gain[1] = want.y * level / open.y; gain[2] = want.z * level / open.z;
 }
@@ -252,6 +271,15 @@ bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
     out[11] = greenOfLevel(out[7]);
     out[23] = violetOfLevel(out[7]);
     return out[3] > 0.0f;
+}
+
+float enhancedLevelDim()
+{
+    Vec3 direction;
+    if (!level(direction)) return 1.0f;
+    float dim, blue;
+    duskOfLevel((std::max)(-direction.y, 0.05f), dim, blue);
+    return dim;
 }
 
 bool enhancedSunDisc(const Vec3& toGround, float out[8])

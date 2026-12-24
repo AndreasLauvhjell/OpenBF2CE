@@ -24,7 +24,7 @@
 // The pictures of the game are gamma values. exposure is a factor for LIGHT, so it goes to the power 1 / 2.2 on the picture.
 // Inputs by SEMANTIC:
 //   TEXLAYER0 scene copy   TEXLAYER1 the pixel of the last frame
-//   TEXLAYER2 to 6 the five small pictures of the glare      TEXLAYER7 the grid      LOCALPARAMS x = strength of localExposure, 0 = off
+//   TEXLAYER2 to 6 the five small pictures of the glare      TEXLAYER7 the grid      LOCALPARAMS x = strength of localExposure, 0 = off, y = how bright the level is meant to be (1 = a day, 0.29 = the dim morning of Clean Sweep)
 //   GLAREPARAMS  xy = size of a texel of the picture that is drawn (0..1), w = strength, 0 = no glare      GLARESIZES, GLARESIZESFAR, GLARESIZESLAST  width and height of the five in texels
 //   EXPOSUREPARAMS  x = share of the way to the new value for getting used to the dark, y = the same for bright light (1 = at once), z = 1 the scene is a float target, w = strength 0..1
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -40,6 +40,7 @@ float4 GlareSizes : GLARESIZES;
 float4 GlareSizesFar : GLARESIZESFAR;
 float4 GlareSizesLast : GLARESIZESLAST;
 float4 LocalParams : LOCALPARAMS;
+float levelDim() { return LocalParams.y > 0.0 ? LocalParams.y : 1.0; }
 texture SceneTex : TEXLAYER0;
 texture LastTex : TEXLAYER1;
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -96,10 +97,12 @@ float4 measurePS(VS_OUT i) : COLOR
 	float low = ExposureParams.z > 0.5 ? OBF2_EXPOSURE_LEAST : 1.0;                        // an 8-bit scene has lost what is above white: closing the eye would only make it grey
 	// Outside the eye opens a little for dark ground and shade, and only in a house or a hangar as far as it can. Before, it opened to the most beside a dark tank under a grey sky too, and the picture
 	// was bright and flat (Daqing Oilfields, 2026-12-23).
-	float wanted = max(pow(OBF2_EXPOSURE_MIDDLE / mean, mean > OBF2_EXPOSURE_MIDDLE ? OBF2_EXPOSURE_POWER : OBF2_EXPOSURE_SHADE), low);
-	if (mean < OBF2_EXPOSURE_HOUSE)
+	// A dim morning is meant to be dim: there the eye opens from the brightness of that level on, and dark ground outside is no house.
+	float dim = levelDim();
+	float wanted = mean > OBF2_EXPOSURE_MIDDLE ? max(pow(OBF2_EXPOSURE_MIDDLE / mean, OBF2_EXPOSURE_POWER), low) : max(pow(OBF2_EXPOSURE_MIDDLE * dim / mean, OBF2_EXPOSURE_SHADE), 1.0);
+	if (mean < OBF2_EXPOSURE_HOUSE * dim)
 	{
-		float inside = smoothstep(0.0, 1.0, log(OBF2_EXPOSURE_HOUSE / mean) / log(OBF2_EXPOSURE_HOUSE / OBF2_EXPOSURE_ROOM));
+		float inside = smoothstep(0.0, 1.0, log(OBF2_EXPOSURE_HOUSE * dim / mean) / log(OBF2_EXPOSURE_HOUSE / OBF2_EXPOSURE_ROOM));
 		wanted *= pow(OBF2_EXPOSURE_MOST / wanted, inside);
 	}
 	wanted = min(wanted, OBF2_EXPOSURE_MOST);
@@ -212,7 +215,7 @@ float localExposure(float2 uv, float3 colour, float exposure)
 	float2 b = tex2Dlod(LocalSampler, float4((x + (low + 1.0) * kLocalPlaces.x) / (kLocalPlaces.x * OBF2_LOCAL_LAYERS), uv.y, 0, 0)).xy;
 	float2 found = lerp(a, b, layer - low);
 	float around = found.y > 1e-5 ? found.x / found.y : own;
-	float above = around + 2.2 * log2(max(exposure, 0.05)) - log2(OBF2_EXPOSURE_MIDDLE);              // stops above an open sunny place
+	float above = around + 2.2 * log2(max(exposure, 0.05)) - log2(OBF2_EXPOSURE_MIDDLE * levelDim());              // stops above an open sunny place of this level
 	// Only what the eye has opened is taken back, and only where the surroundings are as bright as an open place outside. So bright fog and a bright sky stay bright (with less light they were grey, Songhua
 	// Stalemate, 2026-12-23), and the runway before a dark hangar looks nearly as it does from outside (Operation Clean Sweep, 2026-12-23).
 	float less = OBF2_LOCAL_BRIGHT * max(2.2 * log2(max(exposure, 0.05)), 0.0) * smoothstep(OBF2_LOCAL_BRIGHT_FROM, OBF2_LOCAL_BRIGHT_TO, around);

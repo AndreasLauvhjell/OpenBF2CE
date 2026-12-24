@@ -16,6 +16,8 @@ namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } nam
 // Draw thread. The constants of the shaders, layout: OBF2RealLight in OpenBF2_RealLight.hlsli. False = leave them at zero (off, night, no level, expansion).
 constexpr int kRealSurfaceFloats = 28;      // OBF2RealLight in OpenBF2_RealLight.hlsli
 bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats]);
+// How bright open ground of the level is meant to be, as light: 1 = an ordinary day, less in a dim morning or evening with a low sun (0.29 on Operation Clean Sweep). For the eye (exposure). Draw thread.
+float enhancedLevelDim();
 // Name of the folder of the level that is loaded, in small letters. Any thread that may read settings.
 std::string enhancedLevelName();
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.

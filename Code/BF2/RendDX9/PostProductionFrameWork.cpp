@@ -1928,13 +1928,16 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         geom::fsQuadDrawerDrawCurrentEffect(0u);
         effectEnd(effect);
     };
+    // y = how bright the level is meant to be: in a dim morning the eye does not open as in the shade of a bright day. The first draw needs it too.
+    float parts[4] = { eye ? ::bf2gfx11::enhanced::get().localExposure.load(std::memory_order_relaxed) : 0.0f, eye ? geom::enhancedLevelDim() : 1.0f, 0.0f, 0.0f };
+    ShaderParameter* const localValue = effectGetShaderParameterBorrowedTyped(effect, std::string("LOCALPARAMS"));
     if (eye)
     {
+        localValue->setValue(parts, 0);
         newest ^= 1;
         draw(pixel[newest], "OpenBF2ExposureMeasure");
         value->setValue(pixel[newest], 0);
     }
-    float parts[4] = { eye ? ::bf2gfx11::enhanced::get().localExposure.load(std::memory_order_relaxed) : 0.0f, 0.0f, 0.0f, 0.0f };
     ShaderParameter* const gridValue = effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER7"));
     if (parts[0] > 0.0f && !gridTried)
     {
@@ -1955,7 +1958,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         source->setValue(picture, 0);
         gridValue->setValue(grid[1], 0);
     }
-    effectGetShaderParameterBorrowedTyped(effect, std::string("LOCALPARAMS"))->setValue(parts, 0);
+    localValue->setValue(parts, 0);
     static const char* const kLevelNames[GlareLevels::kCount] = { "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" };
     ShaderParameter* const glareParams = effectGetShaderParameterBorrowedTyped(effect, std::string("GLAREPARAMS"));
     glare = glare && levels.prepare(*picture);
