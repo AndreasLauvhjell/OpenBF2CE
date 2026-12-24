@@ -377,6 +377,9 @@ public:
     // [CHOSEN, not recovered] BF2_DX12_EXECLAZY (D3D12): a finished list may stay in the open native list while the submit thread has more work waiting, so one ExecuteCommandLists carries several
     // lists. True: the caller has to call sendHeld() before it waits for work. Submit thread only, under the caller's gpu mutex.
     virtual bool holdsLists() const { return false; }
+    // Where the submit thread's time went since the last call, in performance counter ticks: sending lists, the present call, waiting for the graphics card. False: the backend does not measure it.
+    struct SubmitTimes { uint64_t execute = 0, present = 0, wait = 0, executes = 0, signals = 0; };
+    virtual bool takeSubmitTimes(SubmitTimes& out) { (void)out; return false; }
     virtual void sendHeld() {}
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.

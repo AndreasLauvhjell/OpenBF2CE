@@ -2788,6 +2788,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         }
         perf.dropTarget = perf.dropShader = perf.dropLink = perf.dropPipeline = perf.dropIndices = perf.effectFailed = 0;
         perf.lastWall = now;
+        const double framesCounted = perf.frames;
         perf.frames = 0;
         if (async_) {
             log("perf: run-ahead: frames queued at Present avg %.2f max %u (limit %u frames)",
@@ -2802,10 +2803,14 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         }
         if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws, %u parallel recorders; the draw thread's own submit above is then only the hand-off)",
                         consumerTicks_.exchange(0) * ms, chunkDraws_, gpuRef_->parallelWorkers());
+        bf2rhi::Device::SubmitTimes times;
+        if (async_ && gpuRef_->takeSubmitTimes(times))
+            log("perf: submit thread per frame: ExecuteCommandLists %.3f ms (%.1f calls, %.1f signals), Present call %.3f ms, waiting for the graphics card %.3f ms (all of it is in the busy time above)",
+                times.execute * ms, double(times.executes) / framesCounted, double(times.signals) / framesCounted, times.present * ms, times.wait * ms);
         if (split_) log("perf: translate thread busy %.2f ms/frame (stage 1 of BF2_DX_SPLIT)", translateTicks_.exchange(0) * ms);
         if (chunkDraws_ || spinUs_) log("[TEMP chunk] per frame: %.1f pieces (first %u draws, then %u draws, time trigger %lld ticks, spin %u us); translate thread waited %.3f ms (%.1f sleeps), submit thread waited %.3f ms (%.1f sleeps)",
-                                        double(piecesSent_.exchange(0)) / perf.frames, chunkFirst_, chunkDraws_, chunkTicks_, spinUs_, translateWaitTicks_.exchange(0) * ms, double(translateSleeps_.exchange(0)) / perf.frames,
-                                        submitWaitTicks_.exchange(0) * ms, double(submitSleeps_.exchange(0)) / perf.frames);
+                                        double(piecesSent_.exchange(0)) / framesCounted, chunkFirst_, chunkDraws_, chunkTicks_, spinUs_, translateWaitTicks_.exchange(0) * ms, double(translateSleeps_.exchange(0)) / framesCounted,
+                                        submitWaitTicks_.exchange(0) * ms, double(submitSleeps_.exchange(0)) / framesCounted);
         perf.listDraws = perf.listEffectBegins = perf.runDraws = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }

@@ -282,6 +282,7 @@ struct D3D12Texture : Texture {
     D3D12_RESOURCE_STATES rest = kShaderRead;
     PoolRef views, targetViews, depthViews;
     D3D12_CPU_DESCRIPTOR_HANDLE view = {};
+    uint32_t viewSerial = 0;   // BF2_DX12_VIEWKEEP: the number of the view, never used twice (0: the texture has none)
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> targets, depths; // face * levels + level
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> depthsReadOnly;  // the same, D3D12_DSV_FLAG_READ_ONLY_*: depth test, no write, readable as a shader resource
     // the swap chain's back buffer: resource and target view follow the current index
@@ -306,6 +307,40 @@ struct D3D12Texture : Texture {
     }
 };
 struct D3D12Shader : Shader { std::vector<uint8_t> code; };
+
+// [CHOSEN, not recovered] BF2_DX12_VIEWKEEP=1 (off by default, needs the tables of BF2_DX12_FASTBIND): the texture tables stay in ONE shader visible heap from frame to frame. A draw that uses textures some
+// earlier draw used, in any frame, binds the table that is there. Before, every frame copied the descriptors of every draw again, and each frame had heaps of its own. A table is found by the serial
+// numbers of its views, which are never used twice, so a table of a texture that is gone is never found again. Descriptors are only ever added; when the heap is nearly full a new list starts with a new
+// heap and the old one waits until no frame uses it. Any thread may look up and add.
+struct KeptViews {
+    enum : uint32_t { Descriptors = 131072, Places = 32768 };   // 4 MB of descriptors
+    struct Place { std::atomic<uint64_t> first{ 0 }; uint64_t second = 0; uint32_t at = 0; };   // `first` is written last: a reader that sees it sees the rest
+    ComPtr<ID3D12DescriptorHeap> heap;
+    D3D12_CPU_DESCRIPTOR_HANDLE cpu = {};
+    D3D12_GPU_DESCRIPTOR_HANDLE gpu = {};
+    std::unique_ptr<Place[]> places{ new Place[Places] };
+    std::mutex lock;                               // adding
+    std::atomic<uint32_t> used{ 0 }, tables{ 0 };
+    uint64_t retired = 0;                          // the frame a newer heap took over
+    bool nearlyFull() const { return used.load(std::memory_order_relaxed) > Descriptors / 4 * 3 || tables.load(std::memory_order_relaxed) > Places / 2; }
+    const Place* find(uint64_t first, uint64_t second) const
+    {
+        for (uint32_t i = static_cast<uint32_t>(first >> 32) & (Places - 1);; i = (i + 1) & (Places - 1)) {
+            const uint64_t here = places[i].first.load(std::memory_order_acquire);
+            if (!here) return nullptr;
+            if (here == first && places[i].second == second) return &places[i];
+        }
+    }
+    void add(uint64_t first, uint64_t second, uint32_t at)
+    {
+        uint32_t i = static_cast<uint32_t>(first >> 32) & (Places - 1);
+        while (places[i].first.load(std::memory_order_relaxed)) i = (i + 1) & (Places - 1);
+        places[i].second = second;
+        places[i].at = at;
+        places[i].first.store(first, std::memory_order_release);
+        tables.fetch_add(1, std::memory_order_relaxed);
+    }
+};
 struct D3D12Pipeline : Pipeline {
     ComPtr<ID3D12PipelineState> state;
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -387,6 +422,26 @@ public:
         return v;
     }
     bool holdsLists() const override { return execLazy() != 0; }
+    bool takeSubmitTimes(SubmitTimes& out) override
+    {
+        out.execute = timeExecute_.exchange(0); out.present = timePresent_.exchange(0); out.wait = timeWait_.exchange(0); out.executes = countExecutes_.exchange(0); out.signals = countSignals_.exchange(0);
+        return true;
+    }
+    std::atomic<uint64_t> timeExecute_{ 0 }, timePresent_{ 0 }, timeWait_{ 0 }, countExecutes_{ 0 }, countSignals_{ 0 };
+    static uint64_t ticks() { LARGE_INTEGER now; QueryPerformanceCounter(&now); return static_cast<uint64_t>(now.QuadPart); }
+    struct TimeInto {
+        std::atomic<uint64_t>& sum;
+        const uint64_t start = ticks();
+        explicit TimeInto(std::atomic<uint64_t>& s) : sum(s) {}
+        ~TimeInto() { sum.fetch_add(ticks() - start, std::memory_order_relaxed); }
+    };
+    // ExecuteCommandLists for all paths, counted and timed.
+    void send(UINT count, ID3D12CommandList* const* lists)
+    {
+        TimeInto time(timeExecute_);
+        countExecutes_.fetch_add(1, std::memory_order_relaxed);
+        queue_->ExecuteCommandLists(count, lists);
+    }
     void sendHeld() override { if (draws_) execute(); }
     void submitList(const CommandList& list, CommandList* owned);   // owned: the same list when its references may be taken
     void submitBatch(const CommandList* const* lists, size_t count) override;
@@ -465,6 +520,9 @@ private:
     bool ensureRecorders(size_t count);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable(Sampler* const* samplers);
     ID3D12DescriptorHeap* currentViewHeap();
+    static bool viewKeep() { static const bool on = [] { const char* e = std::getenv("BF2_DX12_VIEWKEEP"); return e && e[0] == '1'; }(); return on; }
+    KeptViews* keptForList();   // BF2_DX12_VIEWKEEP, start of a list: the heap it uses to its end (null: the switch is off or no heap could be made)
+    bool keptTable(KeptViews& kept, Texture* const* textures, uint32_t count, D3D12_GPU_DESCRIPTOR_HANDLE& out);
     bool newSamplerHeap();
     void releaseChain();
 
@@ -558,6 +616,10 @@ private:
     ViewCacheEntry viewCache_[128];
     std::atomic<uint32_t> viewReclaims_{0};   // raised by reclaim(): part of the view cache stamp (a reclaim in the middle of a frame leaves frame and heap number as they were, but overwrites the heaps)
     std::atomic<uint64_t> viewGeneration_{ 0 };
+    std::atomic<uint32_t> viewSerials_{ 0 };
+    std::atomic<KeptViews*> kept_{ nullptr };
+    std::mutex keptLock_;                          // making a new one
+    std::vector<std::unique_ptr<KeptViews>> keptAll_;
     std::atomic<uint64_t> viewStatHits_{ 0 }, viewStatMisses_{ 0 }, viewStatCollisions_{ 0 }, viewStatStale_{ 0 };
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
@@ -1098,7 +1160,7 @@ void D3D12Device::execute()
     { ListInfo& li = listInfo_[listSeq_ % 32]; li.seq = listSeq_; li.frame = frameNumber_; li.draws = draws_; }
     if (!check(list_->Close(), "command list Close")) return;
     ID3D12CommandList* lists[] = { list_.Get() };
-    queue_->ExecuteCommandLists(1, lists);
+    send(1, lists);
     signal();
     for (const auto& q : unexecuted_) static_cast<D3D12Query&>(*q).fence = signalled_;
     unexecuted_.clear();
@@ -1107,6 +1169,7 @@ void D3D12Device::execute()
 // Marks the end of the work given to the queue so far, the present of the swap chain included.
 void D3D12Device::signal()
 {
+    countSignals_.fetch_add(1, std::memory_order_relaxed);
     check(queue_->Signal(fence_.Get(), ++signalled_), "Signal");
     frames_[frameNumber_ % FramesInFlight].fence = signalled_;
     std::lock_guard<std::mutex> guard(graveyard_->lock);
@@ -1116,6 +1179,7 @@ void D3D12Device::signal()
 void D3D12Device::wait(uint64_t value)
 {
     if (!value || fence_->GetCompletedValue() >= value) return;
+    TimeInto time(timeWait_);
     if (SUCCEEDED(fence_->SetEventOnCompletion(value, event_))) WaitForSingleObject(event_, 10000);
 }
 
@@ -1300,6 +1364,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         v.Texture2D.MipLevels = desc.levels;
     }
     device_->CreateShaderResourceView(out->resource.Get(), &v, out->view);
+    out->viewSerial = viewSerials_.fetch_add(1, std::memory_order_relaxed) + 1;
     viewGeneration_.fetch_add(1, std::memory_order_acq_rel);   // BF2_DX12_VIEWCACHE: a view was (re)written into the CPU heap
 
     for (uint32_t face = 0; face < faces; ++face) {
@@ -1518,6 +1583,75 @@ ID3D12DescriptorHeap* D3D12Device::currentViewHeap()
         f.viewHeaps.push_back(heap);
     }
     return f.viewHeaps[f.viewHeap].Get();
+}
+
+KeptViews* D3D12Device::keptForList()
+{
+    if (!viewKeep() || !partialTables_) return nullptr;
+    KeptViews* now = kept_.load(std::memory_order_acquire);
+    if (now && !now->nearlyFull()) return now;
+    std::lock_guard<std::mutex> guard(keptLock_);
+    now = kept_.load(std::memory_order_acquire);
+    if (now && !now->nearlyFull()) return now;   // another thread was first
+    std::unique_ptr<KeptViews> made(new KeptViews);
+    const D3D12_DESCRIPTOR_HEAP_DESC d = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, KeptViews::Descriptors, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
+    if (!check(device_->CreateDescriptorHeap(&d, IID_PPV_ARGS(&made->heap)), "kept view heap")) return nullptr;
+    made->cpu = made->heap->GetCPUDescriptorHandleForHeapStart();
+    made->gpu = made->heap->GetGPUDescriptorHandleForHeapStart();
+    const uint64_t frame = frameNumber_.load();
+    if (now) {
+        now->retired = frame;
+        static std::atomic<int> noted{ 0 };
+        if (noted.fetch_add(1) < 8) std::fprintf(stderr, "bf2rhi: BF2_DX12_VIEWKEEP: the heap holds %u tables, %u descriptors: a new one takes over\n", now->tables.load(), now->used.load());
+    }
+    for (size_t i = 0; i < keptAll_.size();)   // no list of a frame that far back is still recorded or running
+        if (keptAll_[i].get() != now && keptAll_[i]->retired + 2 * FramesInFlight + 2 <= frame) { graveyard_->bury(keptAll_[i]->heap.Get()); keptAll_.erase(keptAll_.begin() + static_cast<std::ptrdiff_t>(i)); } else ++i;
+    keptAll_.push_back(std::move(made));
+    kept_.store(keptAll_.back().get(), std::memory_order_release);
+    return keptAll_.back().get();
+}
+
+bool D3D12Device::keptTable(KeptViews& kept, Texture* const* textures, uint32_t count, D3D12_GPU_DESCRIPTOR_HANDLE& out)
+{
+    uint64_t first = 0x9E3779B97F4A7C15ull + count, second = 0xC2B2AE3D27D4EB4Full ^ count;
+    for (uint32_t i = 0; i < count; ++i) {
+        const D3D12Texture* t = static_cast<const D3D12Texture*>(textures[i]);
+        const uint64_t serial = t && t->view.ptr ? t->viewSerial : 0u;
+        first = (first ^ serial) * 0xFF51AFD7ED558CCDull;
+        first ^= first >> 32;
+        second = (second + serial) * 0x9E3779B97F4A7C15ull;
+        second ^= second >> 29;
+    }
+    if (!first) first = 1;
+    const KeptViews::Place* place = kept.find(first, second);
+    if (!place) {
+        std::lock_guard<std::mutex> guard(kept.lock);
+        place = kept.find(first, second);
+        if (!place) {
+            const uint32_t at = kept.used.load(std::memory_order_relaxed);
+            if (at + count > KeptViews::Descriptors || kept.tables.load(std::memory_order_relaxed) + 1 >= KeptViews::Places) {
+                static std::atomic<int> noted{ 0 };
+                if (noted.fetch_add(1) < 4) std::fprintf(stderr, "bf2rhi: BF2_DX12_VIEWKEEP: the heap is full in the middle of a list; draws are lost\n");
+                return false;
+            }
+            D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize], to = kept.cpu;
+            UINT sourceSizes[TableSize];
+            for (uint32_t i = 0; i < count; ++i) {
+                const D3D12Texture* t = static_cast<const D3D12Texture*>(textures[i]);
+                sources[i] = t && t->view.ptr ? t->view : nullView_;
+                sourceSizes[i] = 1;
+            }
+            to.ptr += static_cast<SIZE_T>(at) * viewStep_;
+            const UINT destinationSize = count;
+            device_->CopyDescriptors(1, &to, &destinationSize, count, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+            kept.used.store(at + count, std::memory_order_relaxed);
+            kept.add(first, second, at);
+            out.ptr = kept.gpu.ptr + static_cast<UINT64>(at) * viewStep_;
+            return true;
+        }
+    }
+    out.ptr = kept.gpu.ptr + static_cast<UINT64>(place->at) * viewStep_;
+    return true;
 }
 
 bool D3D12Device::newSamplerHeap()
@@ -2092,6 +2226,8 @@ struct Replayer final : CommandSink {
         out.gpu += from;
         return out;
     }
+    KeptViews* kept = nullptr;       // BF2_DX12_VIEWKEEP: the heap of this list, taken at its first draw
+    bool keptAsked = false;
     D3D12Device::ViewBlock viewBlock;   // BF2_DX12_CTXRECORD: the descriptor block of this list (ahead mode)
     AheadUploads* ahead = nullptr;   // BF2_DX12_CTXRECORD: dynamic buffers are renamed here (the scan allowed them), not taken from the plan
     size_t addressAt = 0, stagedAt = 0;
@@ -2442,6 +2578,7 @@ struct Replayer final : CommandSink {
         if (!bound || !inPass) return false;
         const bool shared = plan || device.aheadOn_;   // other threads record at the same time: tables under the lock, heaps of this list
         const bool tables = (fast & FastTables) && device.partialTables_;
+        if (!keptAsked) { keptAsked = true; if (tables) kept = device.keptForList(); }
         if (!plan && cutDraws() && device.draws_ >= cutDraws()) cutList();
         const ShaderBindings* const reads[2] = { &bound->vertexBindings, &bound->pixelBindings };
         uint32_t viewsUsed[2], samplersUsed[2], viewCount[2];
@@ -2465,14 +2602,14 @@ struct Replayer final : CommandSink {
         bool newViews[2] = {}, newSamplers[2] = {};
         if (!shared) {
             Frame& f = device.frames_[device.frameNumber_ % FramesInFlight];
-            if (f.viewUsed + 2 * TableSize > ViewHeapSize) {
+            if (!kept && f.viewUsed + 2 * TableSize > ViewHeapSize) {
                 ++f.viewHeap;
                 f.viewUsed = 0;
                 device.heapsChanged_ = true;
             }
             if (device.samplerUsed_ + 2 * TableSize > SamplerHeapSize) device.newSamplerHeap();
             if (device.heapsChanged_) {
-                ID3D12DescriptorHeap* heaps[] = { device.currentViewHeap(), device.samplerHeap_.Get() };
+                ID3D12DescriptorHeap* heaps[] = { kept ? kept->heap.Get() : device.currentViewHeap(), device.samplerHeap_.Get() };
                 if (!heaps[0] || !heaps[1]) return false;
                 c->SetDescriptorHeaps(2, heaps);
                 c->SetGraphicsRootSignature(device.root_.Get());
@@ -2481,7 +2618,8 @@ struct Replayer final : CommandSink {
             }
             for (uint32_t stage = 0; stage < 2; ++stage) {
                 newViews[stage] = (viewsUsed[stage] & ~viewsValid[stage]) != 0;
-                if (newViews[stage]) viewTables[stage] = device.viewTable(textures[stage], viewCount[stage]);
+                if (newViews[stage] && kept) { if (!device.keptTable(*kept, textures[stage], viewCount[stage], viewTables[stage])) return false; }
+                else if (newViews[stage]) viewTables[stage] = device.viewTable(textures[stage], viewCount[stage]);
                 newSamplers[stage] = (samplersUsed[stage] & ~samplersValid[stage]) != 0;
                 if (newSamplers[stage]) {
                     Sampler* set[TableSize];
@@ -2498,7 +2636,8 @@ struct Replayer final : CommandSink {
                     newViews[stage] = (viewsUsed[stage] & ~viewsValid[stage]) != 0;
                     if (newViews[stage]) {
                         ID3D12DescriptorHeap* h = nullptr;
-                        viewTables[stage] = ahead ? device.viewTableBlock(viewBlock, textures[stage], h, viewCount[stage]) : device.viewTableShared(textures[stage], h, viewCount[stage]);
+                        if (kept) { if (device.keptTable(*kept, textures[stage], viewCount[stage], viewTables[stage])) h = kept->heap.Get(); }
+                        else viewTables[stage] = ahead ? device.viewTableBlock(viewBlock, textures[stage], h, viewCount[stage]) : device.viewTableShared(textures[stage], h, viewCount[stage]);
                         if (!h) return false;
                         consistent = consistent && h == boundViewHeap;
                         lastView = h;
@@ -2515,7 +2654,7 @@ struct Replayer final : CommandSink {
                     }
                 }
                 if (consistent) break;
-                if (!lastView) lastView = boundViewHeap ? boundViewHeap : device.currentViewHeapShared();
+                if (!lastView) lastView = boundViewHeap ? boundViewHeap : kept ? kept->heap.Get() : device.currentViewHeapShared();
                 if (!lastSampler) lastSampler = boundSamplerHeap ? boundSamplerHeap : device.samplerHeapShared();
                 if (!lastView || !lastSampler) return false;
                 ID3D12DescriptorHeap* heaps[] = { lastView, lastSampler };
@@ -3183,7 +3322,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     parallelActive_ = aheadOn_;
     std::vector<ID3D12CommandList*> all;
     for (size_t g = 0; g < groups; ++g) all.push_back(recorders_[g].list.Get());
-    queue_->ExecuteCommandLists(static_cast<UINT>(all.size()), all.data());
+    send(static_cast<UINT>(all.size()), all.data());
     signal();
     for (size_t i = 0; i < count; ++i) {
         frame->retained.insert(frame->retained.end(), lists[i]->objects().begin(), lists[i]->objects().end());
@@ -3302,7 +3441,7 @@ bool D3D12Device::frameSlotReady(uint64_t frame)
 void D3D12Device::flushRecorded()
 {
     if (mergePending_.empty()) return;
-    queue_->ExecuteCommandLists(static_cast<UINT>(mergePending_.size()), mergePending_.data());
+    send(static_cast<UINT>(mergePending_.size()), mergePending_.data());
     signal();   // one signal for all of them: the fence number that submitRecordedImpl handed out (signalled_ + 1) is this one
     mergePending_.clear();
 }
@@ -3353,7 +3492,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
     } else {
         flushRecorded();
         ID3D12CommandList* lists[] = { a.recorder->list.Get() };
-        queue_->ExecuteCommandLists(1, lists);
+        send(1, lists);
         signal();
     }
     current->retained.insert(current->retained.end(), a.objects.begin(), a.objects.end());
@@ -3609,7 +3748,9 @@ bool D3D12Device::present(uint32_t interval)
     if (!chain_ || !back_) return false;
     execute();
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
-    if (!check(chain_->Present(interval, flags), "Present")) return false;
+    HRESULT shown;
+    { TimeInto time(timePresent_); shown = chain_->Present(interval, flags); }
+    if (!check(shown, "Present")) return false;
     signal();
     static const bool inputLat = std::getenv("BF2_DX_INPUTLAT") != nullptr;
     if (inputLat) {   // [TEMP] BF2_DX_INPUTLAT: the signal value of this present; entries the GPU has passed are counted and dropped here too, so the list stays short when nobody asks
@@ -3641,7 +3782,7 @@ bool D3D12Device::present(uint32_t interval)
             if (aheadRetired_[i].second + 3 <= number) { graveyard_->bury(aheadRetired_[i].first.Get()); aheadRetired_.erase(aheadRetired_.begin() + i); }   // through the graveyard: BF2_DX12_KEEPALIVE
             else ++i;
     }
-    if (latency_) WaitForSingleObjectEx(latency_, 1000, TRUE);
+    if (latency_) { TimeInto time(timeWait_); WaitForSingleObjectEx(latency_, 1000, TRUE); }
     const UINT current = chain_->GetCurrentBackBufferIndex();
     back_->resource = back_->buffers[current];
     back_->targets.assign(1, back_->bufferViews[current]);
