@@ -1567,8 +1567,9 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
                 staticMeshMaterialParameters(material).heightParams.value[3] =
                     enhancedDepthLayers(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex);
                 {      // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
-                    float* const round = staticMeshMaterialParameters(material).roundEnds.value;
-                    round[2] = enhancedRoundEnd(m_name, materialIndex, round[0], round[1]) ? 1.0f : 0.0f;
+                    float (&round)[4] = staticMeshMaterialParameters(material).roundEnds.value;
+                    for (float& v : round) v = 0.0f;
+                    if (lodIndex + m_geomInts[geom] - remainingSkips == 0) enhancedRoundEnd(m_name, materialIndex, round);      // the rows are measured on the first level of detail
                 }
 
                 if (!m_skippingLods)

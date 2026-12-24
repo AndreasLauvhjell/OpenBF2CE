@@ -17,6 +17,7 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../../RendDX9Abi/HostFileAbi.h"
+#include <algorithm>
 #include <string>
 #include <mutex>
 #include "../RendDX9/Texture.h"
@@ -1143,7 +1144,7 @@ void StaticMeshTemplate::mergeMaterials()
                     if (flags == (mask & g_shaderComboFlags[rs->shaderCombo])
                         && left->m_alphaMode == right->m_alphaMode
                         && params(left).heightParams.value[3] == params(right).heightParams.value[3]   // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift; both 0 when it is off
-                        && params(left).roundEnds.value[0] == params(right).roundEnds.value[0] && params(left).roundEnds.value[1] == params(right).roundEnds.value[1]   // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
+                        && std::equal(params(left).roundEnds.value, params(left).roundEnds.value + 4, params(right).roundEnds.value)   // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
                         && ((flags & 0x002u) == 0 || ls->textures[1] == rs->textures[1])
                         && ((flags & 0x080u) == 0 || ls->textures[5] == rs->textures[5])
                         && ((flags & 0x004u) == 0 || ls->textures[2] == rs->textures[2])
