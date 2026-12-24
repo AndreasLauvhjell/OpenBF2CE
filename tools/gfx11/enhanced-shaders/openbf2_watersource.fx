@@ -25,7 +25,7 @@ float4 sourcePS(VS_OUT i) : COLOR
 	for (int k = 0; k < 4; ++k)
 		raw = min(raw, tex2Dlod(DepthSampler, float4((corner + float2(k == 1 || k == 3 ? 0.5 : -0.5, k > 1 ? 0.5 : -0.5)) * WaterSize.xy, 0, 0)).r);
 	// The target holds 11 bits of the distance: steps of 12 cm at 200 metres, which would draw lines of equal depth into the water. A small pattern hides them.
-	float metres = min(WaterSize.w / (raw - WaterSize.z), 60000.0);
+	float metres = OBF2_IS_SKY(raw) ? 60000.0 : min(WaterSize.w / (raw - WaterSize.z), 60000.0);
 	float pattern = frac(52.9829189 * frac(dot(floor(i.Tex / (WaterSize.xy * 2.0)), float2(0.06711056, 0.00583715))));
 	metres += (pattern - 0.5) * exp2(floor(log2(max(metres, 0.01))) - 10.0);
 	return float4(tex2Dlod(SceneSampler, float4(corner * WaterSize.xy, 0, 0)).rgb, min(metres, 60000.0));

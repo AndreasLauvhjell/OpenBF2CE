@@ -109,6 +109,13 @@ sampler samplerWrap2 = sampler_state
 	AddressV = WRAP;
 };
 
+// The dome writes a depth of its own projection, a few hundred metres, and no pass on the screen could tell it from a hill. In "2026 realistic" it lies just before the end of the depth: OBF2_IS_SKY in OpenBF2_Strength.fxh.
+#if OBF2_REALISM && OBF2_SM5
+#define OBF2_SKY_FAR(place) place.z = place.w * OBF2_SKY_DEPTH;
+#else
+#define OBF2_SKY_FAR(place)
+#endif
+
 struct appdata {
     vec4	Pos : POSITION;    
     vec4  BlendIndices : BLENDINDICES;    
@@ -178,6 +185,7 @@ VS_OUTPUT vsSkyDome(appdata input)
 	Out.FadeOut *= input.Pos.y > 0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Clip = Out.HPos;
+	OBF2_SKY_FAR(Out.HPos)
 	Out.OBF2Up = normalize(input.Pos.xyz).y;
 #endif
 	return Out;
@@ -191,6 +199,7 @@ VS_OUTPUTNoClouds vsSkyDomeNoClouds(appdataNoClouds input)
 	Out.Tex0 = input.TexCoord;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Clip = Out.HPos;
+	OBF2_SKY_FAR(Out.HPos)
 	Out.OBF2Up = normalize(input.Pos.xyz).y;
 #endif
 	return Out;
@@ -208,6 +217,7 @@ VS_OUTPUTDualClouds vsSkyDomeDualClouds(appdata input)
 	Out.FadeOut *= input.Pos.y > 0;
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.OBF2Clip = Out.HPos;
+	OBF2_SKY_FAR(Out.HPos)
 	Out.OBF2Up = normalize(input.Pos.xyz).y;
 #endif
 	return Out;

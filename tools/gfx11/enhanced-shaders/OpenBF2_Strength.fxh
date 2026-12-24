@@ -140,6 +140,9 @@
 
 // "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there.
 #define OBF2_FOGR_GLOW           0.30                                              // most light that the fog gets on top of its own colour towards the sun, 0..1 on the screen
+#define OBF2_FOGR_BEHIND         0.85                                              // how far complete haze over the horizon goes to the colour of the sky behind it (switches volumetricFog and skyMirror)
+#define OBF2_SKY_DEPTH           (1.0 - 4e-7)                                      // depth of the sky dome in "2026 realistic" (obf2_bf2_SkyDome.fx)
+#define OBF2_IS_SKY(raw)         ((raw) > 1.0 - 1e-6)                              // raw = depth as it is stored. Also true where nothing is drawn
 #define OBF2_FOGR_MIST           0.30                                              // mist on low ground: extra fog within the reach of the fog of the map, only on maps with fog closer than 600 m. More fog, never less
 #define OBF2_FOGR_MIST_HEIGHT    2.5                                               // ... metres over the ground where it is down to a third
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place

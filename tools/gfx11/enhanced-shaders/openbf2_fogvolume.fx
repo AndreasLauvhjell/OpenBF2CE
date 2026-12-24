@@ -271,6 +271,7 @@ float4 applyPS(VS_OUT i) : COLOR
 #include "shaders/OpenBF2_SunShade.hlsli"
 #include "shaders/OpenBF2_SunMap.hlsli"
 #include "shaders/OpenBF2_LampAir.hlsli"
+#include "shaders/OpenBF2_SkyMirror.hlsli"
 #define OBF2_FOGR_LIT_MOST 1.25       // largest part of the sun that the target holds: a light place between two clouds has more than 1
 
 float2 groundAt(float2 place) { return tex2Dlod(GroundSampler, float4(place * FogvGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
@@ -416,6 +417,15 @@ float4 applyPS(VS_OUT i) : COLOR
 	float f = lerp(clearAt(z), clearAt(back), hidden);
 	float3 change = light * (1.0 - f * through) - HazeFogColor.rgb * ((1.0 - f) * through);
 	float3 colour = lerp(scene.rgb, scene.rgb * through + change, low);
+	// Haze has the colour of the sky behind it. With the one fog colour of the map a palm or a hill far away stood as a flat, bright shape before a blue sky. So over the horizon complete fog goes towards the
+	// soft picture of the sky in that direction (switch skyMirror draws it). The amount of fog stays. A small thing takes its fog from the background (hidden), so its step to the sky beside it gets no
+	// larger. Low over the horizon and below it nothing changes: the painted sky and the water have the fog colour there. Not on levels with fog of large droplets or grey weather (Songhua): the fog is the sky there.
+	[branch] if (OBF2_SkyIsThere() && fog[2].w > 0.5 && fog[1].w < 7.5 && direction.y > 0.06 && !OBF2_IS_SKY(tex2Dlod(DepthSampler, float4(uv, 0, 0)).r))
+	{
+		float hazy = 1.0 - f * through;
+		float3 behind = min(pow(max(OBF2_SkySeen(direction, 0.325, 0.0), 0.0), 1.0 / 2.2), 1.0);
+		colour += (behind - lerp(HazeFogColor.rgb, light, low)) * (OBF2_FOGR_BEHIND * smoothstep(0.06, 0.28, direction.y) * smoothstep(0.5, 0.95, hazy) * hazy);
+	}
 	// The dust in front of this pixel: for things close to the camera only the part of the way that lies before them.
 	float metres = length(viewRay(uv));
 	float part = lerp(saturate((1.0 - exp(-z * metres / OBF2_DUST_REACH)) / max(1.0 - exp(-back * metres / OBF2_DUST_REACH), 1e-3)), 1.0, hidden);
