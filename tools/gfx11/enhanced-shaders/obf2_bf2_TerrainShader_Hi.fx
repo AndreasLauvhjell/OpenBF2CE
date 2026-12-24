@@ -215,7 +215,7 @@ OBF2FarMap obf2FarMap(OBF2FarUv uv, float3 share, float soft, float rock, float3
 	m.z = obf2LowCells(uv.z, uv.zDx, uv.zDy, soft, share.z, whole);
 	m.slope = float2(1.0, 1.0);
 	float much = OBF2GroundLook.y * rock;
-	[branch] if (much > 0.02) m.slope = obf2SlopeLight(normal, obf2RockRise(share, uv, cy, whole, whole) * (OBF2_ROCK_HEIGHT * much));
+	[branch] if (much > 0.02) m.slope = obf2SlopeLight(normal, obf2RockRise(share, uv, cy, whole, whole) * (OBF2_ROCK_HEIGHT * much), OBF2_ROCK_MOST);
 	m.slope *= OBF2_FarSlope(world, normal, obf2FarPixel(uv), rock);       // switch farRelief
 	return m;
 }

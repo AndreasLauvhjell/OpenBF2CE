@@ -55,9 +55,11 @@
 #define OBF2_WET_MUD_SHINE       0.25                                              // ... how much of the mirror of water is left on wet mud
 #define OBF2_WET_BOTTOM          0.55                                              // ... brightness of the mud under the water of a puddle, against the mean of the texture
 #define OBF2_WET_STEPS           20                                                // ... steps of the mirrored ray, each 1.35 times the one before: 45 metres. Behind that only the direction counts
-#define OBF2_ROCK_HEIGHT         2.5                                               // switch rockRelief: metres of height between the darkest and the lightest place of the rock on the far map
+#define OBF2_ROCK_HEIGHT         1.2                                               // switch rockRelief: metres of height between the darkest and the lightest place of the rock on the far map
+#define OBF2_ROCK_MOST           0.5                                               // ... and the most that it takes from the sun or gives to it
 #define OBF2_FAR_SIZE            46.0                                              // switch farRelief: metres from one large gully to the next; two smaller sizes follow
 #define OBF2_FAR_HEIGHT          0.36                                              // ... steepness of their sides, metres for each metre
+#define OBF2_FAR_MOST            0.9                                               // ... the most that they take from the sun or give to it
 #define OBF2_FAR_BRANCH          1.2                                               // ... how much a small gully turns with the side of the large one
 #define OBF2_FAR_BOTTOM          0.22                                              // ... less light of the sky at the bottom of a gully, more on the ridge between two
 #define OBF2_FAR_SOIL            0.6                                               // ... strength on soil and grass, 1 = as on rock
