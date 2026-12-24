@@ -22,6 +22,8 @@ openbf2.gfx.enhanced.bloom 1
 rem ---- Shadow ----
 rem Sharp sun shadows of houses and trees within 280 m. 0 or 1. Default 0.
 openbf2.gfx.enhanced.sunMap 1
+rem Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fog. 0 = off, 1 = on. Default 0.
+openbf2.gfx.enhanced.hillShade 1
 rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). Default 4096.
 openbf2.gfx.enhanced.sunMapSize 4096
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.

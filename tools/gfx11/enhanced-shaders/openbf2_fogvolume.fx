@@ -323,7 +323,7 @@ float4 lightPS(VS_OUT i) : COLOR
 			thick = (0.5 + patch) * exp(-max(place.y - height, 0.0) / OBF2_DUST_HEIGHT);       // 1 on average
 		}
 		float2 walls = OBF2_SunMapAir(place, down);
-		float sun = lerp(shaded, walls.x, walls.y) * OBF2_CloudShade(place);               // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
+		float sun = min(lerp(shaded, walls.x, walls.y), OBF2_HillSun(place)) * OBF2_CloudShade(place);               // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
 		// The weight is what the fog takes away between the two places, so the sum is right for any number of steps.
 		float after = clearAt(zb) * through;
 		float amount = max(before - after, 0.0);

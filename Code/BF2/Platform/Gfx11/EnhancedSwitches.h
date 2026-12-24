@@ -67,6 +67,7 @@ struct Switches {
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zips of 2026)
     std::atomic<int> objectLight{0};       // new light maps for walls, roofs and bridges, from files of the level (only with the zip "2026 realistic"). Read when a level loads
     std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zips of 2026)
+    std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
     std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
@@ -169,6 +170,7 @@ inline Switches::Switches() {
     glare = envFlag("BF2_GFX_ENHANCED_GLARE");
     glareStrength = envFloat("BF2_GFX_ENHANCED_GLARESTRENGTH", 1.0f);
     sunMap = envFlag("BF2_GFX_ENHANCED_SUNMAP");
+    hillShade = envFlag("BF2_GFX_ENHANCED_HILLSHADE");
     sunMapSize = envInt("BF2_GFX_ENHANCED_SUNMAPSIZE", 4096);
     bounceLight = envFlag("BF2_GFX_ENHANCED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);

@@ -33,6 +33,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_LampAir.hlsli` | own code; closed sum of our own falloff curve along a ray, checked against a plain sum |
 | `OpenBF2_LateFog.hlsli`, `gen-smokeair.py` | own code; the light of the fog is that of `OpenBF2_FogLight.hlsli` |
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | own code; the light of a smoke ball is a formula fitted to our own path tracer |
+| `OpenBF2_HillShade.hlsli` | own code |
 | `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | own code from the published method of soft shadows (R. Fernando, "Percentage-Closer Soft Shadows", 2005) |
 | `OpenBF2_GroundShadow.hlsli`, `OpenBF2_ThingShade.hlsli`, `pack-ground-shadow.py` | own code; the filter is the well known Catmull-Rom spline |
 | `OpenBF2_ObjectLight.hlsli` | own code |

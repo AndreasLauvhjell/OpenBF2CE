@@ -5,6 +5,7 @@
 // of a soldier and the side of a tank. The light of the sun has two values that a sun does not need. Geom/EnhancedStand.h puts this into them:
 //   Lights[0].pos           ground under the thing: height = y + x * (x of the world) + z * (z of the world). Far below everything when it stands on an object or flies
 //   Lights[0].attenuation   what the colour of the sun was multiplied with for the shade of the whole thing
+//   Lights[0].specularColor.w   where the shade of a mountain ends at this thing (OpenBF2_HillShade.hlsli)
 #ifndef OBF2_THINGSHADE_HLSLI
 #define OBF2_THINGSHADE_HLSLI
 #include "shaders/OpenBF2_GroundShadow.hlsli"
@@ -51,14 +52,15 @@ float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 
 // Share of the sun at this pixel, without the shadow that the thing throws on itself in the shadow map of the game. Call it before OBF2_RealLight: the weapon in your hands also hides the sky from its own
 // parts and from the hands (switch handShade), and that goes into obf2Relief.
-float OBF2_ThingSun(float4 clip, float3 ground, float stock)
+float OBF2_ThingSun(float4 clip, float3 ground, float stock, float hillEdge)
 {
+	float hill = OBF2_HillThing(OBF2_SunMapWorld(clip), hillEdge);
 #if OBF2_REALISM
 	float2 hand = OBF2_HandShade(clip, -OBF2SunDirection.xyz);
 	obf2Relief *= hand.y;
-	return hand.x * obf2ThingSunLevel(clip, ground, stock);
+	return hand.x * min(obf2ThingSunLevel(clip, ground, stock), hill);
 #else
-	return obf2ThingSunLevel(clip, ground, stock);
+	return min(obf2ThingSunLevel(clip, ground, stock), hill);
 #endif
 }
 #endif

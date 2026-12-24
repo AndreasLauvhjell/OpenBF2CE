@@ -397,7 +397,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun is darker when the soldier stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
 	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
-	dirShadow *= OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free);
+	dirShadow *= OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w);
 #else
 	const scalar obf2Free = 1.0;
 #endif

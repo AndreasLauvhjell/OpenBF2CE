@@ -2023,7 +2023,7 @@ void SkinnedMesh::draw(void*, void*, void*)
             float* const dst = reinterpret_cast<float*>(params + 24);
             dst[0] = hemiFactor * c[0]; dst[1] = hemiFactor * c[1]; dst[2] = hemiFactor * c[2];
         }
-        m_stand.toSun(*static_cast<dx9rend::Ra::RaLightRecord*>(entry->lightArray.lights.value), hemiFactor, true);     // [CHOSEN, not recovered] dx12-enhanced, no retail shader reads it
+        m_stand.toSun(*static_cast<dx9rend::Ra::RaLightRecord*>(entry->lightArray.lights.value), hemiFactor, true, *reinterpret_cast<const Vec3*>(&m_transform->m[12]));     // [CHOSEN, not recovered] dx12-enhanced, no retail shader reads it
 
         dx9rend::renderQueueEnqueue(entry, translucent, firstPerson, false);
 

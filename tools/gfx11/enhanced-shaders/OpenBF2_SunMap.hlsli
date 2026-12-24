@@ -11,6 +11,7 @@
 //                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture      [4] to [7] = the same for the coarse picture
 #ifndef OBF2_SUNMAP_HLSLI
 #define OBF2_SUNMAP_HLSLI
+#include "shaders/OpenBF2_HillShade.hlsli"
 #ifndef OBF2_CLIPTOWORLD
 #define OBF2_CLIPTOWORLD
 float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
@@ -222,7 +223,8 @@ float OBF2_SunMapCovers(float3 world) { return max(obf2SunMapKnown(world, 0), ob
 // The crown does that part (OpenBF2_Crown.hlsli), and the leaves move in the wind while the picture stands still.
 float OBF2_SunMapPlant(float3 world, float lift)
 {
-	if (!OBF2_SunMapOn()) return 1.0;
+	float hill = OBF2_HillSun(world);                // a tree has no light map: behind a mountain it would stand in the sun
+	if (hill <= 0.0 || !OBF2_SunMapOn()) return hill;
 	float sharp = obf2SunMapKnown(world, 0);
 	int m = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
 	float known = sharp > 0.5 ? 1.0 : obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), lit = 1.0;
@@ -235,7 +237,7 @@ float OBF2_SunMapPlant(float3 world, float lift)
 		float c = obf2SunMapWay(first + float2(0, 1), m) >= need ? 1.0 : 0.0, d = obf2SunMapWay(first + float2(1, 1), m) >= need ? 1.0 : 0.0;
 		lit = lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
 	}
-	return lerp(1.0, lit, known);
+	return min(lerp(1.0, lit, known), hill);
 }
 
 // A place in the air (fog, dust), one read. x = 1: the sun gets there. y = how much x counts. toGround = metres along the light from the place down to the terrain. The light maps know only the

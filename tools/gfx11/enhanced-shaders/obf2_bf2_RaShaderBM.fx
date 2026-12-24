@@ -528,7 +528,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#if !OBF2_REALISM
 		const scalar obf2FixedShade = dirShadow * dirOccShadow;         // what the original game darkens the light from all sides with
 	#endif
-	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free);
+	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free, Lights[0].specularColor.w);
 	#if !_HASPERPIXELLIGHTING_ && !_USEHEMIMAP_
 		const scalar obf2Fixed = Lights[0].color.w;                     // light from all sides for a part without a hemi map. The vertex shader added it to the sun, but no shade takes it away
 		dot3Light = input.DiffuseLight.w * 2 * Lights[0].color.rgb;

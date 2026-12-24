@@ -21,6 +21,7 @@ float4 OBF2AirPattern;                                       // x, y = where thi
 static float2 obf2SmokeLit  = float2(0.0, 1.0);              // light of the sun on this pixel, 1 = mean of a ball seen from the side: x = where the sun map gives the answer, y = where the lookup of
                                                              // the original game does (to be multiplied with its value)
 static float2 obf2SmokeSeen = float2(0.0, 1.0);              // the same without the shape of the ball: how much of the way through it has the sun
+static float  obf2SmokeHill = 1.0;                           // 0 = in the shade of a mountain (switch hillShade)
 static float  obf2SmokeSky  = 0.5;                           // share of the sky that this pixel sees
 static float4 obf2SmokeAround = float4(0.0, 0.0, 0.0, 0.0);  // light without the direct sun from the file of the level, w = its share
 
@@ -36,9 +37,10 @@ static float  obf2AirNoise = 0.5;
 // solid world behind it. Call it before OBF2_SmokeBall or OBF2_SmokePlace.
 void OBF2_SmokeLine(float4 clip, float phase, float radius, float behind)
 {
-	if (!OBF2_SunMapOn()) return;
 	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 	float3 world = ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
+	obf2SmokeHill = OBF2_HillSun(world);
+	if (!OBF2_SunMapOn()) return;
 	float sharp = obf2SunMapKnown(world, 0);
 	obf2AirPicture = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
 	obf2AirKnown = sharp > 0.5 ? 1.0 : obf2SunMapKnown(world, OBF2_SUNMAP_WIDE);
@@ -150,8 +152,8 @@ float3 OBF2_SmokeLight(float lm, float lmOffset, float factor)
 {
 	float lut = saturate(lm + lmOffset);
 	lut = lerp(lut, obf2SunMapUnsmear(lut), obf2AirKnown);      // the lookup has 2 m and more for each texel: beside the shadow of a house it is half dark in the sun too
-	float seen = obf2SmokeSeen.x + obf2SmokeSeen.y * lut;
-	float lit = min(obf2SmokeLit.x + obf2SmokeLit.y * lut, OBF2_SMOKE_SUN_MOST);
+	float seen = min(obf2SmokeSeen.x + obf2SmokeSeen.y * lut, obf2SmokeHill);
+	float lit = min(obf2SmokeLit.x + obf2SmokeLit.y * lut, OBF2_SMOKE_SUN_MOST) * obf2SmokeHill;
 	float3 stock = lerp(effectShadowColor, effectSunColor, seen);
 	float3 sun = OBF2RealLight[0].rgb, sky = OBF2RealLight[1].rgb;
 	float height = OBF2RealLight[1].w;

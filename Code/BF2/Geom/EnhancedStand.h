@@ -7,6 +7,7 @@
 
 #include "../Math/Vec3.h"
 #include "../RendDX9/Ra/RaShader.h"     // RaLightRecord
+#include "EnhancedHillShade.h"
 
 namespace dice { namespace hfe { namespace geom {
 
@@ -27,13 +28,14 @@ struct EnhancedStand
     }
 
     /// The sun of one draw. `share` = what its colour was multiplied with, `outside` = false for the fixed light in a cockpit.
-    void toSun(dx9rend::Ra::RaLightRecord& sun, float share, bool outside) const
+    void toSun(dx9rend::Ra::RaLightRecord& sun, float share, bool outside, const Vec3& place) const
     {
         const bool on = enhancedThingShadeOn();
         sun.position[0] = on ? m_slopeX : 0.0f;
         sun.position[1] = on && outside ? m_height : kOnObject;
         sun.position[2] = on ? m_slopeZ : 0.0f;
         sun.invRangeSq = on ? share : 1.0f;
+        if (on) sun.unread28[3] = outside ? enhancedHillAt(place) : -1.0e9f;       // = Lights[0].specularColor.w. Without a map of the hills this is -1e9 too
     }
 
     /// The colour of the sun must not become 0, or the shader cannot take the shade out of it.
