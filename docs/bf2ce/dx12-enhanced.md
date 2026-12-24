@@ -141,7 +141,7 @@ The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openb
 These commands exist, but nothing uses them yet. They have no effect:
 `openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
 
-Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`).
+Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`). On eight levels with a dusty or smoky sky (Highway Tampa, Kubra Dam, Smoke Screen, Sharqi, Karkand, Taraba Quarry, Mass Destruction, Warlord) the light in the shade has the colour of the sky that the level draws, not of a clear blue sky.
 With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map. Neither is built yet. Smoke hides as much as before.
 
 Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md). Ready files with all effects of 2026 realistic and of 2026 faithful are in [content/dx12-enhanced](content/dx12-enhanced/requirements.md).
