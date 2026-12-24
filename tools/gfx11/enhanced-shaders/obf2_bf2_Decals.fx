@@ -166,7 +166,7 @@ float3 obf2DecalLight(OUT_vsDecal i, float3 stock)
 	}
 	if (ground && there > 0.0) houses = onGround;                      // switch groundShadows
 	else houses = lerp(houses, 1.0, max(obf2SunMapKnown(place, 0), obf2SunMapKnown(place, OBF2_SUNMAP_WIDE)));      // switch sunMap: the picture knows the edge of the shadow
-	float share = OBF2_SunMapOver(hills * houses, place, n, span);
+	float share = OBF2_SunMapOver(hills * houses, place, n, span) * OBF2_ThingPictures(1.0, place, n, span);      // switches sunMap, thingShadows
 
 	n = relief;
 	float3 toCam = float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) - place;

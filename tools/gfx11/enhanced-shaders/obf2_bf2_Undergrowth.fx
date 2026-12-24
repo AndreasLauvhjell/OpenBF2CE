@@ -368,6 +368,9 @@ float4 PShader(
 	}
 	else
 		terrainShadow = 1;
+#if OBF2_SHARP_SUN
+	terrainShadow = OBF2_ThingPlant(terrainShadow.x, indata.OBF2WPos);      // switch thingShadows: soldiers and vehicles
+#endif
 
 	vec3 pointColor;
 	if (pointLightEnable)
@@ -520,6 +523,7 @@ float4 PShader_Simple(
 	{
 		float4 terrainShadow = getShadowFactor(ShadowMapSampler, indata.TexShadow, 1);
 #if OBF2_SHARP_SUN
+		terrainShadow = OBF2_ThingPlant(terrainShadow.x, indata.OBF2WPos);      // switch thingShadows
 		terrainShadow = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainShadow.x, 0.0);      // switches groundShadows, sunMap
 #endif
 

@@ -101,10 +101,13 @@ float obf2SunMapFour(float3 place, float2 slope, float lift, int m)
 	return lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
 }
 
+static float obf2SunMapWants = 0.0;              // metres: half the width that the edge of the shadow should have at the last place that obf2SunMapShare looked at. It draws at most OBF2_SUNMAP_WIDEST texels
+
 // Share of the sun, 0..1. The edge is sharp close to the thing and gets softer with the distance from it, as in nature. span = the longest side of the pixel, as `place`.
 float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m)
 {
 	float share = 1.0, size = length(span.xy);
+	obf2SunMapWants = 0.0;
 	[branch] if (size > OBF2_SUNMAP_LONG)
 	{
 		int steps = int(clamp(size * 0.6 + 1.0, 3.0, 8.0));
@@ -129,6 +132,7 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 		{
 			// The mean over a square, by the part of each texel that lies in it. No pattern of dots, and no steps between the texels.
 			float soft = clamp(gap / found * OBF2_SUNMAP_DISC / OBF2SunMap[m + 3].y, 1.0, OBF2_SUNMAP_WIDEST);
+			obf2SunMapWants = gap / found * OBF2_SUNMAP_DISC;
 			float2 low = place.xy - soft, high = place.xy + soft, first = floor(low);
 			int count = int(ceil(2.0 * soft)) + 1;
 			float lit = 0.0;
@@ -230,21 +234,29 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 	return sun;
 }
 
+// 1 = this picture with soldiers and vehicles counts here
+float obf2ThingKnown(float3 place, int m)
+{
+	float2 inside = min(place.xy, 1.0 / OBF2SunMap[m + 3].x - place.xy) * OBF2SunMap[m + 3].y;
+	return saturate(min(inside.x, inside.y) * (m > OBF2_SUNMAP_THINGS ? 0.08 : 0.4));
+}
+
 // The shadow of soldiers and vehicles, on themselves and on everything else. moving = share of the sun from the moving shadow map of the game, whose texels are a decimetre wide; it stays where the two
 // pictures end, and within a metre of the camera, where your own hands and weapon are: the picture has the soldier as the others see him. n = OBF2_SunMapNormal, span = OBF2_SunMapSpan.
 float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 {
 	if (OBF2SunMap[OBF2_SUNMAP_THINGS + 3].w <= 0.0) return moving;
-	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w)), sun = moving, done = 0.0;
-	[loop] for (int i = 0; i < 2; ++i)               // the sharp one first
+	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w)), sun = moving, wants = 0.0;
+	[loop] for (int i = 1; i >= 0; --i)              // the coarse one first
 	{
 		int m = OBF2_SUNMAP_THINGS + 4 * i;
 		float3 place = obf2SunMapPlace(world, m);
-		float texel = OBF2SunMap[m + 3].y;
-		float2 inside = min(place.xy, 1.0 / OBF2SunMap[m + 3].x - place.xy) * texel;
-		float known = saturate(min(inside.x, inside.y) * (i > 0 ? 0.08 : 0.4));
-		if (i == 0) known *= saturate(3.0 - length(span) / texel * 0.3);                          // far away on flat ground one pixel covers many of its texels
-		known *= saturate((eye - 0.9) * 2.0) * (1.0 - done);
+		float known = obf2ThingKnown(place, m) * saturate((eye - 0.9) * 2.0), texel = OBF2SunMap[m + 3].y;
+		if (i == 0)
+		{
+			known *= saturate(3.0 - length(span) / texel * 0.3);                                // far away on flat ground one pixel covers many of its texels
+			known *= saturate(2.0 - wants / (OBF2_SUNMAP_WIDEST * texel));                      // the shadow of a helicopter in the air has a soft edge that is wider than this picture can draw
+		}
 		[branch] if (known > 0.0)
 		{
 			float whole = texel / OBF2SunMap[m + 3].x;                                         // metres from one side to the other
@@ -253,12 +265,24 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 			// A round thing has flat sides, but its light goes round it smoothly. A side that just looks away from the sun still has light, and the thing is thin there: no shadow on itself.
 			float lift = facing < 0.0 ? 0.012 + 0.25 * length(slope) + obf2SunMapSimpler(world, facing) : 0.6;
 			float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
-			sun += (share - moving) * known;
-			done += known;
+			wants = obf2SunMapWants;
+			sun = lerp(sun, share, known);
 		}
-		if (done > 0.999) break;
 	}
 	return saturate(sun);
+}
+
+// The same for leaves, grass, water: they are thin or lie flat, so four reads of one picture are enough. Works without ddx, so in any branch.
+float OBF2_ThingPlant(float moving, float3 world)
+{
+	if (OBF2SunMap[OBF2_SUNMAP_THINGS + 3].w <= 0.0) return moving;
+	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w));
+	float3 place = obf2SunMapPlace(world, OBF2_SUNMAP_THINGS), wide = obf2SunMapPlace(world, OBF2_SUNMAP_THINGS + 4);
+	float sharp = eye < 25.0 ? obf2ThingKnown(place, OBF2_SUNMAP_THINGS) : 0.0;
+	int m = sharp > 0.5 ? OBF2_SUNMAP_THINGS : OBF2_SUNMAP_THINGS + 4;
+	float known = sharp > 0.5 ? 1.0 : obf2ThingKnown(wide, OBF2_SUNMAP_THINGS + 4), share = 1.0;
+	[branch] if (known > 0.0) share = obf2SunMapFour(sharp > 0.5 ? place : wide, float2(0.0, 0.0), 0.05, m);
+	return lerp(moving, share, known);
 }
 
 // ... for a pixel whose interpolated clip position is known. Not inside a branch

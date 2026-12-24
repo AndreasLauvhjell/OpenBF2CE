@@ -117,7 +117,7 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 #if OBF2_SHARP_SUN
-	VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR));      // shade of houses and of the leaves over it, 1 with the switch sunMap off
+	VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR) * OBF2_ThingPlant(1.0, VsOut.OBF2World));      // shade of houses and of the leaves over it, 1 with the switch sunMap off
 #endif
 	float3 color = diffuseMap.rgb * VsOut.Color.rgb;
 	return float4(color, Transparency.a);
