@@ -4,7 +4,7 @@
 // shaders compare that with the way to the pixel (OpenBF2_LampShadow.hlsli). All pictures lie in one texture, one block of 3 x 2 sides for each lamp.
 //
 // Lamps, fires and every other light that has stood at one place for a second get a picture, the nearest first, one at a time and spread over some frames. A light without a picture lights as
-// before. Explosions, shots, rockets and lights that move are too short or too fast to wait: see lampShadowQuick below. The pictures are made again one after the other, so a wall that was blown up lets the light through soon after.
+// before, but for the lamps of the map: see enhancedLampShadowOn. Explosions, shots, rockets and lights that move are too short or too fast to wait: see lampShadowQuick below. The pictures are made again one after the other, so a wall that was blown up lets the light through soon after.
 // The ground is in the picture too, a little lower than it is (EnhancedLampGround.h). Trees and bushes of the overgrowth are in it, their leaves with holes.
 //
 // Soldiers and vehicles (openbf2.gfx.enhanced.lampShadowMoving): in each frame, the sides of a lamp that have one are drawn again with the shadow passes of the game and put together with the still
@@ -35,6 +35,8 @@ struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float a
 /// number is -1 while there is none, -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
 /// ones, those asked for first come first.
 void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4], const LampShadowWish& wish);
+/// Game thread. True while lights get pictures. Then a lamp of the map whose number is still -1 leaves its light to the light maps, or it would shine through the floor until its picture is there.
+bool enhancedLampShadowOn();
 /// Game thread, once per frame after the list was made: finds the next lamp and the walls round it.
 void enhancedLampShadowFrame();
 

@@ -61,6 +61,10 @@ std::unordered_map<std::uintptr_t, float> g_weight;
 
 const float kLampFar = 500.0f;             // metres
 
+// When a lamp of the map got the picture of the walls round it (EnhancedLampShadow.h). Until then its light would go through walls and floors, so the light map keeps it.
+std::unordered_map<std::uintptr_t, std::chrono::steady_clock::time_point> g_pictured;
+const float kLampComes = 0.5f;             // seconds in which one takes the place of the other
+
 // A lamp with a direction takes the place of its light in the light map. The length of the direction says how much of it (OpenBF2_ManyLightsTex.hlsli), so both fade together.
 void dim(::bf2gfx11::lights::SceneLight& light, float part)
 {
@@ -126,7 +130,7 @@ void manyLightsFrame()
             if (src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate()))) visible.push_back(src);
     }
 
-    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; };
+    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; };
     static std::vector<Item> items;
     items.clear();
     items.reserve(visible.size());
@@ -178,6 +182,7 @@ void manyLightsFrame()
         }
         it.range = range;
         it.quick = it.carried = templ && templ->getIsDynamic();
+        it.placed = enhancedIsLamp(templ);
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
         items.push_back(it);
     }
@@ -257,6 +262,9 @@ void manyLightsFrame()
     frame.lights.reserve(count);
     frame.range.reserve(count);
     frame.shadow.resize(count * 4);
+    const bool pictures = enhancedLampShadowOn();
+    if (!pictures) g_pictured.clear();
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     for (size_t i = 0; i < count; ++i)
     {
         const Item& it = items[i];
@@ -270,6 +278,13 @@ void manyLightsFrame()
             { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.key, it.light.position, it.range, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
+        if (pictures && it.placed)
+        {
+            float part = 0.0f;
+            if (shadow[3] < -0.5f && shadow[3] > -1.5f) g_pictured.erase(it.key);      // -1 = no picture
+            else part = (std::min)(std::chrono::duration<float>(now - g_pictured.emplace(it.key, now).first->second).count() / kLampComes, 1.0f);
+            dim(frame.lights.back(), part);
+        }
     }
     L::publish(std::move(frame));
 }

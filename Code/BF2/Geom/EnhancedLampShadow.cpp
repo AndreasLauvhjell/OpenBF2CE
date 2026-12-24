@@ -580,6 +580,8 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     out[3] = static_cast<float>(lamp.block);
 }
 
+bool enhancedLampShadowOn() { return g_work.on; }
+
 void enhancedLampShadowFrame()
 {
     const unsigned int side = wantedSide(), most = g_GeometryTemplateManager && g_StaticMeshRenderer ? mostBlocks(side) : 0;
