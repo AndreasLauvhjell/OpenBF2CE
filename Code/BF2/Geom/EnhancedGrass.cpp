@@ -289,7 +289,6 @@ void UndergrowthSystem::buildPatchScattered(UndergrowthCell* cell)
                     z += (2.0f * diceZ - 1.0f) * wander;
                     if (x > bounds.max.x) x -= m_cellSize; else if (x < bounds.min.x) x += m_cellSize;
                     if (z > bounds.max.z) z -= m_cellSize; else if (z < bounds.min.z) z += m_cellSize;
-                    if (tufts) grasstufts::clump(x, z);
                 }
 
                 int texelColumn, texelRow;

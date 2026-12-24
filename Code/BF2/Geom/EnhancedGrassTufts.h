@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] Free-standing tufts of grass. Used by Geom/EnhancedGrass.cpp (switch openbf2.gfx.enhanced.grassTufts).
 // The grass meshes of the game are wide upright cards. Where a wide card meets the ground one sees a line, whatever its direction. Here every wide card is cut into narrow strips of its own
-// picture, and three strips make one tuft: narrow at the foot, wider and bent outward at the tips, one strip for each third of the circle, so a tuft looks alike from all sides.
+// picture, and three strips make one tuft: bent outward at the tips, one strip for each third of the circle, so a tuft looks alike from all sides.
 // What does not change: the area of the cards for each square metre (what hides a soldier; at most 6 % more), their height, and the part of the picture that is seen (all strips together show the whole card).
 // Only plain numbers in here, no engine types, so the file can be tried outside the game.
 #pragma once
@@ -10,15 +10,14 @@ namespace dice { namespace hfe { namespace geom { namespace grasstufts {
 
 const unsigned int kVariants = 16;              // a power of two
 const unsigned int kFans = 3;                   // strips in one tuft
-const float kFootWidth = 0.8f;                  // width at the ground and at the tips, as a part of the mean width
-const float kTipWidth = 1.2f;
+// Width at the ground and at the tips, as a part of the mean width. The pictures of grass are full low down and nearly empty at the top (grass of Fushe Pass: 63 % of the second eighth from below, 1 % of the top one),
+// so a strip that is wider at its tips hides less than the card it was cut from.
+const float kFootWidth = 1.1f;
+const float kTipWidth = 0.9f;
 const float kEdgeDrop = 0.05f;                  // the outer tips are this part of the height lower than the middle ones
 const float kLean = 0.16f;                      // how far the tips bend outward, as a part of the height
-const float kApart = 0.30f;                     // how far a strip stands from the middle of the tuft, as a part of its width, so that the strips do not hide each other
+const float kApart = 0.50f;                     // how far a strip stands from the middle of the tuft, as a part of its width, so that the strips do not hide each other
 const float kRound = 0.18f;                     // how far the middle of a strip comes forward: the foot is an arc, not a line
-const float kClumpSize = 1.6f;                  // metres between the clumps that the tufts draw together to
-const float kClumpPull = 0.10f;                 // part of the way to the middle of the clump
-const float kClumpMost = 0.12f;                 // metres, never farther than this
 
 // From fine to coarse. across, up = vertices of one strip; width = factor on the width of the strips.
 struct Detail { unsigned int across, up; float width; };
@@ -148,22 +147,6 @@ inline void makeTufts(const std::vector<Source>& mesh, const std::vector<unsigne
                 }
         }
     }
-}
-
-// Grass stands in loose clumps: a tuft moves a little to the nearest of the points that lie scattered over the world. The number of tufts stays.
-inline void clump(float& x, float& z)
-{
-    const int column = static_cast<int>(std::floor(x / kClumpSize)), row = static_cast<int>(std::floor(z / kClumpSize));
-    float best = 1e9f, toX = 0.0f, toZ = 0.0f;
-    for (int r = row - 1; r <= row + 1; ++r)
-        for (int c = column - 1; c <= column + 1; ++c)
-        {
-            const unsigned int h = grassshape::hash(static_cast<unsigned int>(c), static_cast<unsigned int>(r), 23u, 29u);
-            const float dx = (c + static_cast<float>(h & 0xFFFFu) / 65536.0f) * kClumpSize - x, dz = (r + static_cast<float>(h >> 16) / 65536.0f) * kClumpSize - z;
-            if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; toX = dx; toZ = dz; }
-        }
-    const float pull = (std::min)(kClumpPull, kClumpMost / (std::sqrt(best) + 1e-4f));
-    x += toX * pull; z += toZ * pull;
 }
 
 } } } }
