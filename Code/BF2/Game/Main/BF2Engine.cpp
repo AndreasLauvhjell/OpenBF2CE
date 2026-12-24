@@ -94,6 +94,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../DemoRecorder/DemoConfig.h"     // playDemo's config-from-name branch
 #include "BF2.h"                            // handleEvent case 16 -> BF2::handleInGameWinMessages
 #include "../../Core/Mt/MtSwitches.h"           // render 4: waitForDraw
+#include "Dx12SpeedSet.h"                       // +dx12 2
 #include "../Objects/Game/WorldAnimBatch.h"     // openbf2.mt.worldAnimJobs
 #include "BF2FrameInterpolator.h"           // +0x1C client-only object
 #if !DEDICATED
@@ -1309,7 +1310,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
 #if defined(_WIN32) && !DEDICATED
         // [CHOSEN, not recovered] OpenBF2 option: the renderer (Platform/Gfx11/Switch.h).
         parser.add( 92, "dx11",                   "Render with Direct3D 11 (1) or Direct3D 9 (0, default)");
-        parser.add( 93, "dx12",                   "Render with Direct3D 12 (1); wins over +dx11");
+        parser.add( 93, "dx12",                   "Render with Direct3D 12 (1), with the speed set (2); wins over +dx11");
 #endif
 
         // Only registered parser IDs reach these sparse switch cases.
@@ -1553,8 +1554,10 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                             // environment, so that the option wins over a BF2_GFX_DX11 set outside.
                     SetEnvironmentVariableA("BF2_GFX_DX11", value.compare("1") == 0 ? "1" : "0");
                     break;
-                case 93:    // +dx12 0|1 - [CHOSEN, not recovered], as +dx11.
-                    SetEnvironmentVariableA("BF2_GFX_DX12", value.compare("1") == 0 ? "1" : "0");
+                case 93:    // +dx12 0|1|2 - [CHOSEN, not recovered], as +dx11. 2: with the speed set (Dx12SpeedSet.h).
+                    SetEnvironmentVariableA("BF2_GFX_DX12", value.compare("1") == 0 || value.compare("2") == 0 ? "1" : "0");
+                    if (value.compare("2") == 0)
+                        _putenv_s("BF2_DX12_SPEED", "1");
                     break;
 #endif
                 case 77:    // +rawMouse - [CHOSEN, not recovered], value-gated on "1" like +ai
@@ -1578,6 +1581,8 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         char env[8] = {};
         const bool dx = (GetEnvironmentVariableA("BF2_GFX_DX11", env, sizeof env) && env[0] == '1') ||
                         (GetEnvironmentVariableA("BF2_GFX_DX12", env, sizeof env) && env[0] == '1');
+        if (s_parsingProcessArguments && GetEnvironmentVariableA("BF2_GFX_DX12", env, sizeof env) && env[0] == '1')
+            applyDx12SpeedSet();
         if (dx && std::getenv("BF2_DX_CLAMP") && ::dice::hfe::mt::get<::dice::hfe::mt::Render>() > 2) {
             std::fprintf(stderr, "bf2dx11: openbf2.mt.render %d lowered to 2 (BF2_DX_CLAMP is set)\n",
                          ::dice::hfe::mt::get<::dice::hfe::mt::Render>());
