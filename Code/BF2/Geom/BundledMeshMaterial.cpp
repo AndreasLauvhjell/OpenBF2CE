@@ -5,6 +5,7 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "BundledMeshMaterial.h"
 #include "BundledMeshTemplate.h"
+#include "EnhancedSurface.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/EngineFile.h"
@@ -116,6 +117,7 @@ bool BundledMeshMaterial::applyStreams(void* shaderState)
     DeclarationMap::iterator node = m_declarations.find(key);
     if (node == m_declarations.end())
     {
+        enhancedSurfaceSize(bundledMeshMaterialParameters(this));       // [CHOSEN, not recovered] openbf2.gfx.enhanced.closeDetail: the pictures are loaded now
         Ra::RaStreamRequirements* required = Ra::raStreamRequirementsCreate(shader->m_requiredVertexElements);
         Ra::RaDeclarationBuilder builder;
         Ra::raDeclarationBuilderConstruct(builder);

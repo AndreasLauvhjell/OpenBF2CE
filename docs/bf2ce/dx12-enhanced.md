@@ -202,6 +202,7 @@ renderer log says why.
 comes back from ground and walls. Ground, roads, houses, vehicles, soldiers and grass use it in place of the light of the sky. Without this file they use the light maps of the level as before.
 A second file beside it, `<level>.groundlight`, is optional: the light on the ground itself every 0.5 m, for the ground, the roads and the grass. Without it they use the points of the first file, which are 2 m
 apart, and some light leaks in under bridges and in sheds. It must be made for the same grid. NOT TESTED YET.
+BUILT 2026-12-24, NOT TESTED YET. All numbers are little endian:
 Built 2026-12-23 (x64), this form not yet seen in the game. All numbers are little endian:
 
 | Part | Type | Content |

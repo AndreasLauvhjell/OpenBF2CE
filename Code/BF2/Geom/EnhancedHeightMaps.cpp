@@ -39,7 +39,8 @@ const float kDeepest = 0.25f;       // more than a quarter of a tile is a wrong 
 
 std::mutex g_tableLock;
 bool g_tableRead = false;
-std::unordered_map<std::string, float> g_table;     // small letters, no path, no extension -> full height / width of one tile
+struct Height { float alongU, alongV; };             // full height / width of one tile, and / its height (0 = the table does not say)
+std::unordered_map<std::string, Height> g_table;    // small letters, no path, no extension -> height
 bool g_patternRead = false;
 std::unordered_map<std::string, int> g_patterns;    // ... -> how a texture of the ground may be moved: 0 = not at all, 1 = moved (EnhancedHeightMaps.h)
 std::atomic<bool> g_listMissing{false};
@@ -70,6 +71,20 @@ bool enhancedReadText(const char* const enginePath, std::string& out)
 
 namespace {
 
+// Field `number` of a line of a table, from 0. A field with a comma in it stands between quotation marks.
+std::string fieldOf(const std::string& line, int number)
+{
+    std::string out;
+    bool quoted = false;
+    for (const char c : line)
+    {
+        if (c == '"') quoted = !quoted;
+        else if (c == ',' && !quoted) { if (number-- == 0) return out; }
+        else if (number == 0 && c != '\r') out += c;
+    }
+    return number == 0 ? out : std::string();
+}
+
 // The archives are mounted at the start of the game and stay, so the table is read once.
 void readTable()
 {
@@ -84,6 +99,9 @@ void readTable()
         std::string text;
         if (!enhancedReadText(place, text)) continue;
         ++files;
+        int across = -1;                        // the column with the height along v
+        const std::string heading = text.substr(0, text.find('\n'));
+        for (int i = 0; i < 64 && across < 0; ++i) if (fieldOf(heading, i) == "height_ratio_v") across = i;
         for (std::size_t from = 0; from < text.size();)
         {
             std::size_t to = text.find('\n', from);
@@ -93,7 +111,7 @@ void readTable()
             const std::size_t comma = line.find(',');
             if (comma == std::string::npos || comma == 0) continue;
             const float ratio = static_cast<float>(std::atof(line.c_str() + comma + 1));
-            if (ratio > 0.0f && ratio <= kDeepest) g_table[enhancedBaseName(line.substr(0, comma) + ".dds")] = ratio;
+            if (ratio > 0.0f && ratio <= kDeepest) g_table[enhancedBaseName(line.substr(0, comma) + ".dds")] = { ratio, across < 0 ? 0.0f : static_cast<float>(std::atof(fieldOf(line, across).c_str())) };
             else ++bad;                         // also the heading line
         }
     }
@@ -143,17 +161,18 @@ int patternOf(const std::string& name)
     return found == g_patterns.end() ? -1 : found->second;
 }
 
-// The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table.
-dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio)
+// The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table, `alongV` = the height along v, 0 = not known.
+dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio, float* const alongV = 0)
 {
     if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().parallax.load(std::memory_order_relaxed)) return 0;
     const std::string key = enhancedBaseName(source);
     {
         std::lock_guard<std::mutex> guard(g_tableLock);
         readTable();
-        const std::unordered_map<std::string, float>::const_iterator found = g_table.find(key);
+        const std::unordered_map<std::string, Height>::const_iterator found = g_table.find(key);
         if (found == g_table.end()) return 0;
-        ratio = found->second;
+        ratio = found->second.alongU;
+        if (alongV) *alongV = found->second.alongV;
     }
 
     std::string path = source;
@@ -175,6 +194,7 @@ float enhancedSizeCode(const void* engineTexture)
 {
     if (!engineTexture) return 0.0f;
     const dx9rend::EngineTexture& t = *static_cast<const dx9rend::EngineTexture*>(engineTexture);
+    if (!t.baseTexture) return 0.0f;                                // while a level loads, the pictures come last: until then width and height hold old memory
     if (t.width < 4 || t.height < 4 || t.width > 8192 || t.height > 8192 || t.width % 4 != 0 || t.height % 4 != 0) return 0.0f;
     return static_cast<float>(t.width / 4) + 4096.0f * static_cast<float>(t.height / 4);        // both fit in the 24 bits of a float
 }
@@ -240,6 +260,7 @@ void GroundLayerParameter::setValue(const void* data, unsigned int count)
         const std::unordered_map<const void*, GroundHeight>::const_iterator found = g_ground.find(data);
         if (found != g_ground.end()) entry = found->second;
     }
+    entry.params[3] = enhancedSizeCode(data);                   // here, not when the level loads: the picture has its size only when it is there
     if (entry.texture) m_map->setValue(entry.texture, 0);
     m_params->setValue(entry.params, 0);
     m_pattern->setValue(entry.pattern, 0);
@@ -318,15 +339,16 @@ void enhancedBindHeightMap(RaMaterialParameters& material)
     for (int i = 0; i < 3; ++i) material.heightParams.value[i] = 0.0f;      // [2] is the flag: without it the shader never reads the texture. [3] belongs to EnhancedDepthLift.cpp
     dx9rend::EngineTexture* const normals = static_cast<dx9rend::EngineTexture*>(material.normalMap.value);
     if (!normals || !enhancedRaOverridesMounted()) return;
-    float ratio = 0.0f;
-    dx9rend::EngineTexture* const heights = loadHeights(normals->name, ratio);
+    float ratio = 0.0f, alongV = 0.0f;
+    dx9rend::EngineTexture* const heights = loadHeights(normals->name, ratio, &alongV);
     if (!heights) return;
     holderSetTexture(material.heightMap, heights);
     enhancedDropReference(heights);                                     // getTexture gave one reference to us; the holder has its own now
-    // The ratio is measured against the width of the tile. A texture that is not square repeats faster in one direction.
-    const float aspect = normals->width && normals->height ? static_cast<float>(normals->width) / static_cast<float>(normals->height) : 1.0f;
+    // The ratio is measured against the width of the tile. A texture that is not square repeats faster in one direction. The table says how much; the picture itself knows its size only when it
+    // is loaded, and while a level loads that is after this call.
+    if (alongV <= 0.0f) alongV = normals->baseTexture && normals->height ? ratio * static_cast<float>(normals->width) / static_cast<float>(normals->height) : ratio;
     material.heightParams.value[0] = ratio;
-    material.heightParams.value[1] = ratio * aspect;
+    material.heightParams.value[1] = alongV;
     material.heightParams.value[2] = 1.0f;
 }
 
@@ -374,7 +396,7 @@ void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
     if (!texture || !::bf2gfx11::active()) return;
     dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
     const int pattern = patternOf(enhancedBaseName(detailMap));
-    const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, enhancedSizeCode(texture) },         // detail maps of the ground are square
+    const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, 0.0f },         // detail maps of the ground are square
                                  { pattern > 0 ? 1.0f : 0.0f, g_listMissing.load(std::memory_order_relaxed) ? 1.0f : 0.0f, pattern > 1 ? 1.0f : 0.0f, 0.0f } };
     dx9rend::EngineTexture* old = 0;
     {

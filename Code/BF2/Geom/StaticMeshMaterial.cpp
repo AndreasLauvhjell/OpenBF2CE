@@ -724,6 +724,7 @@ bool StaticMeshMaterial::applyStreams(void* shaderState)
         node = m_map1F8.find(key);
     if (node == m_map1F8.end())
     {
+        enhancedSurfaceSize(params(this));      // [CHOSEN, not recovered] openbf2.gfx.enhanced.closeDetail: the pictures are loaded now
         Ra::RaStreamRequirements* const required =
             Ra::raStreamRequirementsCreate(shader->m_requiredVertexElements);         // sub_10049330 + sub_1004A0F0
         Ra::RaDeclarationBuilder builder;

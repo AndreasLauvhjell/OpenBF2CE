@@ -55,10 +55,20 @@ void readTable()
 
 } // namespace
 
+namespace { float sizeOfPicture(const RaMaterialParameters& material) { return enhancedSizeCode(material.detailMap.value && material.normalMap.value ? material.normalMap.value : material.diffuseMap.value); } }
+
+void enhancedSurfaceSize(RaMaterialParameters& material)
+{
+    float& size = material.surfaceRow.value[3];
+    if (!::bf2gfx11::active() || (size != 0.0f && size != -0.25f)) return;
+    const float code = sizeOfPicture(material);
+    if (code > 0.0f) size = size < 0.0f ? -code : code;
+}
+
 void enhancedBindSurface(RaMaterialParameters& material)
 {
     for (float& v : material.surfaceRow.value) v = 0.0f;        // roughness 0: not known, the highlight stays
-    if (::bf2gfx11::active()) material.surfaceRow.value[3] = enhancedSizeCode(material.detailMap.value && material.normalMap.value ? material.normalMap.value : material.diffuseMap.value);      // closeDetail
+    if (::bf2gfx11::active()) material.surfaceRow.value[3] = sizeOfPicture(material);      // closeDetail; 0 while a level loads, see enhancedSurfaceSize
     if (const dx9rend::EngineTexture* const normals = material.detailMap.value ? 0 : static_cast<const dx9rend::EngineTexture*>(material.normalMap.value))      // vehicles and weapons only
         if (enhancedNormalMapTurned(normals->name)) material.surfaceRow.value[3] = material.surfaceRow.value[3] > 0.0f ? -material.surfaceRow.value[3] : -0.25f;      // below 0 = turn red round; 0.25 = no size
     if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().surface.load(std::memory_order_relaxed) || !enhancedRaOverridesMounted()) return;

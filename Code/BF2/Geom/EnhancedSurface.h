@@ -13,4 +13,8 @@ namespace dice { namespace hfe { namespace geom {
 // Also the size of the texture for closeDetail (enhancedSizeCode), with or without the switch: normalMap of a house, diffuseMap of a vehicle, as the shader reads them.
 void enhancedBindSurface(RaMaterialParameters& material);
 
+// Fills in the size of the texture if it is still missing. While a level loads the engine reads the pictures last, after the materials are made, so the call above does not know the size then.
+// Called at the first draw of a material with a shader (applyStreams). Costs one compare when the size is known.
+void enhancedSurfaceSize(RaMaterialParameters& material);
+
 } } }
