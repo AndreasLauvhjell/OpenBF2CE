@@ -1286,8 +1286,43 @@ static int packRefMode()
     return mode;
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXPACK=1 (off by default). (1) A drawing context makes the same small packets as the draw thread (BF2_DX_PACKREF, PACKSTATE, SMALLPACKET follow their own switches): before,
+// each of its packets carried the 2 KB of render and sampler states and up to 20 + 17 counted references, and the counters of one texture went back and forth between all threads that draw with it.
+// The stamps in the shared objects belong to the draw thread, so a context remembers the place of an object in a table of its own. (2) On every thread a job holds each shader once, not once per draw.
+static bool ctxPack()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXPACK"); return e && e[0] == '1'; }();
+    return on;
+}
+
+template <class Ref>
+uint32_t Device::refLocal(std::vector<Ref>& refs, const Ref& object)
+{
+    const void* const key = object.get();
+    LocalRef& at = localRefs_[(reinterpret_cast<uintptr_t>(key) >> 4 ^ reinterpret_cast<uintptr_t>(key) >> 12) % kLocalRefs];
+    if (at.key == key && at.serial == refSerial_ && at.index < refs.size() && refs[at.index].get() == object.get()) return at.index;
+    at.key = key;
+    at.serial = refSerial_;
+    at.index = static_cast<uint32_t>(refs.size());   // two objects of one place in the table: a second entry, the packets that name the first one stay right
+    refs.push_back(object);
+    return at.index;
+}
+
+void Device::holdForJob(Held* object)
+{
+    if (ctxPack()) {
+        LocalRef& at = heldSeen_[(reinterpret_cast<uintptr_t>(object) >> 4 ^ reinterpret_cast<uintptr_t>(object) >> 10) % kHeldSeen];
+        if (at.key == object && at.serial == refSerial_) return;   // in held_ since the job began
+        at.key = object;
+        at.serial = refSerial_;
+    }
+    object->hold();
+    held_.push_back(object);
+}
+
 uint32_t Device::refTexture(Image& image)
 {
+    if (owner_) return refLocal(texRefs_, image.texture);
     if (image.refStamp == refSerial_ && image.refIndex < texRefs_.size() && texRefs_[image.refIndex].get() == image.texture.get()) return image.refIndex;
     image.refStamp = refSerial_;
     image.refIndex = static_cast<uint32_t>(texRefs_.size());
@@ -1298,6 +1333,7 @@ uint32_t Device::refTexture(Image& image)
 uint32_t Device::refBuffer(BufferData* host, const bf2rhi::BufferRef& buffer)
 {
     if (!buffer) return DrawPacket::kNoRef;
+    if (owner_) return refLocal(bufRefs_, buffer);
     if (host && host->refStamp == refSerial_ && host->refIndex < bufRefs_.size() && bufRefs_[host->refIndex].get() == buffer.get()) return host->refIndex;
     const uint32_t at = static_cast<uint32_t>(bufRefs_.size());
     bufRefs_.push_back(buffer);
@@ -1396,7 +1432,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     for (DrawPacket::Stream& s : k.stream) { s.buffer.reset(); s.set = false; s.bufferIdx = DrawPacket::kNoRef; }
     k.indexBuffer.reset();
     k.indexBufferIdx = DrawPacket::kNoRef;
-    k.byIndex = packRefMode() != 0 && !owner_;
+    k.byIndex = packRefMode() != 0 && (!owner_ || ctxPack());
     k.indexSet = false;
     k.indexed = false;
     k.clearRun();
@@ -1422,7 +1458,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         k.elements.assign(plan.elements.begin(), plan.elements.end());
         k.elementsFrom = plan.serial;
     }
-    k.snapState = packStateMode() != 0 && !owner_;
+    k.snapState = packStateMode() != 0 && (!owner_ || ctxPack());
     if (k.snapState) {
         // [CHOSEN, not recovered] BF2_DX_SMALLPACKET=1|2 (off by default; 2 = also compares what the version skipped): the array compare against the last snapshot (1 KB render, 1.1 KB sampler, plus the same again read from the snapshot)
         // only runs when a version counter moved since the draw before. The snapshot list of a job starts empty, so the first draw of a job always compares and copies.
@@ -1593,10 +1629,8 @@ void Device::finishDraw()
     item.index = static_cast<uint32_t>(packetCount_);
     items_.push_back(item);
     ++packetCount_;
-    packet->vs->hold();
-    packet->ps->hold();
-    held_.push_back(static_cast<Held*>(packet->vs));
-    held_.push_back(static_cast<Held*>(packet->ps));
+    holdForJob(static_cast<Held*>(packet->vs));
+    holdForJob(static_cast<Held*>(packet->ps));
 }
 
 // ------------------------------------------------------------------------------------------------ draw runs

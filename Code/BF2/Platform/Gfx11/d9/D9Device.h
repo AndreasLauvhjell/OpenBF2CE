@@ -827,6 +827,19 @@ private:
     void bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride, BufferData* host = nullptr);   // host: whose refStamp names the entry (BF2_DX_PACKREF)
     void bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset, BufferData* host = nullptr);
     // BF2_DX_PACKREF: the entry of an object in the reference lists of the job being recorded (put there on first use in this job)
+    // BF2_DX_CTXPACK (D9Draw.cpp)
+    struct LocalRef { const void* key = nullptr; uint64_t serial = 0; uint32_t index = 0; };
+    static constexpr size_t kLocalRefs = 512, kHeldSeen = 64;
+    LocalRef localRefs_[kLocalRefs], heldSeen_[kHeldSeen];
+    template <class Ref> uint32_t refLocal(std::vector<Ref>& refs, const Ref& object);
+    void holdForJob(Held* object);
+    // The lists change places with those of `job`; what is recorded next names entries of new lists.
+    void swapRefs(Job& job)
+    {
+        texRefs_.swap(job.texRefs); bufRefs_.swap(job.bufRefs); renderSnaps_.swap(job.renderSnaps); samplerSnaps_.swap(job.samplerSnaps);
+        refSerial_ = nextSerial();
+    }
+    static void swapRefs(Job& a, Job& b) { a.texRefs.swap(b.texRefs); a.bufRefs.swap(b.bufRefs); a.renderSnaps.swap(b.renderSnaps); a.samplerSnaps.swap(b.samplerSnaps); }
     std::vector<bf2rhi::TextureRef> texRefs_;
     std::vector<bf2rhi::BufferRef> bufRefs_;
     std::vector<RenderSnap> renderSnaps_;     // BF2_DX_PACKSTATE

@@ -989,6 +989,7 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
     packetCount_ = 0;
     for (Held* h : held_) h->drop();
     held_.clear();
+    resetRefs();
     pending_ = nullptr;
     queriesOpen_ = 0;
     chunkCount_ = 0;
@@ -1074,6 +1075,7 @@ void Device::endChildFrame()
     job->packets.swap(packets_);
     std::swap(job->packetCount, packetCount_);
     job->held.swap(held_);
+    swapRefs(*job);
     job->list.swap(list_);
     list_.reset();
     job->arena = std::move(arena_);   // the blocks of the packets live as long as the job (the owner recycles the arena when it reuses the job)
@@ -1103,6 +1105,7 @@ void Device::endChildFrame()
             place.packets.swap(job->packets);
             std::swap(place.packetCount, job->packetCount);
             place.held.swap(job->held);
+            swapRefs(place, *job);
             place.list.swap(job->list);
             place.arena = std::move(job->arena);
             if (expandedHere) { place.expanded.swap(job->expanded); place.expandedDone = true; }
@@ -1151,6 +1154,7 @@ void Device::contextPiece()
     job->packets.swap(packets_);
     std::swap(job->packetCount, packetCount_);
     job->held.swap(held_);
+    swapRefs(*job);
     job->list.swap(list_);
     list_.reset();
     job->arena = std::move(arena_);
@@ -1185,7 +1189,7 @@ void Device::contextPiece()
         const auto at = std::find_if(o.queue_.begin(), o.queue_.end(), mine);
         if (counted && at == o.queue_.end()) {   // the place is gone: the owner has taken it. Cannot happen while it is pending; keep the draws for the end of the frame instead of losing them
             std::fprintf(stderr, "[ctx] piece: the reserved place is not in the queue\n");
-            job->items.swap(items_); job->passes.swap(passes_); job->packets.swap(packets_); std::swap(job->packetCount, packetCount_); job->held.swap(held_);
+            job->items.swap(items_); job->passes.swap(passes_); job->packets.swap(packets_); std::swap(job->packetCount, packetCount_); job->held.swap(held_); swapRefs(*job);
             job->list.swap(list_); arena_ = std::move(job->arena);
             return;
         }
@@ -1200,6 +1204,7 @@ void Device::contextPiece()
         place.packets.swap(job->packets);
         std::swap(place.packetCount, job->packetCount);
         place.held.swap(job->held);
+        swapRefs(place, *job);
         place.list.swap(job->list);
         place.arena = std::move(job->arena);
         place.present = false;
