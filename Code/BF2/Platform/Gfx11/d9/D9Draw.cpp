@@ -1878,7 +1878,7 @@ bool Device::runCompare()
             if (packetTexture(k, s, texRefs_).get() != c.texture[s]) {
                 what = "texture";
                 const bf2rhi::Texture* const now = packetTexture(k, s, texRefs_).get();
-                const bf2rhi::Texture* const record = c.texture[s];
+                const bf2rhi::Texture* const record = static_cast<const bf2rhi::Texture*>(c.texture[s]);
                 std::snprintf(where, sizeof where, " (stage %u: %ux%u%s against %ux%u%s)", s, record ? record->width : 0u, record ? record->height : 0u, record && record->cube ? " cube" : "",
                               now ? now->width : 0u, now ? now->height : 0u, now && now->cube ? " cube" : "");
             }
