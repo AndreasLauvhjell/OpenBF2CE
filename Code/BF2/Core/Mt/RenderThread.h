@@ -12,6 +12,7 @@
 
 #include "CoreGroup.h"      // followCorePlan
 #include "MtSwitches.h"     // openDrawGate
+#include "CoreWait.h"
 #include "MtThread.h"
 
 #include <atomic>
@@ -212,6 +213,18 @@ private:
             const int s = m_state.load(std::memory_order_acquire);
             if (s == wanted || (orQuit && s == Quit))
                 return;
+            if (coreWait() && spin < 2200)
+            {
+                // The same times as below, but the thread stands still until the state is written.
+                if (!spinStart)
+                    spinStart = nowNs();
+                if (nowNs() - spinStart < ((m_longSpin || listSplit()) && value(TailOverlap) && value(Render) >= 6 ? 400000 : 30000))
+                {
+                    restOn(m_state, s);
+                    continue;
+                }
+                spin = 2200;
+            }
             if (spin < 2000)
             {
                 cpuRelax();                 // a spinning thread must not slow its SMT sibling

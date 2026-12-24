@@ -12,6 +12,7 @@
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include "../../SelfCheck.h"
+#include "../../../../Core/Mt/CoreWait.h"   // BF2_MT_COREWAIT
 #include <d3d12.h>
 #include <d3d12sdklayers.h>
 #include <dxgi1_5.h>
@@ -95,7 +96,11 @@ private:
             if (pushed_.load(std::memory_order_acquire) == at) {
                 bool found = false;
                 for (const uint64_t from = now(); !found && now() - from < spin_;) {
-                    for (int i = 0; i < 32 && !found; ++i) { YieldProcessor(); found = pushed_.load(std::memory_order_acquire) != at; }
+                    for (int i = 0; i < 32 && !found; ++i) {
+                        const bool rested = dice::hfe::mt::restOn(pushed_, at);
+                        found = pushed_.load(std::memory_order_acquire) != at;
+                        if (rested) break;   // it may have been 4 us
+                    }
                 }
                 if (!found) {
                     std::unique_lock<std::mutex> lock(mutex_);

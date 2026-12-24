@@ -409,7 +409,8 @@ struct FrameDrawLists
     const DrawFrameValues* values;
     unsigned int     side;
     int              arena;
-    std::atomic<int> ready;             // 1: the shadow maps, 2: particles and overgrowth, 3: terrain, 4: grass, 5 (kListsDone): all
+    alignas(64) std::atomic<int> ready; // 1: the shadow maps, 2: particles and overgrowth, 3: terrain, 4: grass, 5 (kListsDone): all
+    std::atomic<int> readyParts;        // BF2_DX_LISTSPLIT: Part bits, else 0. The waits read both, so it stands in the cache line of `ready`
     bool             stages;            // openbf2.mt.listStages
     bool             beside;            // openbf2.mt.worldBeside: 2 is the terrain and 3 the plants and particles, the draw flushes the world queues meanwhile
     std::vector<LateQueueEntry> plants; // then: the queue entries of the overgrowth
@@ -432,7 +433,6 @@ struct FrameDrawLists
 
     // BF2_DX_LISTSPLIT: two threads record the parts in an order that depends on which of them is free, so each part has its own bit. Without it always 0.
     enum Part { PartPlants = 1, PartParticles = 2, PartGrass = 4, PartRoadsSky = 8 };
-    std::atomic<int> readyParts;
 
     bool stageDone(int stage) const
     {
@@ -452,10 +452,18 @@ struct FrameDrawLists
             return;
         static const char* const places[kListsRoadsSky + 1] = { "lists 0", "lists 1 shadows", "lists 2 terrain", "lists 3 plants, particles", "lists 4 grass", "lists 5 all", "lists 6 roads, sky" };
         const ::dice::hfe::mt::WaitScope timed(places[stage]);     // [TEMP] BF2_STAGETIMES
-        for (unsigned int spin = 0; !stageDone(stage); ++spin)
+        for (unsigned int spin = 0; ; ++spin)
         {
+            const int now = ready.load(std::memory_order_acquire), parts = readyParts.load(std::memory_order_acquire);
+            if (stageDone(stage))
+                break;
             if (spin < 20000)
-                ::dice::hfe::mt::cpuRelax();
+            {
+                if (stage < 3)
+                    ::dice::hfe::mt::restOn(ready, now);
+                else
+                    ::dice::hfe::mt::restOn(readyParts, parts);     // both stand in one cache line
+            }
             else
                 std::this_thread::yield();
         }

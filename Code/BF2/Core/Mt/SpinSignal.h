@@ -8,7 +8,7 @@
 #ifndef CORE_MT_SPINSIGNAL_H
 #define CORE_MT_SPINSIGNAL_H
 
-#include "MtThread.h"       // cpuRelax
+#include "CoreWait.h"       // restOn
 
 #include <atomic>
 #include <chrono>
@@ -76,9 +76,9 @@ private:
             bool changed = false, late = false;
             for (unsigned turn = 1; !changed && !late; ++turn)
             {
-                cpuRelax();
+                const bool rested = restOn(m_changes, seen);
                 changed = m_changes.load(std::memory_order_acquire) != seen;
-                late = (turn & 15u) == 0 && std::chrono::steady_clock::now() >= end;
+                late = (rested || (turn & 15u) == 0) && std::chrono::steady_clock::now() >= end;
             }
             lock.lock();
             if (ready())

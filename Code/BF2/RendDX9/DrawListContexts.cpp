@@ -210,9 +210,9 @@ Worker* poolTake()
         bool changed = false, late = spinUs == 0;
         for (unsigned turn = 1; !changed && !late; ++turn)
         {
-            ::dice::hfe::mt::cpuRelax();
+            const bool rested = ::dice::hfe::mt::restOn(p.posts, seen);
             changed = p.posts.load(std::memory_order_relaxed) != seen;
-            late = (turn & 31u) == 0 && std::chrono::steady_clock::now() >= end;
+            late = (rested || (turn & 31u) == 0) && std::chrono::steady_clock::now() >= end;
         }
         lock.lock();
         --p.looking;

@@ -12,6 +12,7 @@
 #define CORE_MT_JOBPOOL_H
 
 #include "MtSwitches.h"
+#include "CoreWait.h"
 #include "MtThread.h"
 
 #include <algorithm>
@@ -164,10 +165,11 @@ public:
             }
             runChunks(0);
             m_gate.value.fetch_or(kGateClosed, std::memory_order_acq_rel);
-            for (unsigned spin = 0; m_gate.value.load(std::memory_order_acquire) != kGateClosed; ++spin)
+            int gate;
+            for (unsigned spin = 0; (gate = m_gate.value.load(std::memory_order_acquire)) != kGateClosed; ++spin)
             {
                 if (spin < 4000)
-                    cpuRelax();
+                    restOn(m_gate.value, gate);
                 else
                     std::this_thread::yield();
             }
@@ -303,8 +305,8 @@ private:
             const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::microseconds(spinUs());
             for (unsigned turn = 1; m_generation.value.load(std::memory_order_acquire) == seen; ++turn)
             {
-                cpuRelax();
-                if ((turn & 31u) == 0 && std::chrono::steady_clock::now() >= end)
+                const bool rested = restOn(m_generation.value, seen);
+                if ((rested || (turn & 31u) == 0) && std::chrono::steady_clock::now() >= end)
                 {
                     std::unique_lock<std::mutex> lock(m_mutex);
                     m_sleepers.fetch_add(1, std::memory_order_seq_cst);
