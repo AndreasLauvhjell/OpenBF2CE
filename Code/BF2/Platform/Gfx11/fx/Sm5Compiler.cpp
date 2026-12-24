@@ -37,11 +37,27 @@ std::string g_cache;
 std::string g_older;        // a store that is only read
 std::atomic<unsigned> g_compiled{0}, g_shared{0}, g_waited{0}, g_differences{0};
 const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
+// Without the optimiser of the compiler: a third to a quarter of the time for a large pixel shader (measured with the
+// enhanced static mesh shader: 4.4 to 5.2 s against 1.2 to 1.5 s). Constants, samplers and registers come out the same.
+const UINT kQuickFlags = kCompileFlags | D3DCOMPILE_SKIP_OPTIMIZATION;
+
+// BF2_SHADER_QUICK: 0 = the optimiser runs for every shader; 1 (default) = not for the pixel shader of an effect as it
+// stands in the text, which is only read for its constants and samplers and never drawn with (Sm5Link.h); 2 = not for the
+// linked pixel shaders either: a short first start, and the graphics driver alone optimises them.
+int quickMode()
+{
+    static const int mode = [] {
+        const char* const v = std::getenv("BF2_SHADER_QUICK");
+        return v && v[0] >= '0' && v[0] <= '2' ? v[0] - '0' : 1;
+    }();
+    return mode;
+}
 
 // Two FNV-1a runs with different offsets: the file name of one compile. `kind` is empty for the whole text.
-std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage, const char* kind = "")
+std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage, const char* kind = "",
+                      UINT flags = kCompileFlags)
 {
-    const std::string key = std::string(kind) + sm5Profile(stage) + ' ' + entry + ' ' + std::to_string(kCompileFlags) + ' ' +
+    const std::string key = std::string(kind) + sm5Profile(stage) + ' ' + entry + ' ' + std::to_string(flags) + ' ' +
                             std::to_string(D3D_COMPILER_VERSION) + '\n' + source;
     uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
     for (unsigned char c : key) {
@@ -113,13 +129,13 @@ CompileCounts compileCounts() { return { g_compiled.load(), g_shared.load(), g_w
 namespace {
 
 bool runCompiler(const std::string& source, const std::string& entry, uint32_t stage, bf2fx::Bytes& bytecode,
-                 std::string& error)
+                 std::string& error, UINT flags = kCompileFlags)
 {
     ID3DBlob* code = nullptr;
     ID3DBlob* log = nullptr;
     // Backwards compatibility lets the SM1-SM3 source (tex2D, COLOR/POSITION semantics) compile as SM5.
     const HRESULT hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
-                                  sm5Profile(stage), kCompileFlags, 0, &code, &log);
+                                  sm5Profile(stage), flags, 0, &code, &log);
     if (log) {
         error.assign(static_cast<const char*>(log->GetBufferPointer()), log->GetBufferSize());
         log->Release();
@@ -226,16 +242,44 @@ void compareShared(const std::string& source, const std::string& entry, uint32_t
     std::ofstream(base + ".hlsl", std::ios::binary) << source;
 }
 
+// compileSm5 without the optimiser, for a shader that the store does not have in the optimised form. The entry has a name
+// of its own (`path`), so an optimised one is always preferred once it exists.
+bool compileQuick(const std::string& path, const std::string& source, const std::string& entry, uint32_t stage,
+                  bf2fx::Bytes& bytecode, std::string& error)
+{
+    if (!readCached(path, bytecode)) {
+        const Claim claim(path);
+        if (claim.waited()) ++g_waited;
+        if (!readCached(path, bytecode)) {
+            // a shader that only compiles with the optimiser (loops it has to unroll) is made that way
+            if (!runCompiler(source, entry, stage, bytecode, error, kQuickFlags) &&
+                !runCompiler(source, entry, stage, bytecode, error)) return false;
+            writeCached(path, bytecode);
+            return true;
+        }
+    }
+    ++g_shared;
+    return true;
+}
+
 } // namespace
 
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error)
+                bf2fx::Bytes& bytecode, std::string& error, bool quick)
 {
-    if (g_cache.empty()) return runCompiler(source, entry, stage, bytecode, error);
+    if (g_cache.empty()) {
+        if (quick && runCompiler(source, entry, stage, bytecode, error, kQuickFlags)) return true;
+        return runCompiler(source, entry, stage, bytecode, error);
+    }
+    bytecode.clear();
     const int share = shareMode();
-    const std::string path = share ? cacheName(shaderKeyText(source, entry), entry, stage, "share1 ")
-                                   : cacheName(source, entry, stage);
-    if (!readCached(path, bytecode)) {
+    const std::string text = share ? shaderKeyText(source, entry) : std::string();
+    const std::string& key = share ? text : source;
+    const char* const kind = share ? "share1 " : "";
+    const std::string path = cacheName(key, entry, stage, kind);
+    if (quick && !readCached(path, bytecode))
+        return compileQuick(cacheName(key, entry, stage, kind, kQuickFlags), source, entry, stage, bytecode, error);
+    if (bytecode.empty() && !readCached(path, bytecode)) {
         const Claim claim(path);
         if (claim.waited()) ++g_waited;
         if (!readCached(path, bytecode)) {
@@ -361,7 +405,8 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
         if (!translatePs1(d3d9, 0, hlsl, error)) return false;
         return compileSm5(hlsl, "main", job.stage, bytecode, error);
     }
-    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error);
+    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error,
+                      job.stage == bf2fx::PixelShader && quickMode() >= 1);
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
@@ -407,7 +452,7 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
         entry = "bf2_post";
     }
-    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error);
+    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error, quickMode() >= 2);
 }
 
 bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error)
