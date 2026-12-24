@@ -2781,6 +2781,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
         enhancedTimingBeginFrame();                        // dx12-enhanced: openbf2.gfx.enhanced.timing
+        geom::enhancedSunMapBeginFrame();                  // dx12-enhanced: openbf2.gfx.enhanced.thingShadows
         enhancedSceneDepthBeginFrame();                    // dx12-enhanced: a readable depth buffer while an effect needs one
         stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);

@@ -1283,11 +1283,14 @@ vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
 #if OBF2_SHARP_SUN
 	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);      // switches groundShadows, sunMap
-	if (OBF2SoftShadowParams.x <= 0.0) return vec4(saturate(lightmap.z * vGIColor.rgb * 2) * 0.5, min(getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z, lightmap.y));       // as the stock pass
+	float lit;
+	if (OBF2SoftShadowParams.x <= 0.0) lit = getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z;
+	else lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
+	lit = OBF2_ThingPictures(lit, indata.OBF2Clip);       // switch thingShadows
 #else
 	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
-#endif
 	float lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
+#endif
 	return vec4(saturate(lightmap.z * vGIColor.rgb * 2) * 0.5, min(lit, lightmap.y));       // as the stock pass: the darker one of baked and moving shadow
 }
 #endif

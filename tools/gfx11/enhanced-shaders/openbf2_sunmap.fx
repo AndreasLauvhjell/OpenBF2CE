@@ -37,6 +37,26 @@ float4 holesPS(VS_OUT i) : COLOR
 	return max(i.TexAndWay.z, 0.0);
 }
 
+// Soldiers and vehicles (openbf2.gfx.enhanced.thingShadows). The game has drawn their depth, and that is already the share of the whole way. Here it only goes into a texture that can be copied.
+//   THINGSIZE   x = texels on a side      TEXLAYER1   the depth
+float4 ThingSize : THINGSIZE;
+texture ThingTex : TEXLAYER1;
+sampler ThingSampler = sampler_state { Texture = (ThingTex); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+
+float4 thingVS(float4 pos : POSITION) : POSITION { return float4(pos.xy, 0, 1); }
+float4 thingPS(float4 pixel : VPOS) : COLOR { return tex2Dlod(ThingSampler, float4((floor(pixel.xy) + 0.5) / ThingSize.x, 0, 0)).r; }
+
+technique OpenBF2SunThings
+{
+	pass Copy
+	{
+		VertexShader = compile vs_3_0 thingVS();
+		PixelShader  = compile ps_3_0 thingPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; FogEnable = FALSE; StencilEnable = FALSE;
+		ScissorTestEnable = FALSE; ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
 technique OpenBF2SunMap
 {
 	pass Closed

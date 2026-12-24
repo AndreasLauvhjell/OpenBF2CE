@@ -531,6 +531,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX]);
 #if OBF2_SHARP_SUN && OBF2_SM5
 	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX], dirShadow);      // switch softShadows: no teeth at the edge
+	#if !_POINTLIGHT_
+		dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // switch thingShadows
+	#endif
 #endif
 #else
 	scalar dirShadow = 1.f;

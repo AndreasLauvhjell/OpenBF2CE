@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedSunMap.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedSunMap.h"
+#include "EnhancedLampShadow.h"                      // MovingCaster
 #include "EnhancedStillMeshes.h"
 #include "GeometryTemplateManager.h"
 #include "IGeometryTemplate.h"
@@ -43,6 +44,7 @@ namespace geom {
 
 extern LightManager* g_LightManager;               // ModuleGeom.cpp
 extern IBase*        g_StaticMeshRenderer;         // ModuleGeom.cpp
+void fsQuadDrawerDrawCurrentEffect(unsigned int grid);                                           // FSQuadDrawer.cpp
 void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture);      // XpLightManager.cpp
 
 namespace {
@@ -56,6 +58,10 @@ struct Range
 };
 constexpr unsigned int kRanges = 2;
 constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
+constexpr unsigned int kThings = 2;                // pictures with soldiers and vehicles, made anew in each frame
+constexpr double kThingHalf[kThings] = { 25.6, 102.4 };                                // metres, as Range::half. 1.25 cm and 5 cm for each texel at 4096
+constexpr double kThingAhead = 0.6;                // the middle lies before the camera by this part of `half`, at most
+constexpr unsigned int kMostThings = 4096;         // texels on a side
 constexpr float kSmallPlant = 1.5f;                // metres, half the size of a plant. Smaller ones are not in the wide picture, where one texel is 19 cm
 constexpr double kReach = 1000.0;                  // metres before and behind the middle, along the light. A low sun throws long shadows
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
@@ -328,6 +334,9 @@ struct Picture                                     // draw thread only
     dx9rend::EngineTexture* target = 0;            // one picture that is being made
     IDirect3DSurface9*      depth = 0;
     unsigned int            size = 0;
+    unsigned int            things = 0;            // texels on a side of the two pictures with soldiers and vehicles. They lie below the others in `map`. 0 = none
+    dx9rend::EngineTexture* thingDepth = 0;        // drawn with the shadow passes of the game
+    dx9rend::EngineTexture* thingTarget = 0;       // the same as metres along the light
     unsigned int            failedSize = 0;
     unsigned int            drawing = 0;           // number of the picture in `target`, 0 = none
     unsigned int            draws = 0;
@@ -338,7 +347,11 @@ struct Picture                                     // draw thread only
     bool                    ready[kRanges] = { false, false };
     Place                   place[kRanges];
     unsigned int            most[kRanges] = { 0, 0 };                          // draws of the largest picture in the log
+    Place                   thingPlace[kThings];                               // of this frame, the shaders have it already
+    bool                    thingsWait = false;    // the shaders have the places of this frame, the pictures are not drawn yet
+    bool                    thingsDrawn = false;   // in the last frame. The shaders get no place before the first picture is there
 } g_picture;
+bool g_thingFrame = false;                         // draw thread: a new frame began, and its first view sets the places
 
 void takeForget()                                  // draw thread, holds g_mutex. Not later than the first work that came after it
 {
@@ -349,22 +362,34 @@ void takeForget()                                  // draw thread, holds g_mutex
     g_picture.drawing = 0;
 }
 
+unsigned int wantedThings(unsigned int size)
+{
+    return ::bf2gfx11::enhanced::get().thingShadows.load(std::memory_order_relaxed) ? (std::min)(size, kMostThings) : 0u;
+}
+
 bool makeTextures(unsigned int size)
 {
-    if (g_picture.size == size) return !g_picture.drop;
+    const unsigned int things = wantedThings(size);
+    if (g_picture.size == size && g_picture.things == things) return !g_picture.drop;
     if (g_picture.size) { g_picture.drop = true; return false; }               // another size: a new picture starts within some seconds
     if (g_picture.failedSize == size) return false;
     enhancedSunMapRelease();
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     const int managed = dx9rend::textureManagerSwapManaged(0);
-    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size + things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
     g_picture.target = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    if (things)
+    {
+        g_picture.thingDepth = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things, things, D3DFMT_D24X8, 1, D3DUSAGE_DEPTHSTENCIL, 0));
+        g_picture.thingTarget = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things, things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    }
     dx9rend::textureManagerSwapManaged(managed);
-    const bool good = g_picture.map && g_picture.target && device
+    const bool good = g_picture.map && g_picture.target && device && (!things || (g_picture.thingDepth && g_picture.thingTarget))
         && SUCCEEDED(device->CreateDepthStencilSurface(size, size, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &g_picture.depth, 0));
     ::renddx9abi::logf("[enhanced light] sun map %ux%u, %.3f m for each texel near the camera, %.3f m farther away: %s", size, size, 2.0 * kRange[0].half / size, 2.0 * kRange[1].half / size,
         good ? "made" : "FAILED, no sharp sun shadows");
-    if (good) g_picture.size = size;
+    if (good && things) ::renddx9abi::logf("[enhanced light] sun map: soldiers and vehicles in two more pictures %ux%u, %.4f and %.4f m for each texel", things, things, 2.0 * kThingHalf[0] / things, 2.0 * kThingHalf[1] / things);
+    if (good) { g_picture.size = size; g_picture.things = things; }
     else { enhancedSunMapRelease(); g_picture.failedSize = size; }
     return good;
 }
@@ -382,9 +407,9 @@ dx9rend::Effect* sunMapEffect()
     return effect;
 }
 
-void fillValues(const Place& p, const Range& range, unsigned int size, float* out)      // 16 numbers
+void fillValues(const Place& p, double half, unsigned int size, float* out)            // 16 numbers
 {
-    const double whole = 2.0 * range.half;
+    const double whole = 2.0 * half;
     for (int i = 0; i < 3; ++i)
     {
         out[i] = static_cast<float>(p.right[i] / whole);
@@ -410,7 +435,7 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
     if (slice.draws.empty()) return;
 
     float place[16];
-    fillValues(slice.place, kRange[slice.range], slice.size, place);
+    fillValues(slice.place, kRange[slice.range].half, slice.size, place);
     dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2SunMap"));
     dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPPLACE"))->setValue(place, 0);
     dx9rend::ShaderParameter* const world = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPWORLD"));
@@ -436,6 +461,92 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
     holes->setValue(0, 0);                                                     // the effect keeps no reference
 }
 
+bool copyToMap(const dx9rend::EngineTexture& picture, const RECT& place)
+{
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+    IDirect3DSurface9* from = 0;
+    IDirect3DSurface9* to = 0;
+    const bool good = device && SUCCEEDED(static_cast<IDirect3DTexture9*>(picture.baseTexture)->GetSurfaceLevel(0, &from))
+        && SUCCEEDED(static_cast<IDirect3DTexture9*>(g_picture.map->baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, 0, to, &place, D3DTEXF_NONE));
+    if (from) from->Release();
+    if (to) to->Release();
+    return good;
+}
+
+// World to the picture for the shadow passes of the game: the same place as sunMapVS in openbf2_sunmap.fx, and the depth is the share of the whole way.
+void thingMatrices(const Place& p, double half, unsigned int texels, Mat4& view, Mat4& projection)
+{
+    const double* const axes[3] = { p.right, p.up, p.down };
+    const double middle[3] = { p.u, p.v, p.w - kReach };
+    view = Mat4::getIdentity();
+    for (int column = 0; column < 3; ++column)
+    {
+        for (int row = 0; row < 3; ++row) view.m[row * 4 + column] = static_cast<float>(axes[column][row]);
+        view.m[12 + column] = static_cast<float>(-middle[column]);
+    }
+    projection = Mat4::getIdentity();
+    projection.m[0] = projection.m[5] = static_cast<float>(1.0 / half);
+    projection.m[10] = static_cast<float>(1.0 / (2.0 * kReach));
+    projection.m[12] = -1.0f / static_cast<float>(texels);                     // half a texel to the left and up: D3D9 has the middle of a pixel at its corner
+    projection.m[13] = 1.0f / static_cast<float>(texels);
+}
+
+// Soldiers and vehicles into their two pictures. The mesh is the one that the camera sees: a simpler one would throw spots on it.
+void drawThings(dx9rend::Effect* effect)
+{
+    static std::vector<MovingCaster> casters;                                  // both keep their memory
+    static std::vector<const MovingCaster*> inside;
+    casters.clear();
+    lightManagerMovingCasters(casters);
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+    IDirect3DSurface9* const depth = dx9rend::textureGetLevelSurface(g_picture.thingDepth, 0, 0x7FFFFFFFu);
+    if (!depth) return;
+    const int bundled = g_LightManager->getBundledMeshShadowLod(), skinned = g_LightManager->getSkinnedMeshShadowLod();
+    const LONG size = static_cast<LONG>(g_picture.size), texels = static_cast<LONG>(g_picture.things);
+    const RECT whole = { 0, 0, texels, texels };
+    const float scale[4] = { static_cast<float>(texels), 0.0f, 0.0f, 0.0f };
+    bool good = true;
+    for (unsigned int i = 0; i < kThings; ++i)
+    {
+        const Place& place = g_picture.thingPlace[i];
+        inside.clear();
+        for (const MovingCaster& caster : casters)
+            if (reaches(caster.middle, caster.radius, place, kThingHalf[i])) inside.push_back(&caster);
+        lightManagerSetRenderTargetTexture(0, g_picture.thingTarget);          // the shaders of the game can write a colour here too. It is written over below
+        dx9rend::stateManagerSetDepthStencilSurface(depth);
+        dx9rend::flushRenderTargetsSeam();                                     // sets the viewport to the whole picture
+        device->SetScissorRect(&whole);                                        // the passes of the game turn the scissor test on
+        device->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        if (!inside.empty())
+        {
+            Mat4 view, projection;
+            thingMatrices(place, kThingHalf[i], g_picture.things, view, projection);
+            g_LightManager->setBundledMeshShadowLod(0);
+            g_LightManager->setSkinnedMeshShadowLod(0);
+            lightManagerDrawCasters(inside.data(), inside.size(), view, projection);
+            g_LightManager->setBundledMeshShadowLod(bundled);
+            g_LightManager->setSkinnedMeshShadowLod(skinned);
+        }
+        dx9rend::stateManagerSetDepthStencilSurface(g_picture.depth);          // thingDepth is read now
+        dx9rend::flushRenderTargetsSeam();
+        dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2SunThings"));
+        dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("THINGSIZE"))->setValue(scale, 0);
+        dx9rend::ShaderParameter* const from = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
+        from->setValue(g_picture.thingDepth, 0);
+        dx9rend::effectBegin(effect);
+        dx9rend::effectBeginPass(effect, 0);
+        fsQuadDrawerDrawCurrentEffect(0u);
+        dx9rend::effectEnd(effect);
+        from->setValue(0, 0);
+        const LONG left = texels * static_cast<LONG>(i);
+        const RECT part = { left, size, left + texels, size + texels };
+        good = copyToMap(*g_picture.thingTarget, part) && good;
+    }
+    depth->Release();
+    g_picture.thingsDrawn = good;
+    g_picture.thingsWait = false;
+}
+
 } // namespace
 
 void enhancedSunMapDraw()
@@ -454,12 +565,17 @@ void enhancedSunMapDraw()
         g_picture.drop = g_picture.size != 0;
         return;
     }
-    if (mine.empty()) return;
+    const bool things = g_picture.thingsWait && !g_picture.drop && g_LightManager;
+    if (mine.empty() && !things)
+    {
+        if (g_picture.size && wantedThings(g_picture.size) != g_picture.things) g_picture.drop = true;      // the switch thingShadows: other textures
+        return;
+    }
     dx9rend::playListsJoin();                                                  // openbf2.mt.drawContexts: the shadow list uses the same effects on a worker
     dx9rend::Effect* const effect = sunMapEffect();
-    if (!effect || !makeTextures(mine.back().size))
+    if (!effect || (!mine.empty() && !makeTextures(mine.back().size)))
     {
-        if (mine.back().last) g_busy.store(false, std::memory_order_release);
+        if (!mine.empty() && mine.back().last) g_busy.store(false, std::memory_order_release);
         mine.clear();
         return;
     }
@@ -494,6 +610,7 @@ void enhancedSunMapDraw()
             ::renddx9abi::logf("[enhanced light] sun map: a picture of %.0f m is ready, %u draws in %u frames", 2.0 * kRange[slice.range].half, g_picture.draws, slice.frames);
         }
     }
+    if (things) drawThings(effect);
     dx9rend::stateManagerPop();
     dx9rend::stateManagerSetRenderTarget(0, target);
     dx9rend::stateManagerSetDepthStencilSurface(dx9rend::rendererDepthStencilSurface());
@@ -508,16 +625,37 @@ namespace {
 // The finished picture goes into its half of the map.
 bool takeOver()
 {
-    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
-    IDirect3DSurface9* from = 0;
-    IDirect3DSurface9* to = 0;
     const LONG size = static_cast<LONG>(g_picture.size), left = size * static_cast<LONG>(g_picture.range);
     const RECT half = { left, 0, left + size, size };
-    const bool good = device && SUCCEEDED(static_cast<IDirect3DTexture9*>(g_picture.target->baseTexture)->GetSurfaceLevel(0, &from))
-        && SUCCEEDED(static_cast<IDirect3DTexture9*>(g_picture.map->baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, 0, to, &half, D3DTEXF_NONE));
-    if (from) from->Release();
-    if (to) to->Release();
-    return good;
+    return copyToMap(*g_picture.target, half);
+}
+
+// Soldiers and vehicles: where their pictures lie in this frame. The first view of a frame decides. A mirror view or a scope reads the same pictures.
+void thingPlaces(float* values)
+{
+    values[64] = 1.0f / static_cast<float>(g_picture.size * kRanges);
+    values[65] = 1.0f / static_cast<float>(g_picture.size + g_picture.things);
+    values[66] = static_cast<float>(g_picture.size);
+    values[67] = static_cast<float>(g_picture.things);
+    world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    const Mat4* const camera = view ? view->getViewMatrixPtr() : 0;
+    if (!g_picture.things || !sky || !camera || !::bf2gfx11::enhanced::get().thingShadows.load(std::memory_order_relaxed)) { g_picture.thingsDrawn = g_picture.thingsWait = false; return; }
+    if (g_thingFrame)
+    {
+        g_thingFrame = false;
+        if (g_picture.thingsWait) g_picture.thingsDrawn = false;               // the last frame did not draw them
+        for (unsigned int i = 0; i < kThings; ++i)
+        {
+            const Range range = { kThingHalf[i], 0.0, 0.0 };
+            float middle[3];
+            for (int k = 0; k < 3; ++k) middle[k] = camera->m[12 + k] + camera->m[8 + k] * static_cast<float>(kThingAhead * kThingHalf[i]);
+            g_picture.thingPlace[i] = placeFor(sky->getDirection(), middle, range, g_picture.things);
+        }
+        g_picture.thingsWait = true;
+    }
+    if (!g_picture.thingsDrawn) return;
+    for (unsigned int i = 0; i < kThings; ++i) fillValues(g_picture.thingPlace[i], kThingHalf[i], g_picture.things, values + 32 + 16 * i);
 }
 
 } // namespace
@@ -538,15 +676,20 @@ const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats])
     }
     if (!(g_picture.ready[0] || g_picture.ready[1]) || !::bf2gfx11::enhanced::get().sunMap.load(std::memory_order_relaxed)) return 0;
     for (unsigned int i = 0; i < kRanges; ++i)
-        if (g_picture.ready[i]) fillValues(g_picture.place[i], kRange[i], g_picture.size, values + 16 * i);
+        if (g_picture.ready[i]) fillValues(g_picture.place[i], kRange[i].half, g_picture.size, values + 16 * i);
+    thingPlaces(values);
     return g_picture.map;
 }
+
+void enhancedSunMapBeginFrame() { g_thingFrame = true; }
 
 void enhancedSunMapRelease()
 {
     if (g_picture.map) dx9rend::textureReleaseRef(g_picture.map);              // nulls the slot
     if (g_picture.target) dx9rend::textureReleaseRef(g_picture.target);
     if (g_picture.depth) g_picture.depth->Release();
+    if (g_picture.thingDepth) dx9rend::textureReleaseRef(g_picture.thingDepth);
+    if (g_picture.thingTarget) dx9rend::textureReleaseRef(g_picture.thingTarget);
     if (g_picture.size)                                                        // finished pictures go too, also one that the game thread still waits for
     {
         std::lock_guard<std::mutex> lock(g_mutex);

@@ -38,8 +38,9 @@ Work in progress. State on 2026-12-23:
 - `vehicleShade`: soft dark shade on the ground under and beside vehicles, also under a grey sky.
 - `groundTiling`: ground without a pattern that repeats. Fields, wheel tracks and paving stay as they are.
 - `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
-- `lampDirection`: lamps light forward in a wide cone and not the wall behind them.
-- `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not built yet).
+- `lampDirection`: lamps light forward in a wide cone and not the wall behind them (not tested yet) (not tested yet).
+- `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not tested yet).
+- `thingShadows`: handles, hatches and ladders throw their own small shadow on a vehicle, 1.25 cm for each texel near the camera (not tested yet).
 - `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).
 - `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not built yet).
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.

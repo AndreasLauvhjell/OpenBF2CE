@@ -12,7 +12,8 @@
 // wind there.
 //
 // Not in the picture: hills and things that move. Hills stay in the light maps of the level, which the shaders still read. Soldiers and vehicles throw their shadow with the moving shadow map of
-// the game.
+// the game, whose texels are a decimetre wide. With the switch thingShadows two more pictures take its place near the camera, made anew in each frame with the shadow passes of the game: one of 51 m
+// with 1.25 cm for each texel, one of 205 m with 5 cm.
 //
 // Threads: enhancedSunMapFrame on the game thread, all else on the draw thread. The game thread gives away pointers to vertex and index buffers. They are used by the draw of the same frame or
 // dropped, as those of a frame packet; what frees a buffer waits for the draw first and then calls enhancedSunMapBuffersGo.
@@ -26,13 +27,15 @@ namespace geom {
 
 /// Game thread, once per frame of the main picture, when its camera is set.
 void enhancedSunMapFrame();
+/// Draw thread, before the first view of a frame begins. That view decides where the pictures with soldiers and vehicles lie.
+void enhancedSunMapBeginFrame();
 /// Draw thread, once per frame before the world is drawn. Leaves target, depth buffer and viewport as they were.
 void enhancedSunMapDraw();
 
 /// Any thread, before the buffers of a still mesh are freed: work that nobody has drawn yet is thrown away, and the picture starts again.
 void enhancedSunMapBuffersGo();
 
-constexpr unsigned int kSunMapFloats = 32;
+constexpr unsigned int kSunMapFloats = 68;
 /// Draw thread. The picture and the values of OBF2SunMap (OpenBF2_SunMap.hlsli); null and all zero while there is none.
 const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats]);
 /// Draw thread: lets the textures go (render path change, lost device).

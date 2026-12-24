@@ -50,6 +50,8 @@ rem Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fo
 openbf2.gfx.enhanced.hillShade 1
 rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). Default 4096.
 openbf2.gfx.enhanced.sunMapSize 4096
+rem Small sharp shadows of soldiers and vehicles on themselves and on the ground. 0 or 1. Needs sunMap 1. Default 0.
+openbf2.gfx.enhanced.thingShadows 1
 rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lampShadow -1
 rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Default 0. Needs lampShadow.

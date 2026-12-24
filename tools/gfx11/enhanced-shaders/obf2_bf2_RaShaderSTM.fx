@@ -759,6 +759,9 @@ obf2WallColour(VS_OUT indata)
 				scalar obf2Moving;
 				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
 				else obf2Moving = getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
+#if OBF2_SHARP_SUN
+				obf2Moving = OBF2_ThingPictures(obf2Moving, indata.OBF2Clip);       // switch thingShadows
+#endif
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 #else
@@ -881,6 +884,9 @@ obf2WallColour(VS_OUT indata)
 				scalar obf2Moving;
 				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
 				else obf2Moving = getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
+#if OBF2_SHARP_SUN
+				obf2Moving = OBF2_ThingPictures(obf2Moving, indata.OBF2Clip);       // switch thingShadows
+#endif
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 #else
