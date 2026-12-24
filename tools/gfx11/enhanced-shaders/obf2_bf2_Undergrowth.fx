@@ -389,7 +389,7 @@ float4 PShader(
 	terrainLight += terrainLightMap.y * vSunColor * terrainShadow * 2 * (indata.OBF2Grass.y - 1.0);
 	#if OBF2_REALISM
 	OBF2_UseGroundLight(indata.OBF2Clip, float3(0.0, 1.0, 0.0));                                // as the ground under it
-	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint() + pointColor * 2;      // switch realLight, as the ground
+	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint(vSunColor.rgb, vGIColor.rgb) + pointColor * 2;      // switch realLight, as the ground
 	#endif
 	float obf2Shade = indata.OBF2Grass.x;
 	float4 obf2Soil = obf2GrassSoil(indata.OBF2Foot, obf2Shade);
@@ -473,7 +473,7 @@ VS2PS_Simple VShader_Simple(
 #endif
 		light += indata.TerrainLightmap.y * vSunColor * 2;
 #if OBF2_REALISM && OBF2_SM5
-		light = OBF2_RealLight(light - obf2Lamps, indata.TerrainLightmap.y, indata.TerrainLightmap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint() + obf2Lamps;      // switch realLight
+		light = OBF2_RealLight(light - obf2Lamps, indata.TerrainLightmap.y, indata.TerrainLightmap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint(vSunColor.rgb, vGIColor.rgb) + obf2Lamps;      // switch realLight
 #endif
 
 		outdata.TerrainColor = lerp(indata.TerrainColormap, float4(1,1,1,1), indata.Packed.w);

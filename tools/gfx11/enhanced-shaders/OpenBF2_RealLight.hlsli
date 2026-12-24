@@ -147,10 +147,17 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 
 // On levels with yellow light (Karkand) the ground is painted more violet than it is meant to look. In white light gravel and asphalt were violet. This takes a part of that out, by the light of the level.
 // On levels with green light (Fushe Pass) it is painted redder: there the light on the ground gets that green back (OBF2RealLight[2].w). The grass is painted for the same light, so it gets the same.
-float3 OBF2_RealPaint()
+// On a level with blue light by day (Dragon Valley: a third more blue than red on open ground) it is painted more yellow. In white light meadow and grass were orange, beside walls and vehicles that were right. Six
+// tenths of that light come back, in the picture: less red, more blue. A blue morning with a low sun has its colour in the light itself (duskOfLevel in EnhancedRealLight.cpp), so not there.
+// sunColour, skyColour = vSunColor and vGIColor of the terrain.
+float3 OBF2_RealPaint(float3 sunColour, float3 skyColour)
 {
 	float less = OBF2RealLight[5].w * OBF2RealLight[0].w, green = OBF2RealLight[2].w * OBF2RealLight[0].w;
-	return float3(1.0, 1.0 + green, 1.0 - less) / (1.0 + 0.587 * green - 0.114 * less);
+	float3 paint = float3(1.0, 1.0 + green, 1.0 - less) / (1.0 + 0.587 * green - 0.114 * less);
+	float3 open = max(1.5 * sunColour * OBF2RealLight[1].w + skyColour, 0.01);                  // the light maps hold about three quarters of the sun on open ground
+	float blue = smoothstep(1.15, 1.30, open.b / open.r) * smoothstep(0.4, 0.6, OBF2RealLight[1].w) * OBF2RealLight[0].w;
+	float3 back = pow(open / obf2Lum(open), 0.6 * blue);
+	return paint * back / obf2Lum(back);
 }
 
 // The ground: `accum` holds the light of the sky and, added to it, old point lights. What is left when the sky is taken out is lamps.
@@ -166,7 +173,7 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	// What hides the sun hides the bright sky round it too. Traced on Karkand, Fushe Pass and Clean Sweep: ground in shade was 0.2 to 0.3 stops too bright. Not under clouds: [6].w is 0 there.
 	obf2Relief *= 1.0 - OBF2_REAL_SHADE_SKY * OBF2RealLight[6].w * (1.0 - saturate(sun / max(OBF2RealLight[1].w, 0.05)));
 	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
-	return light * OBF2_RealPaint();
+	return light * OBF2_RealPaint(sunColour, skyColour);
 }
 
 // Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
