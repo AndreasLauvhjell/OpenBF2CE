@@ -33,6 +33,12 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_ThingShade.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
+#define OBF2_SOLDIERRELIEF (_HASNORMALMAP_ && !_POINTLIGHT_)     // pouches, straps and seams of the kits with depth (switch parallax)
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_SOLDIERRELIEF
+#undef OBF2_PARALLAX_ROAD_HIGHEST
+#define OBF2_PARALLAX_ROAD_HIGHEST 0.01      // metres: greatest height on a soldier, also where the table says more
+#include "shaders/OpenBF2_Parallax.hlsli"
+#endif
 #include "shaders/RaShaderSMCommon.fx"
 
 // Debug data
@@ -331,8 +337,34 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if _POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	if (OBF2_ManyLightsOn()) return 0;   // the many-lights path lights this light already (no double lighting)
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_SOLDIERRELIEF
+	// Depth from a height map (switch parallax, OpenBF2_Parallax.hlsli). The axes come from the picture as it lies on the screen, so skinned and mirrored parts need nothing special.
+	float2 obf2RawDx = ddx(input.Tex0), obf2RawDy = ddy(input.Tex0), obf2Lit = float2(1.0, 1.0);
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
+	{
+		float3 obf2Place = float3(dot(OBF2ClipToWorld[0].xyz, input.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, input.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, input.OBF2Clip.xyw));      // from the camera
+		float3 alongU, alongV, up;
+		float2 full;
+		OBF2_ParallaxAxes(obf2Place, ddx(obf2Place), ddy(obf2Place), obf2RawDx, obf2RawDy, OBF2HeightParams.x, alongU, alongV, up, full);
+		[branch] if (full.x > 0.0)
+		{
+			float3 eye = -normalize(obf2Place);
+			input.Tex0 += OBF2_ParallaxShift(OBF2HeightMapSampler, input.Tex0, obf2RawDx, obf2RawDy, full, tex2Dlod(OBF2HeightMapSampler, float4(0.5, 0.5, 0.0, 16.0)).a, float3(dot(eye, alongU), dot(eye, alongV), dot(eye, up)));
+	#if OBF2_REALISM
+			float3 sun = -OBF2SunDirection.xyz;
+			obf2Lit.x = OBF2_ParallaxSun(OBF2HeightMapSampler, input.Tex0, obf2RawDx, obf2RawDy, full, float3(dot(sun, alongU), dot(sun, alongV), dot(sun, up)));
+			obf2Lit.y = OBF2_ParallaxSky(OBF2HeightMapSampler, input.Tex0, obf2RawDx, obf2RawDy, full);
+			obf2Relief *= obf2Lit.y;      // the light of the sky, switch realLight
+	#endif
+		}
+	}
+#endif
 #if _HASNORMALMAP_
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_SOLDIERRELIEF
+	vec4 normal = tex2Dgrad(NormalMapSampler, input.Tex0, obf2RawDx, obf2RawDy);      // the size of the pixel from before the move: no blurred line at the edge of a pouch
+#else
 	vec4 normal = tex2D(NormalMapSampler, input.Tex0);
+#endif
 	normal.xyz = normal.xyz * 2 - 1;
 	#if _USERENORMALIZEDTEXTURES_
 		normal.xyz = normalize(normal.xyz);
@@ -443,11 +475,18 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if _HASHEMIOCCLUSION_
 	dirShadow *= groundcolor.a;
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_SOLDIERRELIEF
+	dirShadow *= obf2Lit.x;       // small shadows of the relief
+#endif
 
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !_POINTLIGHT_
 	dirShadow *= OBF2_CloudShadeClip(input.OBF2Clip);   // cloud shadows, the same value as the ground below
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_SOLDIERRELIEF
+	vec4 diffuseTex = tex2Dgrad(DiffuseMapSampler, input.Tex0, obf2RawDx, obf2RawDy);
+#else
 	vec4 diffuseTex = tex2D(DiffuseMapSampler, input.Tex0);
+#endif
 
 #ifdef	DIFFUSE_CHANNEL
 	return diffuseTex;

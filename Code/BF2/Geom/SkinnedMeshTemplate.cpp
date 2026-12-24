@@ -16,6 +16,7 @@
 #include "../RendDX9/RendDX9Base.h"        // resourceManagerIsReady
 #include "SkinnedMesh.h"                   // the 0x598 instance this factory builds
 #include "SkinnedMeshTemplate.h"
+#include "EnhancedHeightMaps.h"             // enhancedBindHeightMap
 #include "../GeomMisc/Debug.h"
 
 #include <new>
@@ -1185,6 +1186,7 @@ void SkinnedMeshTemplate::finalizeMaterials()
                     skinnedMeshAssignTextureSlot(block.diffuseMap, textures[0]);   // 244
                     if (record->hasNormalMap)                                // 392
                         skinnedMeshAssignTextureSlot(block.normalMap, textures[1]);   // 276
+                    if (record->hasNormalMap) enhancedBindHeightMap(block);           // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
                 }
             }
         }
