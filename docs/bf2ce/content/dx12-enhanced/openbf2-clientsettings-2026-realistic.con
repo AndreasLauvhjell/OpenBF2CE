@@ -88,6 +88,8 @@ openbf2.gfx.enhanced.handShade 1
 rem ---- Air ----
 rem Light, shade and beams in the fog. 0 or 1. Default 0. Takes the place of sunHaze.
 openbf2.gfx.enhanced.volumetricFog 1
+rem Rays of the sun in dusty air: between houses, through trees, windows and hangar doors. 0 or 1. Default 0. Needs volumetricFog, best with sunMap.
+openbf2.gfx.enhanced.godRays 1
 rem Lamps, fires and explosions light the fog. 0 or 1. Default 0. Needs manyLights and volumetricFog.
 openbf2.gfx.enhanced.lampFog 1
 rem Lamps of the map light forward in a wide cone and not the wall behind them. 0 or 1. Default 0.

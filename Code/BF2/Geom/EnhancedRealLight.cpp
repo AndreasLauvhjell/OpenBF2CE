@@ -291,6 +291,12 @@ bool enhancedRealFog(float out[16])
     out[7] = v[7];
     out[11] = 1.0f;                     // the values are there
     out[15] = v[20];                    // dust in the air
+    if (::bf2gfx11::enhanced::get().godRays.load(std::memory_order_relaxed) != 0)
+    {
+        // [CHOSEN] More dust where the map itself has thick air: 2.1 times where its fog is complete at 90 m (Strike at Karkand: 100 m), 1.2 times from 210 m on.
+        const float end = (1.0f - range[2]) / (std::max)(range[0], 1e-6f);
+        out[15] *= 2.1f - 0.9f * (std::min)((std::max)((end - 90.0f) / 120.0f, 0.0f), 1.0f);
+    }
     return true;
 }
 

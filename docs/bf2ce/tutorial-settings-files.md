@@ -88,6 +88,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.radialFog 0\|1` | **1** | Fog by the real distance, so nobody sees farther at the sides of the picture. 2026. |
 | `openbf2.gfx.enhanced.sunHaze 0\|1` | 0 | Warmer fog towards the sun. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.volumetricFog 0\|1` | 0 | Light and shade from the sun in the fog. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.godRays 0\|1` | 0 | Rays of the sun in dusty air: between houses, through trees, windows and hangar doors. 2026 realistic, needs `volumetricFog 1`, best with `sunMap 1`. |
 | `openbf2.gfx.enhanced.water 0\|1` | 0 | The water file of the tier zip. Tier 2010+. |
 | `openbf2.gfx.enhanced.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
 | `openbf2.gfx.enhanced.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |

@@ -1057,7 +1057,8 @@ void enhancedDrawVolumetricFog()
     EngineTexture* const shade = geom::enhancedTierRealism() != 0 ? geom::enhancedGroundShade(extent) : 0;
     float pattern[4];
     framePattern(pattern);
-    const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, pattern[0], pattern[2] };      // metres to a part of the map, 1 = there is a map, then where this frame reads
+    const float rays = switchedOn(::bf2gfx11::enhanced::get().godRays) ? 2.0f : 0.0f;
+    const float ground[4] = { shade ? 0.5f / extent : 0.0f, shade ? 1.0f : 0.0f, pattern[0], pattern[2] + rays };       // metres to a part of the map, 1 = there is a map, then where this frame reads
     setValue(effect, "FOGVSUN", light);
     setValue(effect, "FOGVREST0", light + 4);
     setValue(effect, "FOGVREST5", light + 8);

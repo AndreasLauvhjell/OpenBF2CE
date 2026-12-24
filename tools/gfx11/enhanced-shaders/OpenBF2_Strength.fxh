@@ -138,6 +138,7 @@
 #define OBF2_LAMP_AIR            1.00                                              // lamps, flashes and explosions in fog (OpenBF2_LampAir.hlsli): 1 = as much as the fog of the map gives, more = thicker glow
 #define OBF2_LAMP_AIR_MOST       0.30                                              // ... most light that they add to a pixel, 0..1 on the screen
 #define OBF2_DUST_FORWARD        0.60                                              // ... how much of the light goes straight on: 0 = the same to all sides, 0.8 = a bright glow round the sun only
+#define OBF2_RAYS_INSIDE         3.50                                              // ... switch godRays: how much stronger a beam is in a dark place of a few metres (house, hangar, wood). 1 = no difference
 // Sun and sky (OpenBF2_RealLight.hlsli, switch realLight). The values of each map: realistic-maps.csv.
 #define OBF2_REAL_INSIDE         0.10                                              // smallest part of the sky light in a house. 0.02 is real; this is for a picture without eye adaptation
 #define OBF2_REAL_INSIDE_EYE     0.04                                              // ... with the switch exposure: after a few seconds a house looks about as bright as in the original game

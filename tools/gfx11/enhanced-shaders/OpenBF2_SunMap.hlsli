@@ -362,4 +362,19 @@ float2 OBF2_SunMapAir(float3 world, float toGround)
 	float way = obf2SunMapWay(floor(place.xy), m);
 	return float2(way > place.z ? 1.0 : 0.0, way < place.z + toGround - 0.3 ? known : 0.0);
 }
+
+// The same for soldiers and vehicles (switch godRays): 0 = this place in the air lies in the shadow of a moving thing. Only a thing wider than about 1.3 m counts, a vehicle or an aircraft: all five places
+// must be dark. So a soldier throws no dark beam that would show where they stand.
+float OBF2_ThingAir(float3 world)
+{
+	const int m = OBF2_SUNMAP_THINGS + 4;
+	if (OBF2SunMap[m + 3].w <= 0.0) return 1.0;
+	float3 place = obf2SunMapPlace(world, m);
+	float known = obf2ThingKnown(place, m);
+	if (known <= 0.0 || obf2SunMapWay(floor(place.xy), m) > place.z) return 1.0;
+	const float2 around[4] = { float2(0.65, 0.0), float2(-0.65, 0.0), float2(0.0, 0.65), float2(0.0, -0.65) };
+	[loop] for (int i = 0; i < 4; ++i)
+		if (obf2SunMapWay(floor(place.xy + around[i] / OBF2SunMap[m + 3].y), m) > place.z) return 1.0;
+	return 1.0 - known;
+}
 #endif

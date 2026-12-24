@@ -1371,6 +1371,8 @@ void setGfx_flameLight(float v) { ::bf2gfx11::enhanced::get().flameLight.store(v
 void setGfx_realFlash(float v) { ::bf2gfx11::enhanced::get().realFlash.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
 void setGfx_realGloss(float v) { ::bf2gfx11::enhanced::get().realGloss.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 void setGfx_specularAA(float v) { ::bf2gfx11::enhanced::get().specularAA.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_godRays() { return ::bf2gfx11::enhanced::get().godRays.load() != 0; }
+void setGfx_godRays(bool v) { ::bf2gfx11::enhanced::get().godRays.store(v ? 1 : 0); }
 void setGfx_lampGlow(float v) { ::bf2gfx11::enhanced::get().lampGlow.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::get().lampDirection.load() != 0; }
 void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::get().lampDirection.store(v ? 1 : 0); }
@@ -1557,6 +1559,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.flameLight", float, true, getGfx_fla
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realFlash", float, true, getGfx_realFlash(), setGfx_realFlash, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realGloss", float, true, getGfx_realGloss(), setGfx_realGloss, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.specularAA", float, true, getGfx_specularAA(), setGfx_specularAA, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.godRays", bool, true, getGfx_godRays(), setGfx_godRays, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampGlow", float, true, getGfx_lampGlow(), setGfx_lampGlow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampDirection", bool, true, getGfx_lampDirection(), setGfx_lampDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)

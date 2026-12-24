@@ -29,7 +29,7 @@
 //   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/EnhancedRealLight.cpp), only for "2026 realistic"
 //   TEXLAYER5, SUNSHADEPLACE, SUNSHADESIZE  ray traced sun shadow map of the level, see OpenBF2_SunShade.hlsli
 //   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there,
-//              w = 1: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame
+//              w = 1 or 3: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame. w = 2 or 3: switch godRays
 //   FOGVSIZE   1/width, 1/height of the scene, 1/width, 1/height of the half-size targets      FOGVCAMERA  world position of the camera, w = seconds
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -263,7 +263,9 @@ float4 applyPS(VS_OUT i) : COLOR
 }
 
 #else   // ---------------------------------------------------------------- realistic ----------------------------------------------------------------
-#define OBF2_FOGR_STEPS (FogvGround.w > 0.5 ? 8 : 16)            // along the view ray
+#define OBF2_FOGR_FRAMES (fmod(FogvGround.w, 2.0) > 0.5)         // temporal anti-aliasing puts several frames together
+#define OBF2_FOGR_RAYS (FogvGround.w > 1.5)                      // switch godRays
+#define OBF2_FOGR_STEPS (OBF2_FOGR_FRAMES ? 8 : 16)              // along the view ray
 #include "shaders/OpenBF2_FogLight.hlsli"
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SunShade.hlsli"
@@ -284,6 +286,42 @@ float sunAt(float3 place, float height)
 	return lerp(groundAt(foot).x, 1.0, smoothstep(0.0, 16.0, up));
 }
 
+// Sun shafts (switch godRays). The dust above lies along the whole way through the fog, with a first step of several metres: a beam through a window or between two leaves fell between the steps. Here the
+// steps follow the dust itself, so most of them lie close to the camera, and each one counts the same. Returns the dust in the sun as a part of all the dust, for OBF2_DustOnScreen.
+float shaftsAt(float3 ray, float metres, float z, float jitter)
+{
+	const int steps = OBF2_FOGR_FRAMES ? 10 : 16;
+	float all = 1.0 - exp(-z * metres / OBF2_DUST_REACH);                                  // the dust before the thing that the pixel shows
+	float open = 0.0, thickness = 1e-4;
+	[loop] for (int k = 0; k < steps; ++k)
+	{
+		float way = -OBF2_DUST_REACH * log(1.0 - all * (float(k) + jitter) / float(steps));  // metres
+		float3 place = ray * (way / metres) + FogvCamera.xyz;
+		float thick = clearAt(way / metres), shaded = 1.0, down = 1000.0;                       // behind fog no dust is seen
+		if (SunShadeSize.w > 0.5) shaded = OBF2_SunShadeAt(place);
+		if (FogvGround.y > 0.5)
+		{
+			float height = groundAt(place.xz).y, up = max(place.y - height, 0.0);
+			if (SunShadeSize.w <= 0.5) shaded = sunAt(place, height);
+			down = up / max(HazeSun.y, 0.15);
+			float2 p = place.xz / OBF2_FOGR_MIST_SIZE + FogvCamera.w * float2(0.02, 0.01);
+			thick *= (1.0 + 0.35 * fogNoise(p) + 0.25 * fogNoise(p * 2.7 + 3.1)) * exp(-up / OBF2_DUST_HEIGHT);
+		}
+		float2 walls = OBF2_SunMapAir(place, down);
+		float sun = min(lerp(shaded, walls.x, walls.y), OBF2_HillSun(place));
+		[branch] if (sun > 0.0 && thick > 0.001) sun *= OBF2_CloudShade(place) * OBF2_ThingAir(place);
+		thickness += thick;
+		open += thick * sun;
+	}
+	float part = open / thickness;                                                         // 0 = all in the shade, 1 = all in the sun
+	float dark = saturate(1.0 - part);
+	// [CHOSEN] A few metres of sun in a dark room or a wood light real, swirling dust more than this even dust. So a small part in the sun counts up to twice, and in short dark places up to
+	// OBF2_RAYS_INSIDE times more. In the open sun nothing changes.
+	float shown = part * (0.5 + 0.5 * (1.0 + dark + dark * dark));
+	shown *= 1.0 + (OBF2_RAYS_INSIDE - 1.0) * dark * exp(-z * metres / 30.0);
+	return shown * thickness / float(steps) * all;
+}
+
 float4 lightPS(VS_OUT i) : COLOR
 {
 	float2 own = floor(i.Tex / FogvSize.zw);
@@ -293,7 +331,7 @@ float4 lightPS(VS_OUT i) : COLOR
 	float metres = length(ray);
 	float2 cell = fmod(own, 4.0);                                                          // 16 offsets, each used once in the filter of the last draw
 	float jitter = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
-	if (FogvGround.w > 0.5) jitter = frac(jitter + FogvGround.z);
+	if (OBF2_FOGR_FRAMES) jitter = frac(jitter + FogvGround.z);
 	const int steps = OBF2_FOGR_STEPS;
 	float full = (1.0 - HazeFog.z) / max(HazeFog.x, 1e-6);                                 // distance where the fog of the map is complete
 	fogWayAt(uv);
@@ -323,7 +361,7 @@ float4 lightPS(VS_OUT i) : COLOR
 			thick = (0.5 + patch) * exp(-max(place.y - height, 0.0) / OBF2_DUST_HEIGHT);       // 1 on average
 		}
 		float2 walls = OBF2_SunMapAir(place, down);
-		float sun = min(lerp(shaded, walls.x, walls.y), OBF2_HillSun(place)) * OBF2_CloudShade(place);               // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
+		float sun = min(lerp(shaded, walls.x, walls.y), OBF2_HillSun(place)) * OBF2_CloudShade(place) * (OBF2_FOGR_RAYS ? OBF2_ThingAir(place) : 1.0);               // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
 		// The weight is what the fog takes away between the two places, so the sum is right for any number of steps.
 		float after = clearAt(zb) * through;
 		float amount = max(before - after, 0.0);
@@ -334,6 +372,7 @@ float4 lightPS(VS_OUT i) : COLOR
 		dust += (dustBefore - dustAfter) * thick * sun * clearAt(along) * through;         // behind fog no dust is seen
 		dustBefore = dustAfter;
 	}
+	[branch] if (OBF2_FOGR_RAYS) dust = shaftsAt(ray, metres, z, jitter);
 	// 8 bits are enough for the first two: the last draw takes the mean of 16 places. The square root keeps thin dust.
 	return float4(lit / weights / OBF2_FOGR_LIT_MOST, sqrt(saturate(dust / OBF2_FOGR_LIT_MOST)), pack16(through));
 }
