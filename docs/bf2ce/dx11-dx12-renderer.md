@@ -18,15 +18,27 @@ Effects (`.fx`) are compiled for shader model 5 and cached on disk. With Direct3
 ## How to use
 Add `+dx11 1` or `+dx12 1` to the x64 client command line (or set `BF2_GFX_DX11=1` / `BF2_GFX_DX12=1`).
 
-**Speed set** (written, the switch itself is not built or run yet): `+dx12 2` (or `+dx12 1` with `BF2_DX12_SPEED=1`) turns on the whole set of DX12 speed switches at once, drawing contexts included. The set was measured
-switch by switch on Dragon Valley, 2560x1440, on a Ryzen 9 7900X (24.12.2026, one round of 45 s): Direct3D 12 1562 FPS (1 % low 899), Direct3D 9 1432 FPS (1 % low 654), same picture. A switch that you set yourself
-keeps your value. With fewer than 8 processor cores the parts that need more threads stay off. List of the set: `Code/BF2/Game/Main/Dx12SpeedSet.h`.
+**Speed set**: `+dx12 2` (or `+dx12 1` with `BF2_DX12_SPEED=1`) turns on the whole set of DX12 speed switches at once, drawing contexts included. Off by default. The switch works in the game (24.12.2026); the
+values below were measured with the same switches set one by one, because the last four of them (`BF2_DX_CTXSPLIT`, `BF2_DX_LISTSPLIT=3`, `BF2_DX_CTXFRAMELATE=9ffc`, `BF2_DX_CTXLISTS=1c1f`) joined the set after that build.
+One run of 45 s each, camera still, Ryzen 9 7900X and RX 7900 XTX, build of `b37ba280`, pictures looked at and right. Frames per second, mean / lowest 1 %:
+
+| Map and spot | Direct3D 9 | Direct3D 12, speed set |
+| --- | --- | --- |
+| Karkand, hotel tower, 2560x1440 | 1293 / 940 | 1288 / 912 |
+| Karkand, hotel tower, 1280x720 | 1291 / 987 | 1331 / 1039 |
+| Dragon Valley, hills, 2560x1440 | 1432 / 654 (earlier build) | 1567 / 857 |
+| Mashtuur City, street, 2560x1440 | 1310 / 646 (earlier build) | 1319 / 771 |
+| Fushe Pass, village, 2560x1440 | 1495 / 1100 | 1358 / 788 |
+
+One run varies by 5 to 8 %. Fushe Pass is slower than Direct3D 9. The processor is the limit in all of them, not the graphics card. A switch that you set yourself keeps your value. With fewer than 8 processor cores the
+parts that need more threads stay off. List of the set: `Code/BF2/Game/Main/Dx12SpeedSet.h`.
+
 Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device can be created, the client falls back to Direct3D 11 and writes a line to its log.
 
 ## Where it stands
 - Last commit that was built and run: `e2e2ccb04` (round of 2026-12-23, 11:00). Every newer commit, this one included, is not built and not run. Status words below: **tested 23.12 11:00** = built and run at `e2e2ccb04`; **not built yet** = newer; **faulty** = known to fail.
 - The picture on Direct3D 11 and Direct3D 12 matches Direct3D 9 closely in the places that were compared with pictures (colours, sun, leaves, trunks). Shadow edges, water and particles are not compared yet.
-- **Direct3D 9 is still faster.** One PC, one graphics card (AMD RX 7900 XTX), 2560x1440, camera still, mean of one run each:
+- Older numbers, without the speed set, from the round of 23.12.2026: Direct3D 9 was much faster. One PC, one graphics card (AMD RX 7900 XTX), 2560x1440, camera still, mean of one run each:
 
 | Map and spot | Direct3D 9 | Direct3D 11 | Direct3D 12 |
 | --- | --- | --- | --- |

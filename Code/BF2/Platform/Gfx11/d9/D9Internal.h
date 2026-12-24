@@ -123,7 +123,16 @@ void setContextLock(DeviceLock* lock);
 // M12c effect check-out: a thread bound to a recording context takes an effect's use lock at its first parameter access or Begin and keeps it until End (or the
 // end of the context's frame), so two contexts never write one effect's values at the same time. Waits at most 50 ms (then goes on and logs), so two
 // contexts that each hold an effect the other wants cannot deadlock. Not a context thread: no-op.
-bool contextBound();
+// Asked several times per draw by the effect facade, so it is read from the thread's own memory without a call. `bound`: the thread records into a context. `number`: the number of that
+// recording's open, 0 when no context is bound or its recording has ended. Written by Device::bindContext and at the end of a recording.
+#if defined(_MSC_VER)
+#define BF2_TLS_POD __declspec(thread)   // plain data: no check for a dynamic initializer at every use
+#else
+#define BF2_TLS_POD __thread
+#endif
+struct ThreadOpen { uint64_t number; bool bound; };
+extern BF2_TLS_POD ThreadOpen t_threadOpen;
+inline bool contextBound() { return t_threadOpen.bound; }
 bool contextsRecording();   // Q1 check: some drawing context is open (the owner thread asks it before it uses an effect)
 // [CHOSEN, not recovered] Q1: the constant block an effect packs for a device shader, per recording context. A thread bound to a context gets its own block (cleared when the context opens), so two contexts that
 // use one effect never write the same bytes; the owner thread (null) keeps the block inside the shader object. The stamp belongs to the bytes, so it is kept here.
@@ -331,6 +340,9 @@ struct Level {
     bool dropped = false;        // BF2_DX_DROPCOPY: the memory was given back, the contents are in the texture only
 };
 
+// Unique per object for the life of the process (a pointer can be reused after a delete, a serial never is).
+inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; }
+
 // [CHOSEN, not recovered] openbf2.mt.drawContexts 3: the open generation of the contexts that last bound this resource (written by a context thread, read by the owner).
 // Copying a resource does not copy the stamp.
 struct CtxStamp {
@@ -493,6 +505,7 @@ struct BufferData {
     struct Converted { uint32_t generation = 0; bf2rhi::BufferRef buffer; };
     uint32_t generation = 0;
     std::map<std::string, Converted> converted;
+    const uint64_t serial = nextSerial();            // names this buffer in Device::convertedCopy: an address can be used again
     // BF2_DX_LOCKPLACE. canPlace never changes after creation. A buffer is in a place of its ring from a discard lock on; `buffer` and `memory` are used again when the ring has no room.
     // The three particle lists share one buffer and may play on three contexts at the same moment. In the lists each context saw its own contents, so each recording has a view of its own: the
     // place of its last lock, or the newest place of all when it has not locked the buffer itself. A view is touched by the thread of its device only.

@@ -87,7 +87,7 @@ DeviceLock& sharedMutex() { static DeviceLock m; return m; }
 DeviceLock& deviceMutex() { return t_contextLock ? *t_contextLock : sharedMutex(); }
 void setContextLock(DeviceLock* lock) { t_contextLock = lock; }
 namespace { thread_local std::vector<std::timed_mutex*> t_checkedOut; }
-bool contextBound() { return Device::boundContext() != nullptr; }
+BF2_TLS_POD ThreadOpen t_threadOpen = { 0, false };
 static std::atomic<int> g_recordingContexts{ 0 };
 bool contextsRecording() { return g_recordingContexts.load(std::memory_order_acquire) > 0; }
 ContextConstants* contextConstants(const void* shaderObject)
@@ -889,7 +889,9 @@ void Device::bindContext(Device* context)
 {
     t_context_ = context;
     setContextLock(context ? &context->lock_ : nullptr);
+    t_threadOpen = { 0, context != nullptr };   // no number until the recording is ready
     if (context && context->openFrom_) context->startRecording();
+    t_threadOpen.number = context ? context->epoch_ : 0;
 }
 
 // Owner thread. The picture of the owner's state for the contexts that open now.
@@ -1295,7 +1297,7 @@ void Device::endChildFrame()
     {   // BF2_DX_CTXLIVE: this thread gives the effect instances back, not the owner at the next open. No open number after this: nobody may find them again.
         static const bool pooled = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
         closeLocals();
-        if (pooled) { dropLocals(); epoch_ = 0; }
+        if (pooled) { dropLocals(); epoch_ = 0; if (t_context_ == this) t_threadOpen.number = 0; }
     }
     g_openEpochs[slot_ % kContextSlots].store(0, std::memory_order_release);   // no effect value is read for this recording any more
     {

@@ -37,9 +37,6 @@ inline HRESULT functionBytes(const bf2fx::Bytes& code, void* out, UINT* size)
     return D3D_OK;
 }
 
-// Unique per object for the life of the process (a pointer can be reused after a delete, a serial never is).
-inline uint64_t nextSerial() { static std::atomic<uint64_t> n{ 0 }; return ++n; }
-
 // [CHOSEN, not recovered] BF2_DX_FRAMEMEM=1 (deferred draws only, off by default): effect constant blocks are packed into per-job memory and the draw packets point at
 // them, instead of vector -> shader vector -> packet vector copies. See META/notes/graphics/dx12/frame-memory-design-2026-12-23.md for the lifetime rules.
 // Arena header: never freed (headers are pooled and reused), so a block can ask after its arena even when the arena object is gone. `generation` goes up at every reset and when the arena
@@ -686,6 +683,7 @@ private:
     // integer vertex elements of the draw being prepared: where they are read and where the float copy goes
     struct ConvertedElement { uint32_t source, target; BYTE type; };
     std::vector<ConvertedElement> converted_[kStreams];
+    uint64_t capturedPlan_ = 0;              // captureDraw: the plan that converted_ and convertedStride_ belong to, 0 = none
     uint32_t convertedStride_[kStreams] = {};
     // The vertex input layout of a draw depends only on the vertex shader, the declaration and the stream strides: built once.
     struct ElementPlan {
@@ -702,8 +700,8 @@ private:
     UINT lastPlanStrides_[kStreams] = {};
     void bindVertexStream(uint32_t stream);
     // The float copy of a vertex buffer whose integer elements the backend cannot read, for the layout of the last prepared draw (converted_). `make` false: only when it exists and is current.
-    // `make` true converts it (stream `i` of the state must be this buffer then).
-    bf2rhi::BufferRef convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make);
+    // `make` true converts it (stream `i` of the state must be this buffer then). The reference stays right until the buffer is written again or goes.
+    const bf2rhi::BufferRef& convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);

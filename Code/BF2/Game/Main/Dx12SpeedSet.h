@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] One switch for the set of DX12 speed switches that was measured at the level of D3D9 (Dragon Valley, 24.12.2026).
+// [CHOSEN, not recovered] One switch for the set of DX12 speed switches that was measured at the level of D3D9 (Karkand and Dragon Valley, 24.12.2026).
 //
 // BF2_DX12_SPEED=1, or +dx12 2 on the command line. Off by default. Every switch of the set can still be chosen by itself: a variable that is
 // already set, and an openbf2.mt value that is named in BF2_MT, stay as they are. All switches: docs/bf2ce/dx11-dx12-renderer.md.
@@ -36,9 +36,9 @@ inline void applyDx12SpeedSet()
     };
     // Lists that other threads record: only where there are cores for them.
     static const char* const withContexts[][2] = {
-        { "BF2_DX_CTXEFFECT", "1" }, { "BF2_DX_CTXLIVE", "1" }, { "BF2_DX_CTXEXPAND", "1" }, { "BF2_DX_CTXHUDLATE", "1" }, { "BF2_DX_CTXSTEAL", "1" }, { "BF2_DX_CTXFRAMELATE", "1" },
-        { "BF2_DX_CTXLISTS", "c1f" }, { "BF2_DX_CTXOPENFAST", "2" }, { "BF2_DX_CTXPACK", "1" }, { "BF2_DX_CTXPOOL", "1" }, { "BF2_DX_CTXQUEUES", "3" }, { "BF2_DX_CTXQUEUESALL", "1" },
-        { "BF2_DX_CTXTERRPAR", "2" }, { "BF2_DX_LISTSPLIT", "1" }, { "BF2_DX12_CTXRECORD", "1" }, { "BF2_DX12_RECWORKERS", "2" }, { "BF2_DX12_EXECMERGE", "1" },
+        { "BF2_DX_CTXEFFECT", "1" }, { "BF2_DX_CTXLIVE", "1" }, { "BF2_DX_CTXEXPAND", "1" }, { "BF2_DX_CTXHUDLATE", "1" }, { "BF2_DX_CTXSTEAL", "1" }, { "BF2_DX_CTXFRAMELATE", "9ffc" },
+        { "BF2_DX_CTXLISTS", "1c1f" }, { "BF2_DX_CTXOPENFAST", "2" }, { "BF2_DX_CTXPACK", "1" }, { "BF2_DX_CTXPOOL", "1" }, { "BF2_DX_CTXQUEUES", "3" }, { "BF2_DX_CTXQUEUESALL", "1" },
+        { "BF2_DX_CTXTERRPAR", "2" }, { "BF2_DX_LISTSPLIT", "3" }, { "BF2_DX_CTXSPLIT", "1" }, { "BF2_DX12_CTXRECORD", "1" }, { "BF2_DX12_RECWORKERS", "2" }, { "BF2_DX12_EXECMERGE", "1" },
     };
     const auto choose = [](const char* name, const char* value) { if (!std::getenv(name)) _putenv_s(name, value); };
     for (const auto& s : always)

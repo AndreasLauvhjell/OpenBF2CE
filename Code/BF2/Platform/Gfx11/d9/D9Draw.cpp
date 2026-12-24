@@ -902,6 +902,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     uint32_t missing = 0;
     uint32_t extra[kStreams] = {};
     for (uint32_t s = 0; s < kStreams; ++s) converted_[s].clear();
+    capturedPlan_ = 0;
     // BF2_DX_NOPLAN=1 builds the layout for every draw as before.
     static const bool noPlan = std::getenv("BF2_DX_NOPLAN") != nullptr;
     static thread_local std::string planKey;
@@ -1461,9 +1462,12 @@ static const bf2rhi::BufferRef& packetIndexBuffer(const DrawPacket& k, const std
 bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post)
 {
     const ElementPlan& plan = planFor(*vs, *declaration);
-    for (uint32_t s = 0; s < kStreams; ++s) {
-        converted_[s] = plan.converted[s];
-        convertedStride_[s] = state.streamStride[s] + plan.extra[s];
+    if (capturedPlan_ != plan.serial) {   // the strides are part of what a plan is made for
+        for (uint32_t s = 0; s < kStreams; ++s) {
+            converted_[s] = plan.converted[s];
+            convertedStride_[s] = state.streamStride[s] + plan.extra[s];
+        }
+        capturedPlan_ = plan.serial;
     }
     if (chunkDue()) { if (owner_) contextPiece(); else enqueue(false, 0); }   // see chunkDraws_
     if (packetCount_ == packets_.size()) packets_.emplace_back();
@@ -1754,7 +1758,6 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     // Streams first: only they can still refuse.
     const bf2rhi::BufferRef* buffers[bf2drawrun::kMaxStreams];   // the buffer of the stream, or its entry in `converted`
     BufferData* hosts[bf2drawrun::kMaxStreams];
-    bf2rhi::BufferRef converted[bf2drawrun::kMaxStreams];
     RunStream streams[bf2drawrun::kMaxStreams];
     for (uint32_t i = 0; i < draw.streams; ++i) {
         const auto& from = draw.stream[i];
@@ -1767,9 +1770,9 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
         hosts[i] = &data;
         if (!converted_[from.stream].empty() && from.stride && data.memory.size() >= from.stride) {
             if (data.usage & D3DUSAGE_DYNAMIC) return false;
-            converted[i] = convertedCopy(from.stream, data, from.stride, false);
-            if (!converted[i]) return false;   // the normal path converts it now, the next frame finds it
-            buffers[i] = &converted[i];
+            const bf2rhi::BufferRef& converted = convertedCopy(from.stream, data, from.stride, false);
+            if (!converted) return false;   // the normal path converts it now, the next frame finds it
+            buffers[i] = &converted;
             hosts[i] = nullptr;
             streams[i].stride = convertedStride_[from.stream];
             streams[i].offset = from.offset / from.stride * streams[i].stride;
@@ -2585,8 +2588,16 @@ void Device::bindVertexStream(uint32_t i)
     bindStreamBuffer(i, convertedCopy(i, data, stride, true), state.streamOffset[i] / stride * target, target);
 }
 
-bf2rhi::BufferRef Device::convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make)
+const bf2rhi::BufferRef& Device::convertedCopy(uint32_t i, BufferData& data, uint32_t stride, bool make)
 {
+    static const bf2rhi::BufferRef none;
+    static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
+    // [CHOSEN, not recovered] What this thread found for a buffer and an element plan stays right until the buffer is written (generation): the entries of `converted` keep their place, and an
+    // entry is only made again for a new generation. So the normal case takes no lock and builds no key; several contexts draw the same few large buffers all the time.
+    struct Known { uint64_t buffer, plan; uint32_t generation, stream; const bf2rhi::BufferRef* copy; };
+    static thread_local Known known[64] = {};
+    Known& last = known[(static_cast<uint32_t>(data.serial) * 2654435761u ^ static_cast<uint32_t>(capturedPlan_) * 0x9E3779B1u ^ i) >> 26];
+    if (capturedPlan_ && last.buffer == data.serial && last.plan == capturedPlan_ && last.generation == data.generation && last.stream == i && !noConvCache) return *last.copy;
     // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
     static thread_local std::string key;
     key.assign(reinterpret_cast<const char*>(&stride), sizeof stride);
@@ -2598,13 +2609,10 @@ bf2rhi::BufferRef Device::convertedCopy(uint32_t i, BufferData& data, uint32_t s
     // `retired`: one mutex for the lookup, the conversion and the hand-over. It is a leaf lock (the code under it only creates a buffer in the backend), so it may be taken under any device lock.
     // The converted data is the buffer's initial data, not an update in this thread's list: the contents then do not depend on which list reaches the GPU first.
     static std::mutex convertLock;
-    bf2rhi::BufferRef convertedBuffer;
-    {
     std::lock_guard<std::mutex> convertGuard(convertLock);
     BufferData::Converted& slot = data.converted[key];
-    static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
     if (!slot.buffer || slot.generation != data.generation || noConvCache) {
-        if (!make) return convertedBuffer;
+        if (!make) return none;
         {   // [TEMP dx conv] RETIRE-WHEN RW-undergrowth-dx11
             static unsigned n = 0, total = 0;
             ++total;
@@ -2623,9 +2631,13 @@ bf2rhi::BufferRef Device::convertedCopy(uint32_t i, BufferData& data, uint32_t s
         slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, out.data());
         slot.generation = data.generation;
     }
-    convertedBuffer = slot.buffer;
+    if (data.usage & D3DUSAGE_DYNAMIC) {   // may be written again while another context draws: this thread keeps what it found
+        static thread_local bf2rhi::BufferRef found;
+        found = slot.buffer;
+        return found;
     }
-    return convertedBuffer;
+    if (slot.buffer) last = { data.serial, capturedPlan_, data.generation, i, &slot.buffer };
+    return slot.buffer;
 }
 
 static void drawStatsOther(UINT primitives, unsigned long long bytes, bool up);   // [TEMP] BF2_DX_DRAWSTATS

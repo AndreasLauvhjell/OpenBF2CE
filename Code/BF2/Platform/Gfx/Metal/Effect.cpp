@@ -516,12 +516,20 @@ struct EffectLive {
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
     EffectLive(const EffectLive& base, bool, bool borrow) : runtime(base.runtime, true, borrow), generation(base.generation), current(base.current), techniqueWrites(base.techniqueWrites), techniqueStart(base.techniqueWrites) {}
 };
+// A switch that is asked several times per draw: one plain load. (The check of a function's `static const` reads the thread's initialization count each time.) Two threads that ask first both read
+// the environment and store the same answer.
+template<class Read> inline int hotSwitch(std::atomic<int>& known, Read read)
+{
+    int value = known.load(std::memory_order_relaxed);
+    if (value < 0) { value = read(); known.store(value, std::memory_order_relaxed); }
+    return value;
+}
 // [CHOSEN, not recovered] BF2_DX_CTXLIVE=1 (off by default, needs BF2_DX_CTXEFFECT=1): the instances of an effect for drawing contexts, and the owner's snapshots, are used again. Without it every
 // context builds a new one for each effect it touches in each frame: a heap block per parameter, all names, copy plans and pass plans again, and the owner thread frees them.
 bool contextLivePooled()
 {
-    static const bool on = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
-    return on;
+    static std::atomic<int> known{ -1 };
+    return hotSwitch(known, [] { const char* const e = std::getenv("BF2_DX_CTXLIVE"); return e && e[0] == '1' ? 1 : 0; }) != 0;
 }
 // [CHOSEN, not recovered] BF2_DX_CTXPACK=1: a context's instance of an effect holds no references on its textures. Every texture parameter that was set took a reference, a heap block for its
 // owner and gave both back later, on counters that all contexts share. The owner's values, or its snapshot, keep what the instance started with; what the context sets belongs to the queue
@@ -542,15 +550,15 @@ std::shared_ptr<void> ownTexture(void* texture)
 }
 bool contextEffectsOn()
 {
-    static const bool on = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
-    return on;
+    static std::atomic<int> known{ -1 };
+    return hotSwitch(known, [] { const char* const e = std::getenv("BF2_DX_CTXEFFECT"); return e && e[0] == '1' ? 1 : 0; }) != 0;
 }
 #if defined(BF2_FX_FACADE_D3D11)
 // [CHOSEN, not recovered] BF2_DX_RADIRECT: 0 off (default), 1 fast parameter writes, 2 fast writes checked against the normal setter.
 int fastParamsMode()
 {
-    static const int mode = [] { const char* e = std::getenv("BF2_DX_RADIRECT"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("RADIRECT"); return v; }();
-    return mode;
+    static std::atomic<int> known{ -1 };
+    return hotSwitch(known, [] { const char* e = std::getenv("BF2_DX_RADIRECT"); const int v = e ? std::max(0, std::atoi(e)) : 0; if (v == 2) bf2selfcheck::get("RADIRECT"); return v; });
 }
 // [CHOSEN, not recovered] BF2_DX_DRAWRUN (RendDX9/DrawRun.cpp): the facade answers where parameters go in the open pass (runLayout, runParameter).
 bool drawRunsOn()
@@ -558,6 +566,9 @@ bool drawRunsOn()
     static const bool on = [] { const char* e = std::getenv("BF2_DX_DRAWRUN"); return e && std::atoi(e) != 0; }();
     return on;
 }
+// BF2_DX_CTXLIVE: the last answer of contextLive() on this thread. The number of the open is new for every recording, and an instance lives as long as its recording.
+struct LastLive { const void* effect; std::uint64_t open; void* live; };
+static BF2_TLS_POD LastLive t_lastLive = { nullptr, 0, nullptr };
 #endif
 
 template<class I> class EffectBase : public I, public PoolTextureClient
@@ -692,15 +703,21 @@ public:
         bf2d9::contextReturn(r.release());
     }
 #endif
+    // This thread's instance when it is the one it asked for last, else null (then contextLive() finds out).
+    Live* knownLive() const {
+#if defined(BF2_FX_FACADE_D3D11)
+        const std::uint64_t open = bf2d9::t_threadOpen.number;
+        return open && t_lastLive.effect == this && t_lastLive.open == open ? static_cast<Live*>(t_lastLive.live) : nullptr;
+#else
+        return nullptr;
+#endif
+    }
     Live* contextLive() const {
 #if defined(BF2_FX_FACADE_D3D11)
+        if (Live* const known = knownLive()) return known;
         if (!contextEffectsOn() || !bf2d9::contextBound()) return nullptr;
         if (pool) return nullptr;   // shared pool parameters are global: this effect keeps the owner state and the lock
-        // BF2_DX_CTXLIVE: the last answer of this thread. The number of the open is new for every recording, and an instance lives as long as its recording.
-        struct Last { const void* effect; std::uint64_t open; Live* live; };
-        static thread_local Last last = { nullptr, 0, nullptr };
-        const std::uint64_t open = contextLivePooled() ? bf2d9::contextEpoch() : 0;
-        if (open && last.effect == this && last.open == open) return last.live;
+        const std::uint64_t open = contextLivePooled() ? bf2d9::t_threadOpen.number : 0;
         bf2d9::ContextLocal* const slot = bf2d9::contextLocal(this);
         if (!slot) return nullptr;
         if (!slot->object) {
@@ -716,13 +733,14 @@ public:
             }
         }
         Live* const own = static_cast<Live*>(slot->object.get());
-        if (open) { last.effect = this; last.open = open; last.live = own; }
+        if (open) { t_lastLive.effect = this; t_lastLive.open = open; t_lastLive.live = own; }
         return own;
 #else
         return nullptr;
 #endif
     }
     Live& live() const {
+        if (Live* const known = knownLive()) return *known;
         if (!contextEffectsOn()) return const_cast<Live&>(ownerLive);   // no effect instances per context: the one test, no calls (what contextLive() answers first)
         if (Live* const own = contextLive()) return *own;
         return const_cast<Live&>(ownerLive);
@@ -939,6 +957,7 @@ public:
     mutable std::timed_mutex useMutex;
     void checkout() const {
 #if defined(BF2_FX_FACADE_D3D11)
+        if (knownLive()) return;   // own instance in this context: no lock
         if (contextEffectsOn()) {   // (ownerWillWrite and contextLive answer nothing at once when contexts have no effect instances of their own)
             const_cast<EffectBase*>(this)->ownerWillWrite();
             if (contextLive()) return;   // own instance in this context: no lock
