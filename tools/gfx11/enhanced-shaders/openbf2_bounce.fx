@@ -363,22 +363,25 @@ float vehicleHides(float3 p, float3 n)
 		else
 		{
 			// The vehicle itself, or its floor. Ground lies below the bottom of the box, or a little above it where the tracks sank in. The shade ends softly: with a hard end there was a line across
-			// the wheels.
-			if (all(abs(at.xz) <= size.xz + 0.25)) itself = saturate(1.0 + (low + 0.25 * OBF2_VEHICLE_INSIDE) / (0.75 * OBF2_VEHICLE_INSIDE));
-			if (itself <= 0.0) continue;
+			// the wheels. A wall or a road beside the box is not the vehicle, and neither is flat ground low down in it, beside the body: a wreck often stands half in the ground.
+			float other = max(saturate(away * 4.0), saturate(10.0 * look.y - 8.0) * saturate(-4.0 * at.y / size.y - 1.0));
+			itself = saturate(1.0 + (low + 0.25 * OBF2_VEHICLE_INSIDE) / (0.75 * OBF2_VEHICLE_INSIDE));
+			if (max(itself, other) <= 0.0) continue;
 			// The four slabs of the body, from its back to its front (Geom/EnhancedVehicleShade.cpp). Only the first one has a back and only the last one a front: the others touch.
 			float4 cuts = VehicleParts[k * 6 + 4], filled = VehicleParts[k * 6 + 5];
 			float back = -size.z;
-			[unroll] for (int s = 0; s < 4; ++s)
+			[loop] for (int s = 0; s < 4; ++s)
 			{
 				float4 slab = VehicleParts[k * 6 + s];
 				float front = s == 3 ? size.z : cuts[s];
+				bool over = at.x > slab.x && at.x < slab.y && at.z > back && at.z < front;       // under the body or in it
 				[branch] if (slab.w - at.y > 0.05 && slab.y - slab.x > 0.1)
-					part += filled[s] * hiddenByBox(slab.xy - at.x, float2(back, front) - at.z, slab.z - at.y, slab.w - at.y, look, s == 0, s == 3);
+					part += filled[s] * (over ? itself : max(itself, other)) * hiddenByBox(slab.xy - at.x, float2(back, front) - at.z, slab.z - at.y, slab.w - at.y, look, s == 0, s == 3);
 				back = front;
 			}
 			part = saturate(part);
 			part *= lerp(1.0, part, cuts.w);                                                // under a roof the light comes from the side: what the vehicle hides from above was dark before
+			itself = 1.0;                                                                   // counted above
 		}
 		part *= itself * saturate(3.0 - 3.0 * away / reach);
 		hidden = 1.0 - (1.0 - hidden) * (1.0 - part);

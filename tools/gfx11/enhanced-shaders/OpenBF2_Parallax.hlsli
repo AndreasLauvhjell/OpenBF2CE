@@ -226,9 +226,9 @@ float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float
 		float rise = (1.0 - start) * (float(i) - 0.5) / OBF2_PARALLAX_SUN_STEPS;
 		if (0.98 - start - rise <= shade) break;                                  // not even the highest point (1) can give more shade from here on
 		shade = max(shade, obf2GroundHeight(uv + way * rise, dx, dy, w, o1, o2, o3) - start - rise - 0.02);
-		if (shade * OBF2_PARALLAX_SUN_EDGE >= 1.0) break;                         // full shade already
+		if (shade * OBF2_PARALLAX_SOIL_EDGE >= 1.0) break;                        // full shade already
 	}
-	return float2(1.0 - saturate(shade * OBF2_PARALLAX_SUN_EDGE) * fade * OBF2ParallaxParams.y, sky);
+	return float2(1.0 - saturate(shade * OBF2_PARALLAX_SOIL_EDGE) * fade * OBF2ParallaxParams.y * OBF2_PARALLAX_SOIL, sky);
 }
 #endif
 #endif

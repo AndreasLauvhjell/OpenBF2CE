@@ -100,6 +100,8 @@
 #define OBF2_PARALLAX_ROAD_HIGHEST 0.08                                            // roads: greatest height of the relief in metres
 #define OBF2_PARALLAX_SUN_STEPS  8                                                 // 2026 realistic: reads from a point of the relief towards the sun, for its small shadows
 #define OBF2_PARALLAX_SUN_EDGE   7.0                                               // ... hardness of their edges
+#define OBF2_PARALLAX_SOIL_EDGE  4.0                                               // ... hardness of their edges on the ground
+#define OBF2_PARALLAX_SOIL       0.55                                              // ... darkness on the ground: its pictures hold dark hollows already, and a slope in a low sun was black and yellow (Strike at Karkand)
 #define OBF2_PARALLAX_SUN_FLATTEST 0.20                                            // ... a sun flatter than this (78 degrees) gives no longer shadows
 #define OBF2_PARALLAX_SKY        2.5                                               // 2026 realistic: how narrow the joints are (height of the relief / width of a joint). Higher = darker joints
 #define OBF2_SURFACE_SMOOTHEST   0.22                                              // no surface is smoother: 0.22 is a highlight 5 degrees wide. The sun is 0.5 degrees wide, but such a small spot would flicker
