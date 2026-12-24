@@ -256,7 +256,7 @@ void Terrain::renderWorldPassBegin()
 }
 
 // [CHOSEN, not recovered] openbf2.mt.terrainList, Terrain.h.
-bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end, dx9rend::DrawList& setup)
+bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end, dx9rend::DrawList& setup, void (*beginReady)(void*), void* user)
 {
     begin.clear();
     end.clear();
@@ -292,6 +292,8 @@ bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end
             drawWater();                                                      // vslot +0xD8
         dx9rend::stateManagerPop();
     }
+    if (beginReady && ctxLists)
+        beginReady(user);
     if (ctxLists) { m_currentLod = -1; m_currentDetailLayer = -1; }
     {
         const dx9rend::DrawListRecorder recorder(end);

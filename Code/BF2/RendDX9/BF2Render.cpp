@@ -397,6 +397,9 @@ struct DrawFrameValues
     bool         postActive;        // then: postProductionPrepare was due for this frame
     struct FrameDrawLists* lists;   // openbf2.mt.shadowList: parts of the frame as finished calls, null: the draw builds them itself
 };
+/// [CHOSEN, not recovered] BF2_DX_CTXTERRPAR=2 with BF2_DX_CTXEFFECT=1: the second terrain list records beside the first one and the world pass.
+static bool terrainAheadWanted() { static const bool on = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '2' && b && b[0] == '1'; }(); return on; }
+static int listSplit() { static const int v = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e ? std::atoi(e) : 0; }(); return v; }
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
 static const int kListsDone = 5;
 static const int kListsRoadsSky = 6;    // BF2_DX_LISTSPLIT: the roads and the sky are done, the particles may still be missing; else the same as kListsDone
@@ -432,7 +435,7 @@ struct FrameDrawLists
     bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
     // BF2_DX_LISTSPLIT: two threads record the parts in an order that depends on which of them is free, so each part has its own bit. Without it always 0.
-    enum Part { PartPlants = 1, PartParticles = 2, PartGrass = 4, PartRoadsSky = 8 };
+    enum Part { PartPlants = 1, PartParticles = 2, PartGrass = 4, PartRoadsSky = 8, PartTerrainBegin = 16 };
 
     bool stageDone(int stage) const
     {
@@ -441,6 +444,25 @@ struct FrameDrawLists
             return true;
         const int part = stage == 3 && beside ? PartPlants : stage == 4 ? PartGrass : stage == kListsRoadsSky ? PartRoadsSky : 0;
         return part && (readyParts.load(std::memory_order_acquire) & part) != 0;
+    }
+
+    /// BF2_DX_LISTSPLIT=3, only with `beside`: the terrain setup and the first terrain list are finished (or there are none).
+    bool terrainBeginDone() const { return stageDone(2) || (readyParts.load(std::memory_order_acquire) & PartTerrainBegin) != 0; }
+    void waitTerrainBegin() const
+    {
+        if (terrainBeginDone())
+            return;
+        const ::dice::hfe::mt::WaitScope timed("lists terrain begin");      // [TEMP] BF2_STAGETIMES
+        for (unsigned int spin = 0; !terrainBeginDone(); ++spin)
+        {
+            const int parts = readyParts.load(std::memory_order_acquire);
+            if (terrainBeginDone())
+                break;
+            if (spin < 20000)
+                ::dice::hfe::mt::restOn(readyParts, parts);
+            else
+                std::this_thread::yield();
+        }
     }
 
     /// Draw thread: returns when the lists of this stage are finished.
@@ -3003,7 +3025,12 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
             const bool worldBeside = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside;
-            waitList(worldBeside ? 2 : 3);
+            // BF2_DX_LISTSPLIT=3: the first terrain list is enough to go on, the second one follows behind the world queues.
+            const bool terrainInTwo = worldBeside && listSplit() == 3 && terrainAheadWanted() && terrainCtx(1u) && terrainCtx(2u);
+            if (terrainInTwo)
+                g_drawFrame->lists->waitTerrainBegin();
+            else
+                waitList(worldBeside ? 2 : 3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
             bool terrainAhead = false;
             if (terrainLists)
@@ -3033,8 +3060,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (terrainCtx(1u)) playList(terrainLists[0], 1, true); else terrainLists[0].play();
                 // [CHOSEN, not recovered] BF2_DX_CTXTERRPAR=2 with BF2_DX_CTXEFFECT=1 (off by default): the second terrain list records now too, beside the first one and the world pass; section 07
                 // gives it its place in the frame. Its values and caches do not depend on the first list (recordWorldPasses), and only the first list locks the dynamic index buffer.
-                static const bool ahead = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '2' && b && b[0] == '1'; }();
-                terrainAhead = ahead && terrainCtx(2u) && playListAhead(terrainLists[1], 2);
+                terrainAhead = terrainAheadWanted() && terrainCtx(2u) && (!terrainInTwo || g_drawFrame->lists->stageDone(2)) && playListAhead(terrainLists[1], 2);
             }     // openbf2.mt.drawContexts 2: records on a worker beside the world queues; joined at the next seal or at the end of the frame
             else if (sw(1701) && terrain)
             {
@@ -3100,6 +3126,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     stateManagerSetTransparencyAA(false);
 
                 renderQueuesFlushWorldPass();
+                if (terrainInTwo && terrainLists && !terrainAhead)
+                {
+                    waitList(2);
+                    terrainAhead = playListAhead(terrainLists[1], 2);
+                }
                 if (worldBeside)
                 {
                     // The same queues again with the plants only. All of it is opaque with depth test and write.
@@ -3132,6 +3163,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 playListPlace(2);
             else if (terrainLists)
             {
+                if (terrainInTwo)
+                    waitList(2);
                 static const bool terrainParallel = [] { const char* a = std::getenv("BF2_DX_CTXTERRPAR"); const char* b = std::getenv("BF2_DX_CTXEFFECT"); return a && a[0] == '1' && b && b[0] == '1'; }();
                 // BF2_DX_CTXTERRPAR=1 with BF2_DX_CTXEFFECT=1 (off by default): no wait. The effect state is per context then. The calls of both lists were recorded one after the other by one thread (the engine's
                 // pass cache and the dynamic index buffer lock run at record time); at play only list 0 locks the dynamic index buffer.
@@ -3573,7 +3606,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 namespace {
 // A part that neither has started (particles; roads and sky) goes to the thread that is free first. =2: the roads and the sky also start beside the shadow maps, when the frame is complete already
 // (not with openbf2.mt.listAhead, whose lists start before that) and the decals are recorded early (openbf2.mt.decalsEarly).
-int listSplit() { static const int v = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e ? std::atoi(e) : 0; }(); return v; }
+// =3: as 1, and the draw starts with the first terrain list while the second one is recorded; the plants too go to the thread that is free first. Only with openbf2.mt.worldBeside.
 
 class SecondBuilder
 {
@@ -3710,11 +3743,20 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
         }
     };
+    const bool shareMore = listSplit() == 3 && lists.stages && lists.beside && !::dice::hfe::mt::onGameThread();
+    void (*const beginReady)(void*) = [](void* p)
+    {
+        FrameDrawLists& of = *static_cast<FrameDrawLists*>(p);
+        of.hasTerrain = true;
+        of.readyParts.fetch_or(FrameDrawLists::PartTerrainBegin, std::memory_order_release);
+    };
     const auto recordTerrain = [&]()
     {
         const ::dice::hfe::mt::WaitScope timed("build terrain");
-        lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
-                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1], lists.terrainSetup);
+        const bool recorded = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
+                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1], lists.terrainSetup, shareMore ? beginReady : 0, &lists);
+        if (lists.hasTerrain != recorded || !shareMore)     // with shareMore the draw may read it already
+            lists.hasTerrain = recorded;
     };
     const auto recordGrass = [&]()
     {
@@ -3763,7 +3805,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     lists.plants.clear();
     const bool split = listSplit() > 0 && lists.stages && !::dice::hfe::mt::onGameThread();
     const bool restFirst = split && listSplit() == 2 && !lists.ahead && (decalsEarly || !lists.hasDecals);
-    std::atomic<bool> particlesTaken(false), restTaken(false);
+    std::atomic<bool> particlesTaken(false), restTaken(false), plantsTaken(false);
     std::atomic<int> grassMayStart(0);              // 1: the shadow maps and the decals are recorded, -1: they never will be
     const auto shareParticles = [&]()
     {
@@ -3778,6 +3820,13 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             return;
         recordRest();
         lists.readyParts.fetch_or(FrameDrawLists::PartRoadsSky, std::memory_order_release);
+    };
+    const auto sharePlants = [&]()                  // with `beside` only: the plants go to a list of their own, and their packets to the arena that nobody else fills now
+    {
+        if (plantsTaken.exchange(true))
+            return;
+        recordPlants();
+        lists.readyParts.fetch_or(FrameDrawLists::PartPlants, std::memory_order_release);
     };
     const std::function<void()> second = [&]()
     {
@@ -3797,6 +3846,8 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         recordGrass();
         lists.readyParts.fetch_or(FrameDrawLists::PartGrass, std::memory_order_release);
         shareRest();
+        if (shareMore)                  // BF2_DX_LISTSPLIT=3: the first thread is still busy with the terrain
+            sharePlants();
         if (lists.beside)               // else the first thread has recorded them before this started
             shareParticles();
     };
@@ -3856,8 +3907,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     {
         recordTerrain();
         lists.ready.store(2, std::memory_order_release);
-        recordPlants();
-        lists.readyParts.fetch_or(FrameDrawLists::PartPlants, std::memory_order_release);
+        sharePlants();
         shareParticles();
     }
     else

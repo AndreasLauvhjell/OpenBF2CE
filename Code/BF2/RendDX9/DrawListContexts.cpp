@@ -68,12 +68,13 @@ unsigned g_frame = 0;                       // draw thread: playListsBeginFrame
 std::mutex g_releaseLock;
 bool g_releaseLeft = false;                 // the last worker that finishes says that the draw has left the game objects
 const unsigned kMayStay = 0x9FF8u;          // slots 3..12 and 15 (kContextSlots of the layer)
+const unsigned kCanStay = kMayStay | 4u;    // slot 2 only when the mask names it: the second terrain list draws from static buffers and flushes no queue. The first one flushes queues of this frame.
 unsigned lateMask()
 {
     static const unsigned mask = [] {
         const char* e = std::getenv("BF2_DX_CTXFRAMELATE");
         const unsigned v = e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u;
-        return (v == 1u ? kMayStay : v) & kMayStay;
+        return (v == 1u ? kMayStay : v) & kCanStay;
     }();
     return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3 ? mask : 0u;
 }
