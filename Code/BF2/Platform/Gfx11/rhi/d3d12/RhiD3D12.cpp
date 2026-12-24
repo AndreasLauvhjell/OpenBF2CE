@@ -26,6 +26,7 @@
 #include <cstring>
 #include <condition_variable>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <deque>
 #include <mutex>
@@ -3843,7 +3844,8 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
         if (queueThread_.active()) a.recorder->sentAt = queueThread_.issued();
         signal();
     }
-    current->retained.insert(current->retained.end(), a.objects.begin(), a.objects.end());
+    current->retained.insert(current->retained.end(), std::make_move_iterator(a.objects.begin()), std::make_move_iterator(a.objects.end()));   // sent once: the references move on, no count changes
+    a.objects.clear();
     draws_ += a.draws;
     heapsChanged_ = true;
     return true;
