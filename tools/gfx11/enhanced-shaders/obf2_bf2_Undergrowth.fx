@@ -379,8 +379,9 @@ float4 PShader(
 		pointColor = 0;
 		
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	// Effect flash lights only (zero while the switch is off); scatter term (no normal). Units of the retail point-light pass.
-	pointColor += OBF2_FlashLightsAtWorld(indata.OBF2WPos, float3(0, 0, 0), indata.OBF2Clip);
+	// Effect flash lights only (zero while the switch is off); scatter term (no normal). Their sum is in units of the picture, as the ground takes it. pointColor is multiplied with 4 below: without the 0.25 a
+	// fire was four times as strong on the grass as on the ground, and the grass round it was yellow.
+	pointColor += 0.25 * OBF2_FlashLightsAtWorld(indata.OBF2WPos, float3(0, 0, 0), indata.OBF2Clip);
 #endif
 	float3 terrainLight = (terrainLightMap.y * vSunColor * terrainShadow + pointColor) * 2 + (terrainLightMap.z * vGIColor);
 
@@ -388,7 +389,7 @@ float4 PShader(
 	terrainLight += terrainLightMap.y * vSunColor * terrainShadow * 2 * (indata.OBF2Grass.y - 1.0);
 	#if OBF2_REALISM
 	OBF2_UseGroundLight(indata.OBF2Clip, float3(0.0, 1.0, 0.0));                                // as the ground under it
-	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) + pointColor * 2;      // switch realLight, as the ground
+	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint() + pointColor * 2;      // switch realLight, as the ground
 	#endif
 	float obf2Shade = indata.OBF2Grass.x;
 	float4 obf2Soil = obf2GrassSoil(indata.OBF2Foot, obf2Shade);
@@ -472,7 +473,7 @@ VS2PS_Simple VShader_Simple(
 #endif
 		light += indata.TerrainLightmap.y * vSunColor * 2;
 #if OBF2_REALISM && OBF2_SM5
-		light = OBF2_RealLight(light - obf2Lamps, indata.TerrainLightmap.y, indata.TerrainLightmap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) + obf2Lamps;      // switch realLight
+		light = OBF2_RealLight(light - obf2Lamps, indata.TerrainLightmap.y, indata.TerrainLightmap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint() + obf2Lamps;      // switch realLight
 #endif
 
 		outdata.TerrainColor = lerp(indata.TerrainColormap, float4(1,1,1,1), indata.Packed.w);
@@ -549,7 +550,7 @@ float4 PShader_Simple(
 	}
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	color += base.rgb * OBF2_FlashLightsAtWorld(indata.OBF2WPos, float3(0, 0, 0), indata.OBF2Clip) * 2;
+	color += base.rgb * OBF2_FlashLightsAtWorld(indata.OBF2WPos, float3(0, 0, 0), indata.OBF2Clip);
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	color = lerp(color, obf2Soil.rgb, obf2Soil.a);

@@ -145,6 +145,14 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 	return lerp(stock, shown, OBF2RealLight[0].w);
 }
 
+// On levels with yellow light (Karkand) the ground is painted more violet than it is meant to look. In white light gravel and asphalt were violet. This takes a part of that out, by the light of the level.
+// On levels with green light (Fushe Pass) it is painted redder: there the light on the ground gets that green back (OBF2RealLight[2].w). The grass is painted for the same light, so it gets the same.
+float3 OBF2_RealPaint()
+{
+	float less = OBF2RealLight[5].w * OBF2RealLight[0].w, green = OBF2RealLight[2].w * OBF2RealLight[0].w;
+	return float3(1.0, 1.0 + green, 1.0 - less) / (1.0 + 0.587 * green - 0.114 * less);
+}
+
 // The ground: `accum` holds the light of the sky and, added to it, old point lights. What is left when the sky is taken out is lamps.
 float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, float3 skyColour)
 {
@@ -158,10 +166,7 @@ float3 OBF2_RealGround(float3 stock, float sun, float3 accum, float3 sunColour, 
 	// What hides the sun hides the bright sky round it too. Traced on Karkand, Fushe Pass and Clean Sweep: ground in shade was 0.2 to 0.3 stops too bright. Not under clouds: [6].w is 0 there.
 	obf2Relief *= 1.0 - OBF2_REAL_SHADE_SKY * OBF2RealLight[6].w * (1.0 - saturate(sun / max(OBF2RealLight[1].w, 0.05)));
 	float3 light = OBF2_RealLight(stock - lamps, sun, max(real, obf2Inside()), 2.0 * sunColour * OBF2RealLight[1].w + skyColour) + lamps;
-	// On levels with yellow light (Karkand) the ground is painted more violet than it is meant to look. In white light gravel and asphalt were violet. This takes a part of that out, by the light of the level.
-	// On levels with green light (Fushe Pass) it is painted redder: there the light on the ground gets that green back (OBF2RealLight[2].w).
-	float less = OBF2RealLight[5].w * OBF2RealLight[0].w, green = OBF2RealLight[2].w * OBF2RealLight[0].w;
-	return light * (float3(1.0, 1.0 + green, 1.0 - less) / (1.0 + 0.587 * green - 0.114 * less));
+	return light * OBF2_RealPaint();
 }
 
 // Sunlight that comes back from the ground, for things that stand on it (soldiers, vehicles). down = part of the half sphere that looks at the ground, 0.5 on an upright face. lit = 1 where the sun
