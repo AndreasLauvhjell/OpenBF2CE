@@ -641,6 +641,7 @@ struct RenderQueueEntry;
 struct LateQueueEntry { void* queue; RenderQueueEntry* entry; };
 void renderQueuesCollectLate(std::vector<LateQueueEntry>* into);
 void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries);
+void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries);    // the entries are drawn now, after the world queues
 void stateManagerCopyMirrors(float (*constants)[4], void** textures);
 // sub_10022420 - ShaderManager +0xA0, the active Ra effect the pre-draw apply commits first.
 // RaShader::begin installs it, RaShader::end clears it.  ShaderManager.cpp.

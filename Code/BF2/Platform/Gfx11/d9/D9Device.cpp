@@ -119,7 +119,7 @@ static std::atomic<uint64_t> g_epochCounter{ 0 };
 uint64_t contextEpoch() { Device* const c = Device::boundContext(); return c ? c->epoch() : 0; }
 uint64_t currentContextEpoch() { return g_epochCounter.load(std::memory_order_acquire); }
 // The epoch of the recording that each context slot has open, 0 when its thread has finished (that may be long before the owner joins it).
-static std::atomic<uint64_t> g_openEpochs[16];
+static std::atomic<uint64_t> g_openEpochs[kContextSlots];
 void openContextEpochs(uint64_t& oldest, uint64_t& newest)
 {
     oldest = newest = 0;
@@ -509,23 +509,19 @@ bool sameMap(const Map& a, const Map& b)
     return true;
 }
 
-// state = owner, but a map that is equal is kept. The owner's maps are swapped out for the copy and back after it (owner thread, owner lock held: nothing else reads them).
-void copyStateFast(State& state, State& owner)
+// state = owner. (1) An equal map is kept. (2) The constant registers are nearly all of the bytes and an effect does not use them, so they are only copied when `registers` says that one of the two
+// sides changed since the last copy: the context's own copy was last touched by a worker on another core, and fetching those lines is what a whole copy costs.
+void copyStateFast(State& state, const State& owner, bool registers)
 {
-    std::map<DWORD, D3DMATRIX> ownT; std::map<DWORD, D3DLIGHT9> ownL; std::map<DWORD, BOOL> ownE;
-    std::map<DWORD, D3DMATRIX> keepT; std::map<DWORD, D3DLIGHT9> keepL; std::map<DWORD, BOOL> keepE;
-    const bool sameT = sameMap(state.transforms, owner.transforms);
-    const bool sameL = sameMap(state.lights, owner.lights);
-    const bool sameE = sameMap(state.lightEnabled, owner.lightEnabled);
-    if (sameT) keepT.swap(state.transforms);
-    if (sameL) keepL.swap(state.lights);
-    if (sameE) keepE.swap(state.lightEnabled);
-    ownT.swap(owner.transforms); ownL.swap(owner.lights); ownE.swap(owner.lightEnabled);   // the copy below sees empty maps
-    state = owner;
-    ownT.swap(owner.transforms); ownL.swap(owner.lights); ownE.swap(owner.lightEnabled);
-    if (sameT) state.transforms.swap(keepT); else state.transforms = owner.transforms;
-    if (sameL) state.lights.swap(keepL); else state.lights = owner.lights;
-    if (sameE) state.lightEnabled.swap(keepE); else state.lightEnabled = owner.lightEnabled;
+    char* const to = reinterpret_cast<char*>(&state);
+    const char* const from = reinterpret_cast<const char*>(&owner);
+    const size_t first = offsetof(State, vertexF), last = offsetof(State, viewport), maps = offsetof(State, transforms);
+    std::memcpy(static_cast<void*>(to), from, first);                       // plain values and pointers up to the registers
+    if (registers) std::memcpy(static_cast<void*>(to + first), from + first, last - first);
+    std::memcpy(static_cast<void*>(to + last), from + last, maps - last);
+    if (!sameMap(state.transforms, owner.transforms)) state.transforms = owner.transforms;
+    if (!sameMap(state.lights, owner.lights)) state.lights = owner.lights;
+    if (!sameMap(state.lightEnabled, owner.lightEnabled)) state.lightEnabled = owner.lightEnabled;
 }
 
 } // namespace
@@ -825,7 +821,7 @@ void Device::bindContext(Device* context) { t_context_ = context; setContextLock
 
 Device* Device::context(uint32_t slot)
 {
-    if (owner_ || slot >= 16) return nullptr;
+    if (owner_ || slot >= kContextSlots) return nullptr;
     if (contexts_.size() <= slot) contexts_.resize(slot + 1);
     if (!contexts_[slot]) contexts_[slot].reset(new Device(*this, slot));
     return contexts_[slot].get();
@@ -931,16 +927,20 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
     constantSlots_.clear();   // Q1: a context packs the effect constants it needs again (nothing is kept from the last list)
     dropLocals();               // the effect instances of the last recording end with it
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
-    g_openEpochs[slot_ & 15u].store(epoch_, std::memory_order_release);
+    g_openEpochs[slot_ % kContextSlots].store(epoch_, std::memory_order_release);
     if (openFast()) {
         holdMove(state, o.state);
-        copyStateFast(state, o.state);
+        const bool registers = registersFrom_ != o.registerVersion_ || registersOwn_ != registerVersion_;
+        copyStateFast(state, o.state, registers);
+        registersFrom_ = o.registerVersion_;
     } else {
         holdAll(state, false);
         state = o.state;
         holdAll(state, true);
+        registersFrom_ = o.registerVersion_;
     }
     stateReplaced();
+    registersOwn_ = registerVersion_;
     for (uint32_t i = 0; i < 4; ++i) setTarget(targets_[i], o.targets_[i].surface);
     setTarget(depth_, o.depth_.surface);
     if (frameMem_) {   // owner thread: an arena from the owner's spare ones (or a new one) for this recording
@@ -954,7 +954,7 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
     {
         static const bool off = std::getenv("BF2_DX_NOJOBPOOL") != nullptr;
         if (!off) {
-            o.trimFree();
+            if (!openFast()) o.trimFree();   // enqueue does it for every piece of the owner
             std::unique_ptr<Job> rich = o.takeJob();   // the context records into the vectors of a finished job
             items_.swap(rich->items);
             passes_.swap(rich->passes);
@@ -1018,7 +1018,7 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
 
 void Device::placeContext(uint32_t slot)
 {
-    if (owner_ || slot >= 16) return;
+    if (owner_ || slot >= kContextSlots) return;
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
         if (!unplaced_[slot].waiting) return;
@@ -1043,7 +1043,7 @@ void Device::placeContext(uint32_t slot)
 void Device::placeAllContexts()
 {
     if (owner_) return;
-    for (uint32_t slot = 0; slot < 16; ++slot) {
+    for (uint32_t slot = 0; slot < kContextSlots; ++slot) {
         bool waiting;
         { std::lock_guard<std::mutex> lock(queueMutex_); waiting = unplaced_[slot].waiting; }
         if (!waiting) continue;
@@ -1113,7 +1113,7 @@ void Device::endChildFrame()
         closeLocals();
         if (pooled) { dropLocals(); epoch_ = 0; }
     }
-    g_openEpochs[slot_ & 15u].store(0, std::memory_order_release);   // no effect value is read for this recording any more
+    g_openEpochs[slot_ % kContextSlots].store(0, std::memory_order_release);   // no effect value is read for this recording any more
     {
         std::lock_guard<std::mutex> lock(childMutex_);
         if (!reserved) finished_ = std::move(job);   // ordered: the content is in the reserved job already
@@ -3174,6 +3174,7 @@ HRESULT Device::GetIndices(IDirect3DIndexBuffer9** out)
         if (!data || start + n > count) return D3DERR_INVALIDCALL;                                    \
         for (UINT r = start * per; r < (start + n) * per; ++r) touch(reinterpret_cast<type*>(state.member)[r]); \
         std::memcpy(reinterpret_cast<type*>(state.member) + start * per, data, n * per * sizeof(type)); \
+        ++registerVersion_;                                                                           \
         return D3D_OK;                                                                                \
     }                                                                                                 \
     HRESULT Device::Get##Name(UINT start, type* out, UINT n)                                          \

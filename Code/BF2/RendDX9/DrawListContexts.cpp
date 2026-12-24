@@ -32,7 +32,7 @@ void* stateManagerContextInterface(void* handle);
 
 namespace {
 
-const unsigned kSlots = 16;
+const unsigned kSlots = 24;     // as kContextSlots of the layer (Platform/Gfx11/d9/D9Device.h)
 
 // One thread per slot, so the context's StateManager and its thread-local constant files stay with one thread. Never destroyed: a thread that waits
 // on its condition variable at process exit must not find the object gone.
@@ -71,7 +71,7 @@ double msSince(std::chrono::steady_clock::time_point t) { return std::chrono::du
 
 // [CHOSEN, not recovered] Q11: how many context workers may record at the same time. A worker that has no processor of its own makes the frame slower than no context.
 // Busy threads of the client with everything on (estimate, see META\notes\graphics\dx12\contexts-threads-2026-12-22.md): game, draw, extract, HUD job, 3 job pool workers, DX submit, DX translate, audio and
-// network threads ~ 8 beside the context workers. The limit is the processors the process may use (affinity mask) minus that, 0..6. BF2_DX_CTXMAX=<n> sets it by hand; BF2_DX_CTXBASE=<n> changes the 8.
+// network threads ~ 8 beside the context workers. The limit is the processors the process may use (affinity mask) minus that, 0..10. BF2_DX_CTXMAX=<n> sets it by hand; BF2_DX_CTXBASE=<n> changes the 8.
 unsigned maxBusyWorkers()
 {
     static const unsigned limit = [] {
@@ -101,7 +101,7 @@ unsigned maxBusyWorkers()
         static const bool useSet = [] { const char* e = std::getenv("BF2_DX_CTXCPUSET"); return e && e[0] == '1'; }();   // off by default: counts the CPU set, not the affinity mask
         if (useSet && inSet && inSet < allowed) allowed = inSet;
         const unsigned free = allowed > base ? allowed - base : 0;
-        const unsigned n = free > 6 ? 6 : free;
+        const unsigned n = free > 10 ? 10 : free;
         std::fprintf(stderr, "[ctx] %u processor(s) allowed (CPU set of the process: %u%s), %u busy threads assumed, at most %u context worker(s) record at the same time (BF2_DX_CTXMAX to change, BF2_DX_CTXCPUSET=1 counts the CPU set)\n", allowed, inSet, useSet ? ", counted" : ", not counted", base, n);
         return n;
     }();

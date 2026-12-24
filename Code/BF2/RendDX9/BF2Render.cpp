@@ -3014,10 +3014,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     if (g_drawFrame->lists->hasOvergrowth)
                         playWorldList(g_drawFrame->lists->overgrowth, 3, 0x1);
                     if (!g_drawFrame->lists->plants.empty())
-                    {
-                        renderQueuesAddLate(g_drawFrame->lists->plants);
-                        renderQueuesFlushWorldPass();
-                    }
+                        renderQueuesFlushLate(g_drawFrame->lists->plants);
                 }
 
                 if (shouldToggleTransparencyAA())

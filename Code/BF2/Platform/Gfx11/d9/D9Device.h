@@ -213,6 +213,8 @@ public:
 
 enum : uint32_t { kStages = 20, kVertexStage0 = 16, kStreams = 8 };
 
+constexpr uint32_t kContextSlots = 24;   // openbf2.mt.drawContexts: recording contexts of one owner device (RendDX9/DrawListContexts.cpp has the same number of workers)
+
 struct State {
     DWORD render[256] = {};
     DWORD sampler[kStages][14] = {};
@@ -417,7 +419,7 @@ public:
     bf2rhi::Device& gpu() { return *gpuRef_; }
     // BF2_DX_FRAMEMEM: true when effect constants of this device are packed into the job's arena (deferred draws, not a recording context, switch on).
     bool frameMemOn() const { return frameMem_; }
-    void stateReplaced() { ++renderVersion_; ++samplerVersion_; ++textureVersion_; ++viewVersion_; }   // the whole state was assigned or rewritten behind SetRenderState/SetSamplerState
+    void stateReplaced() { ++renderVersion_; ++samplerVersion_; ++textureVersion_; ++viewVersion_; ++registerVersion_; }   // the whole state was assigned or rewritten behind SetRenderState/SetSamplerState
     bool onDrawThread() const { return drawThreadId_.load(std::memory_order_relaxed) == GetCurrentThreadId(); }   // the thread that last presented this device
     void markPresentThread() { drawThreadId_.store(GetCurrentThreadId(), std::memory_order_relaxed); }
     bool hasFrameArena() const { return arena_ != nullptr; }
@@ -636,7 +638,7 @@ private:
     Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_ (or in unplaced_)
     // Owner (queueMutex_): the jobs of a context that was opened ahead of its place in the frame (contextOpen placeLater), in order. placeContext puts them into queue_; until then they are
     // not counted in pendingJobs_.
-    struct Unplaced { bool waiting = false; std::vector<std::unique_ptr<Job>> jobs; } unplaced_[16];
+    struct Unplaced { bool waiting = false; std::vector<std::unique_ptr<Job>> jobs; } unplaced_[kContextSlots];
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
     uint64_t presentsEnqueued_ = 0;             // owner: presents handed to the queue so far (the frame number of the next job, BF2_DX12_CTXRECORD)
@@ -896,6 +898,7 @@ private:
     // that sees the version it saw at the draw before skips the 1 KB and 1.1 KB compares against the last snapshot. =2 compares anyway and counts a compare that differs although the version did not move.
     uint64_t textureVersion_ = 1, textureSeen_ = 0, lastTexSerial_ = 0;   // step a: SetTexture (changed value) and stateReplaced move textureVersion_
     uint32_t lastTexIdx_[kStages] = {};
+    uint64_t registerVersion_ = 1, registersFrom_ = 0, registersOwn_ = 0;   // the constant registers of `state`; context: the owner's and its own version at the last open (copyStateFast)
     uint64_t viewVersion_ = 1;   // step b: SetViewport, SetScissorRect, the reset in SetRenderTarget and stateReplaced move it (the small packet names viewport+scissor by one index)
     uint64_t renderVersion_ = 1, samplerVersion_ = 1, renderSeen_ = 0, samplerSeen_ = 0;
     std::atomic<DWORD> drawThreadId_{ 0 };   // set at every Present; the arena of the draw thread (frameAlloc) may only be used from this thread

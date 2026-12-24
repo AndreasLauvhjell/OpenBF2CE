@@ -1256,7 +1256,7 @@ bool RaShader::selectTechnique(unsigned int key)
 // thread and the draw thread (or two recording threads) can draw with the same shader in the same moment; the shader takes a lock from a striped table (recursive: a thread may nest) at begin and
 // gives it back at end. Without contexts nothing is locked and begin/end are exactly as before. The shader class keeps its retail layout: the held locks are listed per thread.
 namespace {
-std::recursive_mutex g_shaderUseLocks[64];
+std::recursive_mutex g_shaderUseLocks[1024];      // many, so that two shaders rarely share one
 thread_local std::vector<std::recursive_mutex*> t_shaderUseHeld;
 inline bool builtAcquire(const unsigned char& flag) { const bool on = *static_cast<const volatile unsigned char*>(&flag) != 0; std::atomic_thread_fence(std::memory_order_acquire); return on; }
 bool shaderUseLocksOn() { return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 2; }   // read at every begin: the switch can change at run time (end() only looks at the held list)
@@ -1288,7 +1288,7 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         if (shaderUseLocksOn())
         {
             locked = true;
-            std::recursive_mutex* const use = &g_shaderUseLocks[(reinterpret_cast<uintptr_t>(this) >> 4) % 64];
+            std::recursive_mutex* const use = &g_shaderUseLocks[(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) >> 4) * 2654435761u) >> 22];
             use->lock();
             t_shaderUseHeld.push_back(use);
         }

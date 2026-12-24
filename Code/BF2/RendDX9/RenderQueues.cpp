@@ -2943,14 +2943,98 @@ void createRenderQueues()
 // [CHOSEN, not recovered] openbf2.mt.worldBeside, see RendDX9Base.h.
 void renderQueuesCollectLate(std::vector<LateQueueEntry>* into) { t_lateEntries = into; }
 
+// BF2_DX_CTXQUEUES: the context slots of the ranges of the world queues.
+static const unsigned kRangeSlots[] = { 13, 14, 16, 17, 18, 19 };
+static const unsigned kMaxRanges = sizeof(kRangeSlots) / sizeof(kRangeSlots[0]);
+static const unsigned kLateSlot = 20;       // renderQueuesFlushLate
+static void waitForRanges() { for (unsigned slot : kRangeSlots) playListWait(slot); }
+
 void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries)
 {
-    playListWait(13);       // BF2_DX_CTXQUEUES: the ranges of the first flush are played and their queues empty
-    playListWait(14);
+    waitForRanges();        // the ranges of the first flush are played and their queues empty
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
         renderStatsCountDraw();
         static_cast<RenderQueue*>(entries[i].queue)->append(entries[i].entry);
+    }
+}
+
+// BF2_DX_CTXQUEUES=2..6 (0 = off): how many ranges the opaque world queues are cut into.
+static unsigned rangesWanted()
+{
+    static const unsigned wanted = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > kMaxRanges ? kMaxRanges : n; }();
+    return ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3 ? wanted : 0u;
+}
+// BF2_DX_CTXQUEUESALL=1 (off by default): the last range and the late entries go to a context too, the draw thread records none of the opaque meshes.
+static bool rangesAll()
+{
+    static const bool all = [] { const char* e = std::getenv("BF2_DX_CTXQUEUESALL"); return e && e[0] == '1'; }();
+    return all;
+}
+
+// [CHOSEN, not recovered] The late entries of the frame (openbf2.mt.worldBeside: the plants) after the world queues. Without ranges on contexts: added to their queues, which are flushed again.
+// With them the queues are still being walked by the workers, so the entries go into a second queue of the same kind (one per queue, kept) and are flushed from there, in the same order; nobody
+// waits. A shader that a worker uses at that moment is held by its use lock (RaShader::begin).
+void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries)
+{
+    if (rangesWanted() < 2 || drawListRecording())
+    {
+        renderQueuesAddLate(entries);
+        renderQueuesFlushWorldPass();
+        return;
+    }
+    static std::unordered_map<const void*, RenderQueue*> s_second;
+    static std::vector<std::pair<unsigned int, RenderQueue*> > s_order;
+    static std::vector<LateQueueEntry> s_other;             // of a queue that the world pass does not number: through the queue itself
+    s_order.clear();
+    s_other.clear();
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    RenderQueue* const defaultQueue = table->defaultShader ? static_cast<RenderQueue*>(table->defaultShader->queue()) : 0;
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        RenderQueue* const queue = static_cast<RenderQueue*>(entries[i].queue);
+        if (!queue->worldRank || !queue->enabled || queue == defaultQueue)
+        {
+            s_other.push_back(entries[i]);
+            continue;
+        }
+        RenderQueue*& second = s_second[queue];
+        if (!second) second = new RenderQueue(queue->name);
+        std::vector<RenderQueueEntry*>& list = second->entriesNow();
+        if (list.empty())
+        {
+            second->drawMode = queue->drawMode;
+            second->sortMode = queue->sortMode;
+            second->transparentPass = queue->transparentPass;
+            second->sharedKey = queue->sharedKey;
+            s_order.push_back(std::make_pair(queue->worldRank, second));
+        }
+        renderStatsCountDraw();
+        list.push_back(entries[i].entry);
+    }
+    std::sort(s_order.begin(), s_order.end());
+    struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
+    if (rangesAll() && !s_order.empty())
+    {
+        static DrawList s_list;
+        playListWait(kLateSlot);
+        s_list.clear();
+        for (std::size_t i = 0; i < s_order.size(); ++i)
+        {
+            const QueueFlushCall call = { s_order[i].second, t_ringSide };
+            drawListAdd(s_list, call);
+        }
+        playList(s_list, kLateSlot, true, 3);
+    }
+    else
+    {
+        for (std::size_t i = 0; i < s_order.size(); ++i) s_order[i].second->flushWithArg(1);
+        if (defaultQueue && !defaultQueue->entriesNow().empty()) defaultQueue->flushWithArg(1);     // entries with starving streams moved there (drawWalkNear)
+    }
+    if (!s_other.empty())
+    {
+        renderQueuesAddLate(s_other);
+        renderQueuesFlushWorldPass();
     }
 }
 
@@ -3025,16 +3109,16 @@ void RenderQueueTable::flushWorldPass()
             if (filled[i]->worldRank && filled[i]->enabled && !filled[i]->entriesNow().empty())
                 order.push_back(std::make_pair(filled[i]->worldRank, filled[i]));
         std::sort(order.begin(), order.end());
-        // [CHOSEN, not recovered] Q2 (openbf2.mt.drawContexts 3, BF2_DX_CTXQUEUES=2|3): the opaque world queues are cut at queue borders (one queue = one shader/effect) into ranges
-        // with about the same number of entries. All but the last range are recorded on contexts (slots 13, 14), the last one by this thread; the layer keeps the order.
+        // [CHOSEN, not recovered] Q2 (openbf2.mt.drawContexts 3, BF2_DX_CTXQUEUES=2..6): the opaque world queues are cut at queue borders (one queue = one shader/effect) into ranges
+        // with about the same number of entries. All but the last range are recorded on contexts (kRangeSlots), the last one by this thread; the layer keeps the order.
         // Not when the pass is recorded into a list. When the world pass runs beside the lists (openbf2.mt.worldBeside) the plants come later: renderQueuesAddLate waits for both slots before it
         // appends to queues that a context may still walk.
-        static const unsigned wantedRanges = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > 3u ? 3u : n; }();
-        const bool rangesAllowed = wantedRanges >= 2 && order.size() >= 2 * wantedRanges && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3
-            && !drawListRecording();
+        const unsigned wantedRanges = rangesWanted();
+        const bool allRanges = rangesAll();
+        const bool rangesAllowed = wantedRanges >= 2 && order.size() >= 2 * wantedRanges && !drawListRecording();
         if (rangesAllowed)
         {
-            static DrawList s_rangeLists[2];
+            static DrawList s_rangeLists[kMaxRanges];
             struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
             std::size_t total = 0, at = 0, done = 0;
             for (std::size_t i = 0; i < order.size(); ++i) total += order[i].second->entriesNow().size();
@@ -3102,7 +3186,7 @@ void RenderQueueTable::flushWorldPass()
                 at = order.size();
             }
             else
-            for (unsigned int range = 0; range + 1 < wantedRanges; ++range)
+            for (unsigned int range = 0; at < order.size() && range + (allRanges ? 0u : 1u) < wantedRanges; ++range)
             {
                 const std::size_t goal = total * (range + 1) / wantedRanges;
                 std::size_t end = at;
@@ -3116,8 +3200,8 @@ void RenderQueueTable::flushWorldPass()
                     done += order[end].second->entriesNow().size();
                     ++end;
                 }
-                if (end >= order.size()) break;                         // nothing left for the next range: the draw thread plays the rest
-                playListWait(13 + range);                  // the list of this slot from an earlier flush is still being recorded
+                if (end >= order.size() && !allRanges) break;           // nothing left for the next range: the draw thread plays the rest
+                playListWait(kRangeSlots[range]);                  // the list of this slot from an earlier flush is still being recorded
                 DrawList& list = s_rangeLists[range];
                 list.clear();
                 for (; at < end; ++at)
@@ -3125,7 +3209,7 @@ void RenderQueueTable::flushWorldPass()
                     const QueueFlushCall call = { order[at].second, t_ringSide };
                     drawListAdd(list, call);
                 }
-                playList(list, 13 + range, true, 3);
+                playList(list, kRangeSlots[range], true, 3);
             }
             for (; at < order.size(); ++at)
                 order[at].second->flushWithArg(1);
@@ -3158,8 +3242,7 @@ void RenderQueueTable::flushWorldPass()
     {
         if (defaultUsed)
         {
-            playListWait(13);   // drawing contexts: a range worker may still walk it
-            playListWait(14);
+            waitForRanges();    // drawing contexts: a range worker may still walk it
         }
         // An entry with starving streams moves to this queue while the pass runs (drawWalkNear); only this thread adds them.
         defaultQueue->flushWithArg(1);
