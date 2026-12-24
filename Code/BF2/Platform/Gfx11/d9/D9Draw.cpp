@@ -1689,7 +1689,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
         BufferData& data = static_cast<VertexBuffer*>(from.buffer)->data;
         streams[i] = { from.stream, 0, from.offset, from.stride };
         uint32_t base;
-        buffers[i] = &data.bound(converted[i], base);
+        buffers[i] = &data.bound(*this, base);
         streams[i].offset += base;
         hosts[i] = &data;
         if (!converted_[from.stream].empty() && from.stride && data.memory.size() >= from.stride) {
@@ -1705,9 +1705,8 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     }
     IndexBuffer* const indices = static_cast<IndexBuffer*>(draw.indices);
     if (indices && (!indices->data.buffer || !draw.indexed)) return false;
-    bf2rhi::BufferRef indexHold;
     uint32_t indexBase = 0;
-    const bf2rhi::BufferRef* const indexNow = indices ? &indices->data.bound(indexHold, indexBase) : nullptr;
+    const bf2rhi::BufferRef* const indexNow = indices ? &indices->data.bound(*this, indexBase) : nullptr;
     if (indices) indexBase /= indices->format == D3DFMT_INDEX32 ? 4u : 2u;   // places start at multiples of 256 bytes
     if (c) {   // =2: what the packet of the normal path must hold
         for (int s = 0; s < 2; ++s) if (draw.block[s]) c->block[s] = draw.block[s];
@@ -2384,12 +2383,12 @@ std::vector<uint32_t> fanIndices(UINT primitives)
 void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<uint8_t>& out)
 {
     D9_DEVICE_LOCK();
-    const BufferData& data = state.streams[i]->data;
+    BufferData& data = state.streams[i]->data;
     const uint32_t stride = state.streamStride[i];
     const uint32_t target = convertedStride_[i];
     out.assign(count * target, 0);
     for (size_t v = 0; v < count; ++v) {
-        const uint8_t* from = data.bytes() + (first + v) * stride;
+        const uint8_t* from = data.bytes(*this) + (first + v) * stride;
         uint8_t* to = out.data() + v * target;
         std::memcpy(to, from, stride);
         for (const ConvertedElement& c : converted_[i]) {
@@ -2449,14 +2448,14 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
     }
     for (uint32_t i = 0; i < kStreams; ++i) {
         if (!state.streams[i]) continue;
-        const BufferData& data = state.streams[i]->data;
+        BufferData& data = state.streams[i]->data;
         const uint32_t stride = state.streamStride[i];
         const size_t begin = state.streamOffset[i] / stride + firstVertex;
         const size_t count = std::min<size_t>(vertexCount, data.memory.size() / stride - begin);
         std::vector<uint8_t> out;
         uint32_t target = stride;
         if (converted_[i].empty()) {
-            out.assign(data.bytes() + begin * stride, data.bytes() + (begin + count) * stride);
+            out.assign(data.bytes(*this) + begin * stride, data.bytes(*this) + (begin + count) * stride);
         } else {
             target = convertedStride_[i];
             convertStream(i, begin, count, out);
@@ -2477,9 +2476,8 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t stride = state.streamStride[i];
     BufferData& data = vb->data;
     if (converted_[i].empty() || !stride || data.memory.size() < stride) {
-        bf2rhi::BufferRef hold;
         uint32_t base;
-        const bf2rhi::BufferRef& now = data.bound(hold, base);
+        const bf2rhi::BufferRef& now = data.bound(*this, base);
         bindStreamBuffer(i, now, state.streamOffset[i] + base, stride, &data);
         return;
     }
@@ -2665,9 +2663,8 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
                         bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);
     if (!ranged)
         for (uint32_t i = 0; i < kStreams; ++i) bindVertexStream(i);
-    bf2rhi::BufferRef indexHold;
     uint32_t indexBase;
-    const bf2rhi::BufferRef& indexNow = state.indices->data.bound(indexHold, indexBase);
+    const bf2rhi::BufferRef& indexNow = state.indices->data.bound(*this, indexBase);
     const bool wideIndex = state.indices->format == D3DFMT_INDEX32;
     bindIndexBuffer(indexNow, wideIndex, 0, &state.indices->data);
     drawIndexedList(vertexCount(type, primitives), startIndex + indexBase / (wideIndex ? 4u : 2u), base - static_cast<INT>(shift));

@@ -441,7 +441,7 @@ bool PlaceRing::take(Device& owner, bf2rhi::BufferKind kind, uint32_t size, uint
         return true;
     }
     Chunk fresh;
-    if (!idle.empty() && idle.front().size >= size && idle.front().buffer.use_count() == 1 && idle.front().frame <= owner.framesDone()) {
+    if (!idle.empty() && idle.front().size >= size && idle.front().frame <= owner.framesDone()) {
         fresh = std::move(idle.front());
         idle.erase(idle.begin());
     } else {
@@ -461,15 +461,40 @@ bool PlaceRing::take(Device& owner, bf2rhi::BufferKind kind, uint32_t size, uint
     return true;
 }
 
-// A new place for the whole buffer. keep: with the old contents (a lock without DISCARD or NOOVERWRITE; draws recorded before it still read the old place).
-void BufferData::placeAt(uint32_t size, bool keep)
+void BufferData::allowPlaces()
 {
-    const uint8_t* const old = placed ? ring.at() : nullptr;
+    canPlace = true;
+    views.reset(new View[kContextSlots + 2]);
+}
+
+BufferData::View& BufferData::view(Device& on)
+{
+    const uint32_t at = on.viewIndex();
+    View& v = views[at];
+    const uint64_t epoch = on.viewEpoch();
+    if (v.epoch != epoch || at > kContextSlots) {   // the first use in this recording (the owner: in this frame)
+        while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+        v = newest;
+        placeLock.clear(std::memory_order_release);
+        v.epoch = epoch;
+    }
+    return v;
+}
+
+// A new place for the whole buffer. keep: with the contents so far (draws recorded before still read the old place).
+void BufferData::placeAt(View& v, uint32_t size, bool keep)
+{
+    const uint8_t* const old = keep && v.placed ? v.cpu : nullptr;
+    const uint32_t kept = old ? v.used : 0;
+    v.placed = ring.take(*device, buffer->kind, size, size <= (1u << 20) ? size * 4 : size * 2);
+    if (kept) std::memcpy(v.placed ? ring.at() : memory.data(), old, kept);   // a full chunk is in ring.idle and stays as it is for this frame
+    v.used = v.placed ? kept : 0;
+    v.buffer = v.placed ? ring.now.buffer : nullptr;
+    v.cpu = v.placed ? ring.at() : nullptr;
+    v.base = ring.base;
+    if (v.placed) ring.used = kept;
     while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
-    const bool got = ring.take(*device, buffer->kind, size, size <= (1u << 20) ? size * 4 : size * 2);
-    if (keep && old && got) std::memcpy(ring.at(), old, size);   // the old chunk stays in ring.idle
-    if (keep && old && !got) std::memcpy(memory.data(), old, size);
-    placed = got;
+    newest = v;
     placeLock.clear(std::memory_order_release);
 }
 
@@ -484,13 +509,14 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
         lockOffset = offset;
         lockSize = size;
         lockFlags = flags;
-        const bool first = !placed && !generation;   // never written: nothing to keep, whatever the flags say
-        if (canPlace && !(flags & D3DLOCK_READONLY) && (first || (flags & D3DLOCK_DISCARD) || (placed && !(flags & D3DLOCK_NOOVERWRITE)))) {
-            const bool keep = !first && !(flags & D3DLOCK_DISCARD);
-            placeAt(static_cast<uint32_t>(memory.size()), keep);
-            if (keep) {   // the contents came along, all of them count
-                ring.used = static_cast<uint32_t>(memory.size());
-                if (!placed) { lockOffset = 0; lockSize = static_cast<uint32_t>(memory.size()); lockFlags |= D3DLOCK_DISCARD; }
+        if (canPlace && !(flags & D3DLOCK_READONLY)) {
+            View& v = view(device->active());
+            const bool first = !v.placed && !generation;   // never written: nothing to keep, whatever the flags say
+            const bool last = v.placed && v.buffer == ring.now.buffer && v.base == ring.base;   // only the last place of the ring may still grow
+            if (first || (flags & D3DLOCK_DISCARD) || (v.placed && (!(flags & D3DLOCK_NOOVERWRITE) || !last))) {
+                const bool keep = !first && !(flags & D3DLOCK_DISCARD);
+                placeAt(v, static_cast<uint32_t>(memory.size()), keep);
+                if (keep && !v.placed) { lockOffset = 0; lockSize = static_cast<uint32_t>(memory.size()); lockFlags |= D3DLOCK_DISCARD; }
             }
         }
     } else {
@@ -499,7 +525,7 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
         lockSize = end - lockOffset;
     }
     ++locks;
-    *out = (placed ? ring.at() : memory.data()) + offset;
+    *out = const_cast<uint8_t*>(bytes(device->active())) + offset;
     return D3D_OK;
 }
 
@@ -517,9 +543,16 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
-    if (placed) {
-        ring.used = std::max(ring.used, lockOffset + lockSize);
-        return D3D_OK;
+    if (canPlace) {
+        View& v = view(device->active());
+        if (v.placed) {
+            v.used = std::max(v.used, lockOffset + lockSize);
+            if (v.buffer == ring.now.buffer && v.base == ring.base) ring.used = std::max(ring.used, v.used);
+            while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
+            if (newest.buffer == v.buffer && newest.base == v.base) newest.used = std::max(newest.used, v.used);
+            placeLock.clear(std::memory_order_release);
+            return D3D_OK;
+        }
     }
     uploadSeen(*device, this, (usage & D3DUSAGE_DYNAMIC) ? "dynamic buffer" : "buffer", static_cast<unsigned>(memory.size()), 1u, lockSize);
     {

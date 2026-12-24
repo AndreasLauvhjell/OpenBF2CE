@@ -495,6 +495,8 @@ public:
     // BF2_DX_LOCKPLACE, any thread. frameOpen: the number of the frame being recorded (the first is 1). framesDone: the last frame the GPU has finished, its present included.
     uint64_t frameOpen() const { return (owner_ ? owner_->frameOpen_ : frameOpen_).load(std::memory_order_acquire); }
     uint64_t framesDone();
+    uint32_t viewIndex() const { return owner_ ? slot_ + 1 : onDrawThread() ? 0 : kContextSlots + 1; }   // BufferData::view; the last one: a loading thread that fills a buffer
+    uint64_t viewEpoch() const { return owner_ ? epoch_ : frameOpen(); }       // changes with every recording of a context, and with every frame of the owner
     void queueEarly(bf2rhi::CommandList& list);   // owner thread: the list becomes a job in front of the first unfilled place
 
     // For the effect layer: bind shaders and their constant blocks.

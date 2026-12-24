@@ -476,22 +476,29 @@ struct BufferData {
     struct Converted { uint32_t generation = 0; bf2rhi::BufferRef buffer; };
     uint32_t generation = 0;
     std::map<std::string, Converted> converted;
-    // BF2_DX_LOCKPLACE. canPlace never changes after creation. A buffer is in its ring's place from a discard lock on (`placed`); `buffer` and `memory` are used again when the ring has no room.
-    bool canPlace = false, placed = false;
-    std::atomic_flag placeLock = ATOMIC_FLAG_INIT;   // ring.now.buffer and ring.base together: another thread may draw with the buffer
-    PlaceRing ring;
-    void placeAt(uint32_t size, bool keep);
-    // What a draw binds now, and where the contents start in it. `hold` keeps the reference when it is not a member that stays.
-    const bf2rhi::BufferRef& bound(bf2rhi::BufferRef& hold, uint32_t& base)
+    // BF2_DX_LOCKPLACE. canPlace never changes after creation. A buffer is in a place of its ring from a discard lock on; `buffer` and `memory` are used again when the ring has no room.
+    // The three particle lists share one buffer and may play on three contexts at the same moment. In the lists each context saw its own contents, so each recording has a view of its own: the
+    // place of its last lock, or the newest place of all when it has not locked the buffer itself. A view is touched by the thread of its device only.
+    struct View { bf2rhi::BufferRef buffer; uint8_t* cpu = nullptr; uint32_t base = 0, used = 0; uint64_t epoch = 0; bool placed = false; };
+    bool canPlace = false;
+    std::unique_ptr<View[]> views;                   // the owner device, one per context slot, other threads
+    View newest;                                     // placeLock
+    std::atomic_flag placeLock = ATOMIC_FLAG_INIT;
+    PlaceRing ring;                                  // sharedMutex, as lock() and unlock()
+    void allowPlaces();
+    View& view(Device& on);
+    void placeAt(View& v, uint32_t size, bool keep);
+    // What a draw of the device `on` binds now, and where the contents start in it.
+    const bf2rhi::BufferRef& bound(Device& on, uint32_t& base)
     {
         base = 0;
         if (!canPlace) return buffer;
-        while (placeLock.test_and_set(std::memory_order_acquire)) YieldProcessor();
-        if (placed) { hold = ring.now.buffer; base = ring.base; } else hold = buffer;
-        placeLock.clear(std::memory_order_release);
-        return hold;
+        const View& v = view(on);
+        if (!v.placed) return buffer;
+        base = v.base;
+        return v.buffer;
     }
-    const uint8_t* bytes() const { return placed ? ring.at() : memory.data(); }
+    const uint8_t* bytes(Device& on) { return canPlace && view(on).placed ? view(on).cpu : memory.data(); }
     HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
     void lockUsed(UINT size);      // only the first `size` bytes of the one outstanding lock were written
     HRESULT unlock();

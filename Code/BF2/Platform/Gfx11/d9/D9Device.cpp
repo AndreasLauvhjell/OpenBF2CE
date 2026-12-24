@@ -1952,7 +1952,7 @@ HRESULT Device::CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf, D3DPOOL 
     b->data.pool = pool;
     b->data.memory.resize(length);
     b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
-    b->data.canPlace = (usage & D3DUSAGE_DYNAMIC) != 0 && placeOn_;
+    if ((usage & D3DUSAGE_DYNAMIC) != 0 && placeOn_) b->data.allowPlaces();
     b->fvf = fvf;
     if (!b->data.buffer) {
         b->Release();
@@ -1973,7 +1973,7 @@ HRESULT Device::CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3
     b->data.pool = pool;
     b->data.memory.resize(length);
     b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Index, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
-    b->data.canPlace = (usage & D3DUSAGE_DYNAMIC) != 0 && placeOn_;
+    if ((usage & D3DUSAGE_DYNAMIC) != 0 && placeOn_) b->data.allowPlaces();
     b->format = format;
     if (!b->data.buffer) {
         b->Release();
