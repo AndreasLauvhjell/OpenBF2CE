@@ -24,8 +24,8 @@ const float kPi = 3.14159265f;
 const float kFollow = 0.03f;            // seconds: smooths the step when one picture of a flame ends
 const float kMean = 2.0f;               // seconds of the mean that the flicker is measured against
 const float kContrast = 2.2f;           // the pictures of a flame overlap in time, so their sum moves less than a real flame does
-const float kLeast = 0.4f, kMost = 2.0f;
-const float kFull = 1.5f, kHelp = 5.0f; // light * square metres of a fire that counts as it is; the most that a smaller one gets on top
+const float kLeast = 0.3f, kMost = 2.2f;
+const float kFull = 6.0f, kHelp = 7.0f; // light * square metres of a fire that counts as it is; the most that a smaller one gets on top
 const float kOut = 0.4f;                // seconds until the light of a flame that ended is gone
 const float kDark = 0.003f;             // light (1 = open ground in the sun) at the end of the reach
 const float kReachLeast = 4.0f, kReachMost = 35.0f;
@@ -179,10 +179,11 @@ void enhancedFlamesCollect(std::vector<FlashItem>& out)
         const float across = 2.0f * std::sqrt(fire.areaMean / kPi);
         // A fire breathes 1.5 / sqrt(width in metres) times a second (measured for burning pools and wood of all sizes); the small tongues are faster.
         const float beat = (std::min)(1.5f / std::sqrt((std::max)(across, 0.1f)), 5.0f);
-        const float own = 0.28f * noise(fire.seed, fire.time * 2.0f * beat) + 0.17f * noise(fire.seed + 37.0f, fire.time * 11.0f);
+        // The light of real fires moves by about 25 % (root mean square); less than that cannot be seen by day.
+        const float own = 0.45f * noise(fire.seed, fire.time * 2.0f * beat) + 0.25f * noise(fire.seed + 37.0f, fire.time * 11.0f);
         float level = (std::min)((std::max)(std::pow((std::max)(brightness(fire.now), 0.0f) / usual, kContrast), kLeast), kMost);
         level = 1.0f + (level - 1.0f) * fire.awake;                                 // from the pictures ...
-        level *= 1.0f + own * (1.0f - 0.25f * fire.awake);                           // ... and from the parts of a flame that they are too coarse for
+        level *= 1.0f + own * (1.0f - 0.2f * fire.awake);                            // ... and from the parts of a flame that they are too coarse for
         level *= 1.0f - (std::min)(fire.gone / kOut, 1.0f);
         if (!(level > 0.0f)) continue;
 
@@ -193,7 +194,7 @@ void enhancedFlamesCollect(std::vector<FlashItem>& out)
         for (int c = 0; c < 3; ++c)
         {
             item.light.color[c] = strength * fire.mean[c] / fire.areaMean * level * shade[c];
-            item.light.position[c] = fire.place[c] + 0.12f * across * noise(fire.seed + 11.0f * static_cast<float>(c + 1), fire.time * 2.0f * beat);
+            item.light.position[c] = fire.place[c] + 0.18f * across * noise(fire.seed + 11.0f * static_cast<float>(c + 1), fire.time * 2.0f * beat);
         }
         const float range = (std::min)((std::max)(std::sqrt(strength * usual / kPi / kDark), kReachLeast), kReachMost);
         item.light.invRangeSq = 1.0f / (range * range);

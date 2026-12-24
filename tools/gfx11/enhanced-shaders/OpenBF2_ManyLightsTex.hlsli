@@ -17,9 +17,9 @@
 #define OBF2_LAMP_LIGHT 8.0             // see OpenBF2_Strength.fxh
 #endif
 #define OBF2_LAMP_GLASS 0.24
-// Flames (Geom/EnhancedFlames.cpp, switch flameLight): their light is made from their pictures, on the same scale. With it a fire is about 8 times as strong as a real sooty one [CHOSEN], as the lamps are: it is meant to show by day too.
+// Flames (Geom/EnhancedFlames.cpp, switch flameLight): their light is made from their pictures, on the same scale. With it a fire is about 11 times as strong as a real sooty one [CHOSEN], as the lamps are: it is meant to show by day too.
 #ifndef OBF2_FLAME_LIGHT
-#define OBF2_FLAME_LIGHT 2.5            // see OpenBF2_Strength.fxh
+#define OBF2_FLAME_LIGHT 3.5            // see OpenBF2_Strength.fxh
 #endif
 
 texture OBF2LightsTexture;
@@ -143,10 +143,10 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 #endif
 						amount = 0.0;
 					}
-					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. It is wide, so close to it the light goes round edges
+					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. A ball of that size: near a surface, a part of it is still over the horizon when its middle is not (fire in a window lights the wall round it)
 					{
-						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x);
-						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : saturate((dot(normal, dir) + 0.5 * wide) / (1.0 + 0.5 * wide))));
+						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x), edge = sqrt(wide), facing = dot(normal, dir);
+						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : facing > edge ? facing : pow(max(facing + edge, 0.0), 2.0) / (4.0 * max(edge, 1e-3))));
 						isBurst = d.w < -3.5;                          // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
 						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;
 						amount = 0.0;
