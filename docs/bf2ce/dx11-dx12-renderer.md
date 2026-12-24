@@ -90,6 +90,7 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 | Variable | Values | Default | Needs | Status | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `BF2_DX_CTXEFFECT` | 1 | off | `drawContexts` | tested 23.12 11:00, faulty on DX12 | Each context has its own effect state. |
+| `BF2_DX_CTXRETURN` | 0 | **on** | CTXEFFECT | built and run only in a small test program, not in the game | What a drawing context writes to an effect goes back to the shared values at the end of the frame. Before, a value that the engine sets only when it changes was gone in the next frame: the far hills were flat green. `0` turns it off. |
 | `BF2_DX_CTXLISTS` | hex mask | 0 | CTXEFFECT, `drawContexts=3` | tested 23.12 11:00, faulty on DX12 | Which world lists go to a context (1 overgrowth, 2 grass, 4 roads, 8 sky, 0x10 decals, 0x20-0x40 particles, 0x80-0x100 sky 1-2, 0x200 particles 2, 0x400 HUD list). |
 | `BF2_DX_CTXQUEUES` | 2, 3 | off | CTXEFFECT, `drawContexts=3` | tested 23.12 11:00, faulty on DX12 | The opaque world queues are cut into ranges; all but the last are recorded on contexts. Until 2026-12-24 the switch did nothing with the default `openbf2.mt.worldBeside=1`; now the plants wait for the ranges instead (not built yet). |
 | `BF2_DX_CTXEXPAND` | 1 | off | `drawContexts=3`, DX12 or DX11 | tested 23.12 11:00 | The context thread translates its list itself, so the submit thread has less to do. `BF2_DX_CTXEXPAND_MIN=<calls>` sets the smallest list that is translated there. |

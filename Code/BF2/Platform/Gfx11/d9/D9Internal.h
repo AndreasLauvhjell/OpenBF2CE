@@ -133,7 +133,19 @@ ContextConstants* contextConstants(const void* shaderObject);
 class Device;
 Device* frameMemContext();
 // Q1 step 3: one object per (recording context, key) for the effect facade (its own state instance of an effect). Null: the thread is not a context. Dropped when the context opens again.
-struct ContextLocal { std::shared_ptr<void> object; };
+// `close` runs on the context's thread when its recording ends, while the object is still there: the facade hands what the context wrote to contextReturn().
+struct ContextLocal { std::shared_ptr<void> object; void (*close)(void* object, uint64_t epoch) = nullptr; };
+// [CHOSEN, not recovered] What a finished recording gives back to the shared state. apply() runs on the owner thread at its next join, newest open first: a value that a later recording or the owner
+// itself wrote stays. BF2_DX_CTXRETURN=0 turns it off (then a value that a context writes in one frame only is gone in the next frame, see EffectBase::closeContextLive).
+struct ContextReturn {
+    uint64_t epoch = 0;
+    virtual ~ContextReturn() = default;
+    virtual void apply() = 0;     // owner thread
+    virtual void recycle() = 0;   // owner thread, after apply; the object belongs to its maker again
+};
+bool contextReturnsOn();
+void contextReturn(ContextReturn* finished);   // any context thread
+void applyContextReturns();                    // owner thread
 // Q1 step 3 exact order: every contextOpen takes the next epoch number on the owner thread. A context knows the epoch of its open; the owner knows the latest one.
 // The owner saves an effect's values before its first write in an epoch while a context is open (EffectBase::ownerWillWrite), a context copies the snapshot of its epoch.
 uint64_t contextEpoch();          // the thread is bound to a context: the epoch of its open, else 0

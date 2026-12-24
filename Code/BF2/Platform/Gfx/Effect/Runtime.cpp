@@ -46,7 +46,7 @@ static size_t memberWords(const Type& m) {return size_t(m.rows)*4*elements(m);}
 static size_t structWords(const Type& t) {size_t n=0;for(const auto& m:t.members)n+=memberWords(m);return n;}
 Runtime::Runtime(Description description):dataOwner_(std::make_shared<Description>(std::move(description))),data_(*dataOwner_) {
     for(const auto& p:data_.parameters) {
-        values_.push_back(p.value.words); versions_.push_back(1); textures_.emplace_back(texture(p.value.type)?elements(p.value.type):0);
+        values_.push_back(p.value.words); versions_.push_back(1); textureVersions_.push_back(1); textures_.emplace_back(texture(p.value.type)?elements(p.value.type):0);
         if(structType(p.value.type)) try {
             checkStruct(p.value.type);
             if(p.value.words.size()!=structWords(p.value.type)*elements(p.value.type))
@@ -59,6 +59,39 @@ Runtime::Runtime(const Runtime& base,bool):dataOwner_(base.dataOwner_),data_(*da
 }
 void Runtime::copyValuesFrom(const Runtime& base) {
     values_=base.values_; versions_=base.versions_; clock_=base.clock_; logFloor_=clock_; textures_=base.textures_;
+    textureVersions_=base.textureVersions_; textureClock_=textureStart_=base.textureClock_;
+}
+void Runtime::collectWrites(Writes& out) const {
+    out.clear(); out.base=logFloor_; out.textureBase=textureStart_;
+    if(clock_!=logFloor_) for(uint32_t p=0;p<versions_.size();++p) if(versions_[p]>logFloor_) {
+        const Words& w=values_[p];
+        out.values.push_back({p,uint32_t(out.words.size()),uint32_t(w.size())});
+        out.words.insert(out.words.end(),w.begin(),w.end());
+    }
+    if(textureClock_!=textureStart_) for(uint32_t p=0;p<textureVersions_.size();++p) if(textureVersions_[p]>textureStart_) {
+        out.textures.push_back({p,uint32_t(out.owners.size()),uint32_t(textures_[p].size())});
+        out.owners.insert(out.owners.end(),textures_[p].begin(),textures_[p].end());
+    }
+}
+bool Runtime::adoptWrites(const Writes& writes) {
+    bool changed=false;
+    for(const auto& item:writes.values) {
+        if(item.parameter>=values_.size() || versions_[item.parameter]>writes.base) continue;
+        Words& w=values_[item.parameter];
+        if(w.size()!=item.count || !item.count || !std::memcmp(w.data(),writes.words.data()+item.first,item.count*4)) continue;
+        std::memcpy(w.data(),writes.words.data()+item.first,item.count*4);
+        noteWrite(item.parameter); changed=true;
+    }
+    for(const auto& item:writes.textures) {
+        if(item.parameter>=textures_.size() || textureVersions_[item.parameter]>writes.textureBase || textures_[item.parameter].size()!=item.count) continue;
+        for(uint32_t i=0;i<item.count;++i) {
+            std::shared_ptr<void>& mine=textures_[item.parameter][i];
+            if(mine==writes.owners[item.first+i]) continue;
+            mine=writes.owners[item.first+i]; changed=true;
+        }
+        textureVersions_[item.parameter]=++textureClock_;
+    }
+    return changed;
 }
 const Value* Runtime::value(Handle h) const {
     if(h.parameter>=data_.parameters.size()) return nullptr;
@@ -334,7 +367,7 @@ bool Runtime::getValue(Handle h,void* data,size_t bytes) const {
     for(size_t i=0;i<indices.size();++i)std::memcpy(static_cast<uint8_t*>(data)+i*4,&values_[h.parameter][indices[i].word],4);return true;
 }
 bool Runtime::setTexture(Handle h,std::shared_ptr<void> ptr) {
-    auto* v=value(h);if(!v || !texture(v->type))return false;textures_[h.parameter][h.element==UINT32_MAX?0:h.element]=std::move(ptr);return true;
+    auto* v=value(h);if(!v || !texture(v->type))return false;textures_[h.parameter][h.element==UINT32_MAX?0:h.element]=std::move(ptr);textureVersions_[h.parameter]=++textureClock_;return true;
 }
 bool Runtime::getTexture(Handle h,std::shared_ptr<void>& ptr) const {
     auto* v=value(h);if(!v || !texture(v->type))return false;ptr=textures_[h.parameter][h.element==UINT32_MAX?0:h.element];return true;

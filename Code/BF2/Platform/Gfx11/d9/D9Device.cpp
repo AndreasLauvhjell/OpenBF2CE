@@ -132,6 +132,35 @@ void openContextEpochs(uint64_t& oldest, uint64_t& newest)
 }
 static std::atomic<uint64_t> g_openGeneration{ 0 };
 uint64_t contextOpenGeneration() { return g_openGeneration.load(std::memory_order_acquire); }
+bool contextReturnsOn()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXRETURN"); return !e || e[0] != '0'; }();
+    return on;
+}
+namespace {
+std::mutex g_returnLock;
+std::vector<ContextReturn*> g_returns;
+std::atomic<bool> g_anyReturn{ false };
+}
+void contextReturn(ContextReturn* finished)
+{
+    std::lock_guard<std::mutex> lock(g_returnLock);
+    g_returns.push_back(finished);
+    g_anyReturn.store(true, std::memory_order_release);
+}
+void applyContextReturns()
+{
+    if (!g_anyReturn.load(std::memory_order_acquire)) return;
+    static std::vector<ContextReturn*> now;   // owner thread only
+    {
+        std::lock_guard<std::mutex> lock(g_returnLock);
+        now.swap(g_returns);
+        g_anyReturn.store(false, std::memory_order_release);
+    }
+    std::stable_sort(now.begin(), now.end(), [](const ContextReturn* a, const ContextReturn* b) { return a->epoch > b->epoch; });
+    for (ContextReturn* r : now) { r->apply(); r->recycle(); }
+    now.clear();
+}
 ContextLocal* contextLocal(const void* key)
 {
     Device* const c = Device::boundContext();
@@ -886,6 +915,13 @@ void Device::dropLocals()
     for (auto& l : locals_) l.second.object.reset();
 }
 
+// Context thread, end of the recording: the facade takes what its instances wrote, for the owner's next join.
+void Device::closeLocals()
+{
+    if (!contextReturnsOn()) return;
+    for (auto& l : locals_) if (l.second.object && l.second.close) l.second.close(l.second.object.get(), epoch_);
+}
+
 // Owner thread, before the worker starts: the context begins with the owner's state, targets and bound objects, an empty list and no elision state.
 void Device::beginChildFrame(bool ordered)
 {
@@ -1032,6 +1068,7 @@ void Device::endChildFrame()
     }
     {   // BF2_DX_CTXLIVE: this thread gives the effect instances back, not the owner at the next open. No open number after this: nobody may find them again.
         static const bool pooled = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
+        closeLocals();
         if (pooled) { dropLocals(); epoch_ = 0; }
     }
     g_openEpochs[slot_ & 15u].store(0, std::memory_order_release);   // no effect value is read for this recording any more
@@ -1169,6 +1206,7 @@ uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
         static std::atomic<int> noted{ 0 };
         if (noted.fetch_add(1) < 6) log("[ctx] COUNT: %u contexts still counted as active after a full join", activeChildren_.load());
     }
+    applyContextReturns();
     if (ready.empty()) return 0;
     if (flushOwnerFirst) {
         D9_DEVICE_LOCK();

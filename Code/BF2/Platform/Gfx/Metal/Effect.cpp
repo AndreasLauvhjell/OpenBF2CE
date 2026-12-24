@@ -486,7 +486,8 @@ struct Annotated { std::uint32_t first = 0, count = 0; };
 
 // [CHOSEN, not recovered] Q1 step 3 (BF2_DX_CTXEFFECT=1, off by default): everything an effect changes while a frame is drawn lives in a Live. The owner thread uses `owner`;
 // a drawing context makes its own Live at the first use of the effect in that context (a twin of the owner: values copied, description shared) and drops it
-// when the context opens again. Then two contexts never write one effect, and they take no lock for it. Values a context sets are not copied back.
+// when the context opens again. Then two contexts never write one effect, and they take no lock for it. What a context wrote goes back to
+// the owner when the owner joins (closeContextLive): the engine sets many values only when they change, so a value that a context sets in one frame has to be there in the next one.
 struct EffectLive {
     bf2fx::Runtime runtime;
     std::uint64_t generation = 1;
@@ -497,8 +498,10 @@ struct EffectLive {
     // Switch BF2_DX_NONAMECACHE=1 = the old path. Names never change their handle inside one runtime.
     struct NameSlot { const char* address = nullptr; std::string text; bf2fx::Handle handle; };
     NameSlot nameSlots[16];
+    void* effect = nullptr;                     // a context's instance: the EffectBase it belongs to
     ID3DXEffectStateManager* contextManager = nullptr;   // [CHOSEN, not recovered] SetStateManager from a thread with a bound context: a private manager (a probe) seen by that context only; null = the context's own
     int current = -1;
+    std::uint64_t techniqueWrites = 0, techniqueStart = 0;   // SetTechnique calls so far; the count of the source when this instance was made
     bool begun = false;
     int active = -1;
     std::uint64_t applied = 0;
@@ -508,10 +511,10 @@ struct EffectLive {
     void startFrom(const EffectLive& base) {
         runtime.copyValuesFrom(base.runtime);
         generation = base.generation; poolSeen = 0; lastParameter = UINT32_MAX; contextManager = nullptr;
-        current = base.current; begun = false; active = -1; applied = 0; plansStale = true;
+        current = base.current; techniqueWrites = techniqueStart = base.techniqueWrites; begun = false; active = -1; applied = 0; plansStale = true;
     }
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
-    EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current) {}
+    EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current), techniqueWrites(base.techniqueWrites), techniqueStart(base.techniqueWrites) {}
 };
 // [CHOSEN, not recovered] BF2_DX_CTXLIVE=1 (off by default, needs BF2_DX_CTXEFFECT=1): the instances of an effect for drawing contexts, and the owner's snapshots, are used again. Without it every
 // context builds a new one for each effect it touches in each frame: a heap block per parameter, all names, copy plans and pass plans again, and the owner thread frees them.
@@ -621,6 +624,57 @@ public:
         snapEpoch = epoch;
 #endif
     }
+#if defined(BF2_FX_FACADE_D3D11)
+    // [CHOSEN, not recovered] What one recording wrote to this effect, on its way back to the owner's values (bf2d9::ContextReturn). `home` is empty when the effect is gone.
+    struct Return final : bf2d9::ContextReturn {
+        std::shared_ptr<std::atomic<EffectBase*>> home;
+        bf2fx::Runtime::Writes writes;
+        int technique = -1;                 // -1: the recording chose none
+        std::uint64_t techniqueBase = 0;
+        void apply() override {
+            EffectBase* const e = home->load(std::memory_order_acquire);
+            if (!e) return;
+            e->ownerWillWrite();            // a recording that is still open keeps the values as they were
+            Live& o = e->ownerLive;
+            if (o.runtime.adoptWrites(writes)) ++o.generation;
+            if (technique >= 0 && !o.begun && o.techniqueWrites == techniqueBase) { o.current = technique; ++o.techniqueWrites; }
+        }
+        void recycle() override {
+            writes.clear();
+            const std::shared_ptr<std::atomic<EffectBase*>> keep = home;
+            EffectBase* const e = keep->load(std::memory_order_acquire);
+            if (!e) { delete this; return; }
+            SnapGuard guard(e->returnLock);
+            e->returnsWaiting.emplace_back(this);
+        }
+    };
+    std::shared_ptr<std::atomic<EffectBase*>> self = std::make_shared<std::atomic<EffectBase*>>(this);
+    mutable std::atomic_flag returnLock = ATOMIC_FLAG_INIT;
+    std::vector<std::unique_ptr<Return>> returnsWaiting;
+    // The context's thread, end of its recording.
+    static void closeContextLive(void* object, std::uint64_t epoch) {
+        Live& l = *static_cast<Live*>(object);
+        EffectBase* const e = static_cast<EffectBase*>(l.effect);
+        if (!e) return;
+        std::unique_ptr<Return> r;
+        {
+            SnapGuard guard(e->returnLock);
+            if (!e->returnsWaiting.empty()) { r = std::move(e->returnsWaiting.back()); e->returnsWaiting.pop_back(); }
+        }
+        if (!r) { r.reset(new Return); r->home = e->self; }
+        r->epoch = epoch;
+        l.runtime.collectWrites(r->writes);
+        const bool chosen = l.techniqueWrites != l.techniqueStart;
+        r->technique = chosen ? l.current : -1;
+        r->techniqueBase = l.techniqueStart;
+        if (r->writes.empty() && !chosen) {
+            SnapGuard guard(e->returnLock);
+            e->returnsWaiting.push_back(std::move(r));
+            return;
+        }
+        bf2d9::contextReturn(r.release());
+    }
+#endif
     Live* contextLive() const {
 #if defined(BF2_FX_FACADE_D3D11)
         if (!contextEffectsOn() || !bf2d9::contextBound()) return nullptr;
@@ -640,6 +694,8 @@ public:
                 const std::uint64_t epoch = bf2d9::contextEpoch();
                 for (const auto& s : snaps) if (s.first >= epoch) { source = s.second.get(); break; }
                 slot->object = newLive(*source);
+                static_cast<Live*>(slot->object.get())->effect = const_cast<EffectBase*>(this);
+                slot->close = &EffectBase::closeContextLive;
             }
         }
         Live* const own = static_cast<Live*>(slot->object.get());
@@ -712,6 +768,9 @@ public:
         arrayRange.resize(d.parameters.size());
     }
     virtual ~EffectBase() {
+#if defined(BF2_FX_FACADE_D3D11)
+        self->store(nullptr, std::memory_order_release);
+#endif
         if (pool) {
             std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
             auto& clients = pool->clients;
@@ -1848,7 +1907,8 @@ public:
 #endif
             return D3DERR_INVALIDCALL;
         }
-        live().current = t; return D3D_OK;
+        Live& l = live();
+        l.current = t; ++l.techniqueWrites; return D3D_OK;
     }
     D3DXHANDLE STDMETHODCALLTYPE GetCurrentTechnique() override { return live().current < 0 ? nullptr : handle(techniqueBase[std::size_t(live().current)]); }
     HRESULT STDMETHODCALLTYPE ValidateTechnique(D3DXHANDLE h) override {
