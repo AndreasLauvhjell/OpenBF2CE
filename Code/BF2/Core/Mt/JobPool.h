@@ -16,8 +16,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -150,10 +152,31 @@ public:
         m_chunk = chunk;
         m_chunks = chunks;
         m_next.value.store(0, std::memory_order_relaxed);
+        if (spinUs())
+        {
+            // The gate is closed and nobody is inside, so the fields above had no reader.
+            m_gate.value.store(0, std::memory_order_release);
+            m_generation.value.fetch_add(1, std::memory_order_seq_cst);
+            if (m_sleepers.load(std::memory_order_seq_cst) > 0)
+            {
+                { const std::lock_guard<std::mutex> lock(m_mutex); }    // a worker between its last test and its sleep holds it
+                m_condition.notify_all();
+            }
+            runChunks(0);
+            m_gate.value.fetch_or(kGateClosed, std::memory_order_acq_rel);
+            for (unsigned spin = 0; m_gate.value.load(std::memory_order_acquire) != kGateClosed; ++spin)
+            {
+                if (spin < 4000)
+                    cpuRelax();
+                else
+                    std::this_thread::yield();
+            }
+            return;
+        }
         m_acks.value.store(0, std::memory_order_relaxed);
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            m_generation.fetch_add(1, std::memory_order_release);
+            m_generation.value.fetch_add(1, std::memory_order_release);
         }
         m_condition.notify_all();
 
@@ -191,7 +214,11 @@ public:
     }
 
 private:
-    JobPool() : m_fn(0), m_name("job"), m_context(0), m_count(0), m_chunk(1), m_chunks(0), m_generation(0), m_quit(false) {}
+    JobPool() : m_fn(0), m_name("job"), m_context(0), m_count(0), m_chunk(1), m_chunks(0), m_quit(false), m_sleepers(0)
+    {
+        m_generation.value.store(0, std::memory_order_relaxed);
+        m_gate.value.store(kGateClosed, std::memory_order_relaxed);
+    }
     ~JobPool() { stopWorkers(); }
     JobPool(const JobPool&);
     JobPool& operator=(const JobPool&);
@@ -215,7 +242,7 @@ private:
     {
         m_quit = false;
         (void)count;
-        const unsigned first = m_generation.load(std::memory_order_acquire);
+        const unsigned first = m_generation.value.load(std::memory_order_acquire);
         for (std::size_t i = 0; i < 17; ++i)
             m_stats[i].value = 0;
         for (int i = 0; i < count; ++i)
@@ -231,7 +258,7 @@ private:
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_quit = true;
-            m_generation.fetch_add(1, std::memory_order_release);
+            m_generation.value.fetch_add(1, std::memory_order_release);
         }
         m_condition.notify_all();
         for (std::size_t i = 0; i < m_threads.size(); ++i)
@@ -256,11 +283,61 @@ private:
         }
     }
 
+    // [CHOSEN, not recovered] BF2_MT_POOLFAST=1 (or a number of microseconds; off by default). Without it a worker sleeps about 40 us after a job, and the caller waits at the end of every job until
+    // each worker has woken up and answered, also when no work was left for it: 50 to 100 us for each job after a pause, several times in a frame of one millisecond. With it a worker that comes
+    // too late is not waited for (a gate counts who is inside), and the workers wait awake for longer, so that the next job of the frame finds them ready.
+    static unsigned spinUs()
+    {
+        static const unsigned us = [] {
+            const char* const e = std::getenv("BF2_MT_POOLFAST");
+            const unsigned v = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u;
+            return v == 1u ? (physicalCores() >= 8 ? 200u : 50u) : v > 2000u ? 2000u : v;
+        }();
+        return us;
+    }
+
+    void workerMainFast(int slot, unsigned seen)
+    {
+        for (;;)
+        {
+            const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::microseconds(spinUs());
+            for (unsigned turn = 1; m_generation.value.load(std::memory_order_acquire) == seen; ++turn)
+            {
+                cpuRelax();
+                if ((turn & 31u) == 0 && std::chrono::steady_clock::now() >= end)
+                {
+                    std::unique_lock<std::mutex> lock(m_mutex);
+                    m_sleepers.fetch_add(1, std::memory_order_seq_cst);
+                    m_condition.wait(lock, [this, seen]() { return m_generation.value.load(std::memory_order_seq_cst) != seen; });
+                    m_sleepers.fetch_sub(1, std::memory_order_relaxed);
+                    break;
+                }
+            }
+            seen = m_generation.value.load(std::memory_order_acquire);
+            if (m_quit)
+                return;
+            int inside = m_gate.value.load(std::memory_order_acquire);
+            bool entered = false;
+            while (!entered && !(inside & kGateClosed))
+                entered = m_gate.value.compare_exchange_weak(inside, inside + 1, std::memory_order_acq_rel, std::memory_order_acquire);
+            if (entered)            // the job of this moment, which may be newer than `seen`
+            {
+                runChunks(slot);
+                m_gate.value.fetch_sub(1, std::memory_order_acq_rel);
+            }
+        }
+    }
+
     void workerMain(int slot, unsigned first)
     {
         char name[24];
         std::snprintf(name, sizeof(name), "bf2-job-%d", slot);
         enterEngineThread(name);
+        if (spinUs())
+        {
+            workerMainFast(slot, first);
+            return;
+        }
         unsigned seen = first;   // generation read by the starter BEFORE the thread existed: a job posted before this thread runs is not missed
         for (;;)
         {
@@ -268,14 +345,14 @@ private:
             unsigned generation = seen;
             for (unsigned spin = 0; spin < 4000 && generation == seen; ++spin)
             {
-                generation = m_generation.load(std::memory_order_acquire);
+                generation = m_generation.value.load(std::memory_order_acquire);
                 cpuRelax();             // a spinning worker must not slow its SMT sibling
             }
             if (generation == seen)
             {
                 std::unique_lock<std::mutex> lock(m_mutex);
-                m_condition.wait(lock, [this, seen]() { return m_generation.load(std::memory_order_acquire) != seen; });
-                generation = m_generation.load(std::memory_order_acquire);
+                m_condition.wait(lock, [this, seen]() { return m_generation.value.load(std::memory_order_acquire) != seen; });
+                generation = m_generation.value.load(std::memory_order_acquire);
             }
             seen = generation;
             if (m_quit)
@@ -294,8 +371,11 @@ private:
     std::vector<unsigned>    m_order;
     Padded<std::atomic<unsigned> > m_next;       // the next chunk to take: its own cache line
     Padded<std::atomic<unsigned> > m_acks;       // workers that have finished this job: its own cache line
-    std::atomic<unsigned>    m_generation;
-    bool                     m_quit;
+    Padded<std::atomic<unsigned> > m_generation; // moves with every job; waiting workers read it: its own cache line
+    enum { kGateClosed = 0x40000000 };
+    Padded<std::atomic<int> > m_gate;            // BF2_MT_POOLFAST: how many workers are inside the job; kGateClosed: no more may enter
+    std::atomic<bool>        m_quit;
+    std::atomic<int>         m_sleepers;         // BF2_MT_POOLFAST: workers at the condition variable
     std::vector<std::thread> m_threads;
     Padded<unsigned long>    m_stats[17];        // chunks run per thread (slot 0 = caller), each on its own cache line
     std::mutex               m_mutex;
