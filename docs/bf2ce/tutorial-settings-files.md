@@ -43,6 +43,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.lampShadow <n>` | 0 | Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many, the nearest first. Tier 2026, both versions. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lampShadowQuick <n>` | 0 | Walls stop the light of explosions, shots, rockets and new fires too. -1 = all, 0 = off, a number = at most so many new pictures in one frame. Needs `lampShadow`. |
 | `openbf2.gfx.enhanced.lampShadowMoving <n>` | 0 | Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Needs `lampShadow`. |
+| `openbf2.gfx.enhanced.lampContact 0..1` | 0 | The last half metre of these shadows: boots, wheels and kerbs stand on the ground. Needs `manyLights`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.lampShadowSize 128\|256\|512` | 256 | Finer edges of these shadows, more memory on the graphics card. |
 | `openbf2.gfx.enhanced.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
 | `openbf2.gfx.enhanced.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |

@@ -7,15 +7,11 @@
 //   * The mud round a puddle is wet: darker, with a weak shine at a flat angle.
 // Only layers with an environment map and a mask in the alpha of their texture get this (mud, swamp, spilled oil), so dry ground does not change.
 //
-//   OBF2GroundLook.w = strength      OBF2StreetSource, OBF2StreetMirror: see OpenBF2_StreetMirror.hlsli
+//   OBF2GroundLook.w = strength      OBF2StreetSource, OBF2StreetMirror: see OpenBF2_ScreenPicture.hlsli
 #ifndef OBF2_WETGROUND_HLSLI
 #define OBF2_WETGROUND_HLSLI
 
-#ifndef OBF2_STREETMIRROR_HLSLI
-float4 OBF2StreetMirror[6];
-texture OBF2StreetSource;
-sampler OBF2StreetSampler = sampler_state { Texture = (OBF2StreetSource); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
-#endif
+#include "shaders/OpenBF2_ScreenPicture.hlsli"
 
 float3 obf2WetAt(float3 start, float3 along, float metres)
 {

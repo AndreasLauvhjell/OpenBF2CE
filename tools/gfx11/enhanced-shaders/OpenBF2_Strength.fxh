@@ -154,8 +154,12 @@
 #define OBF2_GLOSS_ROUGH         0.95                                              // ... how much the gloss picture moves the roughness (0.10 for the usual spread of such a picture) ...
 #define OBF2_GLOSS_ROUGH_MOST    0.15                                              // ... and the most it moves it
 #define OBF2_GLOSS_BLUR          6.0                                               // ... level of the picture of the surroundings that counts as its mean: 2 x 2 texels for each side of the cube
-#define OBF2_STREET_STEPS        20                                                // houses that show in windows and roads (switch streetMirror): steps of the ray, each longer than the one before
-#define OBF2_STREET_GROW         1.35                                              // ... how much longer. 20 steps reach 70 m
+#define OBF2_STREET_STEPS        32                                                // houses that show in windows, paint and roads (switch streetMirror): steps of the ray through the picture, each longer than the one before
+#define OBF2_STREET_FIRST        1.5                                               // ... length of the first one in texels
+#define OBF2_STREET_GROW         1.25                                              // ... how much longer each one is
+#define OBF2_STREET_WIDEST       0.025                                             // ... the longest one, in widths of the picture. Longer ones jump over the top of a wall
+#define OBF2_STREET_REACH        70.0                                              // ... metres
+#define OBF2_STREET_THICK        0.5                                               // ... a thing in the picture is taken for so many metres thick
 #define OBF2_CLOSE_WARP          0.20                                              // grains close to the eye (switch closeDetail): move of the textures, in texels for a slope of 1
 #define OBF2_CLOSE_STEEP         0.6                                               // ... 0 = a straight line from one texel to the next, 1 = a smooth step
 #define OBF2_CLOSE_TONE          0.02                                              // ... lighter and darker grains

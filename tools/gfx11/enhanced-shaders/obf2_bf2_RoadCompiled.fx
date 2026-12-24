@@ -10,6 +10,7 @@
 int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
+#define OBF2_LAMPCONTACT 1      // solid surfaces: short shadows of lamps (OpenBF2_LampContact.hlsli)
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5

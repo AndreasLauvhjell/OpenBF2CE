@@ -12,7 +12,7 @@ def sub(t, a, b):
 for name in ('RaShaderRoad.fx', 'RaShaderRoadDetail.fx', 'RaShaderRoadDetailNoBlend.fx'):
     t = open(os.path.join(game, 'bf2', 'shaders_client', name), encoding='latin-1', newline='').read().replace('\r\n', '\n')
     inc = '#include "shaders/RaCommon.fx"\n'
-    t = sub(t, inc, inc + '#include "shaders/OpenBF2_Tier.fxh"   // after RaCommon (RaDefines defines OBF2_SM5)\n' + L + '#include "shaders/OpenBF2_ManyLightsApply.hlsli"\n#endif\n'
+    t = sub(t, inc, inc + '#include "shaders/OpenBF2_Tier.fxh"   // after RaCommon (RaDefines defines OBF2_SM5)\n' + L + '#define OBF2_LAMPCONTACT 1      // solid surfaces: short shadows of lamps (OpenBF2_LampContact.hlsli)\n#include "shaders/OpenBF2_ManyLightsApply.hlsli"\n#endif\n'
             + G + '#include "shaders/OpenBF2_CloudShade.hlsli"\n#include "shaders/OpenBF2_CloseDetail.hlsli"\nvec4\tOBF2SurfaceRow;     // w = size of the texture\n#endif\n' + R + '#define OBF2_SKYSHINE 1\n#include "shaders/OpenBF2_RealLight.hlsli"\n#include "shaders/OpenBF2_BounceMap.hlsli"\n#include "shaders/OpenBF2_SkyShine.hlsli"\n'
             + 'vec4\tOBF2GroundSky;     // light of the sky on open ground in the original game (Geom/EnhancedTextures.cpp); the engine gives these shaders only the sun\n#endif\n')
     t = sub(t, '\tfloat4 lightTex : TEXCOORD2;\n', '\tfloat4 lightTex : TEXCOORD2;\n' + L + '\tfloat4 OBF2Clip : TEXCOORD3;\n#endif\n')

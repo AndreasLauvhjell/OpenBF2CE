@@ -32,6 +32,11 @@ float4 OBF2_FetchLampShadow(float light) { return obf2FetchList(light, 1.0); }  
 float4 OBF2_FetchMasks(float tile, float part) { return obf2FetchList(tile * 4.0 + fmod(part, 4.0), 2.0 + floor(part * 0.25)); }
 
 #include "shaders/OpenBF2_LampShadow.hlsli"
+// A shader for solid surfaces defines OBF2_LAMPCONTACT before it includes this file (switch lampContact). It costs one sampler where the shader has no mirrors.
+#if defined(OBF2_LAMPCONTACT) && OBF2_REALISM && OBF2_TIER >= 2026
+#define OBF2_CONTACT 1
+#include "shaders/OpenBF2_LampContact.hlsli"
+#endif
 
 // Tier 2026 [CHOSEN]: softer light shading. (1) Diffuse is wrapped (0.2) so a light does not cut off hard at the terminator; (2) a broad soft specular sheen per light when the caller
 // sets OBF2_MLView (the unit vector from the surface to the camera; zero = no specular). The sheen is small (0.12) and sits next to the diffuse sum, so the average brightness near a light
@@ -79,6 +84,11 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	float2 tile = min(floor(pixelXY / head.z), head.xy - 1.0);
 	float tileIndex = tile.y * head.x + tile.x;
 	float3 sum = 0, flash = 0, lamps = 0, burst = 0;                            // flash = the part of explosions and fires, limited at the end; burst = the same on the scale of real light
+#ifdef OBF2_CONTACT
+	// The two lights that give most here, for lampContact: direction and way, and what they gave. a = 1 for the scale of real light
+	float4 first = 0, second = 0, firstGave = 0, secondGave = 0;
+	const bool contact = OBF2StreetMirror[3].w > 0.0 && OBF2StreetMirror[3].y > 0.0 && dot(normal, normal) > 0.01;
+#endif
 	// A mask texel holds 4 chunks of 16 lights = 64 lights. Only the texels that can hold bits are read: one with 64 or fewer lights in the picture.
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 16 texels per tile at most, 4 chunks (16 lights each) per texel
@@ -171,9 +181,35 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				else lamps += lamp * open;
 				if (isFlash) flash += plain * open;
 				else sum += plain * open;
+#ifdef OBF2_CONTACT
+				// Not explosions and shots: they are over before the eye finds the shadow of a kerb, and their sum is bent below.
+				if (contact && !isBurst && !isFlash && dot(normal, dir) > 0.03)
+				{
+					bool real = dot(lamp, 1.0) > 0.0;
+					float4 now = float4(dir, sqrt(distSq)), gave = float4((real ? lamp : plain) * open, real ? 1.0 : 0.0);
+					float much = dot(gave.rgb, 1.0);
+					if (much > dot(firstGave.rgb, 1.0)) { second = first; secondGave = firstGave; first = now; firstGave = gave; }
+					else if (much > dot(secondGave.rgb, 1.0)) { second = now; secondGave = gave; }
+				}
+#endif
 			}
 		}
 	}
+#ifdef OBF2_CONTACT
+	[branch] if (dot(firstGave.rgb, 1.0) > 0.01)                       // less than that nobody sees
+	{
+		float noise = frac(52.9829189 * frac(dot(floor(pixelXY * 8.0), float2(0.06711056, 0.00583715))));      // temporalAA shifts the picture by parts of a pixel, so each frame gets other numbers
+		float3 gone = firstGave.rgb * (1.0 - obf2LampContact(worldPos, normal, first.xyz, first.w, noise));
+		if (firstGave.a > 0.5) lamps -= gone; else sum -= gone;
+		[branch] if (dot(secondGave.rgb, 1.0) > 0.25 * dot(firstGave.rgb, 1.0))
+		{
+			gone = secondGave.rgb * (1.0 - obf2LampContact(worldPos, normal, second.xyz, second.w, frac(noise + 0.618)));
+			if (secondGave.a > 0.5) lamps -= gone; else sum -= gone;
+		}
+		lamps = max(lamps, 0.0);
+		sum = max(sum, 0.0);
+	}
+#endif
 	// Beside a grenade there is a hundred times the light of the sun for a moment. No picture shows that: the light never gets over 4 suns, with its colour kept.
 	float bright = max(burst.r, max(burst.g, burst.b));
 	if (bright > 1e-4) lamps += burst * (4.0 * (1.0 - exp(-0.25 * bright)) / bright);

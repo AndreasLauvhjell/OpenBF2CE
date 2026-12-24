@@ -76,6 +76,7 @@ struct Switches {
     std::atomic<int> lampShadow{0};        // walls stop the light of lamps and fires: the most lights with a shadow picture, -1 = no limit, 0 = off (only with the zips of 2026, needs manyLights)
     std::atomic<int> lampShadowQuick{0};   // ... explosions, shots, rockets and fires too, at once: the most new pictures in one frame, -1 = no limit, 0 = off (needs lampShadow)
     std::atomic<int> lampShadowMoving{0};  // ... soldiers and vehicles too: the most lights that they throw a shadow of, -1 = no limit, 0 = off
+    std::atomic<float> lampContact{0.0f};  // the last half metre of those shadows, from the picture of the frame before: boots, wheels and kerbs (only with the zip "2026 realistic"). 0 = off, 1 = full
     std::atomic<int> lampShadowSize{256};  // ... texels on each of the six sides of a picture: 128, 256 or 512
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
@@ -198,6 +199,7 @@ inline Switches::Switches() {
     lampShadow = envInt("BF2_GFX_ENHANCED_LAMPSHADOW", 0);
     lampShadowQuick = envInt("BF2_GFX_ENHANCED_LAMPSHADOWQUICK", 0);
     lampShadowMoving = envInt("BF2_GFX_ENHANCED_LAMPSHADOWMOVING", 0);
+    lampContact = envFloat("BF2_GFX_ENHANCED_LAMPCONTACT", 0.0f);
     lampShadowSize = envInt("BF2_GFX_ENHANCED_LAMPSHADOWSIZE", 256);
     bounceLight = envFlag("BF2_GFX_ENHANCED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);

@@ -214,6 +214,7 @@ bool obf2GroundLookOn() { return OBF2GroundLook.x + OBF2GroundLook.y > 0.0; }
 #endif
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
+#define OBF2_LAMPCONTACT 1      // solid surfaces: short shadows of lamps (OpenBF2_LampContact.hlsli)
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5      // a block of its own: gen-overrides.py takes it to the xpack twin, the cloud shadows below not

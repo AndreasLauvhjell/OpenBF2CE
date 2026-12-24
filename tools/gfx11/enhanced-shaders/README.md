@@ -31,6 +31,8 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_GroundShadow.hlsli` | 2026: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
 | `OpenBF2_ObjectLight.hlsli` | 2026 realistic: reads the new light maps of walls, roofs and bridges (`objectLight`) |
 | `OpenBF2_ThingShade.hlsli` | 2026, both versions: the same shade on soldiers, vehicles and weapons, and the sun in the shade taken away from the sun alone |
+| `OpenBF2_ScreenPicture.hlsli` | the picture that `openbf2_watersource.fx` made one frame before, and the way from a place in the world to it. For the next two and for `OpenBF2_WetGround.hlsli` |
+| `OpenBF2_LampContact.hlsli` | 2026 realistic: short shadows of lamps where things touch the ground (`lampContact`) |
 | `OpenBF2_StreetMirror.hlsli` | 2026 realistic: the street shows in windows, roads and metal (`streetMirror`). It reads the picture that `openbf2_watersource.fx` made one frame before |
 | `OpenBF2_LocalMirror.hlsli` | 2026 realistic: metal and windows mirror the place where they stand, from pictures made beforehand (`localMirror`) |
 | `OpenBF2_WaterMirror.hlsli` | 2020, 2026: calm water mirrors its banks (`waterMirror`) |

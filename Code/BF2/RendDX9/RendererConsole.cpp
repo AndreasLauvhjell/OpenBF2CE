@@ -1428,6 +1428,8 @@ int getGfx_lampShadowQuick() { return ::bf2gfx11::enhanced::get().lampShadowQuic
 void setGfx_lampShadowQuick(int v) { ::bf2gfx11::enhanced::get().lampShadowQuick.store(v < 0 ? -1 : v); }
 int getGfx_lampShadowMoving() { return ::bf2gfx11::enhanced::get().lampShadowMoving.load(); }
 void setGfx_lampShadowMoving(int v) { ::bf2gfx11::enhanced::get().lampShadowMoving.store(v < 0 ? -1 : v); }
+float getGfx_lampContact() { return ::bf2gfx11::enhanced::get().lampContact.load(); }
+void setGfx_lampContact(float v) { ::bf2gfx11::enhanced::get().lampContact.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 int getGfx_lampShadowSize() { return ::bf2gfx11::enhanced::get().lampShadowSize.load(); }
 void setGfx_lampShadowSize(int v) { ::bf2gfx11::enhanced::get().lampShadowSize.store(v < 256 ? 128 : (v < 512 ? 256 : 512)); }
 bool getGfx_bounceLight() { return ::bf2gfx11::enhanced::get().bounceLight.load() != 0; }
@@ -1569,6 +1571,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunMapSize", int, true, getGfx_sunMa
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampShadow", int, true, getGfx_lampShadow(), setGfx_lampShadow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampShadowQuick", int, true, getGfx_lampShadowQuick(), setGfx_lampShadowQuick, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampShadowMoving", int, true, getGfx_lampShadowMoving(), setGfx_lampShadowMoving, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampContact", float, true, getGfx_lampContact(), setGfx_lampContact, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampShadowSize", int, true, getGfx_lampShadowSize(), setGfx_lampShadowSize, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLight", bool, true, getGfx_bounceLight(), setGfx_bounceLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLightStrength", float, true, getGfx_bounceLightStrength(), setGfx_bounceLightStrength, kRendererConsoleTag)

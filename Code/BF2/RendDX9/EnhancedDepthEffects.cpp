@@ -407,7 +407,12 @@ bool thingsMirror()                            // the mirror picture replaces a 
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
     return on.streetMirror.load(std::memory_order_relaxed) > 0.0f && on.skyShine.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.realLight) && geom::enhancedTierRealism() != 0;
 }
-bool streetWanted() { return thingsMirror() || wetWanted(); }
+bool contactWanted()                           // the short shadows of lamps go through the same picture (OpenBF2_LampContact.hlsli)
+{
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    return on.lampContact.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.manyLights) && geom::enhancedTierRealism() != 0;
+}
+bool streetWanted() { return thingsMirror() || wetWanted() || contactWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
 bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
@@ -598,7 +603,7 @@ void enhancedSceneDepthBeginFrame()
     {
         static bool told = false;
         if (!told)
-            ::renddx9abi::logf("[enhanced depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light, temporal anti-aliasing, the shadows of the weapon on itself and the water mirror are not drawn");
+            ::renddx9abi::logf("[enhanced depth] multisampling is on: contact shadow, depth of field, soft smoke, warm haze, volumetric fog, bounce light, temporal anti-aliasing, the short shadows of lamps, the shadows of the weapon on itself and the water mirror are not drawn");
         told = true;
         handBack(true);
         return;
@@ -1138,7 +1143,7 @@ IDirect3DBaseTexture9* enhancedStreetSource(float values[24])
     values[12] = thingsMirror() ? (std::min)(::bf2gfx11::enhanced::get().streetMirror.load(std::memory_order_relaxed), 1.0f) : 0.0f;
     values[13] = static_cast<float>(picture.texture->width);
     values[14] = static_cast<float>(picture.texture->height);
-    values[15] = 0.0f;
+    values[15] = contactWanted() ? (std::min)(::bf2gfx11::enhanced::get().lampContact.load(std::memory_order_relaxed), 1.0f) : 0.0f;
     return picture.texture->baseTexture;
 }
 

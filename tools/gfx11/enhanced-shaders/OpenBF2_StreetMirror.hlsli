@@ -4,24 +4,14 @@
 // skyShine takes the light of the open sky for everything that a surface mirrors. A road before a house then shines as if the house were not there. Here the mirrored ray is followed through the picture
 // of the frame before (openbf2_watersource.fx: the world without water, smoke and the weapon, with the distance of each pixel). Where it meets a wall, a tree or a car, that takes the place of the sky.
 // Everything else keeps the sky. So only things that are in the picture show, and nobody sees round a corner.
-// A rough surface mirrors a wide part of the street: each pixel and each frame takes another direction, and temporalAA puts them together. Without it there is a fine grain.
+// A rough surface mirrors a wide part of the street: each pixel and each frame takes another direction and a small spot round the hit, and temporalAA puts them together. Without it there is a fine grain.
 //
-//   OBF2StreetSource      rgb = the world one frame ago, a = distance along the view in metres
-//   OBF2StreetMirror[4]   0..2: rows x, y, w of the camera of that frame, dot(row, float4(world, 1));  3: x = strength (0 = off), y, z = size of the picture, w free;  4: the fog of the map as calcFog has it;  5: its colour, w = least clear part
+// The way of the ray is cut in steps of the PICTURE, not of metres: the first one is a texel and a half, each one a quarter longer, up to a fortieth of the picture. So a thing that touches a floor is mirrored right from its foot, and a
+// lamp post far away is not stepped over. (Before: the first step was 18 cm, and at 20 m a step was 7 m.)
+// The picture and the rows of its camera: OpenBF2_ScreenPicture.hlsli.
 #ifndef OBF2_STREETMIRROR_HLSLI
 #define OBF2_STREETMIRROR_HLSLI
-
-float4 OBF2StreetMirror[6];
-texture OBF2StreetSource;
-sampler OBF2StreetSampler = sampler_state { Texture = (OBF2StreetSource); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
-
-// Place in the picture (xy) and distance along the view (z) of a point on the ray
-float3 obf2StreetAt(float3 start, float3 along, float metres)
-{
-	float3 c = start + along * metres;
-	float w = max(c.z, 0.05);
-	return float3(c.x / w * 0.5 + 0.5, 0.5 - c.y / w * 0.5, c.z);
-}
+#include "shaders/OpenBF2_ScreenPicture.hlsli"
 
 // Colour in the picture to light, in the numbers of OBF2RealLight. The colour of the thing itself is not known: 0.35 is taken (plaster, sand, concrete). white = what the picture gives a white, open place.
 float3 obf2StreetLight(float3 colour, float white)
@@ -42,42 +32,75 @@ float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 nois
 	float3 dir = reflect(view, small);
 	dir = normalize(dir + n * max(0.02 - dot(dir, n), 0.0));                 // never into the surface
 
-	place += n * 0.03;
-	float3 start = float3(dot(OBF2StreetMirror[0], float4(place, 1)), dot(OBF2StreetMirror[1], float4(place, 1)), dot(OBF2StreetMirror[2], float4(place, 1)));
-	float3 along = float3(dot(OBF2StreetMirror[0].xyz, dir), dot(OBF2StreetMirror[1].xyz, dir), dot(OBF2StreetMirror[2].xyz, dir));
-	float before = 0.0, metres = 0.18 * (1.0 + 0.4 * frac(noise.x * 7.0 + noise.y)), hit = 0.0;
-	float3 at = float3(0, 0, 0);
+	float3 start = obf2PictureClip(place), along = obf2PictureWay(dir);
+	if (start.z < 0.05) return float4(0, 0, 0, 0);
+	float2 size = OBF2StreetMirror[3].yz;
+	float texel = 2.0 * start.z / (length(OBF2StreetMirror[0].xyz) * size.x);                       // metres that a texel covers here
+	start = obf2PictureClip(place + n * (0.01 + texel));
+
+	// The end of the ray: OBF2_STREET_REACH metres away, or just before the camera when it comes back
+	float reach = OBF2_STREET_REACH;
+	if (along.z < 0.0) reach = min(reach, (start.z - 0.1) / -along.z * 0.98);
+	float3 last = start + along * reach;
+	float2 from = obf2PictureAt(start), to = obf2PictureAt(last);
+	float pixels = max(length((to - from) * size), 1.0);
+	// On the line in the picture 1 / distance grows evenly. s = 0..1 along that line
+	float2 turns = float2(1.0 / start.z, 1.0 / last.z);
+	float step1 = OBF2_STREET_FIRST / pixels * (0.7 + 0.6 * frac(noise.x * 7.0 + noise.y)), s = step1, before = 0.0, hit = 0.0, zBefore = start.z, z = start.z, widest = OBF2_STREET_WIDEST * size.x / pixels;
+	float2 at = from;
 	[loop] for (int i = 0; i < OBF2_STREET_STEPS; ++i)
 	{
-		at = obf2StreetAt(start, along, metres);
-		if (at.z < 0.1 || any(abs(at.xy - 0.5) > 0.5)) break;                 // left the picture
-		float behind = at.z - tex2Dlod(OBF2StreetSampler, float4(at.xy, 0, 0)).a;
-		if (behind > 0.01 * at.z)
-		{
-			// A real hit only when the ray was before it one step ago. Things have no known thickness: allow the way of one step and half a metre.
-			hit = behind < (metres - before) * max(abs(along.z), 0.25) + 0.5 ? 1.0 : 0.0;
-			if (hit > 0.0) break;
-		}
-		before = metres;
-		metres *= OBF2_STREET_GROW;
+		s = min(s, 1.0);
+		at = lerp(from, to, s);
+		if (any(abs(at - 0.5) > 0.5)) break;                                  // left the picture
+		z = 1.0 / lerp(turns.x, turns.y, s);
+		float there = tex2Dlod(OBF2StreetSampler, float4(at, 0, 0)).a;
+		// The ray goes behind the thing in this step, and it was before it, or not far behind it, one step ago. Things have no known thickness: OBF2_STREET_THICK.
+		if (max(z, zBefore) > there * 1.002 + 0.01 && min(z, zBefore) < there + OBF2_STREET_THICK + 0.01 * there) { hit = 1.0; break; }
+		if (s >= 1.0) break;
+		zBefore = z;
+		before = s;
+		step1 = min(step1 * OBF2_STREET_GROW, widest);
+		s += step1;
 	}
 	if (hit < 0.5) return float4(0, 0, 0, 0);
-	float low = before, high = metres;
-	[loop] for (int k = 0; k < 4; ++k)                                       // halve the last step
+	float low = before, high = s;
+	[loop] for (int k = 0; k < 5; ++k)                                       // halve the last step
 	{
 		float middle = 0.5 * (low + high);
-		at = obf2StreetAt(start, along, middle);
-		if (at.z > 1.01 * tex2Dlod(OBF2StreetSampler, float4(at.xy, 0, 0)).a) high = middle; else low = middle;
+		at = lerp(from, to, middle);
+		z = 1.0 / lerp(turns.x, turns.y, middle);
+		if (z > 1.002 * tex2Dlod(OBF2StreetSampler, float4(at, 0, 0)).a + 0.01) high = middle; else low = middle;
 	}
-	at = obf2StreetAt(start, along, high);
-	float4 found = tex2Dlod(OBF2StreetSampler, float4(at.xy, 0, 0));
+	at = lerp(from, to, high);
+	z = 1.0 / lerp(turns.x, turns.y, high);
+	float4 found = tex2Dlod(OBF2StreetSampler, float4(at, 0, 0));
+	// Metres from the surface to what it mirrors. Along the line in the picture they do not grow evenly, but z does along the ray
+	float metres = abs(along.z) > 0.02 ? (z - start.z) / along.z : length(float2((at.x * 2.0 - 1.0) * z - start.x, (1.0 - at.y * 2.0) * z - start.y)) / max(length(along.xy), 0.02);
+	metres = clamp(metres, 0.0, reach);
+
+	// A rough surface sees a round spot of the thing, not one point. Four more texels of the spot, only those that lie at the same distance: that is most of the grain gone without a frame more.
+	float spot = min(a * metres * length(OBF2StreetMirror[0].xyz) * size.x * 0.5 * 0.5 / max(z, 0.1), 12.0);
+	[branch] if (spot > 0.7)
+	{
+		float weight = 1.0;
+		float2 way = float2(cos(turn * 3.0), sin(turn * 3.0)) * spot;
+		[loop] for (int j = 0; j < 4; ++j)
+		{
+			float4 more = tex2Dlod(OBF2StreetSampler, float4(at + (j < 2 ? way : float2(-way.y, way.x)) * (j == 0 || j == 2 ? 1.0 : -0.6) / size, 0, 0));
+			float same = saturate(2.0 - abs(more.a - found.a) / (0.3 + 0.05 * found.a));
+			found.rgb += more.rgb * same;
+			weight += same;
+		}
+		found.rgb /= weight;
+	}
 	// The picture holds the fog up to the thing, and the surface gets the fog up to the surface after this. That part is taken out here, or it would count twice and pass for light.
 	float2 fog = start.z * OBF2StreetMirror[4].xy + OBF2StreetMirror[4].zw;
 	float clear = max(saturate(max(fog.y, OBF2StreetMirror[5].w) - fog.x * fog.x * fog.x), 0.25);
 	found.rgb = max((found.rgb - OBF2StreetMirror[5].rgb * (1.0 - clear)) / clear, 0.0);
 	// Soft end at the sides of the picture and far away, where the picture is more fog than thing
-	float2 edge = saturate((0.5 - abs(at.xy - 0.5)) * float2(10.0, 8.0));
-	float sure = edge.x * edge.y * saturate(1.5 - abs(at.z - found.a) / (0.5 + 0.02 * found.a)) * saturate(2.0 - high / 40.0);
+	float2 edge = saturate((0.5 - abs(at - 0.5)) * float2(10.0, 8.0));
+	float sure = edge.x * edge.y * saturate(1.5 - abs(z - found.a) / (0.3 + 0.02 * found.a)) * saturate(2.0 - metres / 40.0);
 	return float4(obf2StreetLight(found.rgb, white), sure * OBF2StreetMirror[3].x);
 }
 
