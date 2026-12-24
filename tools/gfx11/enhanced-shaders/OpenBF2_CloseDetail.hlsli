@@ -74,7 +74,7 @@ void OBF2_CloseStretch(float3 place, float2 uv, float2 dx, float2 dy, float size
 	float2 texel = float2(length(px * dy.y - py * dx.y), length(py * dx.x - px * dy.x)) / (abs(det) * size);      // world length of one texel along u and v
 	float longest = max(texel.x, texel.y);
 	if (longest <= 0.0 || longest > 1e6 || min(texel.x, texel.y) >= longest / 1.5) return;
-	obf2Stretch = max(texel / longest, 0.02);      // the limit was 0.25: on a strip that is pulled more the grains got long, like scratches (runways of Gulf of Oman)
+	obf2Stretch = max(texel / longest, 0.02);      // a picture pulled fifty times wider one way still gets round grains
 }
 
 // How far the texture coordinates move here. uv, dx, dy = coordinates and size of the pixel in them, amount = 0 smooth .. 1 rough: straight lines on a smooth thing stay straight. Fills obf2Grain.

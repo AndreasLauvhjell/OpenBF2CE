@@ -15,6 +15,10 @@ namespace dice { namespace hfe { namespace geom {
 // game thread, like every texture of the material); no Direct3D call. The holder takes its own reference, as for the other textures of the block.
 void enhancedBindHeightMap(RaMaterialParameters& material);
 
+// Walls of sandbags get a deeper relief. Their height map was worked out from the normal map, and that one is flat for sacks: 2 cm between the belly of a sack and the joint. Real ones have about 4.
+// Called after enhancedBindHeightMap, with the name of the static mesh.
+void enhancedDeepenHeightMap(RaMaterialParameters& material, const std::string& meshName);
+
 // Ground layers. The height map is found by the detail map of the layer, so the code that draws the ground needs no change.
 // `handle` = the counted TEXLAYER3 parameter of the ground effect. Gives back a handle that is used and released in the same way and also sets the height map of the layer, or says
 // that it has none. It hands the size of the detail map over too, for closeDetail. With Direct3D 9 it gives `handle` back.

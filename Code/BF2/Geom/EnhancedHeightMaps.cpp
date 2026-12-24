@@ -361,6 +361,18 @@ void enhancedBindHeightMap(RaMaterialParameters& material)
     material.heightParams.value[2] = enhancedNormalMapFromHeight(normals->name) ? 2.0f : 1.0f;      // 2: the shader of vehicles takes the direction of the bumps from the height map
 }
 
+void enhancedDeepenHeightMap(RaMaterialParameters& material, const std::string& meshName)
+{
+    const float kSacks = 1.8f;
+    const dx9rend::EngineTexture* const normals = static_cast<const dx9rend::EngineTexture*>(material.normalMap.value);
+    if (!normals || material.heightParams.value[2] <= 0.5f) return;
+    if (enhancedBaseName(meshName + ".staticmesh").find("sandbag") == std::string::npos) return;
+    if (enhancedBaseName(normals->name).compare(0, 15, "military_obj_01") != 0) return;      // the shelters have planks too
+    material.heightParams.value[0] *= kSacks;
+    material.heightParams.value[1] *= kSacks;
+    material.heightParams.value[2] = kSacks;                       // the shader of walls: how much deeper than the map says, for its open sky (obf2Deeper)
+}
+
 void* enhancedGroundLayerHandle(void* handle, void* effect) { return wrapLayer<GroundLayerParameter>(handle, effect); }
 
 void* enhancedSizedLayerHandle(void* handle, void* effect, const char* semantic) { return wrapLayer<SizedLayerParameter>(handle, effect, semantic, static_cast<const char*>(0), static_cast<const char*>(0)); }

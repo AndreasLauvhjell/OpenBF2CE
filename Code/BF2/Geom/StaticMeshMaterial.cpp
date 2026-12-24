@@ -1853,6 +1853,7 @@ void StaticMeshTemplate::finalizeMaterials()
                                                static_cast<int>(lod), static_cast<int>(i));
 
                 RaMaterialParameters& p = params(material);
+                enhancedDeepenHeightMap(p, m_name);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
                 p.posUnpack.value[1] = m_decompressScale.y;
                 p.posUnpack.value[0] = m_decompressScale.x;
                 p.posUnpack.value[2] = m_decompressScale.z;

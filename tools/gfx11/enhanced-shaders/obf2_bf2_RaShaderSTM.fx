@@ -614,6 +614,7 @@ scalar obf2SunKept(VS_OUT indata)
 #if OBF2_PARALLAX
 	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2ParallaxParams.y > 0.0 && OBF2HeightParams.z > 0.5)
 	{
+		obf2Deeper = max(OBF2HeightParams.z, 1.0);
 		scalar open = tex2Dlod(OBF2HeightMapSampler, vec4(indata.Interpolated[OBF2_HEIGHT_INTER].xy, 0, 12)).g;
 		if (open > 0.02) kept *= lerp(1.0, saturate(obf2OpenOf(open)), 0.5);
 	}
@@ -799,6 +800,7 @@ obf2WallColour(VS_OUT indata)
 		// Small shadows of the relief: in the joints between bricks, behind the folds of sandbags.
 		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
 		{
+			obf2Deeper = max(OBF2HeightParams.z, 1.0);
 			obf2Joint = OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy);
 			[branch] if (lightmap.g > 0.004) lightmap.g *= OBF2_ParallaxSunFrom(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec), obf2HeightHere);      // OBF2_ParallaxSky has read the height here
 		}

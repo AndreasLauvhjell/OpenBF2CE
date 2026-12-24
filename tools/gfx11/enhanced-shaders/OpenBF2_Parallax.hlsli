@@ -7,7 +7,7 @@
 // mean and most frequent value are 0.02 apart or less, at 0.46 to 0.68). For the heights of the original game it is 0.5, their own design (bias = -0.5 * scale).
 //
 //   OBF2ParallaxParams : per view.     x = strength, 0 = off   y = how dark the small shadows of the relief are and how dark its joints are (0..1, "2026 realistic" only), 0 = none
-//   OBF2HeightParams   : per material. x, y = full height of the relief in texture coordinates (u, v; not the same on a long strip), z = 1 when OBF2HeightMap belongs to this material
+//   OBF2HeightParams   : per material. x, y = full height of the relief in texture coordinates (u, v; not the same on a long strip), z = 1 when OBF2HeightMap belongs to this material (walls: above 1 = made deeper than the map)
 //   OBF2HeightMap      : <normal map>_h.dds, height in the alpha channel, white = high, open sky in the green channel (0 = not in the file). Never read without the flag
 // The ground (define OBF2_PARALLAX_GROUND before the include) has the same three for its near detail map, set for each layer that is drawn: OBF2GroundHeightMap, OBF2GroundHeightParams.
 #ifndef OBF2_PARALLAX_HLSLI
@@ -17,9 +17,11 @@ float4 OBF2ParallaxParams;
 #if OBF2_REALISM
 // Open sky over a point of the relief from the green channel of the height map, for the depth that the switch parallaxStrength gives it, with the light that the sides of the hole throw on. The map holds
 // it for the true depth, d deep in the middle of a hole: green = 1 / (1 + d * d). 0 in the map = not in the file.
+static float obf2Deeper = 1.0;      // walls: how much deeper this material is than its map says (sandbags)
 float obf2OpenOf(float green)
 {
-	float open = 1.0 / (1.0 + OBF2ParallaxParams.x * OBF2ParallaxParams.x * (1.0 / max(green, 0.02) - 1.0));
+	float deeper = OBF2ParallaxParams.x * obf2Deeper;
+	float open = 1.0 / (1.0 + deeper * deeper * (1.0 / max(green, 0.02) - 1.0));
 	return lerp(1.0, open / (0.65 + 0.35 * open), OBF2ParallaxParams.y);
 }
 #endif
