@@ -158,8 +158,28 @@ unsigned poolThreads()
     static const unsigned n = [] {
         const char* e = std::getenv("BF2_DX_CTXPOOL");
         const unsigned v = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u;
-        const unsigned room = v == 1u ? maxBusyWorkers() : v;
-        return v == 1u ? (room < 3u ? 3u : room > 8u ? 8u : room) : room > 16u ? 16u : room;
+        if (v != 1u)
+            return v > 16u ? 16u : v;
+        unsigned room = maxBusyWorkers();
+#if defined(_WIN32)
+        // openbf2.mt.domain 2 to 4 gives these threads a few processors only: those, less the threads that work there all the time (extract and HUD job, job pool; submit, translate and
+        // queue thread unless domain 3 or 4 took them away; with 4 the recording and queue threads of the layer).
+        const int domain = ::dice::hfe::mt::value(::dice::hfe::mt::Domain);
+        if (domain >= 2)
+        {
+            const ::dice::hfe::mt::CorePlan plan = ::dice::hfe::mt::makeCorePlan(domain > 4 ? 4 : domain);
+            if (plan.valid)
+            {
+                const std::vector<ULONG>& own = plan.role[::dice::hfe::mt::RoleContext];
+                const unsigned have = static_cast<unsigned>(own.empty() ? plan.others.size() : own.size());
+                const unsigned taken = own.empty() && plan.role[::dice::hfe::mt::RoleSubmit].empty() ? 4u : 2u;
+                room = have > taken ? have - taken : 0u;
+            }
+        }
+#endif
+        room = room < 3u ? 3u : room > 8u ? 8u : room;
+        std::fprintf(stderr, "[ctx] BF2_DX_CTXPOOL: %u threads\n", room);
+        return room;
     }();
     return n;
 }

@@ -2644,8 +2644,23 @@ static bool hudOnContext(bool withTags)
 static bool g_flareOnHudContext = false;    // draw thread: the last HUD list drew the sun flare, so its context may still use the SkyDome effect
 static void nametagContextWait() { playListWait(15); }
 // Draw thread, before it (or the sky list) uses the SkyDome effect: the sky list of this frame and the HUD context of the last one use the same effect object.
+/// Each context has its own copy of an effect: the parameter values (BF2_DX_CTXEFFECT) and the technique and pass state (Effect.cpp: effectContextStateEnter).
+static bool effectsPerContext()
+{
+    static const bool on = [] {
+        const char* const values = std::getenv("BF2_DX_CTXEFFECT");
+        const char* const side = std::getenv("BF2_DX_CTXEFFECTSIDE");
+        const char* const terrain = std::getenv("BF2_DX_CTXTERRPAR");
+        return values && values[0] == '1' && (side ? side[0] == '1' : terrain && (terrain[0] == '1' || terrain[0] == '2'));
+    }();
+    return on;
+}
+
+// The draw thread uses the sky effect next. It waited for the sky list right after it had handed it over, so the sky, and with BF2_DX_CTXPOOL every list in front of it, was never drawn beside it.
 static void skyEffectWait()
 {
+    if (effectsPerContext())
+        return;
     playListWait(6);
     if (g_flareOnHudContext)
     {
@@ -3108,7 +3123,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     else
                         skyListener->onRenderPathNotification(0);
                     if (sw(1715))
-                        { skyEffectWait(); skyDome()->drawFlare(0); }   // the sky list (slot 6) uses the same effect: the flare waits for it
+                        skyDome()->drawFlare(0);   // draws nothing in mode 0, so it does not wait for the sky list that uses the same effect
                 }
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
