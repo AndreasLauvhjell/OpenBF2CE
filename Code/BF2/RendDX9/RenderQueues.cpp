@@ -3093,6 +3093,14 @@ bool renderQueueHasEntries(unsigned int slotByteOffset)
     return queue->enabled && !queue->entriesNow().empty();
 }
 
+/// [CHOSEN, not recovered] The number of entries that a flush of this queue would draw now.
+unsigned int renderQueueEntryCount(unsigned int slotByteOffset)
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    RenderQueue* const queue = table ? table->queue((slotByteOffset - 4u) / 4u) : 0;
+    return queue && queue->enabled ? static_cast<unsigned int>(queue->entriesNow().size()) : 0u;
+}
+
 // The two collections flush enabled, nonempty queues, then the default shader's queue.
 // PE 0x1003AD80 (also 0x1003AD30). Listing read; the collection-walk helper 0x1003AD30 (enabled, non-empty queue, flush) is inlined here.
 void RenderQueueTable::flushWorldPass()

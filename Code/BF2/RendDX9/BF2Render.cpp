@@ -2745,11 +2745,56 @@ static void skyEffectWait()
         g_flareOnHudContext = false;
     }
 }
-static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
+static unsigned worldListMask()
 {
     static const unsigned mask = [] { const char* e = std::getenv("BF2_DX_CTXLISTS"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();
-    if (mask & bit) playList(list, slot, true, 3);
+    return mask;
+}
+// BF2_DX_CTXLISTS bit 0x1000: the particles, the weather and the transparent queues go to a context only in a frame that has much of them. The start of a context costs about as much as this many
+// calls or queue entries (BF2_DX_CTXBUSY, default 24).
+static bool worthContext(unsigned amount)
+{
+    static const unsigned least = [] { const char* e = std::getenv("BF2_DX_CTXBUSY"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 24ul; return n > 0xFFFFul ? 0xFFFFu : static_cast<unsigned>(n); }();
+    return amount >= least;
+}
+static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
+{
+    const unsigned mask = worldListMask();
+    if ((mask & bit) || ((mask & 0x1000u) && (bit & 0x3E0u) && worthContext(list.calls()))) playList(list, slot, true, 3);
     else list.play();
+}
+unsigned int renderQueueEntryCount(unsigned int slotByteOffset);    // RenderQueues.cpp
+
+// [CHOSEN, not recovered] BF2_DX_CTXLISTS bit 0x1000: the water, transparent and additive queues of a frame above water, one after the other, as one list on a context. False: not worth it.
+// The entries live until renderPacketEndFrame and renderRingResetPool, which run after the join at the end of the frame.
+static bool flushTransparentOnContext()
+{
+    static const unsigned int slots[] = { 0x28, 0x08, 0x48, 0x18, 0x58, 0x2C };     // RSMTWater, Transparency, Aux0, Delta, Aux1, Additive
+    static const unsigned kSlot = 21;
+    if (!(worldListMask() & 0x1000u) || ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) < 3 || drawListRecording())
+        return false;
+    unsigned int entries = 0;
+    for (unsigned int slot : slots)
+        entries += renderQueueEntryCount(slot);
+    if (!worthContext(entries))
+        return false;
+    const bool transparent = entries != renderQueueEntryCount(0x2C);       // asked before the context empties the queues
+    static DrawList s_list;
+    playListWait(kSlot);
+    s_list.clear();
+    {
+        const DrawListRecorder record(s_list);
+        for (unsigned int slot : slots)
+            renderQueueFlush(slot, slot == 0x2Cu ? 1 : -1);
+    }
+    playList(s_list, kSlot, true, 3);
+    if (!transparent)
+        return true;
+    // What the last transparent draw leaves on the device (RenderQueue::drawWalkDefault): the draws that follow on this thread start from it, as before.
+    static const unsigned int left[][2] = { { 15, 1 }, { 24, 0 }, { 25, 5 }, { 27, 1 }, { 19, 5 }, { 20, 6 } };
+    for (const unsigned int (&state)[2] : left)
+        stateManagerSetRenderState(state[0], state[1]);
+    return true;
 }
 
 
@@ -3248,8 +3293,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
             }
-            renderQueueFlush(0x28, -1);                      // RSMTWater
-            if (sw(1693))
+            const bool transparentAway = sw(1693) && !isCameraUnderWater() && flushTransparentOnContext();
+            if (!transparentAway)
+                renderQueueFlush(0x28, -1);                  // RSMTWater
+            if (sw(1693) && !transparentAway)
             {
                 if (!isCameraUnderWater())
                 {
