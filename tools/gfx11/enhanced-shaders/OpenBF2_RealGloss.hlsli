@@ -39,7 +39,13 @@
 void OBF2_GlossRough(inout OBF2Surface s, float gloss, float mean)
 {
 	if (OBF2SurfaceParams.w <= 0.0 || s.a2 <= 0.0 || s.mixed > 0.5) return;
-	float r = sqrt(sqrt(max(s.a2 - s.turn, 0.0))) - OBF2SurfaceParams.w * clamp(OBF2_GLOSS_ROUGH * (gloss - mean), -OBF2_GLOSS_ROUGH_MOST, OBF2_GLOSS_ROUGH_MOST);
+	float listed = sqrt(sqrt(max(s.a2 - s.turn, 0.0)));
+	float r = listed - OBF2SurfaceParams.w * clamp(OBF2_GLOSS_ROUGH * (gloss - mean), -OBF2_GLOSS_ROUGH_MOST, OBF2_GLOSS_ROUGH_MOST);
+#ifdef OBF2_REALLIGHT_WALL
+	// Painted walls and stone slabs of houses are weathered. The table gives them the roughness of clean paint (0.45 to 0.55) or polished stone (0.35), and light stains in the gloss picture made them smoother still: a wall seen
+	// from the side then had blue and white streaks like polished steel. Glass and glazed tiles (0.3 and less) and bare metal keep their values, and so does concrete.
+	r = max(r, OBF2_GLOSS_WALL * OBF2SurfaceParams.w * (1.0 - s.metal) * smoothstep(0.31, 0.35, listed));
+#endif
 	r = clamp(r, OBF2_SURFACE_SMOOTHEST, 1.0);
 	s.a2 = min(r * r * r * r + s.turn, 1.0);
 }
