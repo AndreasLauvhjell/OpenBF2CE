@@ -26,7 +26,7 @@ class DrawList
 public:
     typedef void (*Run)(const void* arguments);
 
-    DrawList() : m_chunk(0), m_calls(0), m_open(0) {}
+    DrawList() : m_chunk(0), m_calls(0), m_open(0), m_clears(0) {}
 
     void clear()
     {
@@ -35,7 +35,9 @@ public:
         m_chunk = 0;
         m_calls = 0;
         m_open = 0;
+        ++m_clears;
     }
+    unsigned int clears() const { return m_clears; }
     bool empty() const       { return m_calls == 0; }
     unsigned int calls() const { return m_calls; }
     std::size_t  bytes() const
@@ -65,6 +67,19 @@ public:
         chunk.used += whole;
         ++m_calls;
         return head + 1;
+    }
+
+    /// Gives back memory of the last call: it needs only `size` bytes. Nothing happens when another call follows it.
+    void shrink(void* call, std::size_t size)
+    {
+        Head* const head = static_cast<Head*>(call) - 1;
+        Chunk& chunk = m_chunks[m_chunk];
+        const std::size_t whole = (sizeof(Head) + size + 7u) & ~static_cast<std::size_t>(7u);
+        if (whole >= head->size || reinterpret_cast<char*>(head) + head->size != reinterpret_cast<char*>(chunk.data.data()) + chunk.used)
+            return;
+        chunk.used -= head->size - whole;
+        head->size = whole;
+        m_open = 0;
     }
 
     /// Room for `size` bytes (a multiple of 8) behind the last call when that call was opened by addOpen and nothing was added since; else null. `opened` gets what addOpen returned.
@@ -122,6 +137,7 @@ private:
     std::size_t        m_chunk;         // filled now
     unsigned int       m_calls;
     Head*              m_open;          // the last call while it may still grow
+    unsigned int       m_clears;        // names one filling of the list: a pointer into it is good for as long as this is the same
 };
 
 /// Number of threads that record now. Nearly always zero: then the wrappers cost one load.

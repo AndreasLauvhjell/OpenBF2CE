@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DrawList.h"
+#include "../Platform/Gfx11/Switch.h"   // vertexLockUsed
 #include "DrawRun.h"            // BF2_DX_DRAWRUN
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // render 4: locked reference counts
@@ -496,6 +497,38 @@ void vertexBufferSetD3D(void* wrapper, IDirect3DVertexBuffer9* buffer)
 bool vertexBufferUnlock(void* wrapper);
 bool indexBufferUnlock(void* wrapper);
 
+// [CHOSEN, not recovered] The last buffer lock this thread put on a list, for the Unlock that knows how much of it was written.
+struct RecordedLock
+{
+    void*         wrapper;
+    DrawList*     list;
+    unsigned int  filling;      // DrawList::clears() at the lock
+    void*         call;         // what DrawList::add returned
+    std::size_t   head;         // bytes in front of the data
+    unsigned int* bytes;        // in the call: how much the replay copies
+    unsigned int* count;        // in the call: how much the replay locks
+    bool          discard;
+};
+static thread_local RecordedLock t_recordedLock = {};
+
+// Narrows the recorded lock of `wrapper` to `used` elements. False when it is not the last one on this list.
+static bool narrowRecordedLock(DrawList* list, void* wrapper, unsigned int used, unsigned int elementBytes)
+{
+    RecordedLock& lock = t_recordedLock;
+    if (lock.wrapper != wrapper || lock.list != list || lock.filling != list->clears())
+        return false;
+    if (!used && lock.discard)
+        used = 1;               // the discard itself counts: a later no-overwrite lock relies on the fresh memory
+    if (used * elementBytes < *lock.bytes)
+    {
+        *lock.bytes = used * elementBytes;
+        *lock.count = used;
+        list->shrink(lock.call, lock.head + used * elementBytes);
+    }
+    lock = RecordedLock();
+    return true;
+}
+
 // Locks in vertex units and returns null on failure. Dynamic discard locks pass byte size zero.
 // Successful locks increment the wrapper's lock count.
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
@@ -509,6 +542,8 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
                       static void run(const void* p)
                       {
                           const Call& c = *static_cast<const Call*>(p);
+                          if (!c.bytes)
+                              return;       // nothing was written (vertexBufferUnlockUsed)
                           // [CHOSEN, not recovered] Lists on several context workers (the three particle lists share one vertex buffer) play this at the same moment: lock, copy and unlock of
                           // one buffer must not interleave (nested locks upload into the wrong list; the lock count is a plain int). One leaf mutex, no other lock is taken while it is held but the device's.
                           static std::mutex s_playLock;
@@ -525,6 +560,9 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
         const std::size_t head = (sizeof(Call) + 7u) & ~static_cast<std::size_t>(7u);
         char* const target = static_cast<char*>(list->add(&Call::run, head + call.bytes));
         std::memcpy(target, &call, sizeof(call));
+        Call* const stored = reinterpret_cast<Call*>(target);
+        const RecordedLock recorded = { wrapper, list, list->clears(), target, head, &stored->bytes, &stored->count, (flags & 0x2000) != 0 };
+        t_recordedLock = recorded;
         return target + head;
     }
     const unsigned int stride  = self->stride;
@@ -551,6 +589,21 @@ bool vertexBufferUnlock(void* wrapper)
         return false;
     --self->dword0C;
     return true;
+}
+
+// [CHOSEN, not recovered] Unlock for a caller that knows that only the first `usedVerts` vertices of the lock were written. The DX11/DX12 layer then copies only those (a discard lock
+// of a ring buffer is up to 1 MB, of which the HUD fills a few KB). With Direct3D 9 this is vertexBufferUnlock.
+bool vertexBufferUnlockUsed(void* wrapper, unsigned int usedVerts)
+{
+    VertexBuffer* self = static_cast<VertexBuffer*>(wrapper);
+    if (::bf2gfx11::active())
+    {
+        if (DrawList* const list = drawListRecording())
+            narrowRecordedLock(list, wrapper, usedVerts, self->stride);
+        else
+            ::bf2gfx11::vertexLockUsed(self->buffer, usedVerts * self->stride);
+    }
+    return vertexBufferUnlock(wrapper);
 }
 
 // sub_100146C0 - bind this buffer to a device stream through THE statemanager
@@ -744,6 +797,8 @@ void* indexBufferLock(void* wrapper, unsigned int offsetIndices, unsigned int co
             static void run(const void* p)
             {
                 const Call& c = *static_cast<const Call*>(p);
+                if (!c.bytes)
+                    return;                 // nothing was written (indexBufferUnlockUsed)
                 if (void* const target = indexBufferLock(c.wrapper, c.offset, c.count, c.flags))
                     std::memcpy(target, drawListData<Call>(p), c.bytes);
                 indexBufferUnlock(c.wrapper);
@@ -755,6 +810,9 @@ void* indexBufferLock(void* wrapper, unsigned int offsetIndices, unsigned int co
         const std::size_t head = (sizeof(Call) + 7u) & ~static_cast<std::size_t>(7u);
         char* const target = static_cast<char*>(list->add(&Call::run, head + bytes));
         std::memcpy(target, &call, sizeof(call));
+        Call* const stored = reinterpret_cast<Call*>(target);
+        const RecordedLock recorded = { wrapper, list, list->clears(), target, head, &stored->bytes, &stored->count, (flags & 0x2000) != 0 };
+        t_recordedLock = recorded;
         return target + head;
     }
     void* mapped = 0;
@@ -773,6 +831,21 @@ bool indexBufferUnlock(void* wrapper)
     self->buffer->Unlock();
     --self->lockCount;
     return true;
+}
+
+// [CHOSEN, not recovered] As vertexBufferUnlockUsed: only the first `usedIndices` indices of the lock were written.
+bool indexBufferUnlockUsed(void* wrapper, unsigned int usedIndices)
+{
+    if (::bf2gfx11::active())
+    {
+        IndexBuffer* self = static_cast<IndexBuffer*>(wrapper);
+        const unsigned int bytesPerIndex = static_cast<unsigned int>(bitsPerPixel(self->desc.Format)) / 8u;
+        if (DrawList* const list = drawListRecording())
+            narrowRecordedLock(list, wrapper, usedIndices, bytesPerIndex);
+        else
+            ::bf2gfx11::indexLockUsed(self->buffer, usedIndices * bytesPerIndex);
+    }
+    return indexBufferUnlock(wrapper);
 }
 
 // [CHOSEN, not recovered] Typed cross-TU access to PE 0x10014340,

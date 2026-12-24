@@ -460,6 +460,7 @@ struct BufferData {
     uint32_t generation = 0;
     std::map<std::string, Converted> converted;
     HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
+    void lockUsed(UINT size);      // only the first `size` bytes of the one outstanding lock were written
     HRESULT unlock();
 };
 

@@ -3408,6 +3408,22 @@ void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, 
     return c;
 }
 
+static bool lockUsedOn()
+{
+    static const bool on = []() { const char* const text = std::getenv("BF2_DX_LOCKUSED"); return !text || std::atoi(text) != 0; }();
+    return on && active();
+}
+
+void vertexLockUsed(IDirect3DVertexBuffer9* buffer, unsigned bytes)
+{
+    if (buffer && lockUsedOn()) static_cast<bf2d9::VertexBuffer*>(buffer)->data.lockUsed(bytes);
+}
+
+void indexLockUsed(IDirect3DIndexBuffer9* buffer, unsigned bytes)
+{
+    if (buffer && lockUsedOn()) static_cast<bf2d9::IndexBuffer*>(buffer)->data.lockUsed(bytes);
+}
+
 void contextPlace(IDirect3DDevice9* ownerDevice, unsigned slot)
 {
     if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->placeContext(slot);

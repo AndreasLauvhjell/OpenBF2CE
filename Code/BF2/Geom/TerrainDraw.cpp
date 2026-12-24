@@ -66,6 +66,7 @@ void  vertexDeclarationBind(void* wrapper);
 void* indexBufferLock(void* wrapper, unsigned int offsetIndices, unsigned int countIndices,
                       unsigned int flags);
 bool  indexBufferUnlock(void* wrapper);
+bool  indexBufferUnlockUsed(void* wrapper, unsigned int usedIndices);   // [CHOSEN, not recovered] BufferManager.cpp: DX11/DX12 copy only what was written
 void  rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int baseVertex,
                                    unsigned int minIndex, unsigned int numVertices,
                                    unsigned int startIndex);               // StateManager.cpp, sub_10005820
@@ -996,7 +997,7 @@ void Terrain::drawMain()
         }
         if (m_indexBufferLocked)
         {
-            dx9rend::indexBufferUnlock(m_indexBuffer);
+            dx9rend::indexBufferUnlockUsed(m_indexBuffer, static_cast<unsigned int>(cursor));
             m_indexBufferBits = 0;
             m_indexBufferLocked = 0;
         }
@@ -1321,7 +1322,7 @@ void Terrain::drawDetailPass()
             }
             previous = patch;
         }
-        dx9rend::indexBufferUnlock(m_indexBuffer);
+        dx9rend::indexBufferUnlockUsed(m_indexBuffer, static_cast<unsigned int>(cursor));
         dx9rend::indexBufferBind(m_indexBuffer);
     }
     else if (dx9rend::rendererPerformanceFlag(10))

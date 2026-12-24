@@ -60,6 +60,7 @@ void* bufferManagerCreateVertexBuffer(unsigned int count, unsigned int stride,
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
                        unsigned int flags);
 bool  vertexBufferUnlock(void* wrapper);
+bool  vertexBufferUnlockUsed(void* wrapper, unsigned int usedVerts);   // [CHOSEN, not recovered] BufferManager.cpp: DX11/DX12 copy only what was written
 void  vertexBufferBindStream(void* wrapper, unsigned int stream);
 void  vertexBufferRelease(void* wrapper);
 // BufferManager.cpp - ufferManager::removeVertexBuffer (the tracking set's reference).
@@ -1258,6 +1259,26 @@ namespace {
 // (0x100A143C..0x100A145C) and the reset (0x100A17D8..0x100A17F8) store, in the same order.
 const float kFontSelectionQuad[12] = { 0,0,0,  1,0,0,  0,1,0,  1,1,0 };
 const unsigned int kFontRingVertices = 10002u;   // 0x2712, each FONT_VBS
+
+// [CHOSEN, not recovered] How far the glyphs of the current ring lock reach, so that the DX11/DX12 layer copies those and not the 240 KB buffer. Beside the object: its layout is the
+// retail one. There is one text batcher; a lock of another one in between makes the first fall back to the whole range.
+struct FontRingLock { const void* renderer; unsigned int reach; };
+FontRingLock g_fontRingLock = { 0, 0 };
+
+void fontRingLocked(const void* renderer) { g_fontRingLock.renderer = renderer; g_fontRingLock.reach = 0; }
+void fontRingWritten(const void* renderer, unsigned int end)
+{
+    if (g_fontRingLock.renderer == renderer && g_fontRingLock.reach < end)
+        g_fontRingLock.reach = end;
+}
+void fontRingUnlock(const void* renderer, void* buffer)
+{
+    if (g_fontRingLock.renderer == renderer)
+        dx9rend::vertexBufferUnlockUsed(buffer, g_fontRingLock.reach);
+    else
+        dx9rend::vertexBufferUnlock(buffer);
+    g_fontRingLock.renderer = 0;
+}
 } // anonymous namespace
 
 class FontRenderer
@@ -1477,7 +1498,7 @@ void FontRenderer::flush()
                  engineTextureD3D(m_texture));
     if (m_locked)
     {
-        vertexBufferUnlock(m_vb[m_vbIndex]);
+        fontRingUnlock(this, m_vb[m_vbIndex]);
         m_locked = 0;
     }
     vertexBufferBindStream(m_vb[m_vbIndex], 0);
@@ -1495,7 +1516,7 @@ void FontRenderer::advanceRing()
 {
     if (m_locked)
     {
-        dx9rend::vertexBufferUnlock(m_vb[m_vbIndex]);
+        fontRingUnlock(this, m_vb[m_vbIndex]);
         m_locked = 0;
     }
     if (++m_vbIndex >= 3)
@@ -1506,6 +1527,7 @@ void FontRenderer::advanceRing()
     m_start = 0;
     m_lockFrame = m_frame;
     m_write = static_cast<FontVertex*>(dx9rend::vertexBufferLock(m_vb[m_vbIndex], 0, 0, 0x2000));
+    fontRingLocked(this);
     m_locked = 1;
 }
 
@@ -1514,11 +1536,12 @@ void FontRenderer::lockAt(unsigned int firstVertex)
 {
     if (m_locked)
     {
-        dx9rend::vertexBufferUnlock(m_vb[m_vbIndex]);
+        fontRingUnlock(this, m_vb[m_vbIndex]);
         m_locked = 0;
     }
     m_write = static_cast<FontVertex*>(dx9rend::vertexBufferLock(
         m_vb[m_vbIndex], firstVertex, kFontRingVertices - firstVertex, 0x1000));
+    fontRingLocked(this);
     m_locked = 1;
     m_lockFrame = m_frame;
     m_count = 0;
@@ -1529,7 +1552,7 @@ void FontRenderer::unlock()
 {
     if (m_locked)
     {
-        dx9rend::vertexBufferUnlock(m_vb[m_vbIndex]);
+        fontRingUnlock(this, m_vb[m_vbIndex]);
         m_locked = 0;
     }
 }
@@ -1541,6 +1564,7 @@ FontVertex* FontRenderer::reserve(unsigned int count)
     FontVertex* out = m_write + m_count;
     m_count += count;
     m_cursor += count;
+    fontRingWritten(this, m_count);
     return out;
 }
 
@@ -1550,7 +1574,7 @@ void FontRenderer::onDeviceLost()
 {
     if (m_locked)
     {
-        dx9rend::vertexBufferUnlock(m_vb[m_vbIndex]);
+        fontRingUnlock(this, m_vb[m_vbIndex]);
         m_locked = 0;
     }
 }

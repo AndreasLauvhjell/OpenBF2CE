@@ -139,6 +139,34 @@ private:
     bf2rhi::CommandList local_;
 };
 
+// [TEMP] BF2_DX_UPLOADLOG=<frames>: every so many frames the ten resources that copied the most bytes through Unlock, with their size. Finds buffers that are written whole every frame.
+// [RETIRE-WHEN: uploads-measured] the per-frame uploads of the game are known and the large ones are gone.
+void uploadSeen(Device& device, const void* resource, const char* kind, unsigned a, unsigned b, size_t bytes)
+{
+    static const unsigned every = []() { const char* const text = std::getenv("BF2_DX_UPLOADLOG"); return text ? static_cast<unsigned>(std::atoi(text)) : 0u; }();
+    if (!every) return;
+    struct Row { const char* kind; unsigned a, b, count; size_t bytes; };
+    static std::mutex lock;
+    static std::map<const void*, Row> rows;
+    static uint64_t from = 0;
+    std::lock_guard<std::mutex> guard(lock);
+    const uint64_t now = device.frameCount();
+    if (now >= from + every) {
+        std::vector<Row> sorted;
+        size_t all = 0;
+        for (const auto& r : rows) { sorted.push_back(r.second); all += r.second.bytes; }
+        std::sort(sorted.begin(), sorted.end(), [](const Row& x, const Row& y) { return x.bytes > y.bytes; });
+        const double frames = static_cast<double>(now - from);
+        if (from) log("[TEMP upload] %.0f frames, %.1f KB per frame in %u resources", frames, all / 1024.0 / frames, unsigned(sorted.size()));
+        for (size_t i = 0; from && i < sorted.size() && i < 10; ++i)
+            log("[TEMP upload]   %s %u x %u: %.1f KB and %.2f writes per frame", sorted[i].kind, sorted[i].a, sorted[i].b, sorted[i].bytes / 1024.0 / frames, sorted[i].count / frames);
+        rows.clear();
+        from = now;
+    }
+    Row& row = rows[resource];
+    row.kind = kind; row.a = a; row.b = b; ++row.count; row.bytes += bytes;
+}
+
 } // namespace
 
 void Image::memoryFor(uint32_t sub)
@@ -201,6 +229,7 @@ void Image::upload(uint32_t sub, const RECT* rect)
     region.width = width;
     region.height = height;
     region.depth = l.depth;
+    uploadSeen(*device, this, "texture", data[0].width, data[0].height, packed.size());
     UploadSink sink(*device, ctxStamp);
     sink.list().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
                               static_cast<uint32_t>(packed.size()));
@@ -405,6 +434,13 @@ HRESULT BufferData::lock(UINT offset, UINT size, void** out, DWORD flags)
     return D3D_OK;
 }
 
+void BufferData::lockUsed(UINT size)
+{
+    D9_SHARED_LOCK();
+    if (!size && (lockFlags & D3DLOCK_DISCARD)) size = 4;   // the discard itself counts: a later no-overwrite lock relies on the fresh memory
+    if (locks == 1 && size < lockSize) lockSize = size;
+}
+
 HRESULT BufferData::unlock()
 {
     D9_SHARED_LOCK();
@@ -412,6 +448,7 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
+    uploadSeen(*device, this, (usage & D3DUSAGE_DYNAMIC) ? "dynamic buffer" : "buffer", static_cast<unsigned>(memory.size()), 1u, lockSize);
     {
         UploadSink sink(*device, ctxStamp);
         if (usage & D3DUSAGE_DYNAMIC) {

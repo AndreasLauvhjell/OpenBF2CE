@@ -56,6 +56,7 @@ void  vertexBufferRelease(void* wrapper);
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
                        unsigned int flags);          // sub_10014630
 bool  vertexBufferUnlock(void* wrapper);             // sub_10014690
+bool  vertexBufferUnlockUsed(void* wrapper, unsigned int usedVerts);   // [CHOSEN, not recovered] BufferManager.cpp: DX11/DX12 copy only what was written
 
 // Render-state and vertex-buffer operations used by the draw core.
 void  stateManagerPush();                            // sub_100261A0 on dword_1023B984
@@ -1438,7 +1439,7 @@ void QuadDrawer::flush()
                                                  0x2000 /* D3DLOCK_DISCARD */);
     if (dst)
         ::memcpy(dst, m_vertices, 44u * count);
-    ::dice::hfe::dx9rend::vertexBufferUnlock(m_vertexBuffer);
+    ::dice::hfe::dx9rend::vertexBufferUnlockUsed(m_vertexBuffer, count);
 
     ::dice::hfe::dx9rend::stateManagerPush();
 
@@ -1519,7 +1520,7 @@ void QuadDrawer::playDeferred(int slot, bool onContext)
         void* const dst = ::dice::hfe::dx9rend::vertexBufferLock(vertexBuffer, 0, 0, 0x2000 /* D3DLOCK_DISCARD */);
         if (dst)
             ::memcpy(dst, &frame.vertices[first], sizeof(QuadVertex) * count);
-        ::dice::hfe::dx9rend::vertexBufferUnlock(vertexBuffer);
+        ::dice::hfe::dx9rend::vertexBufferUnlockUsed(vertexBuffer, count);
 
         const bool runs = dx9rend::drawRunMode() != 0;
         if (quadRunMode() || runs)

@@ -23,6 +23,8 @@ void setDrawLabel(const char* label);
 // [CHOSEN, not recovered] Drawing contexts (M12c, openbf2.mt.drawContexts). The engine plays one recorded list on a worker thread into its own
 // context of the layer; the owner device joins it, in order, before anything it records later.
 struct IDirect3DDevice9;
+struct IDirect3DVertexBuffer9;
+struct IDirect3DIndexBuffer9;
 namespace bf2gfx11 {
 
 // The context this thread records into (see contextBind), else `owner`. For code that holds a device pointer made on another thread.
@@ -35,6 +37,10 @@ IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner);
 void* contextOpen(IDirect3DDevice9* owner, unsigned slot, bool sealOwner, bool ordered = false, bool placeLater = false);
 // Owner thread: gives the context of `slot` its place, behind everything the owner has recorded so far. Nothing to do when it has one. A join, Present or Reset gives it one too.
 void contextPlace(IDirect3DDevice9* owner, unsigned slot);
+// [CHOSEN, not recovered] Call just before Unlock: only the first `bytes` of the outstanding lock were written. The engine locks whole ring buffers with discard and fills a small part;
+// D3D9 maps those for free, this layer copies what was locked. Zero = nothing to upload (a discard still takes fresh memory). Not for nested locks (then the whole range is kept). BF2_DX_LOCKUSED=0 turns it off.
+void vertexLockUsed(IDirect3DVertexBuffer9* buffer, unsigned bytes);
+void indexLockUsed(IDirect3DIndexBuffer9* buffer, unsigned bytes);
 // Worker thread: records into the context until contextClose; `effectStateManager` is the engine StateManager made for the context (effects use it
 // instead of the one they were created with). Close ends the recording (it becomes a job for the owner).
 // sharedManager: the engine's shared StateManager. Only an effect that has exactly that one installed uses the context's own; a private manager (RaShader::build, raDirectBindings) stays. null = every manager is replaced (old rule).
