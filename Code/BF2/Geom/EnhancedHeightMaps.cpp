@@ -6,6 +6,7 @@
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/AtomicRef.h"
+#include "../RendDX9/RendDX9Base.h"            // readStringSettingDefault
 #include "../RendDX9/ShaderParameter.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/PluginAbi.h"
@@ -94,8 +95,15 @@ void readTable()
     // The same names for every map. The expansion has other normal maps under some names of the original game (common_02, common_rock, military_obj_01): an archive with height maps made for
     // its objects brings a table of its own. Not chosen by IRenderer::isExpansionPack: that only says that the present level is a night map.
     const char* const places[4] = { "objects/heightmaps.csv", "common/heightmaps.csv", "objects/heightmaps-vehicles.csv", "objects/heightmaps-weapons-kits.csv" };          // the archive with the height maps can be mounted at either
-    for (const char* const place : places)
+    // The expansion (mods/xpack and mods made on it): one more table, read last, so its lines win over the lines of the same name above.
+    std::string mod;
+    ::dice::hfe::dx9rend::readStringSettingDefault("GSModDirectory", "mods/bf2", mod);
+    for (char& c : mod) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const bool expansion = mod.find("xpack") != std::string::npos;
+    for (int table = 0; table < 5; ++table)
     {
+        if (table == 4 && !expansion) break;
+        const char* const place = table == 4 ? "objects/heightmaps-xpack.csv" : places[table];
         std::string text;
         if (!enhancedReadText(place, text)) continue;
         ++files;
