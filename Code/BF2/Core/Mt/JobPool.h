@@ -333,7 +333,7 @@ private:
     void workerMain(int slot, unsigned first)
     {
         char name[24];
-        std::snprintf(name, sizeof(name), "bf2-job-%d", slot);
+        ::snprintf(name, sizeof(name), "bf2-job-%d", slot);
         enterEngineThread(name);
         if (spinUs())
         {

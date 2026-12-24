@@ -58,11 +58,11 @@ private:
     {
         const double seconds = (to - m_start) * 1e-9;
         char line[1200];
-        int used = std::snprintf(line, sizeof line, "[TEMP wait] thread %p, %.1f s:", static_cast<void*>(this), seconds);
+        int used = ::snprintf(line, sizeof line, "[TEMP wait] thread %p, %.1f s:", static_cast<void*>(this), seconds);
         for (int i = 0; i < m_count; ++i)
         {
             if (m_places[i].calls && used > 0 && used < static_cast<int>(sizeof line) - 100)
-                used += std::snprintf(line + used, sizeof line - used, " %.60s %.1f ms/s in %.0f/s;", m_places[i].name, m_places[i].ns * 1e-6 / seconds, m_places[i].calls / seconds);
+                used += ::snprintf(line + used, sizeof line - used, " %.60s %.1f ms/s in %.0f/s;", m_places[i].name, m_places[i].ns * 1e-6 / seconds, m_places[i].calls / seconds);
             m_places[i].ns = 0;
             m_places[i].calls = 0;
         }
