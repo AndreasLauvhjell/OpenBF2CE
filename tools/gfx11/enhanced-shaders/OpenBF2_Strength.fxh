@@ -113,7 +113,8 @@
 #define OBF2_LEAF_CENTRE         0.05                                              // sun factor that keeps the stock brightness (0.1 = average over all directions; 0.05: leaves with the sun behind you lose 6 % at most)
 
 // ---- grass and bushes (Undergrowth); the alpha is never touched ----  2005   2010   2015   2020   2026
-#define OBF2_GRASS_ROOT          OBF2_PICK(  0.0,   0.0,   0.0,   0.05,  0.08  )   // roots this much darker, tips 0.6 of it lighter. 0.28 made the low grass of Dragon Valley 12 % darker than the ground round it (run 27)
+#define OBF2_LEAF_HUE            0.5                                               // leaves (2026 realistic): how much of the hue of the light of the original game they keep
+#define OBF2_GRASS_ROOT          OBF2_PICK(  0.0,   0.0,   0.0,   0.05,  0.30  )   // roots this much darker, tips a third of it lighter (obf2GrassShade). On a straight line 0.28 made the low grass of Dragon Valley 12 % darker than the ground round it (run 27), and 0.08 was seen as flat (pictures of 2026-12-24)
 #define OBF2_GRASS_HEIGHT        0.22                                              // metres where the tip light is reached
 #define OBF2_GRASS_SUN           OBF2_PICK(  0.0,   0.0,   0.0,   0.35,  0.60  )   // sunlight through the blades, seen towards the sun
 

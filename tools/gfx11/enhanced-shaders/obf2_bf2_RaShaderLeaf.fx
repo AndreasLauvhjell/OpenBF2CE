@@ -402,6 +402,15 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	}
 #endif
 
+#if OBF2_REALISM && OBF2_SM5 && !defined(_POINTLIGHT_)
+	if (OBF2RealLight[0].w > 0.0)
+	{
+		// Leaves are painted for the light of the original game of their level. In white light the golden palms of an evening were green (Kubra Dam, Sharqi Peninsula). Half of that hue comes back, the brightness stays.
+		vec3 obf2Stock = max(CEXP(Lights[0].color.rgb) * 0.7 + CEXP(OverGrowthAmbient.rgb), 0.01), obf2Ours = max(vertexColor.rgb, 0.001);
+		vec3 obf2Turn = pow(clamp(obf2Stock * obf2Lum(obf2Ours) / (obf2Ours * obf2Lum(obf2Stock)), 0.7, 1.4), OBF2_LEAF_HUE * OBF2RealLight[0].w);
+		vertexColor.rgb *= obf2Turn * (obf2Lum(obf2Ours) / obf2Lum(obf2Ours * obf2Turn));
+	}
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !defined(_POINTLIGHT_)
 	vertexColor.rgb += OBF2_LeafLamps(VsOut.OBF2Side, VsOut.OBF2Clip);
 #endif

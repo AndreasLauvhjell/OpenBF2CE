@@ -50,12 +50,18 @@ int OBF2_Active_bf2_Undergrowth = OBF2_TIER;   // proof marker, read by the rend
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 float4 OBF2SunDirection;       // from the sun to the scene, world space (Geom/EnhancedTextures.cpp)
+// Dark at the root, light at the tip. The dark part is a curve: half of it is gone at three tenths of the height, so low grass does not get darker than the ground round it.
+float obf2GrassShade(float height)
+{
+	float tip = saturate(height / OBF2_GRASS_HEIGHT), deep = 1.0 - tip;
+	return 1.0 - OBF2_GRASS_ROOT * deep * deep + 0.35 * OBF2_GRASS_ROOT * tip;
+}
 // x = all light: the roots stand in the shade of the plants around them, the tips are free. Height above the ground in metres, so high bushes keep the stock light above 1.5 m.
 // y = sun light: seen towards the sun the blades let light through. The alpha is not touched: nobody is easier or harder to see through grass.
 float2 obf2GrassLight(float height, float3 fromCamera)
 {
 	float tip = saturate(height / OBF2_GRASS_HEIGHT);
-	float shade = lerp(1.0 - OBF2_GRASS_ROOT, 1.0 + OBF2_GRASS_ROOT * 0.6, tip);
+	float shade = obf2GrassShade(height);
 	shade = lerp(shade, 1.0, saturate(height - 0.5));
 	float toSun = saturate(dot(normalize(fromCamera), -normalize(OBF2SunDirection.xyz)));
 	toSun *= toSun;
@@ -104,7 +110,7 @@ float4 obf2GrassSoil(float4 foot, inout float shade)
 #ifndef OBF2_GREY
 	[branch] if (OBF2GrassParams.x > 0.0 && foot.z < 2.99)
 	{
-		shade = lerp(shade, lerp(1.0 - OBF2_GRASS_ROOT, 1.0, saturate(foot.z / OBF2_GRASS_HEIGHT)), OBF2GrassParams.x);       // the same mean as before
+		shade = lerp(shade, obf2GrassShade(foot.z), OBF2GrassParams.x);
 		float low = saturate(1.0 - foot.z / OBF2_GRASS_FOOT);
 		float part = OBF2GrassParams.x * OBF2_GRASS_SOIL * low * low * saturate((45.0 - foot.w) / 25.0);                     // farther away one does not see the foot
 		float2 at = foot.xy / max(foot.w, 0.01) * float2(0.5, -0.5) + 0.5;
