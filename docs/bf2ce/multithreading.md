@@ -38,6 +38,7 @@ Values change at a frame boundary: the code takes a snapshot of all switches onc
 | `workers -1` | Physical cores minus 2, at most 3, no workers below 4 cores. SMT siblings count once. Never more than the allowed logical processors minus 2. |
 | `fewCores 1` | With one physical core the spare thread (lists, HUD, extract, tail overlap) is off. |
 | `domain 1` | Asks Windows (CPU Sets) to keep the threads on one group of cores that share an L3 cache. The client takes the group with the largest cache, the server another one. Only when no affinity was set at start, there are at least 2 L3 groups and at least 4 cores in the group. A hard affinity (`start /affinity`, `ProcessorAffinity`) makes it stand down. |
+| `domain 2`, `3`, `4` | Client only, not measured yet. As 1, and the busiest threads get a physical core of their own: 2 = the game thread and the draw thread. 3 = also the translate and the submit thread of the DX11/DX12 layer, in the second group. 4 = also the drawing contexts, in the second group. Needs at least 6 cores in the group; 3 and 4 need a second group, else they are the same as 2. Can be changed while playing. |
 
 The render thread, the rings, the packet and the HUD job do not adapt to the CPU. Linux: nothing adapts; the switches
 still work.

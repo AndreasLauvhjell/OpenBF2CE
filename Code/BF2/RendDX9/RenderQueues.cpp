@@ -61,7 +61,6 @@ namespace dice {
 namespace hfe {
 namespace geom { void terrainStatsTake(unsigned long long& patches, unsigned long long& ranges); }   // Geom/QuadPatch.cpp
 namespace dx9rend {
-bool rendererWorldBeside();   // BF2Render.cpp
 
 // dword_1023E408 / dword_1023DE08 / dword_1023DDBC / dword_1023F3D8.
 // The last pointer owns the post-production mode selector, constructed in BF2Render.cpp.
@@ -3101,6 +3100,8 @@ void renderQueuesCollectLate(std::vector<LateQueueEntry>* into) { t_lateEntries 
 
 void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries)
 {
+    playListWait(13);       // BF2_DX_CTXQUEUES: the ranges of the first flush are played and their queues empty
+    playListWait(14);
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
         renderStatsCountDraw();
@@ -3145,6 +3146,9 @@ bool renderQueueHasEntries(unsigned int slotByteOffset)
 // PE 0x1003AD80 (also 0x1003AD30). Listing read; the collection-walk helper 0x1003AD30 (enabled, non-empty queue, flush) is inlined here.
 void RenderQueueTable::flushWorldPass()
 {
+    // The default shader's queue is flushed last. It is also one of the world queues: when it holds nothing now, no context touches it and the end of the pass need not wait for the contexts.
+    RenderQueue* const defaultQueue = defaultShader ? static_cast<RenderQueue*>(defaultShader->queue()) : 0;   // +4
+    const bool defaultUsed = defaultQueue && !defaultQueue->entriesNow().empty();
     std::vector<void*>* const collections[2] = { &worldQueues, &pointLightQueues };
     // [CHOSEN, not recovered] openbf2.mt.queueList: there are thousands of shader queues and a frame fills about a hundred. Take those
     // from the list and flush them in the order of the two collections.
@@ -3178,10 +3182,11 @@ void RenderQueueTable::flushWorldPass()
         std::sort(order.begin(), order.end());
         // [CHOSEN, not recovered] Q2 (openbf2.mt.drawContexts 3, BF2_DX_CTXQUEUES=2|3): the opaque world queues are cut at queue borders (one queue = one shader/effect) into ranges
         // with about the same number of entries. All but the last range are recorded on contexts (slots 13, 14), the last one by this thread; the layer keeps the order.
-        // Not when the world pass runs beside the lists or is recorded into a list: those flush the queues again after late adds.
+        // Not when the pass is recorded into a list. When the world pass runs beside the lists (openbf2.mt.worldBeside) the plants come later: renderQueuesAddLate waits for both slots before it
+        // appends to queues that a context may still walk.
         static const unsigned wantedRanges = [] { const char* e = std::getenv("BF2_DX_CTXQUEUES"); const unsigned n = e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; return n > 3u ? 3u : n; }();
         const bool rangesAllowed = wantedRanges >= 2 && order.size() >= 2 * wantedRanges && ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) >= 3
-            && !drawListRecording() && !rendererWorldBeside();
+            && !drawListRecording();
         if (rangesAllowed)
         {
             static DrawList s_rangeLists[2];
@@ -3306,11 +3311,13 @@ void RenderQueueTable::flushWorldPass()
 
     if (defaultShader)
     {
-        RenderQueue* const ownerQueue = static_cast<RenderQueue*>(defaultShader->queue());   // +4
-
-        playListWait(13);   // drawing contexts: the default queue is also in the world ranges; a range worker may still walk it
-        playListWait(14);
-        ownerQueue->flushWithArg(1);
+        if (defaultUsed)
+        {
+            playListWait(13);   // drawing contexts: a range worker may still walk it
+            playListWait(14);
+        }
+        // An entry with starving streams moves to this queue while the pass runs (drawWalkNear); only this thread adds them.
+        defaultQueue->flushWithArg(1);
     }
 }
 
@@ -3963,6 +3970,7 @@ void renderRingSetSide(unsigned int side, int arena)
     t_ringArena = arena;
 }
 unsigned int renderRingSide() { return t_ringSide & 1u; }
+bool renderOnDrawWorker() { return t_drawWorker; }
 int renderRingNewestArena() { return static_cast<int>(g_packetFrame & 1u); }
 // Frame end of the drawn side: the pool cursor goes back to zero (the retail frame end wrote the first word of the one pool).
 void renderRingResetPool()

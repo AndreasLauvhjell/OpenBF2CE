@@ -1,17 +1,16 @@
 #include "DrawListContexts.h"
+#include "../Core/Mt/CoreGroup.h"     // followCorePlan
 #include "../Core/Mt/MtSwitches.h"
+#include "../Core/Mt/SpinSignal.h"
 
 #if defined(BF2_GFX_DX11) && defined(BF2_IMAGE_RENDDX9)
 
-#include <condition_variable>
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
-#if defined(_MSC_VER)
-#include <intrin.h>       // _mm_pause (BF2_DX_CTXSPIN)
-#endif
 #include "RendDX9Base.h"
 #include "../Platform/Gfx11/Switch.h"
 
@@ -38,7 +37,8 @@ const unsigned kSlots = 16;
 struct Worker
 {
     std::mutex              mutex;
-    std::condition_variable cv;
+    ::dice::hfe::mt::SpinSignal posted;     // the owner has set `list`
+    ::dice::hfe::mt::SpinSignal finished;   // the worker has cleared `busy`
     const DrawList*         list = 0;       // the job
     DrawThreadState         state{};        // the owner thread's per-thread engine values at the call (BF2Render.cpp)
     void*                   context = 0;
@@ -53,6 +53,7 @@ struct Worker
 };
 
 Worker* g_worker[kSlots];
+std::atomic<unsigned> g_busyWorkers(0);     // workers with `busy` set
 
 // [TEMP] BF2_DX_CTXLOG=1: what the owner thread does around the contexts, summed per frame and printed every 300 frames (playListsJoin ends a frame).
 // RETIRE-WHEN: the context scheduling is settled. Counters are touched by the draw thread only.
@@ -104,17 +105,25 @@ unsigned maxBusyWorkers()
     }();
     return limit;
 }
-unsigned busyWorkers()
+unsigned busyWorkers() { return g_busyWorkers.load(std::memory_order_acquire); }
+
+// [CHOSEN, not recovered] BF2_DX_CTXSPIN=<microseconds> (0 = off, the default): a worker that has finished a list looks for the next one this long before it sleeps; a list handed over within that
+// time starts without the wake-up delay of a sleeping thread, and the draw thread makes no system call. The cost is a busy processor for that time.
+unsigned workerSpinUs()
 {
-    unsigned n = 0;
-    for (unsigned s = 0; s < kSlots; ++s)
-    {
-        Worker* const w = g_worker[s];
-        if (!w) continue;
-        std::lock_guard<std::mutex> lock(w->mutex);
-        if (w->busy) ++n;
-    }
-    return n;
+    static const unsigned us = [] { const char* e = std::getenv("BF2_DX_CTXSPIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
+    return us;
+}
+// BF2_DX_HANDOFF (see Platform/Gfx11/d9/D9Device.h): the draw thread waits awake for a worker, which it needs at once.
+unsigned ownerSpinUs()
+{
+    static const unsigned us = [] { const char* e = std::getenv("BF2_DX_HANDOFF"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
+    return us;
+}
+void waitForWorker(Worker& w)
+{
+    std::unique_lock<std::mutex> lock(w.mutex);
+    w.finished.wait(lock, ownerSpinUs(), [&w] { return !w.busy; });
 }
 
 void run(Worker* w)
@@ -125,25 +134,13 @@ void run(Worker* w)
         void* context = 0;
         DrawThreadState state{};
         {
-            // [CHOSEN, not recovered] BF2_DX_CTXSPIN=<microseconds> (off by default): a worker that has just finished a list looks for the next one this long before it sleeps on the condition
-            // variable; a list handed over within that time starts without the wake-up delay of a sleeping thread (the cost is a busy processor for that time).
-            static const unsigned spinUs = [] { const char* e = std::getenv("BF2_DX_CTXSPIN"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 10)) : 0u; }();
-            if (spinUs)
-            {
-                const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(spinUs);
-                for (;;)
-                {
-                    { std::lock_guard<std::mutex> peek(w->mutex); if (w->list != 0) break; }
-                    if (std::chrono::steady_clock::now() >= until) break;
-                    _mm_pause();
-                }
-            }
             std::unique_lock<std::mutex> lock(w->mutex);
-            w->cv.wait(lock, [w] { return w->list != 0; });
+            w->posted.wait(lock, workerSpinUs(), [w] { return w->list != 0; });
             list = w->list;
             context = w->context;
             state = w->state;
         }
+        ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleContext);     // openbf2.mt.domain 4
         ::bf2gfx11::contextBind(context, 0);
         if (!w->manager)
             w->manager = stateManagerContextCreate(::bf2gfx11::contextDeviceOf(context));
@@ -197,8 +194,9 @@ void run(Worker* w)
             std::lock_guard<std::mutex> lock(w->mutex);
             w->list = 0;
             w->busy = false;
+            g_busyWorkers.fetch_sub(1, std::memory_order_acq_rel);
         }
-        w->cv.notify_all();
+        w->finished.notify();
     }
 }
 
@@ -253,8 +251,9 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
         if (world) w.constants = RaConstantsImage::snapshot(); else w.constants.clear();
         w.list = &list;
         w.busy = true;
+        g_busyWorkers.fetch_add(1, std::memory_order_acq_rel);
     }
-    w.cv.notify_all();
+    w.posted.notify();
     if (ctxLog()) { ++g_owner.calls; ++g_owner.opened; g_owner.openMs += msSince(openStart); }
 }
 
@@ -263,8 +262,7 @@ void playListWait(unsigned slot)
     if (slot >= kSlots || !g_worker[slot]) return;
     Worker* const w = g_worker[slot];
     const auto waitStart = std::chrono::steady_clock::now();
-    std::unique_lock<std::mutex> lock(w->mutex);
-    w->cv.wait(lock, [w] { return !w->busy; });
+    waitForWorker(*w);
     if (ctxLog()) g_owner.waitMs += msSince(waitStart);
 }
 
@@ -298,8 +296,7 @@ void playListsJoinAll()
     {
         Worker* const w = g_worker[slot];
         if (!w) continue;
-        std::unique_lock<std::mutex> lock(w->mutex);
-        w->cv.wait(lock, [w] { return !w->busy; });
+        waitForWorker(*w);
     }
     if (g_rendererBase && ::bf2gfx11::active()) ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
 }
@@ -315,8 +312,7 @@ void playListsJoin()
             continue;
         if (late && slot == 15)
             continue;
-        std::unique_lock<std::mutex> lock(w->mutex);
-        w->cv.wait(lock, [w] { return !w->busy; });
+        waitForWorker(*w);
     }
     if (g_rendererBase)
     {

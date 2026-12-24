@@ -184,11 +184,12 @@ std::recursive_mutex& lightSetMutex()
     return mutex;
 }
 // [CHOSEN, not recovered] openbf2.mt.shadowList: the shadow records of a frame live per ring side, so the records of the next frame
-// can be built while the draw still reads those of this one. The draw reads its own side, everyone else the newest built one.
+// can be built while the draw still reads those of this one. The draw reads its own side, so do
+// the threads that play its lists (openbf2.mt.drawContexts); everyone else the newest built one.
 unsigned int g_shadowNewestSide = 0;
 unsigned int shadowRecordSide()
 {
-    return ::dice::hfe::mt::onOverlappedDrawThread() ? dx9rend::renderRingSide() : g_shadowNewestSide;
+    return ::dice::hfe::mt::onOverlappedDrawThread() || dx9rend::renderOnDrawWorker() ? dx9rend::renderRingSide() : g_shadowNewestSide;
 }
 std::vector<LightShadowRecord> g_side1Records[3];        // directional, point, spot
 

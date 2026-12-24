@@ -4,6 +4,7 @@
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/RhiPipelineCache.h"
+#include "../../../Core/Mt/SpinSignal.h"
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -615,7 +616,7 @@ private:
     std::vector<std::unique_ptr<Device>> contexts_;   // by slot (owner)
     DeviceLock lock_;                           // the lock of this context's thread (see deviceMutex)
     std::mutex childMutex_;                     // context: guards finished_/childDone_/childActive_
-    std::condition_variable childCv_;
+    ::dice::hfe::mt::SpinSignal childSignal_;
     bool childActive_ = false, childDone_ = false;
     std::atomic<uint32_t> activeChildren_{ 0 };   // owner: contexts started and not yet joined
     std::atomic<bool> resetting_{ false };
@@ -825,7 +826,18 @@ private:
     void submitMain();
     std::mutex gpuMutex_;                 // held by whoever uses the device context
     std::mutex queueMutex_;
-    std::condition_variable queueCv_;
+    // Who may wait on queueMutex_: the draw thread (room, a frame slot, a drained queue), the translate thread (a filled job in queue_, room in ready_), the submit thread (a job for it).
+    ::dice::hfe::mt::SpinSignal drawSignal_, translateSignal_, submitSignal_;
+    unsigned handOffUs_ = 0;                  // BF2_DX_HANDOFF
+    enum { WakeDraw = 1, WakeTranslate = 2, WakeSubmit = 4, WakeAll = 7 };
+    void wake(unsigned who)
+    {
+        if (!handOffUs_) who = WakeAll;       // as one shared condition variable
+        if (who & WakeTranslate) translateSignal_.notify();
+        if (who & WakeSubmit) submitSignal_.notify();
+        if (who & WakeDraw) drawSignal_.notify();
+    }
+    void wakeConsumers() { wake(split_ ? WakeTranslate : WakeSubmit); }   // queue_ got a job, or a reserved place was filled
     std::deque<std::unique_ptr<Job>> queue_;
     std::vector<std::unique_ptr<Job>> free_;
     // BF2_DX_FRAMEMEM (see frame-memory-design-2026-12-23.md). Draw thread only. arena_ takes the blocks of the chunk being recorded; enqueue() moves it into the job. A finished
@@ -848,7 +860,7 @@ private:
     // [CHOSEN, not recovered] BF2_DX12_RECWORKERS=<0-3> (default 0, needs BF2_DX12_CTXRECORD=1 and SPLIT): threads that record the owner's translated pieces into native lists. The translate thread hands a piece over
     // (it keeps its place in ready_); the submit thread takes a piece that no thread has started on and records it the serial way, and waits only for a piece that is being recorded.
     std::mutex recMutex_;
-    std::condition_variable recCv_;
+    ::dice::hfe::mt::SpinSignal recSignal_;
     std::deque<Job*> recQueue_;
     std::vector<std::thread> recThreads_;
     bool recStop_ = false;

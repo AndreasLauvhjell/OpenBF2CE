@@ -5,6 +5,7 @@
 #include <intrin.h>   // _mm_pause (BF2_DX_FASTQUERY)
 #include "D9.h"
 #include "../Switch.h"
+#include "../../../Core/Mt/CoreGroup.h"   // openbf2.mt.domain 2 to 4: where the threads of the layer run
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "LinkAhead.h"
@@ -716,6 +717,9 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
         chunkTicks_ = static_cast<long long>(std::max(0, std::atoi(us))) * hz.QuadPart / 1000000;
     }
     if (const char* spin = std::getenv("BF2_DX_SPIN")) spinUs_ = static_cast<unsigned>(std::max(0, std::atoi(spin)));
+    // [CHOSEN, not recovered] BF2_DX_HANDOFF=<microseconds> (off by default): the threads that hand a frame to each other wait awake for that long before they sleep, without touching the queue lock
+    // (BF2_DX_SPIN takes the lock at every look), and a change wakes only the thread it is for. Without it every change wakes every thread that sleeps, seven times a frame.
+    if (const char* us = std::getenv("BF2_DX_HANDOFF")) handOffUs_ = static_cast<unsigned>(std::min(2000, std::max(0, std::atoi(us))));
     // [CHOSEN, not recovered] BF2_DX_DEFER=1: the draw thread records draw packets and the submit thread translates them (DrawPacket). Needs the submit thread.
     split_ = std::getenv("BF2_DX_SPLIT") != nullptr;
     deferred_ = split_ || std::getenv("BF2_DX_DEFER") != nullptr;
@@ -1022,7 +1026,7 @@ void Device::endChildFrame()
             --o.pendingJobs_;
         }
         placeholder_ = nullptr;
-        o.queueCv_.notify_all();
+        o.wakeConsumers();
         job->pending = false; job->present = false; job->expandedDone = false;
         if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again (everything it held went into the place); its vectors are small, the rich ones are in the queue
     }
@@ -1036,7 +1040,7 @@ void Device::endChildFrame()
         if (!reserved) finished_ = std::move(job);   // ordered: the content is in the reserved job already
         childDone_ = true;
     }
-    childCv_.notify_all();
+    childSignal_.notify();
 }
 
 // Worker thread, in the middle of a recording (ordered contexts only). Same hand-over as endChildFrame, but the context goes on: a new place is put into the owner's queue right behind
@@ -1110,7 +1114,7 @@ void Device::contextPiece()
         --o.pendingJobs_;
     }
     placeholder_ = following;
-    o.queueCv_.notify_all();
+    o.wakeConsumers();
     job->pending = false; job->present = false; job->expandedDone = false;
     if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again: it holds the small vectors the filled place had
 }
@@ -1129,7 +1133,7 @@ void Device::retireCarried(uint32_t slot)
     if (active) {
         if (ordered_ || carriedSlot_ == static_cast<int>(slot)) {   // ordered: the content is in the reserved place of the queue already, nothing to hand over
             std::unique_lock<std::mutex> lock(c.childMutex_);
-            c.childCv_.wait(lock, [&c] { return c.childDone_; });
+            c.childSignal_.wait(lock, handOffUs_, [&c] { return c.childDone_; });
             c.childActive_ = false;
             activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
             g_recordingContexts.fetch_sub(1, std::memory_order_acq_rel);
@@ -1153,7 +1157,7 @@ uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
             carriedSlot_ = keepSlot;
             continue;
         }
-        c->childCv_.wait(lock, [&c] { return c->childDone_; });
+        c->childSignal_.wait(lock, handOffUs_, [&c] { return c->childDone_; });
         c->childActive_ = false;
         if (static_cast<int>(index) == carriedSlot_) carriedSlot_ = -1;
         activeChildren_.fetch_sub(1, std::memory_order_acq_rel);
@@ -1175,7 +1179,7 @@ uint32_t Device::joinChildren(bool flushOwnerFirst, int keepSlot)
         std::lock_guard<std::mutex> lock(queueMutex_);
         for (auto& job : ready) queue_.push_back(std::move(job));
     }
-    queueCv_.notify_all();
+    wakeConsumers();
     return count;
 }
 
@@ -1240,11 +1244,11 @@ Device::~Device()
     if (submitThread_.joinable()) {
         syncGpu();
         { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }
-        queueCv_.notify_all();
+        wake(WakeAll);
         if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
         { std::lock_guard<std::mutex> lock(recMutex_); recStop_ = true; }
-        recCv_.notify_all();
+        recSignal_.notify();
         for (auto& t : recThreads_) t.join();
     }
     for (Held* h : held_) h->drop();
@@ -1269,16 +1273,17 @@ Device::~Device()
 // Queue wait with a watchdog: after 2 s one log line says who waits for what, then the wait goes on unchanged.
 // [CHOSEN, not recovered] diagnostic only; it never gives up and never changes the result of the wait.
 namespace {
+using ::dice::hfe::mt::SpinSignal;
 template <class Pred, class State>
-void watchedWait(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, const char* stage, const char* waitsFor,
+void watchedWait(SpinSignal& signal, unsigned spinUs, std::unique_lock<std::mutex>& lock, const char* stage, const char* waitsFor,
                  Pred pred, State state)
 {
-    if (cv.wait_for(lock, std::chrono::seconds(2), pred)) return;
+    if (signal.waitFor(lock, spinUs, std::chrono::seconds(2), pred)) return;
     static std::atomic<int> reported{0};
     if (reported.fetch_add(1) < 16)
         log("[queue wait] %s has waited more than 2 s for %s; %s; thread %lu", stage, waitsFor, state().c_str(),
             static_cast<unsigned long>(GetCurrentThreadId()));
-    cv.wait(lock, pred);
+    signal.wait(lock, 0, pred);
 }
 // [CHOSEN, not recovered] BF2_DX_SPIN: poll the queue for up to `us` microseconds before the caller sleeps on the condition variable (a sleep and wake costs 20-60 us,
 // more than a piece takes to translate). Returns true when the predicate held. The caller still takes the normal wait afterwards.
@@ -1307,10 +1312,11 @@ std::string Device::queueState() const
 void Device::recordMain()
 {
     for (;;) {
+        ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleRecord);
         Job* job = nullptr;
         {
             std::unique_lock<std::mutex> lock(recMutex_);
-            recCv_.wait(lock, [this] { return recStop_ || !recQueue_.empty(); });
+            recSignal_.wait(lock, handOffUs_, [this] { return recStop_ || !recQueue_.empty(); });
             if (recQueue_.empty()) return;
             job = recQueue_.front();
             recQueue_.pop_front();
@@ -1326,7 +1332,7 @@ void Device::recordMain()
             job->recordedFrame = frame;
             job->recPhase = 3;
         }
-        recCv_.notify_all();
+        recSignal_.notify();
     }
 }
 
@@ -1338,7 +1344,7 @@ void Device::claimRecord(Job& job)
         auto at = std::find(recQueue_.begin(), recQueue_.end(), &job);
         if (at != recQueue_.end()) recQueue_.erase(at);
     } else if (job.recPhase == 2) {
-        recCv_.wait(lock, [&job] { return job.recPhase == 3; });
+        recSignal_.wait(lock, handOffUs_, [&job] { return job.recPhase == 3; });
     }
     job.recPhase = 0;
 }
@@ -1351,7 +1357,9 @@ void Device::submitMain()
     // ONE Signal (cap 8, the batch ends at a present and before a job that a recorder is working on, so the submit thread never waits for a job that is not ready).
     const bool execMerge = std::getenv("BF2_DX12_EXECMERGE") && std::getenv("BF2_DX12_EXECMERGE")[0] == '1' && gpuRef_->recordsAhead();
     const uint32_t batchMax = gpuRef_->parallelWorkers() ? (std::getenv("BF2_DX12_PARALLEL_MIN") ? 32u : 8u) : (execMerge ? 8u : 1u);
+    ::dice::hfe::mt::setThreadName("bf2-dx-submit");
     for (;;) {
+        ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleSubmit);
         std::vector<std::unique_ptr<Job>> batch;
         {
             const long long waitStart = bf2inputlat::qpcNow();
@@ -1360,7 +1368,7 @@ void Device::submitMain()
             if (spinUs_) spinFor(queueMutex_, spinUs_, ready);
             std::unique_lock<std::mutex> lock(queueMutex_);
             if (!ready()) ++submitSleeps_;
-            watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread", ready, [this] { return queueState(); });
+            watchedWait(submitSignal_, handOffUs_, lock, "submit thread", "a job from the draw thread", ready, [this] { return queueState(); });
             submitWaitTicks_ += static_cast<unsigned long long>(bf2inputlat::qpcNow() - waitStart);
             if (source.empty() || source.front()->pending) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
@@ -1371,7 +1379,7 @@ void Device::submitMain()
                      && !(execMerge && (source.front()->recPhase == 1 || source.front()->recPhase == 2)));   // a piece that waits for a recorder (the claim below would record it serially before anything is sent) or is being recorded (the claim would wait): only as the first job of a batch
             submitBusy_ = true;
         }
-        queueCv_.notify_all();   // room in ready_ for the translate thread
+        wake(split_ ? WakeTranslate : WakeDraw);   // room in ready_ for the translate thread (one stage: room in queue_ for the draw thread)
         for (auto& j : batch) claimRecord(*j);   // BF2_DX12_RECWORKERS: a piece nobody started on is recorded here, the serial way; a piece in the middle of recording is waited for
         if (deferred_ && !split_) {   // the translation of the draw packets runs here, before the context is used
             const unsigned long long expandStart = perfNow();
@@ -1426,14 +1434,16 @@ void Device::submitMain()
             for (auto& j : batch) free_.push_back(std::move(j));
             submitBusy_ = false;
         }
-        queueCv_.notify_all();
+        wake(WakeDraw);   // a frame slot, or a drained queue
     }
 }
 
 // Stage 1 of BF2_DX_SPLIT: expands the draw thread's lists (see expand) and hands them to the submit thread.
 void Device::translateMain()
 {
+    ::dice::hfe::mt::setThreadName("bf2-dx-translate");
     for (;;) {
+        ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleTranslate);
         std::unique_ptr<Job> job;
         {
             const long long waitStart = bf2inputlat::qpcNow();
@@ -1441,14 +1451,14 @@ void Device::translateMain()
             if (spinUs_) spinFor(queueMutex_, spinUs_, ready);
             std::unique_lock<std::mutex> lock(queueMutex_);
             if (!ready()) ++translateSleeps_;
-            watchedWait(queueCv_, lock, "translate thread", "a job or room in ready_", ready, [this] { return queueState(); });
+            watchedWait(translateSignal_, handOffUs_, lock, "translate thread", "a job or room in ready_", ready, [this] { return queueState(); });
             translateWaitTicks_ += static_cast<unsigned long long>(bf2inputlat::qpcNow() - waitStart);
-            if (queue_.empty()) { translateDone_ = true; queueCv_.notify_all(); return; }
+            if (queue_.empty()) { translateDone_ = true; wake(WakeAll); return; }
             job = std::move(queue_.front());
             queue_.pop_front();
             translateBusy_ = true;
         }
-        queueCv_.notify_all();   // room in queue_ for the draw thread
+        wake(WakeDraw);   // room in queue_ for the draw thread
         const unsigned long long started = perfNow();
         const bool translatedBefore = job->expandedDone;   // a context thread did it (and tried to record it)
         expand(*job);
@@ -1458,7 +1468,7 @@ void Device::translateMain()
             std::lock_guard<std::mutex> lock(recMutex_);   // a recording thread takes it; the piece keeps its place in ready_
             job->recPhase = 1;
             recQueue_.push_back(job.get());
-            recCv_.notify_one();
+            recSignal_.notify();
         } else if (!translatedBefore && gpuRef_->recordsAhead() && job->parts.empty() && !job->expanded.empty()) {
             try { job->recorded = gpuRef_->recordAhead(job->expanded, job->frameId); job->recordedFrame = job->frameId; }
             catch (...) { std::fprintf(stderr, "[ctx] recording ahead threw; the submit thread records this job\n"); job->recorded.reset(); }
@@ -1469,7 +1479,7 @@ void Device::translateMain()
             ready_.push_back(std::move(job));
             translateBusy_ = false;
         }
-        queueCv_.notify_all();
+        wake(WakeSubmit);
     }
 }
 
@@ -1486,7 +1496,7 @@ void Device::syncGpu()
     {
         std::unique_lock<std::mutex> lock(queueMutex_);
         const unsigned long long syncStart = perfNow();
-        watchedWait(queueCv_, lock, "syncGpu", "the queues to drain",
+        watchedWait(drawSignal_, handOffUs_, lock, "syncGpu", "the queues to drain",
                     [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
         syncTicks_ += perfNow() - syncStart;
         ++syncCount_;
@@ -1508,11 +1518,11 @@ void Device::enqueue(bool present, uint32_t interval)
             queuedSum_ += framesQueued_;
             ++queuedSamples_;
             queuedMax_ = std::max(queuedMax_, framesQueued_);
-            watchedWait(queueCv_, lock, "draw thread (present)", "a frame slot",
+            watchedWait(drawSignal_, handOffUs_, lock, "draw thread (present)", "a frame slot",
                         [this] { return framesQueued_ < frameAhead_; }, [this] { return queueState(); });
             ++framesQueued_;
         }
-        watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
+        watchedWait(drawSignal_, handOffUs_, lock, "draw thread (enqueue)", "room in queue_",
                     [this] {
                         if (queue_.size() - pendingJobs_ < std::max<size_t>(chunkDraws_ ? 8u : 2u, size_t(frameAhead_) + 1)) return true;
                         // BF2_DX_CTXOWNERCHUNK: pieces behind a place that is not filled yet cannot be consumed before it is, so they do not count (hard cap 64 jobs)
@@ -1557,7 +1567,7 @@ void Device::enqueue(bool present, uint32_t interval)
     if (!present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands queued behind a place of an open context (a seal at a second open, a piece with BF2_DX_CTXOWNERCHUNK)
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
-    queueCv_.notify_all();
+    wakeConsumers();
 }
 
 bool Device::uploadsGoEarly(const CtxStamp& stamp)
@@ -1594,7 +1604,7 @@ void Device::queueEarly(bf2rhi::CommandList& list)
         auto at = std::find_if(queue_.begin(), queue_.end(), [](const std::unique_ptr<Job>& j) { return j->pending; });   // the first place a context has not filled yet
         queue_.insert(at, std::move(job));
     }
-    queueCv_.notify_all();
+    wakeConsumers();
     static std::atomic<int> noted{0};
     if (noted.fetch_add(1) < 4) log("[ctx] an upload went in front of the open contexts' places");
 }
@@ -1630,14 +1640,14 @@ void Device::handOverUploads()
     std::unique_ptr<Job> job(new Job);   // not from free_: this may be a loader thread, and only the draw thread may clean a used job
     {
         std::unique_lock<std::mutex> lock(queueMutex_);
-        watchedWait(queueCv_, lock, "loading thread (uploads)", "room in queue_", [this] { return queue_.size() < 4; }, [this] { return queueState(); });
+        watchedWait(drawSignal_, handOffUs_, lock, "loading thread (uploads)", "room in queue_", [this] { return queue_.size() < 4; }, [this] { return queueState(); });
         job->list.swap(list_);
         job->frameId = presentsEnqueued_;
         queue_.push_back(std::move(job));
     }
     list_.reset();
     if (!deferred_) resetEmitted();
-    queueCv_.notify_all();
+    wakeConsumers();
 }
 
 void Device::dropCopies()

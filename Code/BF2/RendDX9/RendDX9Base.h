@@ -418,6 +418,7 @@ bool  rendererPerformanceFlag(unsigned int bit);
 unsigned int rendererFrameOrdinal();
 void effectCommitChanges(void* effect);     // [CHOSEN, not recovered] Effect.cpp
 unsigned int renderRingSide();             // [CHOSEN, not recovered] RenderQueues.cpp: the ring side of the calling thread
+bool renderOnDrawWorker();                 // [CHOSEN, not recovered] openbf2.mt.drawContexts: the calling thread plays a list of the draw thread
 bool rendererDrawHasOwnOrdinal();          // [CHOSEN, not recovered] openbf2.mt.frameValues, BF2Render.cpp
 bool rendererDrawHasOwnRest();             // [CHOSEN, not recovered] openbf2.mt.frameRest: the overlapped draw thread only
 int   readIntSetting(const char* name, int defaultValue);

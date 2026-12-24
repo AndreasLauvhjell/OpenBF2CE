@@ -45,7 +45,7 @@ enum Item
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
     Workers,            // -1|0..N step 5: job pool size, 0 = every job runs serially, -1 = auto (physical cores minus 2, at most 3, none below 4 cores)
-    Domain,             // 0|1  1: the threads stay on one group of cores with a shared L3 cache, CoreGroup.h (default 1)
+    Domain,             // 0|1  1: the threads stay on one group of cores with a shared L3 cache, CoreGroup.h (default 1); client: 2 = the game and the draw thread also get a core of their own, 3 = and the threads of the DX11/DX12 layer the second group, 4 = and the drawing contexts too
     Shuffle,            // 0|1  step 5 debug: run jobs in random order
     NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
     TerrainCullEarly,   // 0|1  step 6: the terrain culler update (camera only) runs on the game thread before the draw stage

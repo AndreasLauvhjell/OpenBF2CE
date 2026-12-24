@@ -455,7 +455,7 @@ static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
 /// True on the draw thread while it draws a frame that carries its own number (RendDX9Draw.cpp: beginScene does not count then).
 bool rendererDrawHasOwnOrdinal() { return g_drawFrame != 0; }
-bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && ::dice::hfe::mt::onOverlappedDrawThread(); }
+bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && (::dice::hfe::mt::onOverlappedDrawThread() || renderOnDrawWorker()); }
 // render 6 row 3: the draw thread reads a copy of the ObjectDrawer made at the hand-off (its visible and draw sets, occluders, flags), so the game
 // thread may cull the next frame into the real drawer while the draw still runs.
 static thread_local void* g_drawDrawerOverride = 0;
@@ -2619,8 +2619,6 @@ void Renderer::geometryStreamTick()
             reinterpret_cast<const Frustum*>(scan));
 }
 
-
-bool rendererWorldBeside() { return g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside; }   // Q2: RenderQueues.cpp asks whether the world queues are flushed again after late adds
 
 // [CHOSEN, not recovered] Q4 (openbf2.mt.drawContexts 3): the world lists that play in the middle of the draw thread's recording can be recorded on a context beside it,
 // each in its own slot; the layer keeps their place in the order of the owner's commands. BF2_DX_CTXLISTS is a hex mask of the lists that go

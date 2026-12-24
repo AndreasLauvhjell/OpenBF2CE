@@ -10,6 +10,7 @@
 #ifndef CORE_MT_RENDERTHREAD_H
 #define CORE_MT_RENDERTHREAD_H
 
+#include "CoreGroup.h"      // followCorePlan
 #include "MtSwitches.h"     // openDrawGate
 #include "MtThread.h"
 
@@ -176,6 +177,8 @@ private:
 #if defined(_WIN32) && defined(_M_IX86)
             applyFpuControl(m_fpuWord, state().fpuMask.load());
 #endif
+            if (m_longSpin)
+                followCorePlan(RoleDraw);       // openbf2.mt.domain 2 to 4
             try
             {
                 m_job(m_argument);
