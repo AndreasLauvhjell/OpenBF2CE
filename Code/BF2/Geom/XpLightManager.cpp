@@ -9415,6 +9415,8 @@ bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], f
 
 bool lightManagerIsBundledMesh(const MovingCaster& caster) { return geometryReflectionType(caster.geometry) == kBundledMeshReflectionType; }
 
+extern bool g_bundledShadowTracks;                                         // BundledMesh.cpp
+
 void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t count, const Mat4& view, const Mat4& projection)
 {
     static LightShadowRecord record;                                       // draw thread only
@@ -9423,6 +9425,7 @@ void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t cou
     record.tail494[1] = 1;                                                 // the meshes take the matrices of the record
     dx9rend::stateManagerPush();
     dx9rend::stateManagerSetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);     // half of the sides are mirrored
+    g_bundledShadowTracks = true;
     for (std::size_t first = 0; first < count;)
     {
         dx9rend::Effect* const effect = casters[first]->effect;
@@ -9432,6 +9435,7 @@ void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t cou
             geometryDrawShadow(casters[first]->geometry, &record, 0, 0);
         dx9rend::effectEnd(effect);
     }
+    g_bundledShadowTracks = false;
     dx9rend::stateManagerPop();
 }
 

@@ -59,11 +59,11 @@ struct Range
 constexpr unsigned int kRanges = 2;
 constexpr Range kRange[kRanges] = { { 96.0, 24.0, 5.0 }, { 384.0, 96.0, 30.0 } };      // sharp and near, coarse and wide
 constexpr unsigned int kThings = 3;                // pictures with soldiers and vehicles, made anew in each frame. The last one: in each second frame when nothing in it is fast, without the small things
-constexpr double kThingHalf[kThings] = { 25.6, 102.4, 409.6 };                         // metres, as Range::half. 1.25, 5 and 20 cm for each texel at 4096
+constexpr double kThingHalf[kThings] = { 12.8, 64.0, 409.6 };                          // metres, as Range::half. 0.6, 3 and 20 cm for each texel at 4096: a handle of 2 cm must keep its shadow
 constexpr unsigned int kWideThings = 2;            // index of the last one
 constexpr float kSmallThing = 1.6f;                // metres, radius. A soldier is less than ten texels in the last picture
 constexpr float kFastThing = 0.1f;                 // metres, half a texel of the last picture: a thing that moved this far since then takes away the rest of that picture
-constexpr double kMiddleBorder = 12.5;             // metres at the edge of the picture before it, where the last one shows through. 1 / 0.08 in obf2ThingKnown in OpenBF2_SunMap.hlsli
+constexpr double kMiddleBorder = 8.0;              // metres at the edge of the picture before it, where the last one shows through. 1 / 0.125 in obf2ThingKnown in OpenBF2_SunMap.hlsli
 constexpr float kThingFar = 800.0f;                // metres from the camera: how far away a thing can be and still throw its shadow into them. Helicopters and jets with a low sun
 constexpr double kThingAhead = 0.6;                // the middle lies before the camera by this part of `half`, at most
 constexpr unsigned int kMostThings = 4096;         // texels on a side

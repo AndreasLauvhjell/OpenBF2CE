@@ -40,7 +40,7 @@ Work in progress. State on 2026-12-23:
 - `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
 - `lampDirection`: lamps light forward in a wide cone and not the wall behind them (not tested yet).
 - `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not tested yet).
-- `thingShadows`: handles, hatches and ladders throw their own small shadow on a vehicle, 1.25 cm for each texel near the camera (not tested yet).
+- `thingShadows`: handles, hatches and ladders throw their own small shadow on a vehicle, 0.6 cm for each texel near the camera (not tested yet).
 - `roundEnds`: the flat ends of sandbag walls look round (not tested yet).
 - `grassTufts`: free-standing tufts of grass in place of wide cards, as much and as high as before (not tested yet).
 - `wind`: the air of rotors and low jets bends plants and makes rings on water; maps without a wind are nearly still (not tested yet).

@@ -9,7 +9,7 @@
 //   OBF2SunMapTexture   red = how far the light gets, 0..1 of the whole way. Below 0: the same, and a cable, a wire or a thin pole stops it (first two pictures)
 //   OBF2SunMap          [0], [1] = place in the picture (0..1) of a place in the world      [2] = its metres along the light
 //                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture      [4] to [7] = the same for the coarse picture
-//                       [8] to [19] = the same for three pictures with soldiers and vehicles, 1.25 cm, 5 cm and 20 cm for each texel (switch thingShadows). The third has vehicles only
+//                       [8] to [19] = the same for three pictures with soldiers and vehicles, 0.6 cm, 3 cm and 20 cm for each texel (switch thingShadows). The third has vehicles only
 //                       [20] = 1 / width and 1 / height of the texture, texels on a side of the first two pictures and of the others. The others lie below the first two: two side by side, then the third
 #ifndef OBF2_SUNMAP_HLSLI
 #define OBF2_SUNMAP_HLSLI
@@ -278,7 +278,7 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 float obf2ThingKnown(float3 place, int m)
 {
 	float2 inside = min(place.xy, 1.0 / OBF2SunMap[m + 3].x - place.xy) * OBF2SunMap[m + 3].y;
-	return saturate(min(inside.x, inside.y) * (m > OBF2_SUNMAP_THINGS + 4 ? 0.02 : m > OBF2_SUNMAP_THINGS ? 0.08 : 0.17));
+	return saturate(min(inside.x, inside.y) * (m > OBF2_SUNMAP_THINGS + 4 ? 0.02 : m > OBF2_SUNMAP_THINGS ? 0.125 : 0.33));
 }
 
 // Metres, more room between a vehicle and its own shadow close to the eye. The player inside sees another mesh, made for the view from the seat, and the picture has the one that all others see: they lie
@@ -312,7 +312,7 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 			// A round thing has flat sides, but its light goes round it smoothly. A side that just looks away from the sun still has light, and the thing is thin there: no shadow on itself.
 			// Ground and houses are not in these pictures. They need no room, and with it the shadow would start beside the wheel or the boot.
 			float own = i == 1 ? 0.24 : facing < 0.0 ? obf2SunMapSimpler(world, facing) : 0.0;
-			float lift = obf2SunMapLift(facing, 0.012 + 0.25 * length(slope) + own * obf2ThingSelf, i == 1 ? 0.8 : 0.6);
+			float lift = obf2SunMapLift(facing, 0.004 + 0.6 * texel + 0.25 * length(slope) + own * obf2ThingSelf, i == 1 ? 0.8 : 0.6);
 			lift += obf2ThingSeat * (1.0 - smoothstep(3.0, 6.0, eye));
 			float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 			if (i == 0) { middle = share; middleKnown = known; wants = obf2SunMapWants; }

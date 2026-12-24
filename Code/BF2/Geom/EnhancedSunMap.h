@@ -12,8 +12,8 @@
 // wind there.
 //
 // Not in the picture: hills and things that move. Hills stay in the light maps of the level, which the shaders still read. Soldiers and vehicles throw their shadow with the moving shadow map of
-// the game, whose texels are a decimetre wide. With the switch thingShadows three more pictures take its place, made with the shadow passes of the game: one of 51 m with 1.25 cm for
-// each texel and one of 205 m with 5 cm anew in each frame, and one of 819 m with 20 cm, only for vehicles, in each second frame.
+// the game, whose texels are a decimetre wide. With the switch thingShadows three more pictures take its place, made with the shadow passes of the game: one of 26 m with 0.6 cm for
+// each texel and one of 128 m with 3 cm anew in each frame, and one of 819 m with 20 cm, only for vehicles, in each second frame.
 //
 // Threads: enhancedSunMapFrame on the game thread, all else on the draw thread. The game thread gives away pointers to vertex and index buffers. They are used by the draw of the same frame or
 // dropped, as those of a frame packet; what frees a buffer waits for the draw first and then calls enhancedSunMapBuffersGo.

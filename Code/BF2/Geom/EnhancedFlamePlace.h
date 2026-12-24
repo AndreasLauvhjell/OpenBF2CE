@@ -108,7 +108,7 @@ private:
     static bool look(const Vec3& middle, float size, Vec3& off)
     {
         off.x = off.y = off.z = 0.0f;
-        const float farthest = 1.2f * size;
+        const float farthest = 1.2f * size, roof = (std::max)(farthest, 1.1f);      // flames rise: those of a burning seat come out over the roof
         int best = sky(middle);
         Vec3 there = middle;
         if (best < kSky - 1)                        // else nothing is near
@@ -120,7 +120,7 @@ private:
                 const float up = i == 16 ? 1.0f : i < 8 ? 0.0f : 0.7071f, flat = std::sqrt(1.0f - up * up), turn = 0.7854f * static_cast<float>(i) + 0.3f;
                 const Vec3 way = { flat * std::cos(turn), up, flat * std::sin(turn) };
                 Vec3 point, normal;
-                if (!meets(along(middle, way, farthest), middle, false, point, normal) || dot(normal, way) < 0.3f) continue;
+                if (!meets(along(middle, way, up > 0.5f ? roof : farthest), middle, false, point, normal) || dot(normal, way) < 0.3f) continue;
                 const Vec3 outside = along(point, normal, 0.15f + 0.25f * size), deep = minus(point, middle);
                 // A face that looks at the fire from the same wall: the fire burns in a room, not in the thing. Only when it touches the wall do its flames come out on the other side.
                 Vec3 inner, innerNormal;

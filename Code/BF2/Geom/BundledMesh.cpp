@@ -439,6 +439,8 @@ void BundledMesh::updateLodSelection()
 }
 
 // PE 0x10106620
+bool g_bundledShadowTracks=false;                              // [CHOSEN, not recovered] lightManagerDrawCasters (XpLightManager.cpp), draw thread only
+
 void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
 {
     // The profiling-only bracket follows the existing mesh policy;
@@ -488,7 +490,9 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     {
         if(i>=lodMaterials->size())break;
         BundledMeshMaterial* material=(*lodMaterials)[i];
-        if(material->m_kind==1 || material->m_kind==2)continue;
+        // [CHOSEN, not recovered] The tracks of a tank have holes between their links (kind 2), and the original draws no shadow of such a part. Its shadow maps take a simpler mesh with closed tracks, but
+        // our own pictures take the finest one: there each wheel threw a shadow of its own, with sunny ground under the track.
+        if(material->m_kind==1 || (material->m_kind==2 && !(g_bundledShadowTracks && material->m_state && material->m_state->m_animated)))continue;
         g_bundledOneBoneSkinning->setMatrixPointerArray(reinterpret_cast<const void* const*>(m_partTransforms),lodRecord->partCount);
         // Keep the wrapper's declared argument order: primitive count, type, base,
         // minimum index, vertex count, then start index.
