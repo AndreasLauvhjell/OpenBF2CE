@@ -27,7 +27,7 @@ Work in progress. State on 2026-12-23:
 - `volumetricFog` made the picture 3 to 8 % brighter. Hills at 50 to 150 m looked blurred in tier 2020 and 2026. Leaves towards the sun got nearly white.
 - Dark corners inside buildings were too dark, dark patches on the ground too strong, `wind` too weak to be seen, grass near an explosion too bright for a moment.
 
-**Newest: shader-checked, built 2026-12-23 (x64, client and server, no errors), not yet seen in the game in this form**
+**Newest: shader-checked, built 2026-12-24 (x64, no errors), not yet seen in the game in this form**
 - `radialFog`: fog by the real distance to the camera, so nobody sees farther at the side of the picture than in the middle. On by default, only with the 2026 zips.
 - `objectLight`: new ray traced light maps for walls, roofs and bridges, 5 cm per texel. The light map files are separate and not in this branch. The shade of a bridge goes away when the bridge is destroyed.
 - Exact light tiles for `manyLights`. Code for `ps_5_1` and three compute shaders that nothing calls yet.
@@ -38,11 +38,22 @@ Work in progress. State on 2026-12-23:
 - `vehicleShade`: soft dark shade on the ground under and beside vehicles, also under a grey sky.
 - `groundTiling`: ground without a pattern that repeats. Fields, wheel tracks and paving stay as they are.
 - `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
-- `lampDirection`: lamps light forward in a wide cone and not the wall behind them (not tested yet) (not tested yet).
+- `lampDirection`: lamps light forward in a wide cone and not the wall behind them (not tested yet).
 - `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not tested yet).
 - `thingShadows`: handles, hatches and ladders throw their own small shadow on a vehicle, 1.25 cm for each texel near the camera (not tested yet).
+- `roundEnds`: the flat ends of sandbag walls look round (not tested yet).
+- `grassTufts`: free-standing tufts of grass in place of wide cards, as much and as high as before (not tested yet).
+- `wind`: the air of rotors and low jets bends plants and makes rings on water; maps without a wind are nearly still (not tested yet).
+- `waterWake`, `wheelDust`, `smokeShape`, `barrelSmoke`: foam behind boats, dust and smoke with a light and a dark side, thin smoke from a barrel that is too hot (not tested yet).
+- `realGloss`, `localMirror`: one roughness for each texture, and shiny things mirror the room or the street that they stand in (not tested yet). The roughness table and the pictures are not in this branch.
+- `lampShadowSoft`, `lampShadowQuick`, `lampContact`: shadows of lamps get soft edges, short lights such as explosions throw shadows too, and boots and wheels stand on the ground (not tested yet).
+- `farShade`, `farRelief`: hills and houses far away keep their shade, and slopes far away show their gullies (not tested yet). The shade needs a file for each map that is not in this branch.
+- `skyMirror`, `specularAA`: shiny things and water mirror the sky as it is now, and far metal does not glitter (not tested yet).
+- `godRays`, `smokeShade`: rays of the sun in dusty air, and smoke throws a soft shadow (not tested yet).
+- `lodFade`: houses and vehicles change softly to their simpler shape (not tested yet).
+- `heatHazeBarrel`, `heatHazeExhaust`, `barrelGlow`, `sightBlur`: hot air over barrels and behind engines, a dull red glow of a barrel that is too hot, and a sharp front sight while you aim (not tested yet).
 - `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).
-- `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not built yet).
+- `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not tested yet).
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `farRelief`: slopes and mountains far away show gullies in light and shade, also the hills round the level.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
