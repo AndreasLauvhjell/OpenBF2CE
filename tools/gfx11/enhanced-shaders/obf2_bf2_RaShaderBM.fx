@@ -43,6 +43,13 @@ scalar obf2Ggx(scalar nh, scalar power)
 #include "shaders/OpenBF2_SkyShine.hlsli"
 #endif
 #include "shaders/RaShaderBMCommon.fx"
+#if OBF2_REALISM && OBF2_SM5
+// Worked out in place of the look-up in a cube with 8 bits a channel: smoother highlights, and one sampler less. With the mirror pictures (OpenBF2_LocalMirror.hlsli) 18 variants had 17 of 16.
+vec3 obf2UnitLength(vec3 v) { return v * rsqrt(max(dot(v, v), 1e-8)); }
+#define OBF2_NORMALIZE(v, how) obf2UnitLength(v)
+#else
+#define OBF2_NORMALIZE(v, how) fastNormalize(v, how)
+#endif
 
 // Dependencies and sanity checks
 //Tmp
@@ -436,7 +443,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#else
 		normal = input.Interpolated[__WNORMALINTERPIDX];
 		#if _USEPERPIXELNORMALIZE_
-			normal = fastNormalize(normal, NRMCUBE);
+			normal = OBF2_NORMALIZE(normal, NRMCUBE);
 		#endif
 	#endif
 
@@ -450,7 +457,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#endif
 	//tl: don't normalize if lvec is world space sun direction
 	#if _USEPERPIXELNORMALIZE_ && (_HASNORMALMAP_ || _POINTLIGHT_)
-		lightVec = fastNormalize(lightVec);
+		lightVec = OBF2_NORMALIZE(lightVec, NRMDONTCARE);
 	#endif
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5 && _HASNORMALMAP_ && !_POINTLIGHT_
@@ -468,7 +475,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 	vec3 halfVec = input.Interpolated[__HVECINTERPIDX];
 	#if _USEPERPIXELNORMALIZE_
-		halfVec = fastNormalize(halfVec, (NVIDIA || RAPATH < 1) ? NRMMATH : NRMCUBE);
+		halfVec = OBF2_NORMALIZE(halfVec, (NVIDIA || RAPATH < 1) ? NRMMATH : NRMCUBE);
 	#endif
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
