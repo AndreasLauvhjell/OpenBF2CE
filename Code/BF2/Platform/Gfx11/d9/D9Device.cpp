@@ -1678,12 +1678,14 @@ void Device::submitMain()
 void Device::translateMain()
 {
     ::dice::hfe::mt::setThreadName("bf2-dx-translate");
+    // Lists that are recorded ahead (BF2_DX12_CTXRECORD): more of them may stand before the submit thread, so that the recording threads have work and BF2_DX12_EXECMERGE finds something to put together.
+    const size_t readyMax = gpuRef_->recordsAhead() ? 8u : 2u;
     for (;;) {
         ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleTranslate);
         std::unique_ptr<Job> job;
         {
             const long long waitStart = bf2inputlat::qpcNow();
-            auto ready = [this] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && !queue_.front()->pending && ready_.size() < 2); };
+            auto ready = [this, readyMax] { return (submitStop_ && queue_.empty()) || (!queue_.empty() && !queue_.front()->pending && ready_.size() < readyMax); };
             if (spinUs_) spinFor(queueMutex_, spinUs_, ready);
             std::unique_lock<std::mutex> lock(queueMutex_);
             if (!ready()) ++translateSleeps_;
