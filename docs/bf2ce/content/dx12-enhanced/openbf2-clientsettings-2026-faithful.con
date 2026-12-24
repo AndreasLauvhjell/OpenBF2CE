@@ -32,8 +32,8 @@ rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lam
 openbf2.gfx.enhanced.lampShadowMoving -1
 rem How fine. 128, 256 or 512 (0.2, 0.8 or 3 MB on the graphics card for each light). Default 256.
 openbf2.gfx.enhanced.lampShadowSize 256
-rem The bright spot of a lamp of the map is seen this many times farther away. 1 to 8, 4 = about 500 m. Default 1.
-openbf2.gfx.enhanced.lampGlow 4
+rem The bright spot of a lamp of the map is seen this many times farther away. 1 to 8, 6 = 380 to 1140 m. Default 1.
+openbf2.gfx.enhanced.lampGlow 6
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
 openbf2.gfx.enhanced.groundShadows 1
 rem The edge of a moving shadow gets wider with the distance. 0 or 1. Default 0.

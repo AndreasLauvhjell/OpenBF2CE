@@ -1089,10 +1089,10 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
         const float visualRadius    = object->getVisualBoundingRadius();
 #if !DEDICATED
         float cullRadiusScale = objectTemplate->getCullRadiusScale();
-        // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow: a lamp is seen from afar. The scale of the original is 1 or 2, so the small ones go out at 80 m.
+        // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow: a lamp is seen from afar. In the original the small ones go out at 80 m.
         const float glowReach = enhancedfx::glowReach();
         if (glowReach > 1.0f && enhancedfx::isLampGlowName(objectTemplate->getName().c_str()))
-            cullRadiusScale = (std::max)(cullRadiusScale, 2.0f) * glowReach;
+            cullRadiusScale *= glowReach;
 #else
         const float cullRadiusScale = objectTemplate->getCullRadiusScale();
 #endif
