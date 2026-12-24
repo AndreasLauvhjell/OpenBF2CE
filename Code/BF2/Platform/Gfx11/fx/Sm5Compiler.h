@@ -25,11 +25,21 @@ const std::string& shaderCacheFolder();
 struct CompileCounts { unsigned compiled, stored, waited, differences; };
 CompileCounts compileCounts();
 
+// The calling thread gets the exception ShaderBusy when it needs a shader that another thread compiles at that moment, instead of
+// waiting for it. For a thread that has other work (the warm-up).
+struct ShaderBusy {};
+void shaderDoNotWait(bool on);
+
 // Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log. Any thread; two threads
-// never compile the same shader at the same time. `quick` leaves the optimiser of the compiler out when the store does not
-// have the shader yet (BF2_SHADER_QUICK).
+// never compile the same shader at the same time. `how`, for a shader that the store does not have yet (BF2_SHADER_QUICK):
+enum CompileHow : unsigned {
+    CompileFull = 0,        // with the optimiser of the compiler
+    CompileQuick = 1,       // without it, or with it when the shader does not compile without
+    CompileLater = 2,       // CompileQuick: the optimised form is made afterwards (ShaderLater.h)
+    CompileOrLeave = 4,     // CompileQuick: without it or not at all
+};
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error, bool quick = false);
+                bf2fx::Bytes& bytecode, std::string& error, unsigned how = CompileFull);
 
 // BF2_DX12_COMPUTE: a cs_5_0 compute shader (no compatibility mode, no cache). Returns false with the compiler log.
 bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error);
@@ -59,7 +69,8 @@ struct PixelSource {
 };
 // Any thread.
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
-                     bf2fx::Bytes& linked, std::string& error);
+                     bf2fx::Bytes& linked, std::string& error, bool onlyComplete = false);
+// onlyComplete: false, without a compile, when an input of the pixel function is missing in `varyings`.
 
 // [CHOSEN, not recovered] BF2_DX_INSTANCE: a vertex shader variant for instanced draws. The effect source of the vertex shader is compiled again with a second entry "bf2_vs_inst"
 // (same parameters plus SV_InstanceID) that assigns the global uniforms which differ between the draws of a group from a constant array (cbuffer OBF2Inst : register(b3), float4
@@ -91,10 +102,12 @@ public:
     std::shared_ptr<const PixelSource> vertexSource(const bf2fx::Bytes& vertex) const;
 
 private:
+    bool linkInstead(const std::shared_ptr<const PixelSource>& source, bf2fx::Bytes& bytecode);
     bool compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                     std::string& error);
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> pixels_;
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> vertexes_;   // BF2_DX_INSTANCE
+    bf2fx::Bytes lastVertex_;                          // the vertex shader made last: in an effect it stands before the pixel shader of its pass
     std::shared_ptr<const std::string> text_;
     std::shared_ptr<TextDeclarations> declarations_;   // of text_
     std::shared_ptr<bf2fx::src::Effect> parsed_; // shared by the pixel shaders of text_

@@ -14,7 +14,8 @@ namespace bf2gfx11 {
 // - the functions, structs, typedefs, static variables, textures and samplers that `entry` or a global refers to, directly or not,
 // - the preprocessor lines, without #line.
 // White space and comments count as one blank. A name counts as a reference wherever it stands, so the result can hold
-// more than needed, never less. It is a key, not a source to compile.
+// more than needed, never less. It compiles to the same byte code as `source` (checked for all shaders of the game and the
+// enhanced set), only its messages name other lines.
 std::string shaderKeyText(const std::string& source, const std::string& entry);
 
 } // namespace bf2gfx11

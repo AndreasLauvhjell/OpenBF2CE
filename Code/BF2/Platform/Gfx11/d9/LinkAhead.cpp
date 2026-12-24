@@ -20,6 +20,7 @@ namespace bf2gfx11 {
 namespace {
 
 const unsigned kMaxThreads = 6;            // a limit for the power supply, not for the code
+const unsigned kMostThreads = 16;          // what BF2_SHADER_THREADS may ask for
 const std::size_t kMaxEntries = 8192;
 const unsigned kStackBytes = 8u * 1024u * 1024u;   // the HLSL compiler recurses deeply on long expressions
 
@@ -228,7 +229,7 @@ unsigned shaderThreads()
 {
     static const unsigned wanted = [] {
         const char* const value = std::getenv("BF2_SHADER_THREADS");
-        if (value && *value) return static_cast<unsigned>((std::min)((std::max)(std::atoi(value), 0), static_cast<int>(kMaxThreads)));
+        if (value && *value) return static_cast<unsigned>((std::min)((std::max)(std::atoi(value), 0), static_cast<int>(kMostThreads)));
         return (std::min)((std::max)(std::thread::hardware_concurrency() / 4, 1u), kMaxThreads);
     }();
     return hasShaderCache() ? wanted : 0u;

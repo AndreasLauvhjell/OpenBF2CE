@@ -178,6 +178,13 @@ public:
             bf2fx::Technique out;out.name=t.name;out.annotations=annotations(t.annotations);
             for(const auto& p:t.passes) {
                 bf2fx::Pass pass;pass.name=p.name;pass.annotations=annotations(p.annotations);
+                passAlphaTest_=passFog_=-1;
+                for(const auto& st:p.states) {
+                    const StateInfo* const info=passState(st.name);
+                    if(!info || (info->id!=4 && info->id!=14)) continue;            // AlphaTestEnable, FogEnable
+                    Constant c;
+                    if(eval(*st.value,c,info) && c.v.size()==1) (info->id==4?passAlphaTest_:passFog_)=c.v[0]!=0;
+                }
                 for(const auto& st:p.states) {
                     State state=passState(st);
                     // A state assigned twice in one pass keeps only its last assignment.
@@ -196,6 +203,7 @@ private:
     const std::string& text_;
     ShaderBackend& be_;
     BuildReport* report_;
+    int passAlphaTest_=-1,passFog_=-1;    // ShaderJob::passAlphaTest, of the pass that is being read
     std::string shaderText_[2]; // Pixel, vertex.
     Description d_;
     std::map<std::string,size_t> index_;
@@ -422,6 +430,7 @@ private:
         if(e.kind==Expr::Null) return 0;
         ShaderJob job;std::string error;
         if(!shaderJob(fx_,text_,e,stage,job,error)) fail(error,line);
+        job.passAlphaTest=passAlphaTest_;job.passFog=passFog_;
         uint32_t id=object();
         Shader s;s.object=id;s.stage=stage;s.entry="ShaderFunction"+std::to_string(id);
         if(report_) ++report_->shaders;

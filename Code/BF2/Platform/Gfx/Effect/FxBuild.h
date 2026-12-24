@@ -19,6 +19,8 @@ struct ShaderJob {
     std::string asmText;    // asm { } body.
     std::string key;        // Identity: profile, function and argument text.
     int line = 0;
+    // What the pass that names the shader first says about the alpha test and fog, when it is a constant: 0 off, 1 on, -1 not known.
+    int passAlphaTest = -1, passFog = -1;
 };
 
 // Sampler parameter type as seen by MojoShader's sampler map: register index -> 2D/cube/volume.

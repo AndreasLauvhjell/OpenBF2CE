@@ -13,7 +13,7 @@
 
 namespace bf2gfx11 {
 
-// Threads for shader compiling: BF2_SHADER_THREADS (0 = none), else a quarter of the logical processors; 1 to 6.
+// Threads for shader compiling: BF2_SHADER_THREADS (0 = none), else a quarter of the logical processors, 1 to 6. The variable allows up to 16.
 // 0 also when the layer has no shader store.
 unsigned shaderThreads();
 

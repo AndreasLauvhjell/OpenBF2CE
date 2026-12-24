@@ -9,6 +9,7 @@
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "LinkAhead.h"
+#include "../fx/ShaderLater.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1465,7 +1466,7 @@ bool Device::sealForContext()
 Device::~Device()
 {
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
-    if (!owner_) bf2gfx11::linkAheadStop();
+    if (!owner_) { bf2gfx11::shaderLaterStop(); bf2gfx11::linkAheadStop(); }
     if (submitThread_.joinable()) {
         syncGpu();
         { std::lock_guard<std::mutex> lock(queueMutex_); submitStop_ = true; }

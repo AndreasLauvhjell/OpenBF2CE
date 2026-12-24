@@ -30,8 +30,9 @@ bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, boo
 std::string linkParameters(const std::vector<Varying>& varyings);
 
 // HLSL to append after the job's wrapper: an entry point "bf2_link" that takes `varyings` and calls job.entry.
+// `complete`: every input of the function comes from the varyings, none is a constant.
 bool linkWrapper(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, const std::vector<Varying>& varyings,
-                 std::string& wrapper, std::string& error);
+                 std::string& wrapper, std::string& error, bool* complete = nullptr);
 
 // Fixed function work D3D9 does after the pixel shader. It becomes part of the linked shader.
 struct PostProcess {

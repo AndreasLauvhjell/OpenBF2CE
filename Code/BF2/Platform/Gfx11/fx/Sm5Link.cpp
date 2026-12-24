@@ -28,8 +28,8 @@ void splitSemantic(const std::string& text, std::string& name, uint32_t& index)
     if (name == "SV_TARGET") name = "COLOR";
 }
 
-// The expression that fills a pixel shader input of `components` components from the varyings.
-std::string read(const std::vector<Varying>& varyings, const std::string& semantic, uint32_t components)
+// The expression that fills a pixel shader input of `components` components from the varyings. `complete` becomes false when a part of it is a constant.
+std::string read(const std::vector<Varying>& varyings, const std::string& semantic, uint32_t components, bool& complete)
 {
     std::string name;
     uint32_t index;
@@ -44,11 +44,13 @@ std::string read(const std::vector<Varying>& varyings, const std::string& semant
             if (components == v.components) return value;
             return value + std::string(".") + std::string("xyzw", components);
         }
+        complete = false;
         // Direct3D 9 completes a short value with 0, and w with 1.
         std::string out = "float" + std::to_string(components) + "(" + value;
         for (uint32_t c = v.components; c < components; ++c) out += c == 3 ? ", 1" : ", 0";
         return out + ")";
     }
+    complete = false;
     return "(float" + std::to_string(components) + ")0";
 }
 
@@ -93,7 +95,7 @@ bool constantInt(const bf2fx::src::Expr& e, long long& out)
 }
 
 bool fill(const Effect& effect, const TypeSpec& type, const std::string& semantic, const std::string& target,
-          const std::vector<Varying>& varyings, std::string& body, std::string& error, int depth)
+          const std::vector<Varying>& varyings, std::string& body, bool& complete, std::string& error, int depth)
 {
     if (type.base == Base::Struct) {
         const StructDef* def = effect.findStruct(type.structName);
@@ -114,12 +116,12 @@ bool fill(const Effect& effect, const TypeSpec& type, const std::string& semanti
                 splitSemantic(m.semantic, name, index);
                 for (int k = 0; k < static_cast<int>(count); ++k) {
                     if (!fill(effect, m.type, name + std::to_string(index + k),
-                              target + "." + m.name + "[" + std::to_string(k) + "]", varyings, body, error, depth + 1))
+                              target + "." + m.name + "[" + std::to_string(k) + "]", varyings, body, complete, error, depth + 1))
                         return false;
                 }
                 continue;
             }
-            if (!fill(effect, m.type, m.semantic, target + "." + m.name, varyings, body, error, depth + 1))
+            if (!fill(effect, m.type, m.semantic, target + "." + m.name, varyings, body, complete, error, depth + 1))
                 return false;
         }
         return true;
@@ -128,7 +130,7 @@ bool fill(const Effect& effect, const TypeSpec& type, const std::string& semanti
         error = "link: unsupported input " + target;
         return false;
     }
-    if (!semantic.empty()) body += "    " + target + " = " + read(varyings, semantic, type.cols) + ";\n";
+    if (!semantic.empty()) body += "    " + target + " = " + read(varyings, semantic, type.cols, complete) + ";\n";
     return true;
 }
 
@@ -191,8 +193,9 @@ std::string linkParameters(const std::vector<Varying>& varyings)
 }
 
 bool linkWrapper(const Effect& effect, const bf2fx::ShaderJob& job, const std::vector<Varying>& varyings,
-                 std::string& wrapper, std::string& error)
+                 std::string& wrapper, std::string& error, bool* complete)
 {
+    bool whole = true;
     const Function* function = effect.findFunction(job.function);
     if (!function) {
         error = "link: unknown function " + job.function;
@@ -208,7 +211,7 @@ bool linkWrapper(const Effect& effect, const bf2fx::ShaderJob& job, const std::v
         }
         const std::string name = "bf2_a" + std::to_string(n++);
         body += "    " + typeText(p.type) + " " + name + " = (" + typeText(p.type) + ")0;\n";
-        if (!fill(effect, p.type, p.semantic, name, varyings, body, error, 0)) return false;
+        if (!fill(effect, p.type, p.semantic, name, varyings, body, whole, error, 0)) return false;
         if (!call.empty()) call += ", ";
         call += name;
     }
@@ -216,6 +219,7 @@ bool linkWrapper(const Effect& effect, const bf2fx::ShaderJob& job, const std::v
     wrapper = "\n" + typeText(returns) + " bf2_link(" + linkParameters(varyings) + ")";
     if (returns.base != Base::Struct) wrapper += " : " + (function->semantic.empty() ? "COLOR" : function->semantic);
     wrapper += "\n{\n" + body + "    return " + job.entry + "(" + call + ");\n}\n";
+    if (complete) *complete = whole;
     return true;
 }
 

@@ -37,6 +37,7 @@
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
 #include "ShaderPrecompile.h"   // [CHOSEN, not recovered] BF2_SHADER_THREADS
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
+#include "../../Platform/Gfx11/fx/ShaderLater.h"
 #endif
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
@@ -2451,10 +2452,11 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys)
     precompile.finish();
     const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
     ::renddx9abi::logf("[WARMUP] %u shader thread(s): %u effect(s) built ahead, %u left to the loop, %u pixel shaders linked, "
-                       "%u shaders compiled, %u taken from the store, %u difference(s), %lu ms (texts ready after %lu ms)",
+                       "%u shaders compiled, %u taken from the store, %u put back, %u waited for, %u difference(s), %lu ms (texts ready after %lu ms)",
                        threads, precompile.built(), precompile.dropped(), precompile.linked(),
                        after.compiled - before.compiled, after.stored - before.stored,
-                       after.differences - before.differences, ::GetTickCount() - startTick, readTick - startTick);
+                       precompile.putBack(), after.waited - before.waited, after.differences - before.differences,
+                       ::GetTickCount() - startTick, readTick - startTick);
 #else
     (void)keys;
 #endif
@@ -2538,6 +2540,8 @@ void EffectManager::warmShaderCache()
 
 #if defined(BF2_GFX_DX11)
     ::bf2gfx11::linkAheadPause(false);
+    if (::bf2gfx11::shaderThreads() != 0)
+        ::bf2gfx11::shaderLaterStart();        // BF2_SHADER_QUICK=3: what the optimiser has not seen yet
 #endif
     loadStat->m_unknown08 = false;             // a remembered effect whose file is gone returns early and leaves it set
     state.warmupProbe = false;
