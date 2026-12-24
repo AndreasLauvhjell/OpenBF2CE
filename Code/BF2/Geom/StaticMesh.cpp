@@ -2555,11 +2555,8 @@ void StaticMesh::drawVanilla()
                 loadLightmap();
         }
         unsigned int maskIndex = rendererDword(0x6CC);
-        if (softLod)
-        {
-            // the shading does not get simpler at a distance: that would be a jump of its own
-        }
-        else if (rendererByte(0x6D0))
+        const unsigned int nearIndex = maskIndex;
+        if (rendererByte(0x6D0))
         {
             const unsigned int maskCount = static_cast<unsigned int>(g_staticMeshQualityMasks.size());
             // `count` when the lod is past the end - one element past the vector.  Shipped.
@@ -2569,7 +2566,15 @@ void StaticMesh::drawVanilla()
         {
             maskIndex = m_dword320;
         }
-        const unsigned int qualityMask = g_staticMeshQualityMasks.data()[maskIndex];
+        unsigned int qualityMask = g_staticMeshQualityMasks.data()[maskIndex];
+        if (softLod)
+        {
+            // The shading does not get simpler at a distance: that would be a jump of its own. Only the pictures of cracks go away on the simpler meshes where the original game leaves them out: nobody ever saw
+            // them there, and the meshes have wrong places for them (fallen plaster and blue paint on the roofs of Wake Island and Fushe Pass).
+            const unsigned int cracks = 0x110u;                                  // "crack" and "ncrack" in kStaticMeshShaderBitNames
+            const unsigned int nearMask = g_staticMeshQualityMasks.data()[nearIndex];
+            qualityMask = m_dword318 > 0u ? nearMask & (qualityMask | ~cracks) : nearMask;
+        }
 
         StaticMeshMaterial* const materialsFirst =
             m_dword310->data();
