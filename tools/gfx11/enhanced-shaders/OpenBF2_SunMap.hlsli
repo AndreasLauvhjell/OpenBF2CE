@@ -99,22 +99,29 @@ float obf2SunMapGap(float2 cell, float3 place, float2 slope, float lift, float c
 }
 
 // The levels draw cables two to three times as thick as they are. High over the ground the sun reaches round a real one, and only a pale line is left. Close to it (a fence, a window bar) nothing changes.
-float obf2SunMapPale(float gap) { return OBF2_SUNMAP_THIN * smoothstep(2.0, 6.0, gap); }
+float4 obf2SunMapPale(float4 gap) { return OBF2_SUNMAP_THIN * smoothstep(2.0, 6.0, gap); }
 
 // Share of the sun that gets through one texel
 float obf2SunMapLit(float2 cell, float3 place, float2 slope, float lift, int m)
 {
 	float gap = obf2SunMapGap(cell, place, slope, lift, 1.0, m);
-	return gap <= 0.0 ? 1.0 : obf2SunMapThin ? obf2SunMapPale(gap) : 0.0;
+	return gap <= 0.0 ? 1.0 : obf2SunMapThin ? obf2SunMapPale(gap).x : 0.0;
 }
 
 // Share of the sun at one place, from the four texels round it
 float obf2SunMapFour(float3 place, float2 slope, float lift, int m)
 {
 	float2 first = floor(place.xy - 0.5), part = place.xy - 0.5 - first;
-	float a = obf2SunMapLit(first, place, slope, lift, m), b = obf2SunMapLit(first + float2(1, 0), place, slope, lift, m);
-	float c = obf2SunMapLit(first + float2(0, 1), place, slope, lift, m), d = obf2SunMapLit(first + float2(1, 1), place, slope, lift, m);
-	return lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
+	float4 x = first.x + 0.5 - place.x + float4(0, 1, 0, 1), y = first.y + 0.5 - place.y + float4(0, 0, 1, 1);      // obf2SunMapLit, four at once
+	float4 way, thin;                            // thin: read right after each read of the picture
+	way.x = obf2SunMapWay(first, m); thin.x = obf2SunMapThin ? 1.0 : 0.0;
+	way.y = obf2SunMapWay(first + float2(1, 0), m); thin.y = obf2SunMapThin ? 1.0 : 0.0;
+	way.z = obf2SunMapWay(first + float2(0, 1), m); thin.z = obf2SunMapThin ? 1.0 : 0.0;
+	way.w = obf2SunMapWay(first + float2(1, 1), m); thin.w = obf2SunMapThin ? 1.0 : 0.0;
+	float4 gap = place.z + slope.x * x + slope.y * y - way - lift - sqrt(x * x + y * y) * OBF2SunMap[m + 3].y;
+	float4 open = gap <= 0.0 ? 1.0 : thin * obf2SunMapPale(gap);
+	open.xy = lerp(open.xz, open.yw, part.x);
+	return lerp(open.x, open.y, part.y);
 }
 
 static float obf2SunMapWants = 0.0;              // metres: half the width that the edge of the shadow should have at the last place that obf2SunMapShare looked at. It draws at most OBF2_SUNMAP_WIDEST texels
@@ -159,7 +166,7 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 				{
 					float2 cell = middle + around[k];
 					float2 part = saturate(min(high, cell + 1.0) - max(low, cell));
-					lit += ((dark >> uint(k)) & 1u ? ((thin >> uint(k)) & 1u ? obf2SunMapPale(gap / found) : 0.0) : 1.0) * part.x * part.y;
+					lit += ((dark >> uint(k)) & 1u ? ((thin >> uint(k)) & 1u ? obf2SunMapPale(gap / found).x : 0.0) : 1.0) * part.x * part.y;
 				}
 			}
 			else
@@ -235,8 +242,12 @@ float OBF2_SunMapOver(float baked, float3 world, float3 n, float3 span)
 	const float2 coarse = OBF2_SUNMAP_COARSE;
 	float sharp = obf2SunMapKnown(world, 0), wide = obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), sun = baked;
 	sharp *= 1.0 - wide * smoothstep(coarse.x, coarse.y, length(span));
-	[branch] if (sharp < 1.0 && wide > 0.0) sun = lerp(baked, obf2SunMapSurface(baked, world, n, span, OBF2_SUNMAP_WIDE), wide);
-	[branch] if (sharp > 0.0) sun = lerp(sun, obf2SunMapSurface(baked, world, n, span, 0), sharp);
+	if (sharp >= 1.0) wide = 0.0;
+	[loop] for (int i = 0; i < 2; ++i)               // the wide one first. A loop, not two calls: the compiler takes long for each copy of the search
+	{
+		float known = i == 0 ? wide : sharp;
+		[branch] if (known > 0.0) sun = lerp(sun, obf2SunMapSurface(baked, world, n, span, i == 0 ? OBF2_SUNMAP_WIDE : 0), known);
+	}
 	return sun;
 }
 
@@ -254,8 +265,12 @@ float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 {
 	if (!OBF2_SunMapOn()) return stock;
 	float sharp = obf2SunMapKnown(world, 0), wide = obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), sun = stock;
-	[branch] if (sharp < 1.0 && wide > 0.0) sun = lerp(stock, obf2SunMapThing(stock, world, witness, full, OBF2_SUNMAP_WIDE), wide);
-	[branch] if (sharp > 0.0) sun = lerp(sun, obf2SunMapThing(stock, world, witness, full, 0), sharp);
+	if (sharp >= 1.0) wide = 0.0;
+	[loop] for (int i = 0; i < 2; ++i)               // the wide one first
+	{
+		float known = i == 0 ? wide : sharp;
+		[branch] if (known > 0.0) sun = lerp(sun, obf2SunMapThing(stock, world, witness, full, i == 0 ? OBF2_SUNMAP_WIDE : 0), known);
+	}
 	return sun;
 }
 

@@ -18,22 +18,22 @@ float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #endif
 
 // -1..1 for a grid point. Integer arithmetic, so vertex and pixel shaders and all graphics cards agree.
-float obf2CloudPoint(int2 cell, int period)
+// The four corners of a cell at once: (0, 0), (1, 0), (0, 1), (1, 1)
+float4 obf2CloudPoints(int2 cell, int period)
 {
-	uint2 c = uint2(cell & (period - 1));
-	uint h = c.x * 374761393u + c.y * 668265263u;
+	uint4 h = uint4((cell.x + int4(0, 1, 0, 1)) & (period - 1)) * 374761393u + uint4((cell.y + int4(0, 0, 1, 1)) & (period - 1)) * 668265263u;
 	h = (h ^ (h >> 13)) * 1274126177u;
 	h = h ^ (h >> 16);
-	return float(h & 0xffffu) * (2.0 / 65535.0) - 1.0;
+	return float4(h & 0xffffu) * (2.0 / 65535.0) - 1.0;
 }
 
 float obf2CloudNoise(float2 p, int period)
 {
 	float2 base = floor(p), f = p - base;
-	int2 c = int2(base);
 	f = f * f * (3.0 - 2.0 * f);
-	return lerp(lerp(obf2CloudPoint(c, period), obf2CloudPoint(c + int2(1, 0), period), f.x),
-	            lerp(obf2CloudPoint(c + int2(0, 1), period), obf2CloudPoint(c + int2(1, 1), period), f.x), f.y);
+	float4 four = obf2CloudPoints(int2(base), period);
+	four.xy = lerp(four.xz, four.yw, f.x);
+	return lerp(four.x, four.y, f.y);
 }
 
 // Factor for the sun light at a world position.

@@ -202,12 +202,13 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	[branch] if (dot(firstGave.rgb, 1.0) > 0.01)                       // less than that nobody sees
 	{
 		float noise = frac(52.9829189 * frac(dot(floor(pixelXY * 8.0), float2(0.06711056, 0.00583715))));      // temporalAA shifts the picture by parts of a pixel, so each frame gets other numbers
-		float3 gone = firstGave.rgb * (1.0 - obf2LampContact(worldPos, normal, first.xyz, first.w, noise));
-		if (firstGave.a > 0.5) lamps -= gone; else sum -= gone;
-		[branch] if (dot(secondGave.rgb, 1.0) > 0.25 * dot(firstGave.rgb, 1.0))
+		float least = 0.25 * dot(firstGave.rgb, 1.0);
+		[loop] for (int k = 0; k < 2; ++k)                               // a loop, not two calls: the ray stands once in the shader
 		{
-			gone = secondGave.rgb * (1.0 - obf2LampContact(worldPos, normal, second.xyz, second.w, frac(noise + 0.618)));
-			if (secondGave.a > 0.5) lamps -= gone; else sum -= gone;
+			float3 gone = firstGave.rgb * (1.0 - obf2LampContact(worldPos, normal, first.xyz, first.w, noise));
+			if (firstGave.a > 0.5) lamps -= gone; else sum -= gone;
+			if (dot(secondGave.rgb, 1.0) <= least) break;
+			first = second; firstGave = secondGave; noise = frac(noise + 0.618);
 		}
 		lamps = max(lamps, 0.0);
 		sum = max(sum, 0.0);

@@ -33,9 +33,9 @@ float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 #endif
 	float3 place = OBF2_SunMapWorld(clip);
 	float above = place.y - ground.y - dot(ground.xz, place.xz);
-	if (above > 1.0e5) return OBF2_SunMapThing(stock, place, place, 1.0);                        // it stands on an object
-	float share = lerp(stock, 1.0, smoothstep(12.0, 30.0, above));                              // a helicopter in the air has the sun, also over a forest
-	float near = OBF2GroundShadow[1].w > 0.0 ? 0.0 : OBF2GroundShadow[1].z * saturate(2.0 - above / 3.0);     // the map holds the ground: good for things up to 3 m, not used above 6 m
+	bool onObject = above > 1.0e5;                                                             // it stands on an object: nothing is known of the ground
+	float share = onObject ? stock : lerp(stock, 1.0, smoothstep(12.0, 30.0, above));           // a helicopter in the air has the sun, also over a forest
+	float near = onObject || OBF2GroundShadow[1].w > 0.0 ? 0.0 : OBF2GroundShadow[1].z * saturate(2.0 - above / 3.0);     // the map holds the ground: good for things up to 3 m, not used above 6 m
 	[branch] if (near > 0.0)
 	{
 		// The ray of the sun through this pixel meets the ground behind the thing. Where the ground there has the sun, the pixel has it too. The ground right below is the second witness: a wall
@@ -47,7 +47,7 @@ float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 		share = lerp(share, lit, near);
 	}
 	// The sun map (switch sunMap) knows the shadows of houses at each height. A dark value from the ground under the thing does not count then, when a house gave it.
-	return OBF2_SunMapThing(share, place, float3(place.x, place.y - clamp(above, 0.0, 30.0), place.z), 1.0);
+	return OBF2_SunMapThing(share, place, float3(place.x, place.y - (onObject ? 0.0 : clamp(above, 0.0, 30.0)), place.z), 1.0);
 }
 
 // Share of the sun at this pixel, without the shadow that the thing throws on itself in the shadow map of the game. Call it before OBF2_RealLight: the weapon in your hands also hides the sky from its own

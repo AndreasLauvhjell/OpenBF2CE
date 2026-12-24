@@ -20,17 +20,19 @@ float obf2SimplerAt(float metres) { return 0.12 * smoothstep(12.0, 45.0, metres)
 static float3 obf2LampPlane = float3(0, 0, 0);     // the normal of the surface along the axes of the side: right, up, ahead. All zero = no surface
 static float obf2LampDepth = 0.0;                  // normal . way from the lamp, below 0
 
-// 1 = the light in this texel gets as far as the surface. The surface is a plane, so each texel has its own way to it: walls get no stripes, and a wall right before a floor still counts.
-float obf2LampOpen(float2 texel, float2 sideCorner, float reach)
+// How far the light has to get in these four texels (each one inside the side) to reach the surface. The surface is a plane, so each texel has its own way to it: walls get no stripes, and a wall right before
+// a floor still counts. All the maths of a texel stands here once, for four texels at a time: written per texel, the compiler took seconds longer for each shader.
+float4 obf2LampLimit(float4 x, float4 y, float reach)
 {
 	float size = OBF2LampShadowParams.z;
-	texel = clamp(texel, 0.0, size - 1.0);                                                    // never into the next side
-	float2 slope = float2(texel.x - 0.5 * size + 0.5, 0.5 * size - 0.5 - texel.y) / (0.5 * (size - 4.0));
-	float down = dot(obf2LampPlane, float3(slope, 1.0)), limit = reach;
-	if (down < -1e-4 && obf2LampDepth < 0.0) limit = clamp(obf2LampDepth * sqrt(1.0 + dot(slope, slope)) / down, 0.5 * reach, 1.5 * reach);
-	limit -= 0.03 + reach * 0.001 + obf2LampLift;                                              // 0.001: the picture has 11 bits
-	return tex2Dlod(OBF2LampShadowSampler, float4((sideCorner + texel + 0.5) * OBF2LampShadowParams.xy, 0, 0)).r * 256.0 < limit ? 0.0 : 1.0;
+	float4 right = (x - 0.5 * size + 0.5) / (0.5 * (size - 4.0)), up = (0.5 * size - 0.5 - y) / (0.5 * (size - 4.0));
+	float4 down = obf2LampPlane.x * right + obf2LampPlane.y * up + obf2LampPlane.z;
+	float4 limit = obf2LampDepth < 0.0 && down < -1e-4 ? clamp(obf2LampDepth * sqrt(1.0 + right * right + up * up) / min(down, -1e-4), 0.5 * reach, 1.5 * reach) : reach;
+	return limit - (0.03 + reach * 0.001 + obf2LampLift);                                      // 0.001: the picture has 11 bits
 }
+
+// Metres to the first thing in this texel
+float obf2LampAt(float2 texel, float2 sideCorner) { return tex2Dlod(OBF2LampShadowSampler, float4((sideCorner + texel + 0.5) * OBF2LampShadowParams.xy, 0, 0)).r * 256.0; }
 
 // `count` places on a disc round `at` (texels of a side). x = the part that the light reaches, y = the mean way in metres of what stands before the surface, 0 = nothing
 float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, float turn, int count)
@@ -40,11 +42,8 @@ float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, flo
 	{
 		float a = turn + i * 2.39996, r = radius * sqrt((i + 0.5) / count);                       // a spiral with even spaces
 		float2 texel = clamp(floor(at + r * float2(cos(a), sin(a)) + 0.5), 0.0, OBF2LampShadowParams.z - 1.0);
-		if (obf2LampOpen(texel, sideCorner, reach) < 0.5)
-		{
-			way += tex2Dlod(OBF2LampShadowSampler, float4((sideCorner + texel + 0.5) * OBF2LampShadowParams.xy, 0, 0)).r * 256.0;
-			hits += 1.0;
-		}
+		float there = obf2LampAt(texel, sideCorner);
+		if (there < obf2LampLimit(texel.x, texel.y, reach).x) { way += there; hits += 1.0; }
 	}
 	return float2(1.0 - hits / count, hits > 0.0 ? way / hits : 0.0);
 }
@@ -100,13 +99,22 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 		if (search > 1.0)
 		{
 			float turn = 6.2832 * frac(sin(dot(frac(worldPos * 7.31), float3(12.9898, 78.233, 37.719))) * 43758.5453);      // fixed to the place in the world: it does not swim
-			float2 found = obf2LampDisc(at, search, block * size, reach, turn, 8);
-			float wide = found.y > 0.0 ? min(obf2LampSize * texels * (1.0 / max(found.y, 0.1) - 1.0 / reach), widest) : 0.0;
-			if (wide > 1.0) return front * obf2LampDisc(at, wide, block * size, reach, turn, 16).x;
+			float wide = search, soft = -1.0;
+			[loop] for (int turnNo = 0; turnNo < 2; ++turnNo)                                        // first 8 places to find the wall, then 16 in the width of the half shade
+			{
+				float2 found = obf2LampDisc(at, wide, block * size, reach, turn, turnNo ? 16 : 8);
+				if (turnNo) { soft = found.x; break; }
+				wide = found.y > 0.0 ? min(obf2LampSize * texels * (1.0 / max(found.y, 0.1) - 1.0 / reach), widest) : 0.0;
+				if (wide <= 1.0) break;
+			}
+			if (soft >= 0.0) return front * soft;
 		}
 	}
 	float2 low = block * size;
-	return front * lerp(lerp(obf2LampOpen(corner, low, reach), obf2LampOpen(corner + float2(1, 0), low, reach), part.x),
-		lerp(obf2LampOpen(corner + float2(0, 1), low, reach), obf2LampOpen(corner + float2(1, 1), low, reach), part.x), part.y);
+	float4 x = clamp(corner.x + float4(0, 1, 0, 1), 0.0, size - 1.0), y = clamp(corner.y + float4(0, 0, 1, 1), 0.0, size - 1.0);      // never into the next side
+	float4 there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
+	float4 open = there < obf2LampLimit(x, y, reach) ? 0.0 : 1.0;
+	open.xy = lerp(open.xz, open.yw, part.x);
+	return front * lerp(open.x, open.y, part.y);
 }
 #endif
