@@ -74,6 +74,7 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 | `BF2_DX_SMALLPACKET` | 1, 2 | off | not built | Version counters replace the per-draw compare of the whole render and sampler state; one reader for all draw packets. |
 | `BF2_DX_TERRFAST` | 1, 2 | off | not built | Float effect parameters (terrain per-patch and per-detail-level constants, water, sky) use the fast setter of `BF2_DX_RADIRECT` (which must be on). |
 | `BF2_DX12_BARRIERBATCH` | 1, 2 | off | not built | DX12: resource transitions go to the list in one call before the next draw, clear or copy. |
+| `BF2_DX12_PASSKEEP` | 1, 2 | off | not built | DX12: a command list that draws into the same textures as the list before goes on without giving them back to the shaders in between (turns `BF2_DX12_BARRIERBATCH` on). 2 also checks the state of every texture in the order of the queue. |
 | `BF2_DX_PIPESWEEP` | 0 | **on** | not built | Pipelines of shaders that are gone (previous map) are removed from the cache when it has doubled. `0` turns it off. |
 
 ### Picture

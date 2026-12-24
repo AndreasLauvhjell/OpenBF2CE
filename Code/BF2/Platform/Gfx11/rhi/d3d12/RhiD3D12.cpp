@@ -694,12 +694,69 @@ private:
     // (upload pages, descriptor heaps) are taken under resourceLock_, which stays locked for every list when the switch is on (parallelActive_), the serial replay included.
     // slotFrame_ / frameSlotReady(): the frame whose slot is reclaimed; a list is only recorded in the frame that is ready, and the submit thread cannot leave
     // that frame before the list is sent, because the present of the frame comes after the list in the queue.
+    // [CHOSEN, not recovered] BF2_DX12_PASSKEEP=1 (off by default; turns BF2_DX12_BARRIERBATCH on). A frame is many command lists (one per drawing context and piece), and most of them draw into the
+    // same colour and depth textures. Each list took its targets from "read by shaders" to "drawn into" and back, so the graphics card had to finish all drawing and unpack the depth buffer at every
+    // list border. Now the way back at the end of a list stays open here (`carried_`), and the first pass of the next list cancels it when it draws into the same textures. A list that is recorded
+    // ahead (BF2_DX12_CTXRECORD) does not know the list in front of it: it leaves out the barriers of its first pass and of its end, and the submit thread puts in what is still needed between them.
+    // What is left goes to the list before the present, a readback, a wait for the card and BF2_DX12_PARALLEL lists.
+    struct PassEdges {
+        bool on = false, opened = false;
+        std::vector<D3D12_RESOURCE_BARRIER> entry, exit, sent;   // sent: =2 only, what stands in the list itself
+    };
+    // =2: the texture barriers of all lists are followed in the order the queue gets them; each must start in the state the one before left (self check counter PASSKEEP).
+    static bool passCheck()
+    {
+        static const bool on = [] { const char* e = std::getenv("BF2_DX12_PASSKEEP"); const bool v = e && std::atoi(e) == 2; if (v) bf2selfcheck::get("PASSKEEP"); return v; }();
+        return on;
+    }
+    std::map<std::pair<ID3D12Resource*, UINT>, D3D12_RESOURCE_STATES> followed_;   // submit thread
+    void follow(const std::vector<D3D12_RESOURCE_BARRIER>& sent)
+    {
+        static bf2selfcheck::Counter& check = bf2selfcheck::get("PASSKEEP");
+        for (const D3D12_RESOURCE_BARRIER& b : sent) {
+            if (b.Type != D3D12_RESOURCE_BARRIER_TYPE_TRANSITION || b.Transition.pResource->GetDesc().Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) continue;
+            const auto key = std::make_pair(b.Transition.pResource, b.Transition.Subresource);
+            const auto at = followed_.find(key);
+            check.note(at != followed_.end() ? at->second != b.Transition.StateBefore : b.Transition.StateBefore != kShaderRead && b.Transition.StateBefore != D3D12_RESOURCE_STATE_PRESENT);
+            followed_[key] = b.Transition.StateAfter;
+        }
+    }
+    void followedAtRest()   // at the present: nothing may still be a target
+    {
+        static bf2selfcheck::Counter& check = bf2selfcheck::get("PASSKEEP");
+        for (const auto& f : followed_) check.note(f.second != kShaderRead && f.second != D3D12_RESOURCE_STATE_PRESENT);
+        followed_.clear();
+    }
+    static bool passKeep()
+    {
+        static const bool on = [] { const char* e = std::getenv("BF2_DX12_PASSKEEP"); return e && std::atoi(e) > 0; }();
+        return on;
+    }
+    static bool drawnInto(D3D12_RESOURCE_STATES s)
+    {
+        return s == D3D12_RESOURCE_STATE_RENDER_TARGET || s == D3D12_RESOURCE_STATE_DEPTH_WRITE || (s & D3D12_RESOURCE_STATE_DEPTH_READ) != 0;
+    }
+    // Moves the barriers of pass targets out of `from`: those into a pass (`begin`) or those back to the rest state.
+    static void takeTargets(std::vector<D3D12_RESOURCE_BARRIER>& from, std::vector<D3D12_RESOURCE_BARRIER>& to, bool begin)
+    {
+        size_t left = 0;
+        for (const D3D12_RESOURCE_BARRIER& b : from) {
+            const D3D12_RESOURCE_STATES in = begin ? b.Transition.StateAfter : b.Transition.StateBefore, rest = begin ? b.Transition.StateBefore : b.Transition.StateAfter;
+            if (drawnInto(in) && rest == kShaderRead) to.push_back(b); else from[left++] = b;
+        }
+        from.resize(left);
+    }
+    std::vector<D3D12_RESOURCE_BARRIER> carried_;   // submit thread. The textures live at least until the frame slot is reclaimed, and settleCarried() runs before that
+    std::atomic<uint64_t> keptPasses_{ 0 }, fixedPasses_{ 0 };   // [TEMP] list borders without / with barriers, for one log line. RETIRE-WHEN the switch is settled
+    void settleCarried();
+    void joinCarried(PassEdges& edges);
     struct AheadList final : RecordedList {
         D3D12Device* device = nullptr;
         Recorder* recorder = nullptr;
         std::vector<std::shared_ptr<Object>> objects;
         uint32_t draws = 0;
         AheadUploads uploads;   // dynamic buffers this list renamed: published when it is sent
+        PassEdges edges;        // BF2_DX12_PASSKEEP
         ~AheadList() override { if (device && recorder) device->releaseAhead(recorder); }
     };
     Recorder* acquireAhead();
@@ -1351,6 +1408,7 @@ void D3D12Device::wait(uint64_t value)
 void D3D12Device::waitIdle()
 {
     flushRecorded();   // BF2_DX12_EXECMERGE: lists that were collected and not sent yet go first (the callers send them before; this is the guard)
+    settleCarried();
     execute();
     signal();
     wait(signalled_);
@@ -2440,7 +2498,7 @@ struct Replayer final : CommandSink {
     {
         if (before == after) return;
         D3D12_RESOURCE_BARRIER b = {};
-        if (device.gpuTime_) device.statBarriers_.fetch_add(1, std::memory_order_relaxed);
+        if (device.gpuTime_ && !barrierBatch()) device.statBarriers_.fetch_add(1, std::memory_order_relaxed);
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         b.Transition.pResource = resource;
         b.Transition.Subresource = subresource;
@@ -2470,12 +2528,22 @@ struct Replayer final : CommandSink {
     std::map<std::pair<ID3D12Resource*, UINT>, D3D12_RESOURCE_STATES> sentBarrierStates;   // =2 only
     static int barrierBatch()
     {
-        static const int v = [] { const char* e = std::getenv("BF2_DX12_BARRIERBATCH"); const int n = e ? std::atoi(e) : 0; if (n == 2) bf2selfcheck::get("BARRIERBATCH"); return n; }();
+        static const int v = [] { const char* e = std::getenv("BF2_DX12_BARRIERBATCH"); const int n = e ? std::atoi(e) : 0; if (n == 2) bf2selfcheck::get("BARRIERBATCH"); return n ? n : D3D12Device::passKeep() ? 1 : 0; }();
         return v;
     }
+    D3D12Device::PassEdges* edges = nullptr;   // BF2_DX12_PASSKEEP, a list recorded ahead: the barriers of its first pass and of its end go here
     void flushBarriers()
     {
+        if (edges && !edges->opened) {   // the first command of the list comes now
+            edges->opened = true;
+            D3D12Device::takeTargets(pendingBarriers, edges->entry, true);
+        }
         if (pendingBarriers.empty()) return;
+        if (device.gpuTime_) device.statBarriers_.fetch_add(pendingBarriers.size(), std::memory_order_relaxed);
+        if (D3D12Device::passCheck()) {
+            if (edges) edges->sent.insert(edges->sent.end(), pendingBarriers.begin(), pendingBarriers.end());
+            else if (!plan) device.follow(pendingBarriers);
+        }
         if (barrierBatch() == 2) {
             static bf2selfcheck::Counter& check = bf2selfcheck::get("BARRIERBATCH");
             for (const D3D12_RESOURCE_BARRIER& p : pendingBarriers) {
@@ -2496,6 +2564,7 @@ struct Replayer final : CommandSink {
             barrier(s.first, s.second, D3D12_RESOURCE_STATE_COMMON);
         }
         localStates.clear();
+        if (edges && edges->opened) D3D12Device::takeTargets(pendingBarriers, edges->exit, false);
         flushBarriers();
     }
 
@@ -3386,7 +3455,12 @@ void D3D12Device::submitList(const CommandList& list, CommandList* owned)
         replayer.updateBuffer(p.first.get(), 0, p.second.data(), static_cast<uint32_t>(p.second.size()), false);
         frame->retained.push_back(p.first);
     }
+    if (!carried_.empty()) {   // BF2_DX12_PASSKEEP: the targets of the list before wait here; the first pass cancels them or they go to the list before its first command
+        replayer.pendingBarriers.insert(replayer.pendingBarriers.end(), carried_.begin(), carried_.end());
+        carried_.clear();
+    }
     if (!replay(list, replayer)) check(E_FAIL, "unknown command");
+    if (passKeep()) takeTargets(replayer.pendingBarriers, carried_, false);
     replayer.flushBarriers();
     if (owned) owned->giveObjects(frame->retained);
     else frame->retained.insert(frame->retained.end(), list.objects().begin(), list.objects().end());
@@ -3476,6 +3550,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
         }
     }
     // work already recorded in the open list goes first, then the initial data of static buffers
+    settleCarried();
     execute();
     {
         std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
@@ -3607,6 +3682,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     Replayer rep(*this, recorder->list.Get());
     rep.plan = &plan;
     rep.ahead = &out->uploads;
+    if (passKeep()) { out->edges.on = true; rep.edges = &out->edges; }
     rep.source = &list;
     const bool replayed = replay(list, rep);
     if (replayed) rep.finish();
@@ -3641,6 +3717,39 @@ bool D3D12Device::frameSlotReady(uint64_t frame)
     return true;
 }
 
+// BF2_DX12_PASSKEEP: the targets go back to their rest state, behind everything given to the queue so far.
+void D3D12Device::settleCarried()
+{
+    if (carried_.empty()) return;
+    flushRecorded();
+    open();
+    if (open_) {
+        list_->ResourceBarrier(static_cast<UINT>(carried_.size()), carried_.data());
+        if (passCheck()) follow(carried_);
+        if (gpuTime_) statBarriers_.fetch_add(carried_.size(), std::memory_order_relaxed);
+    }
+    carried_.clear();
+}
+
+// BF2_DX12_PASSKEEP: puts what is needed between the lists sent so far and a list recorded ahead into the open list. Nothing when both draw into the same textures.
+void D3D12Device::joinCarried(PassEdges& edges)
+{
+    for (const D3D12_RESOURCE_BARRIER& e : edges.entry) {
+        size_t i = 0;
+        while (i < carried_.size() && !(carried_[i].Transition.pResource == e.Transition.pResource && carried_[i].Transition.Subresource == e.Transition.Subresource)) ++i;
+        if (i == carried_.size()) { carried_.push_back(e); continue; }
+        carried_[i].Transition.StateAfter = e.Transition.StateAfter;   // back to rest and out of it again = straight there
+        if (carried_[i].Transition.StateBefore == carried_[i].Transition.StateAfter) carried_.erase(carried_.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    (carried_.empty() ? keptPasses_ : fixedPasses_).fetch_add(1, std::memory_order_relaxed);
+    const uint64_t kept = keptPasses_, fixed = fixedPasses_;
+    if (kept + fixed == 1 || (kept + fixed) % 4000 == 0)
+        std::fprintf(stderr, "[ctx] PASSKEEP: %llu lists went on in the pass of the list before, %llu needed barriers in front\n", static_cast<unsigned long long>(kept), static_cast<unsigned long long>(fixed));
+    settleCarried();
+    if (passCheck()) follow(edges.sent);
+    carried_ = edges.exit;
+}
+
 void D3D12Device::flushRecorded()
 {
     if (mergePending_.empty()) return;
@@ -3654,6 +3763,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
     AheadList& a = static_cast<AheadList&>(recorded);
     if (!aheadOn_ || !a.recorder || frameNumber_.load() != frame) return false;
     Frame* const current = &frames_[frameNumber_ % frameSlots()];
+    if (a.edges.on) joinCarried(a.edges);
     if (!mergePending_.empty()) {   // what the open list or the initial data below would send goes AFTER the collected lists: send those first
         bool later = open_;
         if (!later) { std::lock_guard<std::mutex> lock(pendingLock_); later = !pending_.empty(); }
@@ -3775,6 +3885,7 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
 {
     auto t = std::static_pointer_cast<D3D12Texture>(texture);
     if (!t || t->depth > 1) return false;
+    settleCarried();
     ID3D12Resource* source = t->swap ? t->buffers[backIndex_].Get() : t->resource.Get();
     D3D12_RESOURCE_STATES sourceRest = t->rest;
     ComPtr<ID3D12Resource> resolved;
@@ -3958,6 +4069,8 @@ TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 bool D3D12Device::present(uint32_t interval)
 {
     if (!chain_ || !back_) return false;
+    settleCarried();
+    if (passCheck()) followedAtRest();
     execute();
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT shown;
