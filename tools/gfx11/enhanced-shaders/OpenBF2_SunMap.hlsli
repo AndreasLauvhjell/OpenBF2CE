@@ -187,6 +187,10 @@ float obf2SunMapSimpler(float3 world, float tilt)
 	return OBF2_SUNMAP_SIMPLER * smoothstep(12.0, 45.0, eye) / clamp(-tilt, 0.2, 1.0);
 }
 
+// Metres between a surface and what throws a shadow on it. A side that the light only just touches is tilted by many metres for each texel, more than `slope` can say: it would throw stripes on itself. So the
+// gap goes over to that of a side in the dark, without a step. facing = n . direction of the light, below 0: it looks at the sun. lit, dark = the gaps of the two.
+float obf2SunMapLift(float facing, float lit, float dark) { return lerp(max(lit, dark), lit, smoothstep(0.02, 0.15, -facing)); }
+
 float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 {
 	float3 place = obf2SunMapPlace(world, m);
@@ -194,7 +198,7 @@ float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 	float facing = dot(n, OBF2SunMap[m + 2].xyz);                                                                 // below 0: it looks at the sun
 	float tilt = min(facing, -0.1);
 	float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[m].xyz), dot(n, OBF2SunMap[m + 1].xyz)) * (whole * OBF2SunMap[m + 3].y / -tilt) : float2(0.0, 0.0);
-	float lift = facing < 0.0 ? 0.015 + 0.25 * length(slope) : 0.3;                                               // leaves and thin walls that are seen from their dark side
+	float lift = obf2SunMapLift(facing, 0.015 + 0.25 * length(slope), 0.3);                                        // leaves and thin walls that are seen from their dark side
 	if (facing < 0.0) lift += obf2SunMapSimpler(world, facing);
 	if (m > 0) lift += 0.1;                                                                                       // far away the game draws a simpler house than the picture has
 	float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
@@ -264,7 +268,7 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 			float facing = dot(n, OBF2SunMap[m + 2].xyz), tilt = min(facing, -0.1);              // below 0: it looks at the sun
 			float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[m].xyz), dot(n, OBF2SunMap[m + 1].xyz)) * (whole * texel / -tilt) : float2(0.0, 0.0);
 			// A round thing has flat sides, but its light goes round it smoothly. A side that just looks away from the sun still has light, and the thing is thin there: no shadow on itself.
-			float lift = facing < 0.0 ? 0.012 + 0.25 * length(slope) + obf2SunMapSimpler(world, facing) : 0.6;
+			float lift = obf2SunMapLift(facing, 0.012 + 0.25 * length(slope) + (facing < 0.0 ? obf2SunMapSimpler(world, facing) : 0.0), 0.6);
 			float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 			wants = obf2SunMapWants;
 			sun = lerp(sun, share, known);

@@ -10,6 +10,7 @@
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendDX9/DrawListContexts.h"             // playListsJoin
+#include "XpLightManager.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
@@ -31,6 +32,7 @@ extern void* g_shaderManager;                      // ShaderManager.cpp
 namespace geom {
 
 extern IBase* g_StaticMeshRenderer;                // ModuleGeom.cpp
+extern LightManager* g_LightManager;
 void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture);      // XpLightManager.cpp
 void fsQuadDrawerDrawCurrentEffect(unsigned int grid);                                           // FSQuadDrawer.cpp
 
@@ -862,6 +864,9 @@ bool drawLiveBlock(const LiveSide* sides, unsigned int count, unsigned int block
     device->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
     const float mapWidth = 1.0f / static_cast<float>(g_pictures.map->width), mapHeight = 1.0f / static_cast<float>(g_pictures.map->height);
     float parts[kSides][4] = {};
+    // The mesh that the camera sees near by: a simpler one throws spots on it. As drawThings in EnhancedSunMap.cpp
+    const int bundled = g_LightManager ? g_LightManager->getBundledMeshShadowLod() : 0, skinned = g_LightManager ? g_LightManager->getSkinnedMeshShadowLod() : 0;
+    if (g_LightManager) { g_LightManager->setBundledMeshShadowLod(0); g_LightManager->setSkinnedMeshShadowLod(0); }
     for (unsigned int i = 0; i < count; ++i)
     {
         const unsigned int side = sides[i].side, still = sides[i].lamp->block;
@@ -877,6 +882,7 @@ bool drawLiveBlock(const LiveSide* sides, unsigned int count, unsigned int block
         parts[i][1] = static_cast<float>((still / columns * 2 + side / 3) * texels) * mapHeight;
         parts[i][2] = sides[i].lamp->reach;
     }
+    if (g_LightManager) { g_LightManager->setBundledMeshShadowLod(bundled); g_LightManager->setSkinnedMeshShadowLod(skinned); }
     dx9rend::stateManagerSetDepthStencilSurface(g_pictures.depth);             // liveDepth is read now
     dx9rend::flushRenderTargetsSeam();
     const D3DVIEWPORT9 whole = { 0, 0, width, height, 0.0f, 1.0f };
