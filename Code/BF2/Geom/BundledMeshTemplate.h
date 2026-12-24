@@ -117,6 +117,9 @@ public:
     float m_uvDecompress;                 // +1F0
     unsigned int m_dword1F4;              // +1F4 ctor untouched
     unsigned int m_liveInstanceCount;     // +1F8
+
+private:
+    void noteBodyParts();                 // [CHOSEN, not recovered] boxes of the parts, for dx12-enhanced
 };
 
 void bundledMeshInitTechniques();

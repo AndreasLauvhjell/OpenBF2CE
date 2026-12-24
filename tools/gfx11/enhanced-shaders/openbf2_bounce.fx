@@ -336,7 +336,9 @@ float vehicleHides(float3 p, float3 n)
 		{
 			// The vehicle itself, or its floor. The box of a wide or long vehicle was made smaller, because wings fill only a part of it (Geom/EnhancedVehicleShade.cpp): here the real one counts.
 			float2 real = float2(size.x > 2.2 ? 2.2 + (size.x - 2.2) / 0.35 : size.x, size.z > 4.5 ? 4.5 + (size.z - 4.5) / 0.35 : size.z);
-			if (all(abs(at.xz) <= real + 0.25) && low < -OBF2_VEHICLE_INSIDE) continue;
+			// Ground lies below the bottom of the box, or a little above it where the tracks sank in. The shade ends softly: with a hard end there was a line across the wheels.
+			if (all(abs(at.xz) <= real + 0.25)) itself = saturate(1.0 + (low + 0.25 * OBF2_VEHICLE_INSIDE) / (0.75 * OBF2_VEHICLE_INSIDE));
+			if (itself <= 0.0) continue;
 		}
 		float3 look = float3(dot(n, b.xyz), dot(n, up), dot(n, c.xyz));
 		low = max(low, 0.0);
@@ -450,7 +452,12 @@ float4 applyPS(VS_OUT i) : COLOR
 	light *= keep;
 	free = lerp(1.0, free, keep);
 	[branch] if (VehicleCount.x > 0.5)                                                     // the darker one of both: near its tracks they have found the same vehicle
-		free = min(free, 1.0 - vehicleHides(p, n) * VehicleCount.y * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w);
+	{
+		float hides = vehicleHides(p, n) * VehicleCount.y * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;
+		free = min(free, 1.0 - hides);
+		// The light of a pixel is an estimate, so on pale sand a part of the sky's light counts as sun. Right under a vehicle there is no sun: that part goes too.
+		sun *= 1.0 - OBF2_VEHICLE_UNDER * saturate((hides - 0.7) * 5.0);
+	}
 
 	// Something narrower than two metres with free space on both sides (soldier, pole): it never gets darker than it was, so nobody hides better than before. Light may fall on it.
 	[branch] if (min(free, sun) < 0.998)

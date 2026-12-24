@@ -20,6 +20,7 @@
 #include "../RendDX9/RendDX9Base.h"
 #include "EnhancedSurface.h"
 #include "EnhancedHeightMaps.h"              // enhancedBindHeightMap
+#include "EnhancedShaderRedirect.h"          // enhancedTierYear
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include "../IO/Stream/IStream.h"
@@ -410,6 +411,30 @@ void BundledMeshTemplate::readVertices(renddx9abi::HostNonlinearStream* stream)
                 if(bound) { bound->min=point; bound->max=point; bound->extent=Vec3{0,0,0}; bound->center=Vec3{0,0,0}; bound->dirty=1; }
             }
         }
+    else if(enhancedTierYear()!=0)noteBodyParts();         // [CHOSEN, not recovered] the setting is off in the game, but the effects of dx12-enhanced need the boxes
+}
+
+// [CHOSEN, not recovered] The box of every part, as above, when the game did not ask for it: vehicleShade, waterWake, wind and heatHazeExhaust read them (EnhancedVehicleShade.h, EnhancedWake.h,
+// EnhancedAirFlow.h). Nothing of the original game asks for a box of a part. Parts from the 27th on have no place here.
+void BundledMeshTemplate::noteBodyParts()
+{
+    for(unsigned int i=0;i<m_vertexCount;++i)
+    {
+        const char* const p=static_cast<const char*>(m_vertexData)+i*m_vertexStride;
+        const unsigned int part=static_cast<unsigned char>(p[24]);
+        if(part>=26)continue;
+        const Vec3& point=*reinterpret_cast<const Vec3*>(p);
+        MeshBounds*& bound=m_partBounds[part];
+        if(!bound)
+        {
+            bound=static_cast<MeshBounds*>(renddx9abi::engineAlloc(sizeof(MeshBounds)));
+            if(!bound)continue;
+            bound->min=point; bound->max=point; bound->extent=Vec3{0,0,0}; bound->center=Vec3{0,0,0}; bound->dirty=1;
+            continue;
+        }
+        bound->min.x=(std::min)(bound->min.x,point.x); bound->min.y=(std::min)(bound->min.y,point.y); bound->min.z=(std::min)(bound->min.z,point.z);
+        bound->max.x=(std::max)(bound->max.x,point.x); bound->max.y=(std::max)(bound->max.y,point.y); bound->max.z=(std::max)(bound->max.z,point.z);
+    }
 }
 void BundledMeshTemplate::mergeMaterials() {} //shipped ret
 
