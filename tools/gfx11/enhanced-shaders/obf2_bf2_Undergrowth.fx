@@ -334,7 +334,7 @@ float4 PShader(
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	terrainLight += terrainLightMap.y * vSunColor * terrainShadow * 2 * (indata.OBF2Grass.y - 1.0);
 	#if OBF2_REALISM
-	OBF2_UseBounceMap(indata.OBF2Clip, float3(0.0, 1.0, 0.0));                                // as the ground under it
+	OBF2_UseGroundLight(indata.OBF2Clip, float3(0.0, 1.0, 0.0));                                // as the ground under it
 	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) + pointColor * 2;      // switch realLight, as the ground
 	#endif
 	float obf2Shade = indata.OBF2Grass.x;
@@ -476,7 +476,7 @@ float4 PShader_Simple(
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		light += indata.SunLight * terrainShadow * (indata.OBF2Grass.y - 1.0);
 	#if OBF2_REALISM
-		OBF2_UseBounceMap(indata.OBF2Clip, float3(0.0, 1.0, 0.0));
+		OBF2_UseGroundLight(indata.OBF2Clip, float3(0.0, 1.0, 0.0));
 		light = OBF2_RealGround(light, terrainShadow.x * indata.OBF2Grass.y * obf2Lum(indata.SunLight.rgb) / max(2 * obf2Lum(vSunColor.rgb), 0.004), indata.LightAndScale.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
 		light *= obf2Shade;

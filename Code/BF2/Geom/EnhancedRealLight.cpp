@@ -678,8 +678,37 @@ struct BounceHead                       // the first 100 bytes of the file
 };
 static_assert(sizeof(BounceHead) == 100, "file format");
 
-// 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault.
-const char* readBounceMap(const std::string& path, const Vec3& toGround, bool& found)
+struct GroundHead                      // the first 44 bytes of NAME.groundlight, the light on the ground itself
+{
+    char magic[8];
+    std::int32_t nx, nz, fine;          // the points of the bounce file it belongs to, and how many points it has in place of one, in each direction
+    float lowX, lowZ, step, most[3];
+};
+static_assert(sizeof(GroundHead) == 44, "file format");
+const int kGroundFine = 4;              // OBF2_GROUND_FINE in OpenBF2_BounceMap.hlsli
+
+// 0 when there is one that fits, else the reason for the log. out: the sky of all points, then what comes back.
+const char* readGroundLight(const std::string& path, const BounceHead& bounce, std::vector<unsigned char>& out)
+{
+    ::renddx9abi::EngineStream stream;
+    if (!stream.open(path, 2, 0, 0)) return "no file";
+    GroundHead head;
+    const int size = stream.getSize();
+    if (size < static_cast<int>(sizeof(head)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, "GROUND01", 8) != 0) return "not a ground light file";
+    if (head.nx != bounce.nx || head.nz != bounce.nz || head.fine != kGroundFine || head.lowX != bounce.lowX || head.lowZ != bounce.lowZ || head.step != bounce.step) return "made for another bounce file";
+    for (int i = 0; i < 3; ++i)
+        if (!(std::fabs(head.most[i] - bounce.most[i]) <= 0.01f * bounce.most[i])) return "made for another bounce file";
+    if (bounce.layers < kGroundFine || bounce.nz * 8 > 16384) return "too large";
+    const std::size_t bytes = static_cast<std::size_t>(head.nx) * head.nz * (kGroundFine * kGroundFine * 2);
+    if (static_cast<unsigned long long>(size) != sizeof(head) + bytes) return "cut off";
+    out.resize(bytes);
+    if (stream.read(out.data(), static_cast<unsigned int>(bytes)) == bytes) return 0;
+    out.clear();
+    return "cut off";
+}
+
+// 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault. groundPath = the file of the ground, groundFault = why it is not used, or 0.
+const char* readBounceMap(const std::string& path, const std::string& groundPath, const Vec3& toGround, bool& found, const char*& groundFault)
 {
     ::renddx9abi::EngineStream stream;
     found = stream.open(path, 2, 0, 0);
@@ -702,8 +731,10 @@ const char* readBounceMap(const std::string& path, const Vec3& toGround, bool& f
     const unsigned char* const turn = back + 4 * points;                // 2
     const unsigned char* const walls = turn + 2 * points;               // 1
 
+    std::vector<unsigned char> fine;
+    groundFault = readGroundLight(groundPath, head, fine);
     const int managed = dx9rend::textureManagerSwapManaged(0);
-    g_bounceMap.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(head.nx * head.layers, head.nz * 4, D3DFMT_A8R8G8B8, 1, D3DUSAGE_DYNAMIC, 0));
+    g_bounceMap.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(head.nx * head.layers, head.nz * (fine.empty() ? 4 : 8), D3DFMT_A8R8G8B8, 1, D3DUSAGE_DYNAMIC, 0));
     dx9rend::textureManagerSwapManaged(managed);
     IDirect3DTexture9* const target = g_bounceMap.texture ? static_cast<IDirect3DTexture9*>(g_bounceMap.texture->baseTexture) : 0;
     D3DLOCKED_RECT rect;
@@ -724,8 +755,25 @@ const char* readBounceMap(const std::string& path, const Vec3& toGround, bool& f
                 put(2, layer, x, z, turn[2 * i], turn[2 * i + 1], walls[i], 0);
                 put(3, layer, x, z, ground[2 * here + 1], ground[2 * here], 0, 0);      // the shader reads the first picture only
             }
+    if (!fine.empty())
+    {
+        const int width = head.nx * kGroundFine, height = head.nz * kGroundFine;
+        const unsigned char* const seen = fine.data();
+        const unsigned char* const thrown = seen + static_cast<std::size_t>(width) * height;
+        for (int z = 0; z < height; ++z)
+        {
+            unsigned char* const row = bits + static_cast<std::ptrdiff_t>(4 * head.nz + z) * rect.Pitch;
+            std::memset(row, 0, static_cast<std::size_t>(head.nx) * head.layers * 4);
+            for (int x = 0; x < width; ++x)
+            {
+                const std::size_t i = static_cast<std::size_t>(z) * width + x;
+                row[4 * x + 2] = seen[i];
+                row[4 * x + 1] = thrown[i];
+            }
+        }
+    }
     target->UnlockRect(0);
-    const float place[16] = { head.lowX, head.lowZ, 1.0f / head.step, 1.0f, static_cast<float>(head.nx), static_cast<float>(head.nz), static_cast<float>(head.layers), head.first,
+    const float place[16] = { head.lowX, head.lowZ, 1.0f / head.step, fine.empty() ? 1.0f : 3.0f, static_cast<float>(head.nx), static_cast<float>(head.nz), static_cast<float>(head.layers), head.first,
                               head.most[0], head.most[1], head.most[2], head.stretch, head.ground, head.groundStep * 65535.0f, head.growth, 0.0f };
     std::memcpy(g_bounceMap.place, place, sizeof(place));
     return 0;
@@ -743,18 +791,20 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[16])
         g_bounceMap.name = g_level.name;
         if (g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
         const char* fault = 0;
-        for (const char* const where : { "objects/bounce/", "common/bounce/" })
+        const char* groundFault = 0;
+        for (const std::string where : { "objects/bounce/", "common/bounce/" })
         {
             bool found = false;
-            fault = readBounceMap(where + g_level.name + ".bounce", toGround, found);
+            fault = readBounceMap(where + g_level.name + ".bounce", where + g_level.name + ".groundlight", toGround, found, groundFault);
             if (!fault || found) break;
         }
         if (fault && g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
         ::renddx9abi::logf("[enhanced light] bounce light of %s: %s", g_level.name.c_str(), fault ? fault : "read");
+        if (!fault) ::renddx9abi::logf("[enhanced light] light on the ground of %s: %s", g_level.name.c_str(), groundFault ? groundFault : "read");
     }
     if (!g_bounceMap.texture) return 0;
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
-    if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] = 2.0f;
+    if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] += 1.0f;
     float gain[3];
     whiteBalance(g_level.light->v, (std::max)(-toGround.y, 0.05f), gain);
     const Vec3 raw = { place[8], place[9], place[10] };

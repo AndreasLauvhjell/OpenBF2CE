@@ -6,7 +6,9 @@
 //
 //   OBF2BounceAtlas    four rows of pictures, one picture for each layer: 0 sky (direction, amount), 1 light that comes back (amount, height of its direction), 2 (x and z of its direction, walls between
 //                      the points), 3 height of the ground in 16 bits
-//   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map (2 = and switch bumpLight is on)     1: points in x, z and up, height of the first layer
+//                      With a file of the ground (NAME.groundlight) the picture is twice as high. Below: the light on the ground itself, OBF2_GROUND_FINE points for each point above in x and z.
+//                      r = sky that is seen, g = root of the brightness of the light that comes back, 1 = the largest one above
+//   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map, + 1 = switch bumpLight is on, + 2 = the level has a file of the ground     1: points in x, z and up, height of the first layer
 //                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, light that
 //                      a full blue of a new light map stands for (OpenBF2_ObjectLight.hlsli), 0 = the light maps have none
 #ifndef OBF2_BOUNCEMAP_HLSLI
@@ -19,10 +21,12 @@ static float3 obf2FineNormal = float3(0.0, 1.0, 0.0);      // normal with the bu
 
 // x, y = place between the points (whole number = a point), layer = whole number. Between points of one layer the graphics card mixes; a value never comes from the picture beside it, because
 // x and y stay inside 0 .. size - 1.
+#define OBF2_GROUND_FINE 4.0
+float obf2BounceRows() { return OBF2BouncePlace[0].w > 2.5 ? 8.0 : 4.0; }
 float4 obf2BounceTexel(float row, float2 at, float layer)
 {
 	float3 size = OBF2BouncePlace[1].xyz;
-	return tex2Dlod(OBF2BounceSampler, float4((layer * size.x + at.x + 0.5) / (size.x * size.z), (row * size.y + at.y + 0.5) / (4.0 * size.y), 0, 0));
+	return tex2Dlod(OBF2BounceSampler, float4((layer * size.x + at.x + 0.5) / (size.x * size.z), (row * size.y + at.y + 0.5) / (obf2BounceRows() * size.y), 0, 0));
 }
 float4 obf2BounceAt(float row, float3 at)
 {
@@ -159,7 +163,7 @@ float3 obf2RayTo(float4 clip)
 	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 	return fromCam * rsqrt(max(dot(fromCam, fromCam), 1e-6));
 }
-bool OBF2_BumpLightOn() { return OBF2BouncePlace[0].w > 1.5 && OBF2RealLight[0].w > 0.0; }
+bool OBF2_BumpLightOn() { return (abs(OBF2BouncePlace[0].w - 3.0) == 1.0) && OBF2RealLight[0].w > 0.0; }        // 2 or 4
 
 // Call before OBF2_UseBounceMap. normal, toSun, toEye = length 1, in the space of the texture. side = side of the triangle in the world. Returns the normal without the bumps for OBF2_UseBounceMap: the round
 // one of the vertices when round = true (a wing had a step in its shade at each triangle), else side.
@@ -187,5 +191,24 @@ void OBF2_UseBounceMap(float4 clip, float3 n)
 	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 	float3 place = fromCam + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
 	obf2Around = OBF2_BounceMap(place, n, -fromCam * rsqrt(max(dot(fromCam, fromCam), 1e-6)));
+}
+
+// The same for the ground, the roads and the grass on it. The points above are 2 m apart, so under a bridge or in a shed they mixed in light from outside: the floor of the hangars on Daqing Oilfields had
+// 1.5 times its light, the ground under the bridge 1.9 times. The file of the ground was traced on the ground itself, every 0.5 m. It gives the amounts, the points above the colour and the direction.
+void OBF2_UseGroundLight(float4 clip, float3 n)
+{
+	[branch] if (OBF2BouncePlace[0].w > 2.5 && OBF2RealLight[0].w > 0.0)
+	{
+		float3 place = float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0)));
+		float2 size = OBF2BouncePlace[1].xy, at = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
+		[branch] if (all(at > 0.0) && all(at < size - 1.0) && abs(place.y - obf2BounceGround(at)) < 1.5)          // a road on a bridge is not the ground
+		{
+			float2 there = float2((at.x * OBF2_GROUND_FINE + 0.5) / (size.x * OBF2BouncePlace[1].z), (4.0 * size.y + at.y * OBF2_GROUND_FINE + 0.5) / (8.0 * size.y));
+			float2 known = tex2Dlod(OBF2BounceSampler, float4(there, 0, 0)).rg;
+			obf2SkyKnown = known.x;
+			obf2BackKnown = known.y * known.y * obf2Lum(OBF2BouncePlace[2].rgb);
+		}
+	}
+	OBF2_UseBounceMap(clip, n);
 }
 #endif
