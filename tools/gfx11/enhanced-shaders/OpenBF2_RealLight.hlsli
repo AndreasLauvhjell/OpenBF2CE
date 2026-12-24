@@ -30,6 +30,13 @@ static float obf2Relief = 1.0;                              // light without the
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 static float3 obf2Shine = float3(0.0, 0.0, 0.0);            // sky that shows in the surface at a flat angle (OpenBF2_SkyShine.hlsli) ...
 static float3 obf2ShineOn = float3(1.0, 1.0, 1.0);          // ... and the colour that this light will be multiplied with
+static float obf2GlossOn = 0.0;                             // vehicles and weapons, switch realGloss (OpenBF2_RealGloss.hlsli): share of its one mirror, 0 = the older reflections. The rest counts only above 0:
+static float3 obf2GlossColour = float3(1.0, 1.0, 1.0);      // colour of the surface, as light
+static float3 obf2GlossPaint = float3(0.0, 0.0, 0.0);       // the part of this colour that is mirrored light, painted into the texture
+static float3 obf2GlossLeft = float3(1.0, 1.0, 1.0);        // light that is left for the colour at this angle
+static float3 obf2GlossSky = float3(0.0, 0.0, 0.0);         // mirrored light of sky and ground in an open place ...
+static float obf2GlossOpen = 1.0;                           // ... and the brightness of the light from all sides there
+static float3 obf2GlossStreet = float3(0.0, 0.0, 0.0);      // mirrored light of the things of the street
 
 #ifdef OBF2_GREY
 // Measuring view (pack-enhanced-shaders.ps1 -Grey): walls, ground, roads, soldiers and vehicles show their light and nothing else: no texture, highlight, lamp or fog. The picture is
@@ -113,6 +120,18 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 		shown *= obf2BumpGain(obf2Lum(stock), obf2Lum(light), flatLight);
 	}
 #ifdef OBF2_SKYSHINE
+	#ifdef OBF2_REALGLOSS
+	[branch] if (obf2GlossOn > 0.0)
+	{
+		// One mirror (OpenBF2_RealGloss.hlsli). It has the level of the light that reaches this place, so what is mirrored and what is taken out of the colour are the same over all directions. 1.5: beside a
+		// sunny wall there is more light than in an open place, but a point of the file of the level that lies in a lamp or a wall must not make a mirror of it.
+		float3 here = around * obf2Relief;
+		float3 mirrored = obf2GlossSky * min(obf2Lum(here) / obf2GlossOpen, 1.5) + obf2GlossStreet;
+		float3 lost = obf2GlossColour * light * (1.0 - obf2GlossLeft) + obf2GlossPaint * here * obf2GlossLeft;
+		shown *= pow(max(1.0 + (obf2Shine + obf2GlossOn * (mirrored - lost)) / (obf2GlossColour * max(light, 0.05)), 0.0), OBF2RealLight[2].y);
+	}
+	else
+	#endif
 	// The shine does not take the colour of the texture, so it counts more on a dark one. A texture in the picture is the power 1/2.2 of the real colour.
 	shown *= pow(1.0 + obf2Shine / (pow(clamp(obf2ShineOn * obf2Lum(open), 0.25, 1.0), 2.2) * max(light, 0.05)), OBF2RealLight[2].y);
 #endif

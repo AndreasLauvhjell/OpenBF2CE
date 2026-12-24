@@ -39,6 +39,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_ShoreWet.hlsli` | 2020, 2026: the ground beside the water is wet: darker, with a shine at a flat angle (`waterFoam`) |
 | `OpenBF2_CloseDetail.hlsli` | 2026: fine grains on walls, ground, roads, vehicles and weapons where the texture is too coarse for the screen (`closeDetail`) |
 | `openbf2_handdepth.fx`, `OpenBF2_HandShade.hlsli` | 2026 realistic: the weapon in your hands throws shadows on itself and on the hands (`handShade`). The first file keeps its distances, the second one reads them in the next frame |
+| `OpenBF2_RealGloss.hlsli` | 2026 realistic: one mirror by roughness and metal for vehicles, weapons and crates (`realGloss`), in place of the picture of the surroundings and `skyShine` on them |
 | `OpenBF2_SkyShine.hlsli` | 2026 realistic: the sky shows in roads, metal, windows, walls, vehicles and weapons at a flat angle (`skyShine`) |
 | `OpenBF2_Crown.hlsli` | 2026 realistic: shade inside and under the crown of a tree (`crownShade`) |
 | `OpenBF2_DepthLift.hlsli` | 2020+: less flicker where a part of a house lies on a wall (`depthLift`); `gen-depthlift.py` makes the list of the parts |

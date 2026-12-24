@@ -31,6 +31,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #define OBF2_SKYSHINE 1
+#define OBF2_REALGLOSS 1             // switch realGloss
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #endif
@@ -109,6 +110,13 @@ scalar obf2Ggx(scalar nh, scalar power)
 	#define _USERENORMALIZEDTEXTURES_ 0
 	// We'd still like fresnel, though
 	#define _FRESNELVALUES_ 1
+#endif
+
+#if OBF2_REALISM && OBF2_SM5
+	#if _HASENVMAP_
+		#define OBF2_GLOSSCUBE CubeMapSampler
+	#endif
+#include "shaders/OpenBF2_RealGloss.hlsli"   // after the lines above: it asks for _HASENVMAP_ and _HASNORMALMAP_
 #endif
 
 //tl: We now allocate color interpolators for vertex lighting to avoid redundant texture ops
@@ -570,14 +578,31 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		vec3 obf2SkyOpen = Lights[0].color.w;
 		scalar obf2SkyPart = max(OBF2_RoofOpen(HemiMapSkyColor), obf2Inside());
 	#endif
+	vec3 obf2Open = Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen;
 	#if _HASPERPIXELLIGHTING_
+		#if _HASCOLORMAPGLOSS_
+			OBF2_GlossUse(1.0);
+		#else
+			OBF2_GlossUse(texDiffuse.a);       // no gloss in the colour texture: its alpha means transparency
+		#endif
 		#if _USEHEMIMAP_
 			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 2.0 * input.Interpolated[__HEMINTERPIDX].z - 1.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor) * obf2Relief, texDiffuse.rgb);      // switch skyShine
 		#else
 			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 0.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor) * obf2Relief, texDiffuse.rgb);
 		#endif
+		#if _HASENVMAP_
+			vec3 obf2Even = OBF2_GlossEven(input.OBF2Clip, input.Interpolated[__ENVMAPINTERPIDX].xyz);
+		#else
+			vec3 obf2Even = obf2SideOf(input.OBF2Clip);
+		#endif
+		#if _USEHEMIMAP_
+			scalar obf2GroundLit = groundcolor.a * saturate(2.0 * OBF2_RoofOpen(HemiMapSkyColor));
+		#else
+			scalar obf2GroundLit = saturate(2.0 * OBF2_RoofOpen(HemiMapSkyColor));
+		#endif
+		OBF2_ThingGloss(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), obf2Even, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), obf2GroundLit, texDiffuse.rgb * obf2Lum(obf2Open));      // switch realGloss
 	#endif
-	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen) - obf2Stock + obf2Fixed;
+	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, obf2Open) - obf2Stock + obf2Fixed;
 	specular *= OBF2_RealSunTint();
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
@@ -611,7 +636,12 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#if _HASENVMAP_
 		// NOTE: eyePos.w is just a reflection scaling value. Why do we have this besides the reflectivity (gloss map)data?
 		vec3 envmapColor = texCUBE(CubeMapSampler, input.Interpolated[__ENVMAPINTERPIDX].xyz);
+	#if OBF2_REALISM && OBF2_SM5
+		const scalar obf2Older = 1.0 - obf2GlossOn;      // switch realGloss: its mirror is in the light above (obf2More) already, in place of this picture. 1 = as without the switch
+		diffuseCol.rgb = lerp(diffuseCol, envmapColor, gloss / 4 * obf2Older);
+	#else
 		diffuseCol.rgb = lerp(diffuseCol, envmapColor, gloss / 4);
+	#endif
 	#if OBF2_TIER >= 2020 && OBF2_SM5
 		// The stock reflection above stays. On top: the surroundings as lighter and darker areas (fres is 0.17 seen from the front, 1 seen from the side). Average zero.
 		if (OBF2MirrorParams.x > 0.5)
@@ -620,7 +650,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 			scalar obf2Gloss = saturate(gloss.x);
 			vec3 obf2Mirror = OBF2_METAL_REFLECTION * sqrt(obf2Gloss) * saturate(fres) * OBF2_MIRROR(CubeMapSampler, obf2Dir, obf2Gloss);
 		#if OBF2_REALISM
-			obf2Mirror *= 1.0 - obf2StreetSeen;
+			obf2Mirror *= (1.0 - obf2StreetSeen) * obf2Older;
 		#endif
 			diffuseCol.rgb = max(diffuseCol.rgb + obf2Mirror, 0.5 * diffuseCol.rgb);
 		}

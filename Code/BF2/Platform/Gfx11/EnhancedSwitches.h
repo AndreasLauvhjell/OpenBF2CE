@@ -89,6 +89,7 @@ struct Switches {
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
     std::atomic<float> skyShine{0.0f};             // the sky shows in roads, metal and walls at a flat angle (only with realLight). 0 = off, 1 = as in nature
     std::atomic<float> streetMirror{0.0f};         // ... and the houses and things of the street show there too, instead of the sky (needs skyShine). 0 = off, 1 = as in nature
+    std::atomic<float> realGloss{0.0f};            // vehicles, weapons and crates have one mirror by their roughness and metal, in place of the picture of the surroundings and skyShine on them (only with the zip "2026 realistic" and realLight 1; surface 1 for the right roughness). 0 = off, 1 = on
     std::atomic<int> localMirror{0};               // ... and pictures of the surroundings made beforehand for about a hundred places of the level (Geom/EnhancedMirrors.h)
     std::atomic<float> closeDetail{0.0f};          // walls, ground, vehicles and weapons close to the eye get fine grains where the texture is too coarse for the screen. 0 = off, 1 = full
     std::atomic<float> skyDetail{0.0f};            // the clouds of the sky picture get fine, torn edges. 0 = off, 1 = full
@@ -195,6 +196,7 @@ inline Switches::Switches() {
     exposure = envFlag("BF2_GFX_ENHANCED_EXPOSURE");
     exposureStrength = envFloat("BF2_GFX_ENHANCED_EXPOSURESTRENGTH", 1.0f);
     skyShine = envFloat("BF2_GFX_ENHANCED_SKYSHINE", 0.0f);
+    realGloss = envFloat("BF2_GFX_ENHANCED_REALGLOSS", 0.0f);
     streetMirror = envFloat("BF2_GFX_ENHANCED_STREETMIRROR", 0.0f);
     localMirror = envFlag("BF2_GFX_ENHANCED_LOCALMIRROR");
     closeDetail = envFloat("BF2_GFX_ENHANCED_CLOSEDETAIL", 0.0f);

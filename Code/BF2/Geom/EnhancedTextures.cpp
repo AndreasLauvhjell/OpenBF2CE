@@ -73,7 +73,7 @@ struct Values
     float wind[4] = { 0, 0, 0, 0 };             // all zero = the plants move as in the original game
     float push[16] = {};                        // explosions and helicopters that push the plants; reach 0 = not used
     float pushState[4] = { 0, 0, 0, 0 };
-    float surface[4] = { 0, 0, 0, 0 };          // all zero = the highlight as without the switch
+    float surface[4] = { 0, 0, 0, 0 };          // first three zero = the highlight as without the switch `surface`, fourth = realGloss (OpenBF2_RealGloss.hlsli)
     float parallax[4] = { 0, 0, 0, 0 };         // all zero = flat walls
     float depthLift[4] = { 0, 0, 0, 0 };        // all zero = parts that lie on a wall keep the depth of the original game
     float softShadow[4] = { 0, 0, 0, 0 };       // all zero = shadow edges as in the original game
@@ -478,6 +478,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
         v.surface[1] = ::bf2gfx11::enhanced::get().surfaceRoughness.load(std::memory_order_relaxed);
         v.surface[2] = ::bf2gfx11::enhanced::get().surfaceMetal.load(std::memory_order_relaxed);      // for tests; the values of each material come from its own block (EnhancedSurface.h)
     }
+    v.surface[3] = ::bf2gfx11::enhanced::get().realGloss.load(std::memory_order_relaxed);             // OpenBF2_RealGloss.hlsli, also without `surface`: then the roughness comes from the gloss
 }
 
 void fillLights(Values& v, unsigned width, unsigned height)

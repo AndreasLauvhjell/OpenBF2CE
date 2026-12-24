@@ -72,13 +72,14 @@ float3 obf2ThingNormal(float3 normal, float3 toSun, float3 toEye, float3 ray, fl
 void OBF2_ThingShine(float4 clip, float3 normal, float3 toSun, float3 toHalf, float ny, OBF2Surface surf, float gloss, float open, float3 shown)
 {
 	float3 side = obf2SideOf(clip);
-	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0)
+	float older = 1.0 - obf2GlossOn;              // switch realGloss: its mirror holds this light already (OpenBF2_RealGloss.hlsli)
+	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && older > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip), toEye = 2.0 * dot(toSun, toHalf) * toHalf - toSun;
 		float facing = saturate(dot(normal, toEye));
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss));      // tyres and canvas have hardly any gloss
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(ray.y + 2.0 * facing * ny, ny, facing, rough, open, clip, obf2ThingNormal(normal, toSun, toEye, ray, side)) * (1.0 - 0.6 * surf.metal);
+		obf2Shine = obf2SkyShine(ray.y + 2.0 * facing * ny, ny, facing, rough, open, clip, obf2ThingNormal(normal, toSun, toEye, ray, side)) * (1.0 - 0.6 * surf.metal) * older;
 	}
 }
 #endif
