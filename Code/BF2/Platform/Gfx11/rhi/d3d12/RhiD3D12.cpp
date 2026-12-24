@@ -452,6 +452,16 @@ struct D3D12Query : Query {
     bool running = false;
 };
 
+// [CHOSEN, not recovered] BF2_DX12_FRAMESLOTS=<2..4> (2 without it): how many frames have transient memory of their own (upload pages, allocators, descriptor heaps). With two the submit thread cannot
+// begin a frame before the graphics card is done with the frame two before it, whatever the frame limit of the draw thread says, and a list for the next frame (BF2_DX12_CTXRECORD) can only be recorded
+// after that. More slots cost memory, not delay: how far the CPU runs ahead is still decided by the draw thread (BF2_DX_FRAMES, BF2_DX_FRAMEFENCE, BF2_DX_PACEMS).
+enum : uint32_t { MaxFrameSlots = 4 };
+inline uint32_t frameSlots()
+{
+    static const uint32_t n = [] { const char* e = std::getenv("BF2_DX12_FRAMESLOTS"); const int v = e ? std::atoi(e) : 0; return v < 2 ? 2u : v > 4 ? 4u : static_cast<uint32_t>(v); }();
+    return n;
+}
+
 struct Frame {
     ComPtr<ID3D12CommandAllocator> allocator;
     uint64_t fence = 0;
@@ -578,7 +588,7 @@ public:
     {
         const uint64_t done = fence_->GetCompletedValue();
         uint32_t n = 0;
-        const Frame* const current = &frames_[frameNumber_ % FramesInFlight];   // the frame being recorded is counted as queued by the caller
+        const Frame* const current = &frames_[frameNumber_ % frameSlots()];   // the frame being recorded is counted as queued by the caller
         for (const Frame& f : frames_) if (&f != current && f.fence > done) ++n;
         return n;
     }
@@ -661,7 +671,7 @@ private:
     // pool, and a lock for the shared transient data (upload pages, descriptor heaps) while they record.
     struct Recorder {
         ComPtr<ID3D12GraphicsCommandList> list;
-        ComPtr<ID3D12CommandAllocator> allocator[FramesInFlight];
+        ComPtr<ID3D12CommandAllocator> allocator[MaxFrameSlots];
         uint64_t sentAt = 0;   // BF2_DX12_QUEUETHREAD: not reset before the queue thread is past this number
     };
     struct Pool {
@@ -695,12 +705,12 @@ private:
     Recorder* acquireAhead();
     void releaseAhead(Recorder* recorder);
     bool aheadOn_ = false;
-    std::atomic<uint64_t> slotFrame_[FramesInFlight];   // the frame each slot has been reclaimed for (present() or an early reclaim by a recording thread)
+    std::atomic<uint64_t> slotFrame_[MaxFrameSlots];   // the frame each slot has been reclaimed for (present() or an early reclaim by a recording thread)
     std::vector<std::pair<ComPtr<ID3D12DescriptorHeap>, uint64_t>> aheadRetired_;   // old sampler heaps and the frame they were retired in (resourceLock_)
     // The frame whose slot the calling thread works in: the submit thread's, or the one a recordAhead is recording for.
     static uint64_t& recordFrame() { static thread_local uint64_t frame = ~0ull; return frame; }
     uint64_t workingFrame() const { const uint64_t r = recordFrame(); return r != ~0ull ? r : frameNumber_.load(); }
-    Frame& workingSlot() { return frames_[workingFrame() % FramesInFlight]; }
+    Frame& workingSlot() { return frames_[workingFrame() % frameSlots()]; }
     bool frameSlotReady(uint64_t frame);
     std::atomic<int> aheadOutstanding_{ 0 };   // recorders busy: no mid-frame reclaim while above 0
     std::atomic<int> aheadRecording_{ 0 };     // recordAhead calls in progress (from their start: before the size check and the slot check)
@@ -711,7 +721,7 @@ private:
     Pool pool_;
     std::mutex resourceLock_;
     std::atomic<bool> parallelActive_{ false };
-    Frame frames_[FramesInFlight];
+    Frame frames_[MaxFrameSlots];
     std::atomic<uint64_t> frameNumber_{ 0 };
     ComPtr<ID3D12RootSignature> root_;
     ComPtr<ID3D12RootSignature> computeRoot_;       // BF2_DX12_COMPUTE: b0 = 16 root constants, t0-t3 root SRV, u0-u3 root UAV
@@ -888,7 +898,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         parallelWorkers_ = static_cast<uint32_t>(std::max(0, std::min(8, std::atoi(v))));
         if (parallelWorkers_) pool_.start(parallelWorkers_);
     }
-    for (uint64_t i = 0; i < FramesInFlight; ++i) slotFrame_[i].store(i);   // frame 0 and 1 start on fresh slots
+    for (uint64_t i = 0; i < MaxFrameSlots; ++i) slotFrame_[i].store(i);   // frame 0 and 1 start on fresh slots
     if (const char* v = std::getenv("BF2_DX12_CTXRECORD")) {   // [CHOSEN, not recovered] lists recorded by the context workers; 0 or unset = off
         aheadOn_ = v[0] == '1';
         if (aheadOn_ && parallelWorkers_) {   // both walk recorders_ (reclaim) while the other grows it: not together
@@ -1268,7 +1278,7 @@ void D3D12Device::endSegment(D3D12Query& q)
 void D3D12Device::open()
 {
     if (open_) return;
-    Frame& f = frames_[frameNumber_ % FramesInFlight];
+    Frame& f = frames_[frameNumber_ % frameSlots()];
     if (!list_) {   // BF2_DX12_QUEUETHREAD: the last one was handed over; take the oldest that is sent, or make one (it starts open)
         if (!sentLists_.empty() && sentLists_.front().second <= queueThread_.sent()) {
             list_ = std::move(sentLists_.front().first);
@@ -1301,8 +1311,8 @@ void D3D12Device::execute()
     if (gpuTime_) {
         list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_ + 1);
         list_->ResolveQueryData(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_, 2, gpuTimeData_.Get(), gpuTimeNext_ * 8ull);
-        frames_[frameNumber_ % FramesInFlight].gpuSlots.push_back(gpuTimeNext_);
-        { LARGE_INTEGER now; QueryPerformanceCounter(&now); frames_[frameNumber_ % FramesInFlight].gpuSubmitted.push_back(static_cast<uint64_t>(now.QuadPart)); }
+        frames_[frameNumber_ % frameSlots()].gpuSlots.push_back(gpuTimeNext_);
+        { LARGE_INTEGER now; QueryPerformanceCounter(&now); frames_[frameNumber_ % frameSlots()].gpuSubmitted.push_back(static_cast<uint64_t>(now.QuadPart)); }
         gpuTimeNext_ = (gpuTimeNext_ + 2) % GpuTimeSlots;
     }
     { ListInfo& li = listInfo_[listSeq_ % 32]; li.seq = listSeq_; li.frame = frameNumber_; li.draws = draws_; }
@@ -1326,7 +1336,7 @@ void D3D12Device::signal()
         op.value = signalled_;
         queueThread_.push();
     } else check(queue_->Signal(fence_.Get(), signalled_), "Signal");
-    frames_[frameNumber_ % FramesInFlight].fence = signalled_;
+    frames_[frameNumber_ % frameSlots()].fence = signalled_;
     std::lock_guard<std::mutex> guard(graveyard_->lock);
     graveyard_->next = signalled_ + 1;
 }
@@ -1791,7 +1801,7 @@ KeptViews* D3D12Device::keptForList()
         if (noted.fetch_add(1) < 8) std::fprintf(stderr, "bf2rhi: BF2_DX12_VIEWKEEP: the heap holds %u tables, %u descriptors: a new one takes over\n", now->tables.load(), now->used.load());
     }
     for (size_t i = 0; i < keptAll_.size();)   // no list of a frame that far back is still recorded or running
-        if (keptAll_[i].get() != now && keptAll_[i]->retired + 2 * FramesInFlight + 2 <= frame) { graveyard_->bury(keptAll_[i]->heap.Get()); keptAll_.erase(keptAll_.begin() + static_cast<std::ptrdiff_t>(i)); } else ++i;
+        if (keptAll_[i].get() != now && keptAll_[i]->retired + 2 * frameSlots() + 2 <= frame) { graveyard_->bury(keptAll_[i]->heap.Get()); keptAll_.erase(keptAll_.begin() + static_cast<std::ptrdiff_t>(i)); } else ++i;
     keptAll_.push_back(std::move(made));
     kept_.store(keptAll_.back().get(), std::memory_order_release);
     return keptAll_.back().get();
@@ -1843,7 +1853,7 @@ bool D3D12Device::keptTable(KeptViews& kept, Texture* const* textures, uint32_t 
 bool D3D12Device::newSamplerHeap()
 {
     // BF2_DX12_CTXRECORD: a list recorded for the next frame may hold the old heap too, so it is freed three frames later (present()), not with the slot of the frame it was retired in
-    if (samplerHeap_) { if (aheadOn_) aheadRetired_.emplace_back(samplerHeap_, frameNumber_.load()); else frames_[frameNumber_ % FramesInFlight].retiredHeaps.push_back(samplerHeap_); }
+    if (samplerHeap_) { if (aheadOn_) aheadRetired_.emplace_back(samplerHeap_, frameNumber_.load()); else frames_[frameNumber_ % frameSlots()].retiredHeaps.push_back(samplerHeap_); }
     const D3D12_DESCRIPTOR_HEAP_DESC d = { D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, SamplerHeapSize,
                                            D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
     samplerHeap_.Reset();
@@ -2073,7 +2083,7 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
         if (!next.map) {
             next = uploadBuffer(b.size);
             // fresh upload memory counts like an allocation, so submit() waits and recycles in time
-            frames_[frameNumber_ % FramesInFlight].uploaded += b.size;
+            frames_[frameNumber_ % frameSlots()].uploaded += b.size;
         }
         if (!next.map) return false;
         // [CHOSEN, not recovered] keep a few spare buffers; finished surplus ones are released
@@ -2790,7 +2800,7 @@ struct Replayer final : CommandSink {
         D3D12_GPU_DESCRIPTOR_HANDLE viewTables[2] = {}, samplerTables[2] = {};
         bool newViews[2] = {}, newSamplers[2] = {};
         if (!shared) {
-            Frame& f = device.frames_[device.frameNumber_ % FramesInFlight];
+            Frame& f = device.frames_[device.frameNumber_ % frameSlots()];
             if (!kept && f.viewUsed + 2 * TableSize > ViewHeapSize) {
                 ++f.viewHeap;
                 f.viewUsed = 0;
@@ -3023,7 +3033,7 @@ struct Replayer final : CommandSink {
         if (plan || device.aheadOn_) return prepareParallel();   // aheadOn_: other threads record at the same time, the serial replay takes its tables and constants under the lock too
         if (!bound || !inPass) return false;
         if (cutDraws() && device.draws_ >= cutDraws()) cutList();   // inside a pass: the targets are bound again on the new list
-        Frame& f = device.frames_[device.frameNumber_ % FramesInFlight];
+        Frame& f = device.frames_[device.frameNumber_ % frameSlots()];
         if (f.viewUsed + 2 * TableSize > ViewHeapSize) {
             ++f.viewHeap;
             f.viewUsed = 0;
@@ -3351,7 +3361,7 @@ struct Replayer final : CommandSink {
 void D3D12Device::submitList(const CommandList& list, CommandList* owned)
 {
     if (validate_) validate(list, invalid_);
-    Frame* frame = &frames_[frameNumber_ % FramesInFlight];
+    Frame* frame = &frames_[frameNumber_ % frameSlots()];
     // without a present (loading, tools) transient data would grow without limit; not while a list is recorded ahead (BF2_DX12_CTXRECORD): its allocator and pages must stay
     {
         std::unique_lock<std::mutex> gate(aheadGate_, std::defer_lock);
@@ -3456,7 +3466,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
 {
     if (validate_)
         for (size_t i = 0; i < count; ++i) validate(*lists[i], invalid_);
-    Frame* frame = &frames_[frameNumber_ % FramesInFlight];
+    Frame* frame = &frames_[frameNumber_ % frameSlots()];
     {
         std::unique_lock<std::mutex> gate(aheadGate_, std::defer_lock);
         if (aheadOn_) gate.lock();   // no recordAhead can start between the test and the reclaim
@@ -3486,7 +3496,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     }
     const size_t groups = groupStart.size();
     if (!ensureRecorders(groups)) return;
-    const size_t slot = frameNumber_ % FramesInFlight;
+    const size_t slot = frameNumber_ % frameSlots();
     std::vector<ListPlan> plans(count);
     parallelActive_ = true;
     for (size_t i = 0; i < count; ++i) {   // serial, in list order
@@ -3582,7 +3592,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     if (!scanned || scan.why != AheadScan::WhyNone) { ++serialList; ++why[scanned ? scan.why : AheadScan::WhyNoDraw]; note(); return nullptr; }
     {   // the same size limits as the serial path; here the list simply stays serial
         std::lock_guard<std::mutex> shared(resourceLock_);
-        const Frame& f = frames_[frame % FramesInFlight];
+        const Frame& f = frames_[frame % frameSlots()];
         if (f.uploaded > (192ull << 20) || f.viewHeap >= 6) return nullptr;
     }
     Recorder* const recorder = acquireAhead();
@@ -3591,7 +3601,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     std::shared_ptr<AheadList> out = std::make_shared<AheadList>();
     out->device = this;
     out->recorder = recorder;   // given back when `out` goes
-    const size_t slot = frame % FramesInFlight;
+    const size_t slot = frame % frameSlots();
     if (!check(recorder->list->Reset(recorder->allocator[slot].Get(), nullptr), "ahead Reset")) return nullptr;
     ListPlan plan;
     Replayer rep(*this, recorder->list.Get());
@@ -3612,20 +3622,20 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
 }
 
 // Submit thread. False: the frame is not the one the list was recorded for (cannot happen while the present of the frame is behind the list; checked anyway), the caller sends the list the old way.
-// BF2_DX12_CTXRECORD. True when the slot of `frame` is reclaimed: the submit thread's frame (present() did it) or the next one, whose slot only needs the GPU to be done with the frame two before it
+// BF2_DX12_CTXRECORD. True when the slot of `frame` is reclaimed: the submit thread's frame (present() did it) or a later one (at most frameSlots() - 1), whose slot only needs the GPU to be done with the frame that used it last
 // (the fence of the slot has passed): then this thread reclaims it at once instead of waiting for the submit thread to finish the frame in front.
 bool D3D12Device::frameSlotReady(uint64_t frame)
 {
     const uint64_t current = frameNumber_.load(std::memory_order_acquire);
-    if (frame < current || frame > current + 1) return false;
-    auto& done = slotFrame_[frame % FramesInFlight];
+    if (frame < current || frame > current + frameSlots() - 1) return false;
+    auto& done = slotFrame_[frame % frameSlots()];
     if (done.load(std::memory_order_acquire) == frame) return true;
     if (frame == current) return false;   // present() is reclaiming it now
-    Frame& f = frames_[frame % FramesInFlight];
+    Frame& f = frames_[frame % frameSlots()];
     if (f.fence && fence_->GetCompletedValue() < f.fence) return false;   // the GPU still works on the frame that used this slot
     std::lock_guard<std::mutex> shared(resourceLock_);
     if (done.load(std::memory_order_acquire) == frame) return true;
-    if (frameNumber_.load(std::memory_order_acquire) + 1 != frame) return false;   // moved on while the lock was taken
+    if (frameNumber_.load(std::memory_order_acquire) >= frame) return false;   // moved on while the lock was taken
     reclaim(f);
     done.store(frame, std::memory_order_release);
     return true;
@@ -3643,7 +3653,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
 {
     AheadList& a = static_cast<AheadList&>(recorded);
     if (!aheadOn_ || !a.recorder || frameNumber_.load() != frame) return false;
-    Frame* const current = &frames_[frameNumber_ % FramesInFlight];
+    Frame* const current = &frames_[frameNumber_ % frameSlots()];
     if (!mergePending_.empty()) {   // what the open list or the initial data below would send goes AFTER the collected lists: send those first
         bool later = open_;
         if (!later) { std::lock_guard<std::mutex> lock(pendingLock_); later = !pending_.empty(); }
@@ -3869,6 +3879,10 @@ TextureRef D3D12Device::createSwapChain(void* window, uint32_t width, uint32_t h
         const char* latency = std::getenv("BF2_DX12_LATENCY");
         swapBuffers_ = buffers ? std::min<uint32_t>(MaxSwapBuffers, std::max<uint32_t>(2, static_cast<uint32_t>(std::atoi(buffers)))) : SwapBuffers;
         maxLatency_ = latency ? std::min<uint32_t>(4, std::max<uint32_t>(1, static_cast<uint32_t>(std::atoi(latency)))) : FramesInFlight;
+        if (frameSlots() > 2) {   // the chain must not stop the submit thread where the slots do not
+            maxLatency_ = std::max(maxLatency_, frameSlots());
+            swapBuffers_ = std::max(swapBuffers_, std::min<uint32_t>(MaxSwapBuffers, frameSlots() + 1));
+        }
     }
     ComPtr<IDXGIFactory5> factory5;
     BOOL tearing = FALSE;
@@ -3986,13 +4000,13 @@ bool D3D12Device::present(uint32_t interval)
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;
     keepAlive().frame.fetch_add(1, std::memory_order_relaxed);
-    Frame& next = frames_[frameNumber_ % FramesInFlight];
+    Frame& next = frames_[frameNumber_ % frameSlots()];
     if (!aheadOn_) {
         wait(next.fence);
         reclaim(next);
     } else {   // BF2_DX12_CTXRECORD: a recording thread may have reclaimed this slot already (frameSlotReady); whoever gets the lock first does it
         const uint64_t number = frameNumber_.load();
-        auto& done = slotFrame_[number % FramesInFlight];
+        auto& done = slotFrame_[number % frameSlots()];
         if (done.load(std::memory_order_acquire) != number) {
             wait(next.fence);
             std::lock_guard<std::mutex> shared(resourceLock_);
@@ -4001,9 +4015,9 @@ bool D3D12Device::present(uint32_t interval)
                 done.store(number, std::memory_order_release);
             }
         }
-        std::lock_guard<std::mutex> shared(resourceLock_);   // sampler heaps retired three frames ago are not used by any list any more
+        std::lock_guard<std::mutex> shared(resourceLock_);   // a list that uses a retired sampler heap was recorded for at most frameSlots() - 1 frames later, and the card is done with it as many frames after that
         for (size_t i = 0; i < aheadRetired_.size();)
-            if (aheadRetired_[i].second + 3 <= number) { graveyard_->bury(aheadRetired_[i].first.Get()); aheadRetired_.erase(aheadRetired_.begin() + i); }   // through the graveyard: BF2_DX12_KEEPALIVE
+            if (aheadRetired_[i].second + 2 * frameSlots() - 1 <= number) { graveyard_->bury(aheadRetired_[i].first.Get()); aheadRetired_.erase(aheadRetired_.begin() + i); }   // through the graveyard: BF2_DX12_KEEPALIVE
             else ++i;
     }
     if (latency_) { TimeInto time(timeWait_); WaitForSingleObjectEx(latency_, 1000, TRUE); }
