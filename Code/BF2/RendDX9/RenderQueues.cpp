@@ -3175,7 +3175,9 @@ void RenderQueueTable::flushWorldPass()
             // at most 8). In frame order each range goes to a context slot (13, 14) that has finished its last range; when both are busy the draw thread flushes that range itself and takes the next
             // free slot afterwards. The place of every range in the order of the frame stays the one it has here; only who records it changes. The last range is always the draw thread's.
             static const bool steal = [] { const char* e = std::getenv("BF2_DX_CTXSTEAL"); return e && e[0] == '1'; }();
-            if (steal)
+            // With BF2_DX_CTXQUEUESALL no range is for this thread, so there is nothing to take turns with: a frame with many entries gets more ranges instead, up to one per slot
+            // (BF2_DX_CTXSTEALMIN entries each, default 48). Seen 2026-12-24: with both switches the draw thread recorded a large part of the world on Karkand.
+            if (steal && !allRanges)
             {
                 static const std::size_t minEntries = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
                 const std::size_t pieces = (std::min)(static_cast<std::size_t>(8), (std::max)(static_cast<std::size_t>(wantedRanges), total / minEntries));
@@ -3216,9 +3218,20 @@ void RenderQueueTable::flushWorldPass()
                 at = order.size();
             }
             else
-            for (unsigned int range = 0; at < order.size() && range + (allRanges ? 0u : 1u) < wantedRanges; ++range)
             {
-                const std::size_t goal = total * (range + 1) / wantedRanges;
+            unsigned int ranges = wantedRanges;
+            if (allRanges)
+            {
+                static const std::size_t least = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
+                ranges = static_cast<unsigned int>((std::min)(static_cast<std::size_t>(kMaxRanges), (std::max)(static_cast<std::size_t>(wantedRanges), total / least)));
+            }
+            static const bool sizes = std::getenv("BF2_DX_CTXLOG") != 0;       // [TEMP] BF2_DX_CTXLOG
+            static unsigned int s_frames = 0;
+            const bool say = sizes && ++s_frames % 600 == 0;
+            if (say) std::fprintf(stderr, "[ctx] world pass: %u queues, %u entries, ranges:", static_cast<unsigned>(order.size()), static_cast<unsigned>(total));
+            for (unsigned int range = 0; at < order.size() && range + (allRanges ? 0u : 1u) < ranges; ++range)
+            {
+                const std::size_t goal = total * (range + 1) / ranges, before = done;
                 std::size_t end = at;
                 while (end < order.size() && (done < goal || end == at))
                 {
@@ -3239,7 +3252,10 @@ void RenderQueueTable::flushWorldPass()
                     const QueueFlushCall call = { order[at].second, t_ringSide };
                     drawListAdd(list, call);
                 }
+                if (say) std::fprintf(stderr, " %u", static_cast<unsigned>(done - before));
                 playList(list, kRangeSlots[range], true, 3);
+            }
+            if (say) std::fprintf(stderr, ", on this thread %u queues\n", static_cast<unsigned>(order.size() - at));
             }
             for (; at < order.size(); ++at)
                 order[at].second->flushWithArg(1);
