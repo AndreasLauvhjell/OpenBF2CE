@@ -2582,6 +2582,17 @@ void reportObjectsLeft(const std::map<unsigned int, IObject*>& left)
     std::fflush(stderr);
 }
 
+// [CHOSEN, not recovered] The same for an update list. The objects are gone, so only their numbers are written.
+void reportUpdatesLeft(const char* list, const std::map<unsigned int, IObject*>& left)
+{
+    std::fprintf(stderr, "[unload] %u object(s) in the %s list after all were destroyed:", static_cast<unsigned>(left.size()), list);
+    unsigned int shown = 0;
+    for (std::map<unsigned int, IObject*>::const_iterator it = left.begin(); it != left.end() && shown < 32; ++it, ++shown)
+        std::fprintf(stderr, " %u", it->first);
+    std::fprintf(stderr, "\n");
+    std::fflush(stderr);
+}
+
 } // anonymous namespace
 
 // Destroys registered objects in ordered passes: cached objects, detached parents, then remaining roots.
@@ -2643,7 +2654,11 @@ void ObjectManager::deleteAllRegisteredObjects()
     m_nameHashes.clear();                                                // +0x24
 
     if (!m_updateObjects.empty() || !m_frameUpdateObjects.empty())       // +0x48 / +0x54
+    {
+        reportUpdatesLeft("update", m_updateObjects);
+        reportUpdatesLeft("frame update", m_frameUpdateObjects);
         std::abort();
+    }
 
     m_objectsToUpdateInGrid.resize(0);                                   // +0x84
 
@@ -2655,7 +2670,15 @@ void ObjectManager::deleteAllRegisteredObjects()
             && m_noCollisionQuadTreeCuller->getNumberOfObjects())
         || (m_latencyCompensationCuller
             && m_latencyCompensationCuller->getNumberOfObjects()))
+    {
+        ICuller* const cullers[] = { m_quadTreeCuller, m_noCollisionGridCuller, m_noCollisionQuadTreeCuller, m_latencyCompensationCuller };
+        static const char* const names[] = { "quad tree", "no collision grid", "no collision quad tree", "latency compensation" };
+        for (int i = 0; i < 4; ++i)
+            std::fprintf(stderr, "[unload] culler \"%s\" still counts %u object(s)\n", names[i],
+                         cullers[i] ? static_cast<unsigned>(cullers[i]->getNumberOfObjects()) : 0u);
+        std::fflush(stderr);
         std::abort();
+    }
 
     m_deletingAllObjects  = false;                                       // +0x90
     m_newId               = 0;                                           // +0xE4
