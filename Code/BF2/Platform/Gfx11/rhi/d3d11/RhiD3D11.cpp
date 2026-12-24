@@ -3,7 +3,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include "../RhiCommandStream.h"
+#include "../RhiReplay.h"
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
@@ -944,7 +944,7 @@ void D3D11Device::submit(const CommandList& list)
     context_->ClearState();
     std::memset(constantBound_, 0, sizeof constantBound_);
     Replayer replayer(*this);
-    if (!replay(list, replayer)) check(E_FAIL, "unknown command");
+    if (!replayInto(list, replayer)) check(E_FAIL, "unknown command");
 }
 
 bool D3D11Device::readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out)

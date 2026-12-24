@@ -8,7 +8,7 @@
 #define NOMINMAX
 #endif
 #include "../FlatStates.h"
-#include "../RhiCommandStream.h"
+#include "../RhiReplay.h"
 #include "../RhiPipelineAhead.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
@@ -3493,7 +3493,7 @@ void D3D12Device::submitList(const CommandList& list, CommandList* owned)
         replayer.pendingBarriers.insert(replayer.pendingBarriers.end(), carried_.begin(), carried_.end());
         carried_.clear();
     }
-    if (!replay(list, replayer)) check(E_FAIL, "unknown command");
+    if (!replayInto(list, replayer)) check(E_FAIL, "unknown command");
     if (passKeep()) takeTargets(replayer.pendingBarriers, carried_, false);
     replayer.flushBarriers();
     if (owned) owned->giveObjects(frame->retained);
@@ -3537,7 +3537,7 @@ void D3D12Device::submitBatch(const CommandList* const* lists, size_t count)
     std::vector<uint32_t> drawsOf(count, 0);
     for (size_t i = 0; i < count; ++i) {
         QueryScan scan;
-        replay(*lists[i], scan);
+        replayInto(*lists[i], scan);
         queries[i] = scan.found;
         drawsOf[i] = scan.draws;
     }
@@ -3610,7 +3610,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     parallelActive_ = true;
     for (size_t i = 0; i < count; ++i) {   // serial, in list order
         PreSink pre(*this, plans[i]);
-        replay(*lists[i], pre);
+        replayInto(*lists[i], pre);
     }
     std::vector<uint32_t> drawCounts(count, 0);
     pool_.run(groups, [&](size_t g) {
@@ -3621,7 +3621,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
             Replayer rep(*this, r.list.Get());
             rep.plan = &plans[i];
             rep.source = lists[i];
-            if (!replay(*lists[i], rep)) check(E_FAIL, "unknown command");
+            if (!replayInto(*lists[i], rep)) check(E_FAIL, "unknown command");
             rep.finish();
             drawCounts[i] = rep.draws;
         }
@@ -3696,7 +3696,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     } recording(*this);
     if (!frameSlotReady(frame)) { ++wrongFrame; note(); return nullptr; }
     AheadScan scan;
-    const bool scanned = replay(list, scan);
+    const bool scanned = replayInto(list, scan);
     if (scanned && scan.why == AheadScan::WhyNone && !scan.draws) scan.why = AheadScan::WhyNoDraw;
     if (!scanned || scan.why != AheadScan::WhyNone) { ++serialList; ++why[scanned ? scan.why : AheadScan::WhyNoDraw]; note(); return nullptr; }
     {   // the same size limits as the serial path; here the list simply stays serial
@@ -3718,7 +3718,7 @@ std::shared_ptr<RecordedList> D3D12Device::recordAhead(const CommandList& list, 
     rep.ahead = &out->uploads;
     if (passKeep()) { out->edges.on = true; rep.edges = &out->edges; }
     rep.source = &list;
-    const bool replayed = replay(list, rep);
+    const bool replayed = replayInto(list, rep);
     if (replayed) rep.finish();
     const HRESULT closed = recorder->list->Close();
     if (!replayed) { check(E_FAIL, "unknown command"); return nullptr; }
