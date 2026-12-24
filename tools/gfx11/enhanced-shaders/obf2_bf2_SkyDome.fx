@@ -292,6 +292,8 @@ vec4 obf2SkyPicture(vec2 uv, scalar up)
 		float3 s = tex2Dlod(samplerClamp, float4(uv + kPlace[i] / float2(2048.0, 512.0), 0, 0)).rgb;
 		float3 d = abs(s - c.rgb);
 		float w = saturate(1.0 - max(d.r, max(d.g, d.b)) * OBF2_SKY_SMOOTH);
+		// With skyDetail the round filter has taken the squares away already. The wide ring made flat areas with hard edges out of the clouds, like a painting (Sharqi Peninsula, 2026-12-24).
+		w *= lerp(1.0, i < 4 ? w : 0.0, much);
 		sum += s * w; weight += w;
 	}
 	c.rgb = sum / weight;
