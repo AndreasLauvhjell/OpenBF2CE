@@ -747,6 +747,11 @@ const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats])
     return g_picture.map;
 }
 
+bool enhancedSunMapWhole()
+{
+    return ::bf2gfx11::enhanced::get().sunMap.load(std::memory_order_relaxed) && g_picture.map && !g_picture.drop && g_picture.ready[0] && g_picture.things && g_picture.thingsDrawn;
+}
+
 void enhancedSunMapBeginFrame() { g_thingFrame = true; }
 
 void enhancedSunMapRelease()

@@ -2566,6 +2566,8 @@ void StaticMesh::drawVanilla()
         {
             maskIndex = m_dword320;
         }
+        if (softLod)
+            maskIndex = (std::min)(maskIndex, static_cast<unsigned int>(g_staticMeshQualityMasks.size()) - 1u);      // the step past the end above is not for this path
         unsigned int qualityMask = g_staticMeshQualityMasks.data()[maskIndex];
         if (softLod)
         {

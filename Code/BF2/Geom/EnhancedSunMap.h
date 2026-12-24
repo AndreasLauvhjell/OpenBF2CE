@@ -38,6 +38,8 @@ void enhancedSunMapBuffersGo();
 constexpr unsigned int kSunMapFloats = 84;
 /// Draw thread. The picture and the values of OBF2SunMap (OpenBF2_SunMap.hlsli); null and all zero while there is none.
 const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats]);
+/// Draw thread, changes nothing: true when the shaders of this frame have the sharp picture of the still world and those of soldiers and vehicles.
+bool enhancedSunMapWhole();
 /// Draw thread: lets the textures go (render path change, lost device).
 void enhancedSunMapRelease();
 

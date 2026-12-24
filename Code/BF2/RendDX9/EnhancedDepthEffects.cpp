@@ -970,8 +970,7 @@ bool enhancedDrawBounceLight()
     }
     float pattern[4];
     framePattern(pattern);
-    float suns[geom::kSunMapFloats];
-    pattern[3] = geom::enhancedSunMap(suns) && suns[4 * 3 + 3] > 0.0f && suns[4 * 11 + 3] > 0.0f ? 1.0f : 0.0f;       // sunMap and thingShadows draw the shadows of all solid things
+    pattern[3] = geom::enhancedSunMapWhole() ? 1.0f : 0.0f;       // sunMap and thingShadows draw the shadows of all solid things
     setValue(effect, "BOUNCETIME", pattern);
     EngineTexture* const ground = depthWithoutGrass();
     EngineTexture* const forSun = ::bf2gfx11::enhanced::get().grassShade.load(std::memory_order_relaxed) > 0 ? g_texture : ground;
