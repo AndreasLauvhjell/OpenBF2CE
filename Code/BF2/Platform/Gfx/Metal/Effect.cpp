@@ -1789,7 +1789,7 @@ public:
         const unsigned long long packStart = bf2d9::perfNow();
         bf2gfx11::packConstantBuffer(shader, r.f, packed);
         {
-            bf2d9::PerfStats& ps = bf2d9::perfStats();
+            bf2d9::PerfCounters& ps = bf2d9::perfStats();
             ps.effectPack += bf2d9::perfNow() - packStart;
             ++ps.effectPacks;
             ps.effectPackBytes += packed.size();

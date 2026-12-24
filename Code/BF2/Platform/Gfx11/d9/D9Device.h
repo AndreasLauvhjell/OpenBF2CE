@@ -850,7 +850,21 @@ private:
     void startRecording();
     // BF2_DX_CTXPACK (D9Draw.cpp)
     struct LocalRef { const void* key = nullptr; uint64_t serial = 0; uint32_t index = 0; };
-    static constexpr size_t kLocalRefs = 512, kHeldSeen = 64;
+    // [CHOSEN, not recovered] A drawing context binds and unbinds the same few objects again and again, and other contexts do the same with the same objects. A hold that a slot of the state
+    // lets go of stays here and the next bind of that object takes it over, so the shared count changes about once per object and recording. Every hold is real; the rest goes back at the end of
+    // the recording (dropSpareHolds). BF2_DX_CTXHOLD=0 takes and gives every hold at the object itself.
+    struct SpareHold { Held* object = nullptr; uint32_t count = 0; };
+    static constexpr size_t kSpareHolds = 256;
+    SpareHold spareHolds_[kSpareHolds];
+    void bindHold(Held* now, Held* before);
+    void dropSpareHolds();
+    template<class T> void bindState(T*& slot, T* value)
+    {
+        if (slot == value) return;   // hold and drop would cancel
+        bindHold(value, slot);
+        slot = value;
+    }
+    static constexpr size_t kLocalRefs = 512, kHeldSeen = 256;
     LocalRef localRefs_[kLocalRefs], heldSeen_[kHeldSeen];
     template <class Ref> uint32_t refLocal(std::vector<Ref>& refs, const Ref& object);
     void holdForJob(Held* object);

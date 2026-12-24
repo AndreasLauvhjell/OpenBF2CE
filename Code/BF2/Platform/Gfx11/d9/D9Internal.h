@@ -172,22 +172,28 @@ private:
 #define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
 // Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
-struct PerfStats {
-    static constexpr unsigned PerfFrames = 600;
-    unsigned frames = 0;
+struct PerfCounters {   // only unsigned long long: perfGather() adds them up as a row
     unsigned long long effectPack = 0, effectPacks = 0, effectPackBytes = 0, effectPackSkips = 0; unsigned long long effectPlanPacks = 0, effectPlanApplies = 0, effectOldApplies = 0, effectPlanFast = 0, effectPlanDynamic = 0; /* M13 plan: constants written straight from the parameters */ // packConstantBuffer inside the effect apply (item 8 profile)
     unsigned long long effectDirect = 0, effectDirects = 0, effectMap = 0, effectMaps = 0;   // [TEMP] split of the constant work: direct block fill vs mapConstants+apply (BF2_DX_PERF=1)
     unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
     // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;
     unsigned long long effectFailed = 0;
-    std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
     unsigned long long listDraws = 0, listEffectBegins = 0;
     unsigned long long runDraws = 0;   // BF2_DX_DRAWRUN: draws recorded as changes (also counted in draws)
     unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
-    unsigned long long lastWall = 0;
 };
-PerfStats& perfStats();
+struct PerfStats : PerfCounters {
+    static constexpr unsigned PerfFrames = 600;
+    unsigned frames = 0;
+    unsigned long long lastWall = 0;
+    std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
+};
+// The counters of this thread. Each thread that draws has its own: up to ten count at the same time, and one shared block cost each of them a cache miss at every count.
+PerfCounters& perfStats();
+// The sum over all threads, for the thread that presents. perfGather() adds what was counted since its last call.
+PerfStats& perfTotals();
+void perfGather();
 // PerfStats::techniques is a std::map that every thread that draws (the draw thread and the context threads) may insert into: only through this, and read/cleared under perfTechniqueLock().
 void perfCountTechnique(const std::string& name);
 std::mutex& perfTechniqueLock();
@@ -332,6 +338,8 @@ struct CtxStamp {
     CtxStamp() = default;
     CtxStamp(const CtxStamp&) {}
     CtxStamp& operator=(const CtxStamp&) { return *this; }
+    // Every context binds the same few objects many times per frame: only the first store of a generation writes to the memory that the others read.
+    void mark(uint64_t generation) { if (v.load(std::memory_order_acquire) != generation) v.store(generation, std::memory_order_release); }
 };
 uint64_t contextOpenGeneration();   // the number of the current set of open contexts (changes when the first context of a frame opens)
 

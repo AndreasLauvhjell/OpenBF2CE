@@ -457,6 +457,44 @@ Held* heldOfTexture(IDirect3DBaseTexture9* texture)
     }
 }
 
+void Device::bindHold(Held* now, Held* before)
+{
+    static const bool kept = [] { const char* const e = std::getenv("BF2_DX_CTXHOLD"); return !(e && e[0] == '0'); }();
+    if (!owner_ || !kept) {
+        if (now) now->hold();
+        if (before) before->drop();
+        return;
+    }
+    auto place = [this](Held* h) -> SpareHold& { return spareHolds_[(reinterpret_cast<uintptr_t>(h) >> 4 ^ reinterpret_cast<uintptr_t>(h) >> 12) % kSpareHolds]; };
+    if (now) {
+        SpareHold& s = place(now);
+        if (s.object == now && s.count) --s.count;
+        else now->hold();
+    }
+    if (before) {
+        SpareHold& s = place(before);
+        if (s.object == before) { ++s.count; return; }
+        for (; s.count; --s.count) s.object->drop();   // another object of the same place in the table
+        s.object = before;
+        s.count = 1;
+    }
+}
+
+// The last hold of an object goes to the owner thread (dropLate): it destroys the object, not this worker.
+void Device::dropSpareHolds()
+{
+    std::vector<Held*> late;
+    for (SpareHold& s : spareHolds_) {
+        for (; s.count; --s.count) if (!s.object->dropUnlessLast()) late.push_back(s.object);
+        s.object = nullptr;
+    }
+    if (late.empty()) return;
+    Device& o = owner_ ? *owner_ : *this;
+    std::lock_guard<std::mutex> lock(o.lateMutex_);
+    o.late_.insert(o.late_.end(), late.begin(), late.end());
+    o.lateDrops_.store(true, std::memory_order_release);
+}
+
 namespace {
 
 void holdAll(State& s, bool hold)
@@ -1064,8 +1102,8 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
     }
     epoch_ = g_epochCounter.fetch_add(1, std::memory_order_acq_rel) + 1;   // the owner thread: this open is the next point in the order
     g_openEpochs[slot_ % kContextSlots].store(epoch_, std::memory_order_release);
+    o.dropLate();
     if (light) {
-        o.dropLate();
         openFrom_ = o.takeOpenSnap();
     } else if (openFast()) {
         holdMove(state, o.state);
@@ -1253,6 +1291,7 @@ void Device::endChildFrame()
         job->pending = false; job->present = false; job->expandedDone = false;
         if (stock_.size() < 16) stock_.push_back(std::move(job));   // clean again (everything it held went into the place); its vectors are small, the rich ones are in the queue
     }
+    dropSpareHolds();
     {   // BF2_DX_CTXLIVE: this thread gives the effect instances back, not the owner at the next open. No open number after this: nobody may find them again.
         static const bool pooled = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
         closeLocals();
@@ -2977,7 +3016,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         if (!swapTexture_) return D3D_OK;
         presented = gpuRef_->present(interval);
     }
-    PerfStats& perf = perfStats();
+    PerfStats& perf = perfTotals();
     const unsigned long long now = perfNow();
     perf.present += now - started;
     if (drawStatsOn()) drawStatsFrame();   // [TEMP] BF2_DX_DRAWSTATS
@@ -2997,6 +3036,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         }
     }
     if (++perf.frames >= PerfStats::PerfFrames) {
+        perfGather();
         if (drawStatsOn()) drawStatsReport(perf.frames);   // [TEMP] BF2_DX_DRAWSTATS
         if (lockStatsOn()) lockStatsReport(perf.frames);   // [TEMP] BF2_DX_LOCKSTATS
         LARGE_INTEGER hz;
@@ -3258,11 +3298,10 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     const int i = stageIndex(stage);
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
-    if (owner_) if (BaseTexture* b = fromInterface(texture)) if (b->image) b->image->ctxStamp.v.store(openGen_, std::memory_order_release);   // a context binds it: the owner's later write to it keeps its order
+    if (owner_) if (BaseTexture* b = fromInterface(texture)) if (b->image) b->image->ctxStamp.mark(openGen_);   // a context binds it: the owner's later write to it keeps its order
     if (state.textures[i] == texture) return D3D_OK;   // the same object: hold and drop would cancel
     ++textureVersion_;
-    if (Held* h = heldOfTexture(texture)) h->hold();
-    if (Held* h = heldOfTexture(state.textures[i])) h->drop();
+    bindHold(heldOfTexture(texture), heldOfTexture(state.textures[i]));
     state.textures[i] = texture;
     return D3D_OK;
 }
@@ -3326,8 +3365,8 @@ HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UIN
     touch(state.streams[stream]);
     touch(state.streamOffset[stream]);
     touch(state.streamStride[stream]);
-    if (owner_ && buffer) static_cast<VertexBuffer*>(buffer)->data.ctxStamp.v.store(openGen_, std::memory_order_release);
-    bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
+    if (owner_ && buffer) static_cast<VertexBuffer*>(buffer)->data.ctxStamp.mark(openGen_);
+    bindState(state.streams[stream], static_cast<VertexBuffer*>(buffer));
     state.streamOffset[stream] = offset;
     state.streamStride[stream] = stride;
     return D3D_OK;
@@ -3364,8 +3403,8 @@ HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)
 {
     D9_STATE_LOCK();
     touch(state.indices);
-    if (owner_ && indices) static_cast<IndexBuffer*>(indices)->data.ctxStamp.v.store(openGen_, std::memory_order_release);
-    bindHeld(state.indices, static_cast<IndexBuffer*>(indices));
+    if (owner_ && indices) static_cast<IndexBuffer*>(indices)->data.ctxStamp.mark(openGen_);
+    bindState(state.indices, static_cast<IndexBuffer*>(indices));
     return D3D_OK;
 }
 

@@ -1,6 +1,8 @@
 // Material ctor/apply/dtor are attested to Geom/BundledMeshTemplate.cpp.
 // [INFERRED] split TU, kept beside its recovered owner. BF2 1.50 PE only.
 #ifdef BF2_IMAGE_RENDDX9
+#include <atomic>
+#include <cstdint>
 #include <mutex>
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "BundledMeshMaterial.h"
@@ -89,8 +91,21 @@ BundledMeshMaterial::~BundledMeshMaterial()
 {
     destroyMembers();
 }
+// [CHOSEN, not recovered] BF2_DX_CTXSPLIT=1: as in StaticMeshMaterial.cpp. Each thread remembers the declaration it found for a material and shader, so that the common case takes no lock;
+// every material that goes makes all remembered ones invalid.
+namespace {
+std::atomic<unsigned int> g_bundledRecordsGone(1);
+struct KeptDeclaration { const void* material; unsigned int key, gone; IDirect3DVertexDeclaration9* declaration; };
+KeptDeclaration* keptDeclaration(const void* material)
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_DX_CTXSPLIT"); return e && e[0] == '1'; }();
+    static thread_local KeptDeclaration s_kept[256] = {};
+    return on ? &s_kept[(static_cast<unsigned int>(reinterpret_cast<std::uintptr_t>(material) >> 4) * 2654435761u) >> 24] : 0;
+}
+}
 void BundledMeshMaterial::destroyMembers()
 {
+    g_bundledRecordsGone.fetch_add(1, std::memory_order_acq_rel);
     m_declarations.clear();
     m_elements.clear();
     Ra::raMaterialParametersDestroy(m_parameters);
@@ -111,6 +126,11 @@ bool BundledMeshMaterial::applyStreams(void* shaderState)
     Ra::RaShader* const shader = static_cast<Ra::RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);
     // [CHOSEN, not recovered] drawing contexts: two threads may draw one material, the map is looked up and filled under a lock (released before the bind)
+    KeptDeclaration* const kept = keptDeclaration(this);
+    const unsigned int gone = g_bundledRecordsGone.load(std::memory_order_acquire);
+    IDirect3DVertexDeclaration9* declaration = kept && kept->material == this && kept->key == key && kept->gone == gone ? kept->declaration : 0;
+    if (!declaration)
+    {
     static std::mutex s_declarationLock;
     std::unique_lock<std::mutex> declarationLock(s_declarationLock);
     DeclarationMap::iterator node = m_declarations.find(key);
@@ -137,8 +157,13 @@ bool BundledMeshMaterial::applyStreams(void* shaderState)
         Ra::raDeclarationBuilderDestroy(builder);
         Ra::raStreamRequirementsDestroy(required);
     }
-    auto const declaration = node->second;
-    declarationLock.unlock();
+    declaration = node->second;
+    if (kept)
+    {
+        const KeptDeclaration found = { this, key, gone, declaration };
+        *kept = found;
+    }
+    }
     dx9rend::stateManagerSetStreamSource(0, static_cast<IDirect3DVertexBuffer9*>(m_vertexBuffer), 0, m_vertexStride);
     dx9rend::stateManagerSetVertexDeclaration(declaration);
     dx9rend::stateManagerSetIndices(static_cast<IDirect3DIndexBuffer9*>(m_indexBuffer));

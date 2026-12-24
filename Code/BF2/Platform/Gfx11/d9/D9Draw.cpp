@@ -234,7 +234,7 @@ HRESULT Device::SetVertexShader(IDirect3DVertexShader9* shader)
 {
     D9_STATE_LOCK();
     touch(state.vertexShader);
-    bindHeld(state.vertexShader, static_cast<VertexShader*>(shader));
+    bindState(state.vertexShader, static_cast<VertexShader*>(shader));
     return D3D_OK;
 }
 
@@ -251,7 +251,7 @@ HRESULT Device::SetPixelShader(IDirect3DPixelShader9* shader)
 {
     D9_STATE_LOCK();
     touch(state.pixelShader);
-    bindHeld(state.pixelShader, static_cast<PixelShader*>(shader));
+    bindState(state.pixelShader, static_cast<PixelShader*>(shader));
     return D3D_OK;
 }
 
@@ -306,7 +306,7 @@ HRESULT Device::SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration)
     D9_STATE_LOCK();
     touch(state.declaration);
     touch(state.fvf);
-    bindHeld(state.declaration, static_cast<VertexDeclaration*>(declaration));
+    bindState(state.declaration, static_cast<VertexDeclaration*>(declaration));
     state.fvf = 0;
     return D3D_OK;
 }
@@ -339,7 +339,7 @@ HRESULT Device::SetFVF(DWORD fvf)
     touch(state.declaration);
     touch(state.fvf);
     state.fvf = fvf;
-    bindHeld(state.declaration, declarationForFvf(fvf));
+    bindState(state.declaration, declarationForFvf(fvf));
     return D3D_OK;
 }
 
@@ -472,10 +472,49 @@ bool diagEnabled()
     return on;
 }
 
-PerfStats& perfStats()
+namespace {
+struct PerfBlock {
+    alignas(64) PerfCounters counted;             // written by its thread only
+    alignas(64) PerfCounters gathered;            // what perfGather() has taken so far
+    PerfBlock* next = nullptr;
+};
+std::atomic<PerfBlock*> g_perfBlocks{ nullptr };  // never freed: a thread may still count while the process ends
+}
+
+PerfCounters& perfStats()
+{
+    static thread_local PerfBlock* mine = nullptr;
+    if (!mine) {
+        // over-allocated by hand: C++14 has no aligned new
+        void* const memory = std::calloc(1, sizeof(PerfBlock) + 64);
+        if (!memory) throw std::bad_alloc();
+        mine = new (reinterpret_cast<void*>((reinterpret_cast<uintptr_t>(memory) + 63) & ~uintptr_t(63))) PerfBlock;
+        mine->next = g_perfBlocks.load(std::memory_order_relaxed);
+        while (!g_perfBlocks.compare_exchange_weak(mine->next, mine, std::memory_order_release, std::memory_order_relaxed)) {}
+    }
+    return mine->counted;
+}
+
+PerfStats& perfTotals()
 {
     static PerfStats stats;
     return stats;
+}
+
+void perfGather()
+{
+    using Row = unsigned long long;
+    static_assert(sizeof(PerfCounters) % sizeof(Row) == 0, "PerfCounters holds counters only");
+    Row* const total = reinterpret_cast<Row*>(static_cast<PerfCounters*>(&perfTotals()));
+    for (PerfBlock* b = g_perfBlocks.load(std::memory_order_acquire); b; b = b->next) {
+        const volatile Row* const now = reinterpret_cast<const volatile Row*>(&b->counted);
+        Row* const before = reinterpret_cast<Row*>(&b->gathered);
+        for (size_t i = 0; i < sizeof(PerfCounters) / sizeof(Row); ++i) {
+            const Row value = now[i];
+            total[i] += value - before[i];
+            before[i] = value;
+        }
+    }
 }
 
 std::mutex& perfTechniqueLock()
@@ -487,7 +526,7 @@ std::mutex& perfTechniqueLock()
 void perfCountTechnique(const std::string& name)
 {
     std::lock_guard<std::mutex> guard(perfTechniqueLock());
-    ++perfStats().techniques[name];
+    ++perfTotals().techniques[name];
 }
 
 bool Device::chunkDue()
@@ -780,7 +819,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         if (threadLog) {
             static std::set<unsigned long> threads;
             const unsigned long id = GetCurrentThreadId();
-            if (threads.insert(id).second) std::fprintf(stderr, "[TEMP dx thread] draw from thread %lu (frame %u)\n", id, perfStats().frames);
+            if (threads.insert(id).second) std::fprintf(stderr, "[TEMP dx thread] draw from thread %lu (frame %u)\n", id, perfTotals().frames);
         }
     }
     {   // [TEMP bisect] BF2_DX_B_SKIP=a-b: draws a..b of every frame are not drawn (count flashes per range to find the draw)
@@ -792,7 +831,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const unsigned index = diagDrawIndex()++;
         if (have && index >= skipA && index <= skipB) return false;
     }
-    PerfStats& perf = perfStats();
+    PerfCounters& perf = perfStats();
     const unsigned long long started = perfNow();
     ++perf.draws;
     if (::dice::hfe::dx9rend::drawListPlayDepth() > 0) ++perf.listDraws;
@@ -806,7 +845,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         }
     }
     struct Done {
-        PerfStats& p; unsigned long long t;
+        PerfCounters& p; unsigned long long t;
         ~Done() { p.prepare += perfNow() - t; }
     } done{ perf, started };
     if (!declaration || !targets_[0].image) { ++perf.dropTarget; return false; }
@@ -1735,7 +1774,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
             streams[i].stride = convertedStride_[from.stream];
             streams[i].offset = from.offset / from.stride * streams[i].stride;
         }
-        if (owner_) data.ctxStamp.v.store(generation, std::memory_order_release);   // as SetStreamSource
+        if (owner_) data.ctxStamp.mark(generation);   // as SetStreamSource
     }
     IndexBuffer* const indices = static_cast<IndexBuffer*>(draw.indices);
     if (indices && (!indices->data.buffer || !draw.indexed)) return false;
@@ -1770,7 +1809,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
             BaseTexture* const t = fromInterface(draw.texture[i].texture);
             to[i] = { draw.texture[i].stage, DrawPacket::kNoRef };
             if (!t || !t->image) continue;
-            if (owner_) t->image->ctxStamp.v.store(generation, std::memory_order_release);   // as SetTexture
+            if (owner_) t->image->ctxStamp.mark(generation);   // as SetTexture
             if (!t->image->texture) continue;
             if (k->byIndex) { to[i].ref = refTexture(*t->image); continue; }
             to[i].ref = static_cast<uint32_t>(k->runTextures.size());
@@ -1780,7 +1819,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
         r.textureCount = draw.textures;
     }
     if (indices) {
-        if (owner_) indices->data.ctxStamp.v.store(generation, std::memory_order_release);   // as SetIndices
+        if (owner_) indices->data.ctxStamp.mark(generation);   // as SetIndices
         r.indexWide = indices->format == D3DFMT_INDEX32;
         if (k->byIndex) r.indexBuffer = refBuffer(&indices->data, *indexNow);
         else {
@@ -1794,7 +1833,7 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     run_.draws[run_.count++] = r;
     k->runCount = run_.count;
     ++chunkCount_;   // the piece for the translate thread is due after as many draws as before
-    PerfStats& perf = perfStats();
+    PerfCounters& perf = perfStats();
     ++perf.draws;
     ++perf.runDraws;
     if (::dice::hfe::dx9rend::drawListPlayDepth() > 0) ++perf.listDraws;
@@ -1861,6 +1900,8 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
 
     // [CHOSEN, not recovered] BF2_DX_PIPELAST=1|2 (off by default; 2 = also builds the description and compares): a draw whose pipeline inputs equal those of the draw before on this thread
     // (shaders, element list plan, topology, the render states a pipeline reads, the pass targets) takes the same pipeline: no description, no vector copy, no lock, no hash lookup.
+    // Each thread keeps the last draw of 64 places in a small table: the lists of one frame go back and forth between a few pipelines, and with several contexts every miss was a lock and
+    // four counts that all of them share.
     static const int pipeLast = [] { const char* e = std::getenv("BF2_DX_PIPELAST"); const int v = e ? std::atoi(e) : 0; if (v == 2) bf2selfcheck::get("PIPELAST"); return v; }();
     struct PipeKey {
         const void* vs; const void* shader; uint64_t elementsFrom; uint32_t type, x8Mask, colorCount;   // vs and shader: the RHI shaders, which PipeLast keeps alive (an address is never reused while it is compared)
@@ -1868,7 +1909,10 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
         bool operator==(const PipeKey& o) const { return std::memcmp(this, &o, sizeof *this) == 0; }
     };
     struct PipeLast { PipeKey key; bf2rhi::PipelineRef ref; bf2rhi::ShaderRef vsRef, psRef; bool valid = false; };
-    static thread_local PipeLast last;
+    static thread_local PipeLast kept[64];
+    const uint32_t place = pipeLast ? (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(vsShader.get()) >> 4) * 2654435761u ^ static_cast<uint32_t>(reinterpret_cast<uintptr_t>(linked->shader.get()) >> 4) * 0x85EBCA6Bu
+        ^ static_cast<uint32_t>(v.elementsFrom) * 0x9E3779B1u ^ (rs[D3DRS_CULLMODE] * 4u + rs[D3DRS_ALPHABLENDENABLE] * 2u + rs[D3DRS_ZWRITEENABLE]) * 0xC2B2AE3Du) >> 26 : 0u;
+    PipeLast& last = kept[place];
     PipeKey key;
     bool reuse = false;
     if (pipeLast) {
