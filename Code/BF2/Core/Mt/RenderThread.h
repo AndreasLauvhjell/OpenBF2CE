@@ -105,7 +105,10 @@ public:
         if (!m_pending.load(std::memory_order_acquire))
             return;
         openDrawGate();                             // a draw that stands at the gate would never end
-        waitFor(Done);
+        {
+            const WaitScope waitScope(m_name);      // [TEMP] BF2_STAGETIMES
+            waitFor(Done);
+        }
         m_state.store(Idle, std::memory_order_relaxed);
         m_pending.store(false, std::memory_order_release);
         ++m_jobs;

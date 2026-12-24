@@ -474,6 +474,31 @@ DrawThreadState drawThreadStateCapture()
     s.ringSide = t_ringSide; s.ringArena = t_ringArena; s.worker = t_drawWorker;
     return s;
 }
+struct DrawThreadViews { ViewSnapshot view, view2; DrawFrameValues values; };
+// [CHOSEN, not recovered] The matrices that nearly every list reads are brought up to date first, so that they are worked out once and not once in each copy.
+static IRenderView* copyOwnView(ViewSnapshot& to, IRenderView& from)
+{
+    from.getViewProjectionMatrixPtr();
+    from.getFrustumPtr();
+    return Rend::renderViewCopyConstruct(to.bytes, from);
+}
+DrawThreadState drawThreadStateCaptureOwn(DrawThreadViews*& own)
+{
+    DrawThreadState s = drawThreadStateCapture();
+    if (!g_drawViewOverride)            // render below 6: the draw works on the live view
+        return s;
+    if (!own)
+        own = new DrawThreadViews();
+    s.view = copyOwnView(own->view, *g_drawViewOverride);
+    if (g_drawFrame)
+    {
+        own->values = *g_drawFrame;
+        if (own->values.view2)
+            own->values.view2 = copyOwnView(own->view2, *own->values.view2);
+        s.frame = &own->values;
+    }
+    return s;
+}
 DrawThreadState drawThreadStateApply(const DrawThreadState& s)
 {
     const DrawThreadState old = drawThreadStateCapture();
@@ -3749,6 +3774,7 @@ void Renderer::presentTail(bool doPresent)
 
 bool Renderer::renderFrame(double time, float deltaTime)
 {
+    const ::dice::hfe::mt::WaitScope wholeFrame("renderFrame, waits included");   // [TEMP] BF2_STAGETIMES
     if (!restoreLostDevice(this))                      // openbf2.mt.deviceRestore
         hostCalls::systemSleep(10);                    // still lost: the frame runs, its present fails
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm

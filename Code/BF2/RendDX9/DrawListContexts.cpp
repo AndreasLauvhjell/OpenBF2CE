@@ -47,6 +47,7 @@ struct Worker
     ::dice::hfe::mt::SpinSignal finished;   // the worker has cleared `busy`
     const DrawList*         list = 0;       // the job
     DrawThreadState         state{};        // the owner thread's per-thread engine values at the call (BF2Render.cpp)
+    DrawThreadViews*        views = 0;      // what `state` points at: this slot's own copies (written while the worker is idle)
     void*                   context = 0;
     bool                    busy = false;   // a job is posted or running
     void*                   manager = 0;    // the context's StateManager handle (made on the worker, once)
@@ -415,7 +416,7 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
     {
         std::lock_guard<std::mutex> lock(w.mutex);
         w.context = context;
-        w.state = drawThreadStateCapture();
+        w.state = drawThreadStateCaptureOwn(w.views);
         stateManagerSnapshotRenderStates(w.states);
         if (world) RaConstantsImage::snapshot(w.constants); else w.constants.clear();
         w.list = &list;
@@ -492,6 +493,7 @@ void playListsNextDraw()
 void playListsWaitOlder(unsigned frame)
 {
     if (!lateMask()) return;
+    const ::dice::hfe::mt::WaitScope waitScope("contexts of the draw before");     // [TEMP] BF2_STAGETIMES
     for (unsigned slot = 0; slot < kSlots; ++slot)
     {
         Worker* const w = g_worker[slot];

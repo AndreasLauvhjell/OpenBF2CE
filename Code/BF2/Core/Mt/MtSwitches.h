@@ -9,6 +9,8 @@
 #ifndef CORE_MT_MTSWITCHES_H
 #define CORE_MT_MTSWITCHES_H
 
+#include "WaitClock.h"    // [TEMP] BF2_STAGETIMES
+
 #include <atomic>
 #include <string>
 #include <chrono>
@@ -531,6 +533,7 @@ inline void waitForDraw()
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
+    const WaitScope waitScope("draw left the world");
     while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && !waitGaveUp(start))
         SwitchToThread();
 #endif
@@ -558,6 +561,7 @@ inline void waitForDrawPhase(int phase)
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
+    const WaitScope waitScope(phase >= 2 ? "draw phase 2" : "draw phase 1");
     while (t.drawInFlight.load(std::memory_order_acquire) && t.drawPhase.load(std::memory_order_acquire) < phase
            && !drawStandsAtGate() && !waitGaveUp(start))
         SwitchToThread();
