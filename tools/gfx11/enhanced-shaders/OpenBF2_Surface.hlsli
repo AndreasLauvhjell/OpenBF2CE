@@ -68,6 +68,18 @@ void OBF2_SurfaceCalm(inout OBF2Surface s, float more)
 	s.turn = turn;
 }
 
+#if OBF2_REALISM
+// Houses. A sheet of steel that is rusty is not metal for the eye: rust is rough and has the colour in its depth, as brick has. The table knows only the texture as a whole, and with metal the rust got an
+// orange highlight as strong as that of bare steel (corrugated walls on Kubra Dam). Rust = the table says metal, and the texture is strongly orange here. Grey and zinc parts of the sheet stay as they are.
+void OBF2_SurfaceRust(inout OBF2Surface s, float3 albedo)
+{
+	float rust = saturate(5.9 * (albedo.r - albedo.b) / max(albedo.r, 0.02) - 1.47) * step(albedo.b, albedo.g) * smoothstep(0.05, 0.3, s.metal);      // 0.25 = not yet, 0.42 = all. The wall on Kubra Dam has about 0.4 on average
+	s.metal *= 1.0 - rust;
+	float rough = OBF2_RUST_ROUGH * OBF2_RUST_ROUGH;
+	if (s.a2 > 0.0) s.a2 = max(s.a2, rough * rough * rust);
+}
+#endif
+
 // The highlight, 1 at the peak of the old shape. nh = normal . half vector, oldA2 = a2 of the shape that the shader had before.
 float OBF2_SurfaceLobe(float nh, float oldA2, OBF2Surface s)
 {

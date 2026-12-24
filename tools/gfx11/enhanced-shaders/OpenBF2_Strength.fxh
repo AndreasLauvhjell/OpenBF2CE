@@ -182,6 +182,7 @@
 #define OBF2_GLOSS_WALL          0.65                                              // ... houses: paint and stone outside are never smoother than this
 #define OBF2_GLOSS_BUMPS         0.25                                              // ... houses: most that the bumps of a wall add to the roughness to the power of 4. Steel of 0.5 gets 0.75 at most
 #define OBF2_GLOSS_SHEET         0.30                                              // ... houses: how much of the metal in the table counts. Sheet steel on buildings is painted, zinc-grey or rusty, not bare. 1 = all
+#define OBF2_RUST_ROUGH          0.80                                              // ... least roughness of rust on sheet steel of houses
 #define OBF2_GLOSS_LIMIT         0.50                                              // ... houses: from this roughness on the mirror in a room is never lighter than the light that reaches the wall
 #define OBF2_GLOSS_OUTSIDE       4.00                                              // ... ... and so many times lighter it may be in the open, where the low sky is lighter than the mean
 #define OBF2_GLOSS_BLUR          6.0                                               // ... level of the picture of the surroundings that counts as its mean: 2 x 2 texels for each side of the cube

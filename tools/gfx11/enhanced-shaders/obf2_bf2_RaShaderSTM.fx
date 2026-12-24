@@ -865,6 +865,7 @@ obf2WallColour(VS_OUT indata)
 		#if (_DETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
 			OBF2_GlossRough(obf2Surf, gloss, OBF2SurfaceParams.w > 0.0 ? tex2Dlod(DetailMapSampler, vec4(indata.Interpolated[__TEXDETAIL_INTER].xy, 0, 12)).a : gloss);
 		#endif
+		OBF2_SurfaceRust(obf2Surf, FinalColor.rgb);
 		OBF2_GlossUse(1.0);
 		OBF2_WallMirrors(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Slope, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, 2.0 * FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
 	#endif

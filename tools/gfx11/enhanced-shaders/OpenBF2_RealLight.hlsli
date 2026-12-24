@@ -219,7 +219,13 @@ float OBF2_SkyPart(float3 ground, float4 sky, float up)
 }
 
 // Highlights of the sun have the colour of the sun.
-float3 OBF2_RealSunTint() { return lerp(float3(1.0, 1.0, 1.0), OBF2RealLight[0].rgb, OBF2RealLight[0].w); }
+// It is added to the picture, not to the light, so the hue is the power 1/2.2 as in obf2Film. With the hue of the light itself the sun of an evening made neon orange spots (Kubra Dam, 2026-12-24).
+float3 OBF2_RealSunTint()
+{
+	float bright = max(obf2Lum(OBF2RealLight[0].rgb), 1e-3);
+	float3 hue = pow(max(OBF2RealLight[0].rgb / bright, 0.01), 1.0 / 2.2);
+	return lerp(float3(1.0, 1.0, 1.0), hue * (bright / obf2Lum(hue)), OBF2RealLight[0].w);
+}
 
 #ifdef OBF2_REALLIGHT_WALL
 // Normal of the triangle in the world, towards the camera. clip = the interpolated clip position. 0 when the camera rows are not set (neither many lights nor cloud shadows on).
