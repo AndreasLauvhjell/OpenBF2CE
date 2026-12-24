@@ -17,8 +17,8 @@
 float4 OBF2CloseDetail;
 
 static float3 obf2Grain = float3(0.0, 0.0, 0.0);       // of this pixel: height, slope along u and v. About -2..2, mean 0
-// Where the picture is pulled wider on the surface in one direction than in the other: the part of its texels that the grains count in that direction (1 = no pull).
-// The other direction counts fewer, so the grains are as long as wide on the surface and fill the blur along the pulled direction. Set by OBF2_CloseStretch.
+// Where the picture is pulled wider on the surface in one direction than in the other: texels of the grains for one texel of the picture (1 = no pull), above 1 in the pulled direction, below 1 in the
+// other one. So the grains are as long as wide on the surface, and not longer than two of the short texels. Set by OBF2_CloseStretch.
 static float2 obf2Stretch = float2(1.0, 1.0);
 
 // Four numbers -1..1 for the corners of a cell: (0,0) (1,0) (0,1) (1,1)
@@ -63,18 +63,17 @@ float2 obf2SizeOf(float sizes)
 	return 4.0 * float2(sizes - 4096.0 * high, high);
 }
 
-// place = position of the pixel in the world (from anywhere), uv and sizes as in OBF2_CloseMove. Pulls under 1.5 times are left alone.
-void OBF2_CloseStretch(float3 place, float2 uv, float2 dx, float2 dy, float sizes)
+// px, py = way in the world from this pixel to the next one, dx, dy and sizes as in OBF2_CloseMove. Pulls under 1.5 times are left alone.
+void OBF2_CloseStretch(float3 px, float3 py, float2 dx, float2 dy, float sizes)
 {
 	float2 size = obf2SizeOf(sizes);
-	float3 px = ddx(place), py = ddy(place);
 	float det = dx.x * dy.y - dx.y * dy.x;
 	obf2Stretch = float2(1.0, 1.0);
 	if (sizes <= 0.5 || abs(det) < 1e-14) return;
 	float2 texel = float2(length(px * dy.y - py * dx.y), length(py * dx.x - px * dy.x)) / (abs(det) * size);      // world length of one texel along u and v
 	float longest = max(texel.x, texel.y);
 	if (longest <= 0.0 || longest > 1e6 || min(texel.x, texel.y) >= longest / 1.5) return;
-	obf2Stretch = max(texel / longest, 0.02);      // a picture pulled fifty times wider one way still gets round grains
+	obf2Stretch = exp2(round(log2(texel / min(longest, 2.0 * min(texel.x, texel.y)))));      // in steps of two: the place of a grain is far from the zero point, a tiny change of this factor moves it a lot
 }
 
 // How far the texture coordinates move here. uv, dx, dy = coordinates and size of the pixel in them, amount = 0 smooth .. 1 rough: straight lines on a smooth thing stay straight. Fills obf2Grain.
@@ -91,7 +90,7 @@ float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount
 		float2 f = frac(at);
 		obf2Grain = obf2Grains(uv * virtualSize * 0.5, 0.5 * texels, 0.8) * close;
 		float2 steep = f * f * f * (f * (f * 6.0 - 15.0) + 10.0) - f;
-		move = obf2Grain.yz * (OBF2_CLOSE_WARP * amount) / virtualSize + steep * (OBF2_CLOSE_STEEP * close) / size;
+		move = obf2Grain.yz * (OBF2_CLOSE_WARP * amount) / virtualSize + steep * (OBF2_CLOSE_STEEP * close * min(obf2Stretch.x, obf2Stretch.y)) / size;
 	}
 	return move;
 }
@@ -99,17 +98,11 @@ float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount
 // Factor for the colour of the surface. amount = 0 smooth .. 1 rough
 float OBF2_CloseTone(float amount) { return 1.0 + obf2Grain.x * OBF2_CLOSE_TONE * amount; }
 
-// For roads: how far the coordinates of one picture move. The grains of all pictures of the pixel are in `grain` then, each with the weight of its picture.
-float2 OBF2_CloseRoad(float2 uv, float sizes, float weight, inout float3 grain)
+// For roads: how far the coordinates of one picture move. The grains of all pictures of the pixel are in `grain` then, each with the weight of its picture. px, py = way in the world to the next pixel:
+// the pictures of roads, runways and landing pads are often pulled along the road, and without it the grains were long stripes there.
+float2 OBF2_CloseRoad(float2 uv, float2 dx, float2 dy, float3 px, float3 py, float sizes, float weight, inout float3 grain)
 {
-	float2 move = OBF2_CloseMove(uv, ddx(uv), ddy(uv), sizes, 1.0);
-	grain += obf2Grain * weight;
-	obf2Grain = float3(0.0, 0.0, 0.0);
-	return move;
-}
-// The same with the size of the pixel from the caller, for coordinates that jump from pixel to pixel (parallax)
-float2 OBF2_CloseRoadGrad(float2 uv, float2 dx, float2 dy, float sizes, float weight, inout float3 grain)
-{
+	[branch] if (OBF2CloseDetail.x > 0.0) OBF2_CloseStretch(px, py, dx, dy, sizes);
 	float2 move = OBF2_CloseMove(uv, dx, dy, sizes, 1.0);
 	grain += obf2Grain * weight;
 	obf2Grain = float3(0.0, 0.0, 0.0);

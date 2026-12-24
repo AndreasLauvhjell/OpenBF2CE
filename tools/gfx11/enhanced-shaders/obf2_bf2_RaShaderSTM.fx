@@ -363,8 +363,9 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 #if _PARALLAXDETAIL_
 	else if (OBF2ParallaxParams.x > 0.0) shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
 #endif
+	float3 obf2Place = float3(dot(OBF2ClipToWorld[0].xyz, indata.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, indata.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, indata.OBF2Clip.xyw));
 	[branch] if (OBF2CloseDetail.x > 0.0)      // switch closeDetail: a pulled picture gets grains that are as long as wide on the wall
-		OBF2_CloseStretch(float3(dot(OBF2ClipToWorld[0].xyz, indata.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, indata.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, indata.OBF2Clip.xyw)), uv, obf2Dx, obf2Dy, OBF2SurfaceRow.w);
+		OBF2_CloseStretch(ddx(obf2Place), ddy(obf2Place), obf2Dx, obf2Dy, OBF2SurfaceRow.w);
 	shift += OBF2_CloseMove(uv + shift, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.6));      // switch closeDetail
 	[branch] if (dot(shift, shift) > 0.0)
 	{

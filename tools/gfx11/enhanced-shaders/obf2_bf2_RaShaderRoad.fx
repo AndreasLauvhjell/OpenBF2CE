@@ -153,7 +153,8 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 //	return float4(1,0,0,1);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float3 obf2RoadGrain = float3(0.0, 0.0, 0.0);      // switch closeDetail
-	VsOut.Tex0.xy += OBF2_CloseRoad(VsOut.Tex0.xy, OBF2SurfaceRow.w, 1.0, obf2RoadGrain);
+	float3 obf2Place = float3(dot(OBF2ClipToWorld[0].xyz, VsOut.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, VsOut.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, VsOut.OBF2Clip.xyw));
+	VsOut.Tex0.xy += OBF2_CloseRoad(VsOut.Tex0.xy, ddx(VsOut.Tex0.xy), ddy(VsOut.Tex0.xy), ddx(obf2Place), ddy(obf2Place), OBF2SurfaceRow.w, 1.0, obf2RoadGrain);
 #endif
 	float4 color = tex2D(DiffuseMapSampler, VsOut.Tex0.xy);
 #if OBF2_TIER >= 2020 && OBF2_SM5

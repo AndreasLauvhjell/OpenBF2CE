@@ -209,8 +209,8 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 		else
 			obf2Lit = obf2RoadRelief(OBF2RoadHeights1, OBF2RoadHeight1, saturate(2.0 - 2.0 * fTexBlendFactor), obf2Place, obf2Right, obf2Below, obf2Dx1, obf2Dy1, obf2Dx0, obf2Dy0, accumlights.w, obf2Uv1, obf2Uv0);
 	}
-	obf2Uv0 += OBF2_CloseRoadGrad(obf2Uv0, obf2Dx0, obf2Dy0, OBF2RoadSize0, fTexBlendFactor, obf2RoadGrain);
-	obf2Uv1 += OBF2_CloseRoadGrad(obf2Uv1, obf2Dx1, obf2Dy1, OBF2RoadSize1, 1.0 - fTexBlendFactor, obf2RoadGrain);
+	obf2Uv0 += OBF2_CloseRoad(obf2Uv0, obf2Dx0, obf2Dy0, obf2Right, obf2Below, OBF2RoadSize0, fTexBlendFactor, obf2RoadGrain);
+	obf2Uv1 += OBF2_CloseRoad(obf2Uv1, obf2Dx1, obf2Dy1, obf2Right, obf2Below, OBF2RoadSize1, 1.0 - fTexBlendFactor, obf2RoadGrain);
 	vec4 t0 = tex2Dgrad(sampler0, obf2Uv0, obf2Dx0, obf2Dy0);
 	vec4 t1 = tex2Dgrad(sampler1, obf2Uv1, obf2Dx1, obf2Dy1);
 #else
