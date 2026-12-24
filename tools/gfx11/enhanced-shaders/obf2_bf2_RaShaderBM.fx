@@ -572,7 +572,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // the game gives this thing no shadow map, for example too far away: the pictures have its shadow
 #endif
 #endif
-#if _HASSHADOWOCCLUSION_
+// A thing near the camera with a normal map, a height map and a GI or environment map has 17 samplers with this one. 16 is the limit, and the thing would not be drawn at all. The sun map (switch sunMap)
+// knows the houses round it better than this map of the original game, so these things go without it. Without sunMap they stand in the sun.
+#if _HASSHADOWOCCLUSION_ && !(OBF2_REALISM && OBF2_SM5 && OBF2_THINGRELIEF && _HASSHADOW_ && _USEHEMIMAP_ && (_HASGIMAP_ || _HASENVMAP_))
 	scalar dirOccShadow = getShadowFactor(ShadowOccluderMapSampler, input.Interpolated[__OCCSHADOWINTERPIDX]);
 #else
 	scalar dirOccShadow = 1.f;
