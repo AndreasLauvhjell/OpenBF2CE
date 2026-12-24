@@ -382,7 +382,36 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
     for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
         m[e*16+(transpose?c*4+r:r*4+c)]=packed.data[i++];return true;
 }
+// A whole struct parameter (the lights of the mesh shaders) from packed values: a row at a time, without the list of words. False: not such a call, the general way answers.
+bool Runtime::setStruct(Handle h,const void* data,size_t bytes) {
+    if(!valid_ || !data || h.member!=UINT32_MAX || h.element!=UINT32_MAX) return false;   // valid_: the constructor checked the layout of every struct
+    const auto* v=value(h);
+    if(!v || !structType(v->type)) return false;
+    const auto& members=v->type.members;
+    const uint32_t count=elements(v->type);
+    size_t packed=0;
+    for(const auto& m:members) packed+=size_t(m.rows)*m.columns*elements(m);
+    if(!packed || bytes<packed*count*4) return false;
+    auto& words=values_[h.parameter];
+    if(words.size()!=structWords(v->type)*count) return false;
+    const bool always=sameValueMode()!=1;
+    bool changed=false;
+    if(always) noteWrite(h.parameter);
+    const uint8_t* from=static_cast<const uint8_t*>(data);uint32_t* to=words.data();
+    for(uint32_t e=0;e<count;++e) for(const auto& m:members) {
+        const uint32_t rows=m.rows*elements(m);
+        const size_t size=size_t(m.columns)*4;
+        for(uint32_t r=0;r<rows;++r,to+=4,from+=size) {
+            if(m.type==Bool) {
+                for(uint32_t c=0;c<m.columns;++c) {uint32_t w;std::memcpy(&w,from+c*4,4);w=w!=0;if(to[c]!=w) {to[c]=w;changed=true;}}
+            } else if(std::memcmp(to,from,size)!=0) {std::memcpy(to,from,size);changed=true;}
+        }
+    }
+    if(!always && changed) noteWrite(h.parameter);
+    return true;
+}
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
+    if(setStruct(h,data,bytes)) return true;
     const auto& indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
     auto& dst=values_[h.parameter];
     const bool always=sameValueMode()!=1;

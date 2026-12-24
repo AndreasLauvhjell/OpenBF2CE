@@ -1234,8 +1234,9 @@ public:
 #endif
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
-        const auto p = parameter(h); bf2fx::ParameterDesc d;
-        if (p && live().runtime.getParameterDesc(p, d) && d.type.type >= bf2fx::Texture && d.type.type < bf2fx::Sampler) {
+        const auto p = parameter(h);
+        const std::uint32_t type = p ? live().runtime.typeOf(p) : 0;   // (once per draw for the lights of the mesh shaders: no copy of the description here)
+        if (type >= bf2fx::Texture && type < bf2fx::Sampler) {
             // A texture value is the interface pointer itself.
             if (bytes != sizeof(void*) || !data) return D3DERR_INVALIDCALL;
             IDirect3DBaseTexture9* t = nullptr; std::memcpy(&t, data, sizeof(t));

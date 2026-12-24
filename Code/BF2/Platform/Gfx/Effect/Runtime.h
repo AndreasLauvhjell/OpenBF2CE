@@ -83,6 +83,8 @@ public:
     // Struct members: D3DX's GetParameter/GetParameterByName with a struct parent handle.
     Handle getParameterMember(Handle parent,uint32_t index) const;
     Handle getParameterMember(Handle parent,const std::string& name) const;
+    // The type number of what the handle names, 0 for none. getParameterDesc copies the whole type with its member names.
+    uint32_t typeOf(Handle h) const {return viewShape(h).type;}
     bool getParameterDesc(Handle parameter,ParameterDesc& desc) const;
     const Value* getAnnotation(Handle parameter,const std::string& name) const;
     const Value* getAnnotation(Handle parameter,uint32_t index) const;
@@ -193,6 +195,7 @@ private:
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };
     std::vector<Component>& components(Handle) const;
+    bool setStruct(Handle,const void* data,size_t bytes);
     void listComponents(Handle,std::vector<Component>&) const;
     Type viewType(Handle) const;
     // The numeric shape of viewType(h) without copying the name and the member list (setters call it for every parameter write).
