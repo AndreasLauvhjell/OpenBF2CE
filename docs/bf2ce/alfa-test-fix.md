@@ -20,4 +20,4 @@ Branch: `base/rf/fix/alfa_test-fix`. Built on kr4uzi `f8cd6928e`. It does not ne
 
 **Game files.** None. No `.con`, `.tweak`, zip or network change. Client only, retail friendly.
 
-**State.** Compared with the original in Ghidra and syntax checked. Not built and not run yet.
+**State.** Compared with the original in Ghidra and syntax checked. The same change was built and run in the DX11/DX12 renderer branch on 2026-12-24 (Clean Sweep, a flag seen from 6 m, before and after): the black outline is gone on Direct3D 9 and Direct3D 12, and the cloth has no holes. Normal maps on soldiers and hands were not compared in pictures. This branch alone is not built yet.

@@ -2,7 +2,7 @@
 
 ## BF2CE fix: alpha test on skinned meshes
 
-The flags on the flag poles no longer have a black outline, and soldiers and hands use their normal maps, as in the original. Client only. Not built and not run yet.
+The flags on the flag poles no longer have a black outline, and soldiers and hands use their normal maps, as in the original. Client only. Seen in the game with this change in another branch (2026-12-24, Clean Sweep): no black outline. This branch alone is not built yet.
 
 - [Fix page](docs/bf2ce/alfa-test-fix.md)
 - [Tutorial](docs/bf2ce/tutorial-alfa-test-fix.md)
