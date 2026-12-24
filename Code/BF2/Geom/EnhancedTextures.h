@@ -39,6 +39,9 @@ void enhancedTexturesForgetRa();
 
 // Draw thread only. `width`/`height` = size of the view that is about to be drawn (0 = unknown: the view with the newest data is used).
 void enhancedTexturesBeginView(unsigned width, unsigned height);
+// Draw thread only, right after enhancedLampShadowDraw. BeginView sends the light list before that draw, so the list says where the pictures of the frame BEFORE lay. This sends it again when
+// they moved. Without it a wall read the picture of another side, or of another lamp, in each frame in which their order changed: fires that sway change it all the time.
+void enhancedTexturesLampsDrawn();
 // Draw thread only, inside the view. Smoke reads the sun map at places that differ from pixel to pixel (OBF2AirPattern in OpenBF2_SmokeLight.hlsli). With temporalAA they differ from frame to frame
 // too, and the mean of the frames is smooth: x, y = 0..1, another pair in each frame. BeginView sets 0.5, 0.5.
 void enhancedTexturesAirPattern(float x, float y, unsigned width, unsigned height);

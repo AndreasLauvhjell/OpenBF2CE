@@ -157,6 +157,8 @@ std::atomic<unsigned> g_serial{ 1 };    // = g_values.serial, to be read without
 std::atomic<unsigned> g_raAge{ 1 };     // grows when the Ra effects are released: a new effect can get the address of an old one
 ViewSet g_view[kViews];
 unsigned long long g_tick = 0;
+::bf2gfx11::lights::Frame g_frame;      // draw thread only: the lights of the view that BeginView began. Keeps its memory
+ViewSet* g_frameSet = 0;                // where they were sent to, 0 = the view has none
 
 bool wantedLocked() { return !g_attached.empty() || g_raWanted; }     // g_attached holds only effects that declare at least one name
 
@@ -522,32 +524,40 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.surface[3] = ::bf2gfx11::enhanced::get().realGloss.load(std::memory_order_relaxed);             // OpenBF2_RealGloss.hlsli, also without `surface`: then the roughness comes from the gloss
 }
 
+// Packs g_frame for its view and sends it, when it or the pictures of the things that move are new.
+bool sendLights(ViewSet& set)
+{
+    namespace L = ::bf2gfx11::lights;
+    const unsigned live = enhancedLampShadowLiveSerial();
+    if (g_frame.number == set.frameNumber && live == set.liveSerial) return true;
+    L::View view;
+    std::memcpy(view.viewProj, g_frame.viewProj, sizeof(view.viewProj));
+    view.width = g_frame.viewWidth; view.height = g_frame.viewHeight; view.nearPlane = g_frame.nearPlane;
+    L::TextureData data;
+    if (!L::packTextureData(g_frame, view, data)) return false;
+    enhancedLightTiles(g_frame, data);
+    for (unsigned i = 0; i < data.lightCount; ++i)
+        enhancedLampShadowLive(reinterpret_cast<float (&)[4]>(*data.shadow(i)), reinterpret_cast<float (&)[4]>(*data.shadow(L::kTexMaxLights + i)));
+    if (!upload(set.lights, data)) return false;
+    set.frameNumber = g_frame.number;
+    set.liveSerial = live;
+    return true;
+}
+
 void fillLights(Values& v, unsigned width, unsigned height)
 {
     namespace L = ::bf2gfx11::lights;
+    g_frameSet = 0;
     if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed)) return;
     // Every early return below leaves the many-lights constants at zero: the shaders then add no lights, never the lights of another view.
-    static L::Frame frame;              // draw thread only; keeps its memory between frames
+    L::Frame& frame = g_frame;
     if (!L::latestFor(width, height, frame) || frame.viewWidth == 0 || frame.viewHeight == 0) return;       // not a view the feed published
     ViewSet& set = slotFor(frame.viewWidth, frame.viewHeight);
     set.used = ++g_tick;
-    const unsigned live = enhancedLampShadowLiveSerial();
-    if (frame.number != set.frameNumber || live != set.liveSerial)
-    {
-        L::View view;
-        std::memcpy(view.viewProj, frame.viewProj, sizeof(view.viewProj));
-        view.width = frame.viewWidth; view.height = frame.viewHeight; view.nearPlane = frame.nearPlane;
-        L::TextureData data;
-        if (!L::packTextureData(frame, view, data)) return;
-        enhancedLightTiles(frame, data);
-        for (unsigned i = 0; i < data.lightCount; ++i)
-            enhancedLampShadowLive(reinterpret_cast<float (&)[4]>(*data.shadow(i)), reinterpret_cast<float (&)[4]>(*data.shadow(L::kTexMaxLights + i)));
-        if (!upload(set.lights, data)) return;
-        set.frameNumber = frame.number;
-        set.liveSerial = live;
-    }
+    if (!sendLights(set)) return;
     if (!set.lights || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
     v.lights = set.lights;
+    g_frameSet = &set;
     v.params[0] = ::bf2gfx11::enhanced::get().lampFog.load(std::memory_order_relaxed) && dx9rend::enhancedFogDrawsView() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
     v.params[1] = static_cast<float>(frame.viewWidth);
     v.params[2] = static_cast<float>(frame.viewHeight);
@@ -596,6 +606,19 @@ void enhancedTexturesBeginView(unsigned width, unsigned height)
     }
     if (old) old->Release();                                // can free the texture: not under g_mutex
     enhancedTexturesAirPattern(0.5f, 0.5f, width, height);
+}
+
+void enhancedTexturesLampsDrawn()
+{
+    if (!::bf2gfx11::active()) return;
+    if (g_frameSet) sendLights(*g_frameSet);                // the texture stays the same one, only what is in it is new
+    Values now = g_values;                                  // written only by this thread
+    std::memset(now.lampShadow, 0, sizeof(now.lampShadow));
+    const dx9rend::EngineTexture* const map = enhancedLampShadow(now.lampShadow);
+    now.lampShadowMap = map ? map->baseTexture : 0;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!wantedLocked() || !publish(now)) return;           // new only when the pictures got more room
+    for (Attached& a : g_attached) setValues(a, g_values);
 }
 
 void enhancedTexturesAirPattern(float x, float y, unsigned width, unsigned height)

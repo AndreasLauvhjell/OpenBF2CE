@@ -123,6 +123,7 @@
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedLampShadow.h"       // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedTextures.h"
 #include "../Geom/EnhancedSkyPicture.h"
 #include "../Geom/EnhancedAirFlow.h"
 #include "../Geom/EnhancedVehicleShade.h"
@@ -2819,6 +2820,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             geom::enhancedAirFlowFrame();                      // dx12-enhanced: openbf2.gfx.enhanced.wind
             geom::enhancedSunMapDraw();                        // dx12-enhanced: openbf2.gfx.enhanced.sunMap
             geom::enhancedLampShadowDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.lampShadow
+            geom::enhancedTexturesLampsDrawn();
             geom::enhancedSkyPictureDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.skyMirror
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
