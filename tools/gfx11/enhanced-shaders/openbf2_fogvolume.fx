@@ -92,7 +92,8 @@ float hiddenAt(float z) { return smoothstep(12.0, 25.0, z) * smoothstep(0.35, 0.
 
 // Distance of the pixel, or of the background when the pixel lies on something narrower than 2.4 m (a soldier, a pole) that has free space on BOTH sides: then the nearer one of the two sides counts. On a
 // wall or at the edge of a house one side is the house itself, so nothing changes there. It was 5 m before: the middle of a round tank of 4 m got the air of the open ground behind it, a dark strip with
-// sharp edges in the shape of what stood beside it (Mashtuur City). At the left and right edge of the picture only one side can tell, so there a wall close to the camera got the air of an opening beside it.
+// sharp edges in the shape of what stood beside it (Mashtuur City). At the left and right edge of the picture only one side can be seen, and that is not enough: a wall there got the air of an opening
+// beside it, a bright strip with a hard edge along the picture. So the answer fades away where a side leaves the picture.
 float backgroundZ(float2 uv)
 {
 	float z = viewZ(uv);
@@ -101,9 +102,8 @@ float backgroundZ(float2 uv)
 	for (int i = 0; i < 2; ++i)
 	{
 		float2 side = float2(min(metre * (0.6 * exp2(float(i))), 0.25), 0.0);              // 0.6 and 1.2 metres
-		float a = uv.x - side.x < 0.0 ? 1e6 : viewZ(uv - side), b = uv.x + side.x > 1.0 ? 1e6 : viewZ(uv + side);      // outside the picture only the other side can tell
-		float both = min(a, b);
-		back = max(back, both > 9e5 ? z : both);
+		float both = min(viewZ(uv - side), viewZ(uv + side));
+		back = max(back, lerp(z, both, saturate((min(uv.x, 1.0 - uv.x) - side.x) * 40.0)));    // 40: the fade is a fortieth of the picture wide
 	}
 	back = lerp(z, back, hiddenAt(z));                                                     // in plain sight a thing has only the air before it
 	return back;
