@@ -951,10 +951,11 @@ bool enhancedDrawBounceLight()
     setValue(effect, "BOUNCEKNOWN", known);
     // The vehicles near the camera, for the shade on the ground under them, and how clear the sky is.
     const float* const camera = rendererGetRenderView()->getViewMatrixPtr()->m + 12;
-    float vehicles[geom::kVehicleShadeFloats];
-    const unsigned int many = geom::enhancedVehicleShades({ camera[0], camera[1], camera[2] }, vehicles);
+    float vehicles[geom::kVehicleShadeFloats], parts[geom::kVehiclePartFloats];
+    const unsigned int many = geom::enhancedVehicleShades({ camera[0], camera[1], camera[2] }, vehicles, parts);
     const float count[4] = { static_cast<float>(many), (std::min)((std::max)(::bf2gfx11::enhanced::get().vehicleShade.load(std::memory_order_relaxed), 0.0f), 1.0f), real[27], real[15] };
     setValue(effect, "VEHICLESHADE", vehicles);
+    setValue(effect, "VEHICLEPARTS", parts);
     setValue(effect, "VEHICLECOUNT", count);
     // Smoke and dust between the ground and the sun.
     float balls[geom::kSmokeShades * 4], through[geom::kSmokeShades];

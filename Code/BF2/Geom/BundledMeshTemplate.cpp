@@ -22,6 +22,7 @@
 #include "EnhancedTangentFix.h"
 #include "EnhancedHeightMaps.h"              // enhancedBindHeightMap
 #include "EnhancedShaderRedirect.h"          // enhancedTierYear
+#include "EnhancedVehicleShade.h"            // enhancedVehicleShadeRead
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include "../IO/Stream/IStream.h"
@@ -437,6 +438,44 @@ void BundledMeshTemplate::noteBodyParts()
         bound->max.x=(std::max)(bound->max.x,point.x); bound->max.y=(std::max)(bound->max.y,point.y); bound->max.z=(std::max)(bound->max.z,point.z);
     }
 }
+
+// [CHOSEN, not recovered] The triangles of the body (part 0) as others see it, for the shade under a vehicle (EnhancedVehicleShade.h). Nothing of it is changed.
+void BundledMeshTemplate::noteBodyShape()
+{
+    const float wide=m_bounds.max.x-m_bounds.min.x,along=m_bounds.max.z-m_bounds.min.z;
+    if(!m_vertexData||!m_indexData||m_primitiveType!=4||m_vertexStride<28||!(wide>1.0f&&along>1.5f))return;
+    std::vector<Vec3> corners;
+    for(unsigned int g=m_materials.size()>=2?1u:0u;;g=0)      // 1 = seen from outside, 0 = from the seat; a thing with no seat has only one of them
+    {
+        if(g<m_materials.size()&&m_materials[g].size()>0)
+        {
+            const MaterialList& list=materials(this,static_cast<int>(g),0);
+            for(unsigned int m=0;m<list.size();++m)
+            {
+                const BundledMeshMaterial& material=*list[m];
+                if(material.m_kind==1)continue;               // glass
+                const unsigned int count=material.m_primitiveCount*3;
+                if(material.m_indexStart>m_indexCount||count>m_indexCount-material.m_indexStart)continue;
+                for(unsigned int i=0;i<count;i+=3)
+                {
+                    const char* p[3];
+                    bool body=true;
+                    for(unsigned int k=0;k<3&&body;++k)
+                    {
+                        const unsigned int at=material.m_vertexStart+m_indexData[material.m_indexStart+i+k];
+                        body=at<m_vertexCount;
+                        if(!body)break;
+                        p[k]=static_cast<const char*>(m_vertexData)+at*m_vertexStride;
+                        body=p[k][24]==0;
+                    }
+                    if(body)for(const char* corner:p)corners.push_back(*reinterpret_cast<const Vec3*>(corner));
+                }
+            }
+        }
+        if(g==0||!corners.empty())break;
+    }
+    enhancedVehicleShadeRead(this,corners);
+}
 void BundledMeshTemplate::mergeMaterials() {} //shipped ret
 
 //The declaration rewrite uses packed8 normals even when +192 selects
@@ -445,6 +484,7 @@ void BundledMeshTemplate::mergeMaterials() {} //shipped ret
 // PE 0x100E79A0
 void BundledMeshTemplate::buildVertexBuffers()
 {
+    if(enhancedTierYear()!=0)noteBodyShape();              // [CHOSEN, not recovered] before the places are packed
     const bool compressed=getCompressVertexData(); bool hasUv1=false,hasTangent=false;
     if(compressed)
     {

@@ -120,6 +120,7 @@ public:
 
 private:
     void noteBodyParts();                 // [CHOSEN, not recovered] boxes of the parts, for dx12-enhanced
+    void noteBodyShape();                 // [CHOSEN, not recovered] the bottom of the body, for dx12-enhanced
 };
 
 void bundledMeshInitTechniques();

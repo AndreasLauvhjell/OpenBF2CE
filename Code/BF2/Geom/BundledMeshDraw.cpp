@@ -240,7 +240,7 @@ void BundledMesh::draw(void*,void*,void*)
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
         for(unsigned int i=1;i<m_template->m_maxPartCount;++i)m_partTransforms[i]=m_partTransforms[0];
 
-    enhancedVehicleShadeNote(this,*m_partTransforms[0],m_template->m_partBounds[0],m_heightOverTerrain);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.vehicleShade
+    enhancedVehicleShadeNote(this,m_template,*m_partTransforms[0],m_template->m_partBounds[0],m_heightOverTerrain,m_underRoof!=0);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.vehicleShade
     enhancedWakeNote(this,*m_partTransforms[0],m_template->m_partBounds[0]);                                  // [CHOSEN, not recovered] openbf2.gfx.enhanced.waterWake
     float hemiFactor=1.0f,ambientScale=1.0f,fadeTarget=1.0f;
     bool inside=false;

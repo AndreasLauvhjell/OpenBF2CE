@@ -52,6 +52,7 @@ float4 BounceSky    : BOUNCESKY = { 0.2, 0.22, 0.28, 0.0 };
 float4 BounceKnown  : BOUNCEKNOWN;
 float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
 float4 VehicleShade[96] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle and soldier
+float4 VehicleParts[72] : VEHICLEPARTS;                       // ... six for each vehicle: left, right, bottom, top of four slabs / the cuts between them, under a roof / the filled share of each
 float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
 float4 SmokeBalls[64] : SMOKEBALLS;                           // Geom/EnhancedSmokeShade.h: middle relative to the camera, 1 / (2 * square of its size)
 float4 SmokeThick[16] : SMOKETHICK;                           // thickness through the middle, four clouds in each
@@ -312,7 +313,31 @@ float hiddenByFace(float3 v0, float3 v1, float3 v2, float3 v3, float3 n)
 	if (any(up <= 0.0)) sum += hiddenByEdge(leaves, enters, n);
 	return abs(sum);
 }
-// The same for all sides of the box that the surface sees. The sides touch each other in the sky, so the sum is right. Only what is higher than the surface counts: the sky is up there.
+// The same for all sides of a box that the surface sees. at = the surface, x, z = left and right, back and front, low, top = height over the surface, look = its normal, hasBack, hasFront = whether these two sides are there.
+// The sides touch each other in the sky, so the sum is right. Only what is higher than the surface counts: the sky is up there.
+float hiddenByBox(float2 x, float2 z, float low, float top, float3 look, bool hasBack, bool hasFront)
+{
+	bool outX = x.x > 0.0 || x.y < 0.0, outZ = (z.x > 0.0 && hasBack) || (z.y < 0.0 && hasFront), under = x.x <= 0.0 && x.y >= 0.0 && z.x <= 0.0 && z.y >= 0.0;
+	float part = 0.0;
+	low = max(low, 0.0);
+	[branch] if (low > 0.02 || under)                                                          // its bottom
+	{
+		float h = max(low, 0.02);
+		part = hiddenByFace(float3(x.x, h, z.x), float3(x.y, h, z.x), float3(x.y, h, z.y), float3(x.x, h, z.y), look);
+	}
+	[branch] if (outX)
+	{
+		float d = x.x > 0.0 ? max(x.x, 0.01) : min(x.y, -0.01);
+		part += hiddenByFace(float3(d, low, z.x), float3(d, low, z.y), float3(d, top, z.y), float3(d, top, z.x), look);
+	}
+	[branch] if (outZ)
+	{
+		float d = z.x > 0.0 ? max(z.x, 0.01) : min(z.y, -0.01);
+		part += hiddenByFace(float3(x.x, low, d), float3(x.y, low, d), float3(x.y, top, d), float3(x.x, top, d), look);
+	}
+	return part / (2.0 * OBF2_PI);
+}
+
 float vehicleHides(float3 p, float3 n)
 {
 	float hidden = 0.0;
@@ -332,35 +357,30 @@ float vehicleHides(float3 p, float3 n)
 			if (itself <= 0.0) return 0.0;
 		}
 		[branch] if (top <= 0.05 || away >= reach) continue;
-		[branch] if (!soldier)
-		{
-			// The vehicle itself, or its floor. The box of a wide or long vehicle was made smaller, because wings fill only a part of it (Geom/EnhancedVehicleShade.cpp): here the real one counts.
-			float2 real = float2(size.x > 2.2 ? 2.2 + (size.x - 2.2) / 0.35 : size.x, size.z > 4.5 ? 4.5 + (size.z - 4.5) / 0.35 : size.z);
-			// Ground lies below the bottom of the box, or a little above it where the tracks sank in. The shade ends softly: with a hard end there was a line across the wheels.
-			if (all(abs(at.xz) <= real + 0.25)) itself = saturate(1.0 + (low + 0.25 * OBF2_VEHICLE_INSIDE) / (0.75 * OBF2_VEHICLE_INSIDE));
-			if (itself <= 0.0) continue;
-		}
 		float3 look = float3(dot(n, b.xyz), dot(n, up), dot(n, c.xyz));
-		low = max(low, 0.0);
-		float2 x = float2(-size.x, size.x) - at.x, z = float2(-size.z, size.z) - at.z;
-		bool outX = x.x > 0.0 || x.y < 0.0, outZ = z.x > 0.0 || z.y < 0.0;
 		float part = 0.0;
-		[branch] if (low > 0.02 || !(outX || outZ))                                        // its bottom
+		[branch] if (soldier) part = saturate(hiddenByBox(float2(-size.x, size.x) - at.x, float2(-size.z, size.z) - at.z, low, top, look, true, true));
+		else
 		{
-			float h = max(low, 0.02);
-			part = hiddenByFace(float3(x.x, h, z.x), float3(x.y, h, z.x), float3(x.y, h, z.y), float3(x.x, h, z.y), look);
+			// The vehicle itself, or its floor. Ground lies below the bottom of the box, or a little above it where the tracks sank in. The shade ends softly: with a hard end there was a line across
+			// the wheels.
+			if (all(abs(at.xz) <= size.xz + 0.25)) itself = saturate(1.0 + (low + 0.25 * OBF2_VEHICLE_INSIDE) / (0.75 * OBF2_VEHICLE_INSIDE));
+			if (itself <= 0.0) continue;
+			// The four slabs of the body, from its back to its front (Geom/EnhancedVehicleShade.cpp). Only the first one has a back and only the last one a front: the others touch.
+			float4 cuts = VehicleParts[k * 6 + 4], filled = VehicleParts[k * 6 + 5];
+			float back = -size.z;
+			[unroll] for (int s = 0; s < 4; ++s)
+			{
+				float4 slab = VehicleParts[k * 6 + s];
+				float front = s == 3 ? size.z : cuts[s];
+				[branch] if (slab.w - at.y > 0.05 && slab.y - slab.x > 0.1)
+					part += filled[s] * hiddenByBox(slab.xy - at.x, float2(back, front) - at.z, slab.z - at.y, slab.w - at.y, look, s == 0, s == 3);
+				back = front;
+			}
+			part = saturate(part);
+			part *= lerp(1.0, part, cuts.w);                                                // under a roof the light comes from the side: what the vehicle hides from above was dark before
 		}
-		[branch] if (outX)
-		{
-			float d = x.x > 0.0 ? max(x.x, 0.01) : min(x.y, -0.01);
-			part += hiddenByFace(float3(d, low, z.x), float3(d, low, z.y), float3(d, top, z.y), float3(d, top, z.x), look);
-		}
-		[branch] if (outZ)
-		{
-			float d = z.x > 0.0 ? max(z.x, 0.01) : min(z.y, -0.01);
-			part += hiddenByFace(float3(x.x, low, d), float3(x.y, low, d), float3(x.y, top, d), float3(x.x, top, d), look);
-		}
-		part = saturate(part / (2.0 * OBF2_PI)) * itself * saturate(3.0 - 3.0 * away / reach);
+		part *= itself * saturate(3.0 - 3.0 * away / reach);
 		hidden = 1.0 - (1.0 - hidden) * (1.0 - part);
 	}
 	return hidden * OBF2_VEHICLE_SHADE;
