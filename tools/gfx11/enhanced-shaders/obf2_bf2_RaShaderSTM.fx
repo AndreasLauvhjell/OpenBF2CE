@@ -531,7 +531,7 @@ vec3 obf2RealLight(vec3 stock, scalar sun, scalar blue, float4 clip, scalar face
 	vec3 sunColour = CEXP(Lights[0].color);
 	vec3 skyColour = CEXP(StaticSkyColor);
 	float3 flat = OBF2_FlatNormal(clip);
-	OBF2_UseBounceMap(clip, flat);
+	OBF2_UseBounceMap(clip, flat);      // with switch bumpLight OBF2_BumpLight has the bumps already
 #if _LIGHTMAP_
 	obf2BakedWall = 1.0;
 #endif
@@ -583,7 +583,10 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 	diffuse = bumpedSky + diffuse*lightmap.g;
 #if OBF2_REALISM && OBF2_SM5
 	// The ribs of corrugated iron and the joints of bricks show in the shade too: the original game gives the light of the sky a direction on the bumps, and so do we, a little softer.
-	obf2Relief = lerp(1.0, clamp(dot(compNormals, skyNormal) / skyNormal.z, 0.2, 1.8), OBF2_REAL_RELIEF) * obf2Joint;
+	obf2Relief = lerp(1.0, clamp(dot(compNormals, skyNormal) / skyNormal.z, 0.2, 1.8), OBF2_REAL_RELIEF);
+	// Switch bumpLight: not from the top of the texture as there, but from where it really comes.
+	OBF2_BumpLight(indata.OBF2Clip, normalize(compNormals), normalize(normalizedLightVec), normalize(indata.Interpolated[__EYEVEC_INTER].rgb), OBF2_FlatNormal(indata.OBF2Clip), false);
+	obf2Relief = lerp(obf2Relief, 1.0, obf2FineShare) * obf2Joint;
 	scalar obf2Face = saturate(normalizedLightVec.z);
 	obf2FlatSun = lightmap.g * obf2Face;
 	obf2FlatStock = obf2Lum(lightmap.b * skyNormal.z * CEXP(StaticSkyColor) + obf2FlatSun * CEXP(Lights[0].color));

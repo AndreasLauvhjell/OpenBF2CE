@@ -575,7 +575,16 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 
 #if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
 	// Switch realLight. obf2More = what the light of sun and sky changes by.
-	OBF2_UseBounceMap(input.OBF2Clip, obf2SideOf(input.OBF2Clip));
+	vec3 obf2Side = obf2SideOf(input.OBF2Clip);
+	#if _HASPERPIXELLIGHTING_ && _HASNORMALMAP_ && !_HASCOCKPIT_
+	{	// switch bumpLight. Not in a cockpit: its sun turns with it, so it does not tell where the sides look
+		vec3 toSun = normalize(lightVec), toHalf = normalize(input.Interpolated[__HVECINTERPIDX].xyz);
+		obf2Side = OBF2_BumpLight(input.OBF2Clip, normalize(normal), toSun, 2.0 * dot(toSun, toHalf) * toHalf - toSun, obf2Side, true);
+	}
+	#elif _HASPERPIXELLIGHTING_ && !_HASNORMALMAP_
+		if (OBF2_BumpLightOn() && dot(normal, obf2Side) > 0.2) obf2Side = normalize(normal);
+	#endif
+	OBF2_UseBounceMap(input.OBF2Clip, obf2Side);
 	vec3 obf2Hemi = hemicolor + obf2Fixed, obf2Stock = obf2Hemi + dot3Light.rgb;
 	#if _HASPERPIXELLIGHTING_
 		scalar obf2SunPart = obf2Lum(dot3Light.rgb) / max(obf2Lum(Lights[0].color.rgb) * obf2Free, 0.004);

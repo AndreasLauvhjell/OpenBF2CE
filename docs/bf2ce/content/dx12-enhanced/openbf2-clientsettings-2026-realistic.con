@@ -12,6 +12,8 @@ rem From light to picture. 1 to 2.5. Default 1.5. Higher = darker shade.
 openbf2.gfx.enhanced.realLightContrast 1.5
 rem The sky is brighter round the sun and whiter low down. 0 or 1. Default 0.
 openbf2.gfx.enhanced.skyDirection 1
+rem Bricks, vehicles and soldiers in the shade are lit from the side the light really comes from. 0 or 1. Default 0. Needs realLight.
+openbf2.gfx.enhanced.bumpLight 1
 rem Light from one surface to the next, and dark corners. 0 or 1. Default 0. Takes the place of ssao.
 openbf2.gfx.enhanced.bounceLight 1
 rem Soft dark shade on the ground under and beside vehicles. 0 to 1. Default 0. Needs bounceLight.

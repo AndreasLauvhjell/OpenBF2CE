@@ -65,15 +65,11 @@ void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, flo
 #endif
 
 #if defined(OBF2_SURFACE_HLSLI) && defined(OBF2_THINGSHADE_HLSLI)
-// The normal of a vehicle in the world. The shader has it in the space of the texture only, but it has the directions to the sun and to the eye in both spaces, and two directions and their cross product
-// are enough to carry it over. A mirrored texture turns the cross product round: the side of the triangle tells which way is right.
+// The normal of a vehicle in the world (obf2ToWorld in OpenBF2_BounceMap.hlsli), side where nothing is known.
 float3 obf2ThingNormal(float3 normal, float3 toSun, float3 toEye, float3 ray, float3 side)
 {
-	float3 sun = -OBF2SunDirection.xyz, eye = -ray, over = cross(sun, eye);
-	float a = dot(normal, toSun), b = dot(normal, toEye), c = dot(normal, cross(toSun, toEye)), d = dot(sun, eye), room = 1.0 - d * d;
-	float3 flat = sun * (a - b * d) + eye * (b - a * d);
-	float3 world = flat + over * (dot(flat + over * c, side) >= dot(flat - over * c, side) ? c : -c);
-	return room > 0.03 ? normalize(world + side * 1e-3) : side;
+	float4 world = obf2ToWorld(normal, float3(0.0, 0.0, 1.0), toSun, toEye, ray, side);
+	return world.w > 0.0 ? world.xyz : side;
 }
 
 // Vehicles, weapons, crates. Not soldiers: nobody gets easier or harder to see. toSun and toHalf = direction to the sun and halfway to the eye, length 1, in the same space as the normal.

@@ -754,6 +754,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[16])
     }
     if (!g_bounceMap.texture) return 0;
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
+    if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] = 2.0f;
     float gain[3];
     whiteBalance(g_level.light->v, (std::max)(-toGround.y, 0.05f), gain);
     const Vec3 raw = { place[8], place[9], place[10] };

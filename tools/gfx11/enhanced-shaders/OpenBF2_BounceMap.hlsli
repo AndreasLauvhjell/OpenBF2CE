@@ -6,7 +6,7 @@
 //
 //   OBF2BounceAtlas    four rows of pictures, one picture for each layer: 0 sky (direction, amount), 1 light that comes back (amount, height of its direction), 2 (x and z of its direction, walls between
 //                      the points), 3 height of the ground in 16 bits
-//   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map     1: points in x, z and up, height of the first layer
+//   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map (2 = and switch bumpLight is on)     1: points in x, z and up, height of the first layer
 //                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, light that
 //                      a full blue of a new light map stands for (OpenBF2_ObjectLight.hlsli), 0 = the light maps have none
 #ifndef OBF2_BOUNCEMAP_HLSLI
@@ -15,6 +15,7 @@
 texture OBF2BounceAtlas;
 sampler OBF2BounceSampler = sampler_state { Texture = (OBF2BounceAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2BouncePlace[4];
+static float3 obf2FineNormal = float3(0.0, 1.0, 0.0);      // normal with the bumps, in the world. Counts where obf2FineShare is above 0
 
 // x, y = place between the points (whole number = a point), layer = whole number. Between points of one layer the graphics card mixes; a value never comes from the picture beside it, because
 // x and y stay inside 0 .. size - 1.
@@ -55,7 +56,7 @@ float3 obf2BounceLight(float3 at, float3 n)
 	float4 sky = float4(0.0, 0.0, 0.0, 0.0), back = obf2BounceAt(1.0, at);
 	float2 turn = float2(0.0, 0.0);
 	[branch] if (abs(obf2SkyKnown) > 0.002) sky = obf2BounceAt(0.0, at);                         // a new light map knows how much sky is seen, but not where in the sky. 0 = no sky: nothing to read
-	[branch] if (obf2BackKnown < 0.0) turn = obf2BounceAt(2.0, at).xy;                           // a new light map has the brightness of the light that comes back: this would be thrown away below
+	[branch] if (obf2BackKnown < 0.0 || obf2FineShare > 0.0) turn = obf2BounceAt(2.0, at).xy;                           // a new light map has the brightness of the light that comes back: this would be thrown away below
 	sky.rgb = sky.rgb * 2.0 - 1.0;
 	obf2SkyWay = obf2SkyThere(sky.rgb, n);
 	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb, n), 0.0);
@@ -65,10 +66,18 @@ float3 obf2BounceLight(float3 at, float3 n)
 		light += 0.002 * OBF2BouncePlace[2].rgb;
 		light *= obf2BackKnown / max(obf2Lum(light), 1e-6);
 	}
-	else light *= max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0);
+	float3 from = float3(turn.x, back.a, turn.y) * 2.0 - 1.0;
+	if (obf2BackKnown < 0.0) light *= max(1.0 + 2.0 * dot(from, n), 0.0);
 	if (obf2SkyKnown >= 0.0) seen = obf2SkyKnown;                                                // a new light map knows it better: no leaks through walls
 	seen *= obf2SkyWay;
 	float3 skyThere = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, (1.0 - saturate(n.y)) * OBF2RealLight[3].w);
+	// Switch bumpLight: the upper side of a brick gets the blue light of the sky, the lower one the light of the sunny ground, the side towards a door the light of the door.
+	[branch] if (obf2FineShare > 0.0)
+	{
+		float2 here = float2(1.0 + 2.0 * dot(sky.rgb, obf2FineNormal), 1.0 + 2.0 * dot(from, obf2FineNormal)), even = float2(1.0 + 2.0 * dot(sky.rgb, n), 1.0 + 2.0 * dot(from, n));
+		here = clamp(here / max(even, 0.3), 0.2, 2.0);
+		obf2Fine = lerp(float3(1.0, 1.0, 1.0), (skyThere * seen * here.x + light * here.y + 1e-4) / (skyThere * seen + light + 1e-4), obf2FineShare);
+	}
 	return max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside());
 }
 
@@ -130,6 +139,45 @@ float3 obf2SideOf(float4 clip)
 	float3 n = cross(ddx(fromCam), ddy(fromCam));
 	n *= rsqrt(max(dot(n, n), 1e-30));
 	return dot(n, fromCam) > 0.0 ? -n : n;
+}
+
+// Switch bumpLight: a normal of a normal map in the world. The shader has it in the space of the texture only, but it has the directions to the sun and to the eye in both spaces, and two directions and
+// their cross product are enough to carry it over. A mirrored texture turns the cross product round: the side of the triangle tells which way is right. plain = the normal without bumps in the
+// space of the texture, (0, 0, 1), or for a normal map that holds the whole normal the normal itself. ray = direction from the camera. w = 0 where one looks along the sun: there the two directions are
+// one, and nothing is known.
+float4 obf2ToWorld(float3 normal, float3 plain, float3 toSun, float3 toEye, float3 ray, float3 side)
+{
+	float3 sun = OBF2RealLight[6].xyz, eye = -ray, over = cross(sun, eye);
+	float a = dot(normal, toSun), b = dot(normal, toEye), d = dot(sun, eye), room = 1.0 - d * d;
+	float3 both = cross(toSun, toEye), flat = sun * (a - b * d) + eye * (b - a * d);
+	float turned = clamp(20.0 * dot(plain, both) * dot(over, side) / max(room, 0.03), -1.0, 1.0);      // not known where sun, eye and normal lie in one plane: there it goes softly through 0
+	float3 world = flat + over * (dot(normal, both) * turned);
+	return float4(normalize(world + side * 1e-3), smoothstep(0.03, 0.15, room) * smoothstep(-0.2, 0.2, dot(world, side) / max(room, 0.03)));
+}
+float3 obf2RayTo(float4 clip)
+{
+	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	return fromCam * rsqrt(max(dot(fromCam, fromCam), 1e-6));
+}
+bool OBF2_BumpLightOn() { return OBF2BouncePlace[0].w > 1.5 && OBF2RealLight[0].w > 0.0; }
+
+// Call before OBF2_UseBounceMap. normal, toSun, toEye = length 1, in the space of the texture. side = side of the triangle in the world. Returns the normal without the bumps for OBF2_UseBounceMap: the round
+// one of the vertices when round = true (a wing had a step in its shade at each triangle), else side.
+float3 OBF2_BumpLight(float4 clip, float3 normal, float3 toSun, float3 toEye, float3 side, bool round)
+{
+	[branch] if (OBF2_BumpLightOn())
+	{
+		float3 ray = obf2RayTo(clip);
+		float4 fine = obf2ToWorld(normal, float3(0.0, 0.0, 1.0), toSun, toEye, ray, side);
+		obf2FineNormal = fine.xyz;
+		obf2FineShare = fine.w;
+		if (round)
+		{
+			float4 plain = obf2ToWorld(float3(0.0, 0.0, 1.0), float3(0.0, 0.0, 1.0), toSun, toEye, ray, side);
+			side = normalize(lerp(side, plain.xyz, plain.w));
+		}
+	}
+	return side;
 }
 
 // Call before OBF2_RealLight, OBF2_RealGround or OBF2_RealWall: they take this light in place of their own light of the sky. clip = the interpolated clip position.

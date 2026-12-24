@@ -407,7 +407,21 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #endif
 #if OBF2_REALISM && OBF2_SM5
 	// Switch realLight: the sky on open ground, and how much of it reaches this pixel.
-	OBF2_UseBounceMap(input.OBF2Clip, obf2SideOf(input.OBF2Clip));
+	vec3 obf2Side = obf2SideOf(input.OBF2Clip);
+	#if _HASNORMALMAP_
+	[branch] if (OBF2_BumpLightOn())
+	{	// switch bumpLight: round and with the bumps, not flat for each triangle
+		vec3 toSun = normalize(input.LightVec), toHalf = normalize(input.HalfVecAndOccShadow.xyz);
+		#if _OBJSPACENORMALMAP_
+			vec3 plain = normalize(normal.xyz);
+		#else
+			vec3 plain = vec3(0, 0, 1);
+		#endif
+		float4 fine = obf2ToWorld(normalize(normal.xyz), plain, toSun, 2.0 * dot(toSun, toHalf) * toHalf - toSun, obf2RayTo(input.OBF2Clip), obf2Side);
+		obf2Side = normalize(lerp(obf2Side, fine.xyz, fine.w));
+	}
+	#endif
+	OBF2_UseBounceMap(input.OBF2Clip, obf2Side);
 	#if (_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_) || (_USEPERPIXELHEMIMAP_ && !_NOTHING_)
 		vec3 obf2SkyOpen = HemiMapSkyColor.rgb;
 		#if _USEPERPIXELHEMIMAP_ && !_NOTHING_ && !((_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_))

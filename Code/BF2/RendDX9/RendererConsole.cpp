@@ -1398,6 +1398,8 @@ bool getGfx_realLight() { return ::bf2gfx11::enhanced::get().realLight.load() !=
 void setGfx_realLight(bool v) { ::bf2gfx11::enhanced::get().realLight.store(v ? 1 : 0); }
 bool getGfx_skyDirection() { return ::bf2gfx11::enhanced::get().skyDirection.load() != 0; }
 void setGfx_skyDirection(bool v) { ::bf2gfx11::enhanced::get().skyDirection.store(v ? 1 : 0); }
+bool getGfx_bumpLight() { return ::bf2gfx11::enhanced::get().bumpLight.load() != 0; }
+void setGfx_bumpLight(bool v) { ::bf2gfx11::enhanced::get().bumpLight.store(v ? 1 : 0); }
 bool getGfx_groundShadows() { return ::bf2gfx11::enhanced::get().groundShadows.load() != 0; }
 bool getGfx_objectLight() { return ::bf2gfx11::enhanced::get().objectLight.load() != 0; }
 void setGfx_groundShadows(bool v) { ::bf2gfx11::enhanced::get().groundShadows.store(v ? 1 : 0); }
@@ -1534,6 +1536,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterMirror", bool, true, getGfx_wat
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterMirrorStrength", float, true, getGfx_waterMirrorStrength(), setGfx_waterMirrorStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realLight", bool, true, getGfx_realLight(), setGfx_realLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDirection", bool, true, getGfx_skyDirection(), setGfx_skyDirection, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bumpLight", bool, true, getGfx_bumpLight(), setGfx_bumpLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundShadows", bool, true, getGfx_groundShadows(), setGfx_groundShadows, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.objectLight", bool, true, getGfx_objectLight(), setGfx_objectLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realLightStrength", float, true, getGfx_realLightStrength(), setGfx_realLightStrength, kRendererConsoleTag)

@@ -27,6 +27,8 @@ static float obf2SkyKnown = -1.0;                           // light of the sky 
 static float obf2BackKnown = -1.0;                          // ... and brightness of the light that comes back from ground and walls
 static float obf2SkyWay = 1.0;                              // brightness of the part of the sky that is seen here (obf2SkyThere)
 static float obf2Relief = 1.0;                              // light without the direct sun on this side of a bump, 1 = as on the flat wall
+static float3 obf2Fine = float3(1.0, 1.0, 1.0);             // the same with colour, from where the light really comes (switch bumpLight, OpenBF2_BounceMap.hlsli)
+static float obf2FineShare = 0.0;                           // ... 1 = this is known here
 static float3 obf2GroundLight = float3(0.0, 0.0, 0.0);      // light of the sun that comes back from the ground
 static float3 obf2Shine = float3(0.0, 0.0, 0.0);            // sky that shows in the surface at a flat angle (OpenBF2_SkyShine.hlsli) ...
 static float3 obf2ShineOn = float3(1.0, 1.0, 1.0);          // ... and the colour that this light will be multiplied with
@@ -95,11 +97,13 @@ float3 obf2Film(float3 light)
 
 // Ribs and joints. In the original game most of what shows a rib is the light of the sky, which comes from one side there and is about as strong as the sun. The real sky is weak beside the sun, and the
 // curve of film softens the rest, so corrugated iron in the sun had half the relief and looked flat. The normal maps were painted for the relief of the original game: where ours is weaker, take most of theirs.
-float obf2BumpGain(float stock, float light, float flatLight)
+// turned = 1: the light really comes from another side than in the original game (switch bumpLight). Then only the strength is taken from there, and the side stays.
+float obf2BumpGain(float stock, float light, float flatLight, float turned)
 {
 	float3 shown = obf2FilmTone(float3(light, flatLight, 1.0));
 	float ours = log(max(shown.x, 1e-3) / max(shown.y, 1e-3));
 	float theirs = clamp(log(max(stock, 1e-3) / max(obf2FlatStock, 1e-3)), -1.2, 0.8);
+	theirs = lerp(theirs, abs(theirs) * ours / (abs(ours) + 0.03), turned);
 	float weaker = saturate(2.0 * (abs(theirs) - abs(ours)) / max(abs(theirs), 1e-3));
 	return exp(OBF2_REAL_BUMPS * weaker * (theirs - ours));
 }
@@ -109,7 +113,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 {
 	float3 skyLight = lerp(OBF2RealLight[1].rgb, OBF2RealLight[3].rgb, obf2Upright * OBF2RealLight[3].w) * (max(sky, 0.0) * obf2SkyWay);
 	float3 around = lerp(skyLight, obf2Around.rgb, obf2Around.w) + obf2GroundLight;
-	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + around * obf2Relief;
+	float3 light = OBF2RealLight[0].rgb * max(sun, 0.0) + around * obf2Fine * obf2Relief;
 #ifdef OBF2_GREY
 	obf2LightHere = light;
 #endif
@@ -117,7 +121,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 	if (obf2FlatSun >= 0.0)
 	{
 		float flatLight = obf2Lum(OBF2RealLight[0].rgb) * obf2FlatSun + obf2Lum(around);
-		shown *= obf2BumpGain(obf2Lum(stock), obf2Lum(light), flatLight);
+		shown *= obf2BumpGain(obf2Lum(stock), obf2Lum(light), flatLight, obf2FineShare * obf2Lum(around) / max(flatLight, 1e-4));
 	}
 #ifdef OBF2_SKYSHINE
 	#ifdef OBF2_REALGLOSS
@@ -127,7 +131,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 		// sunny wall there is more light than in an open place, but a point of the file of the level that lies in a lamp or a wall must not make a mirror of it.
 		float3 here = around * obf2Relief;
 		float3 mirrored = obf2GlossSky * min(obf2Lum(here) / obf2GlossOpen, 1.5) + obf2GlossStreet;
-		float3 lost = obf2GlossColour * light * (1.0 - obf2GlossLeft) + obf2GlossPaint * here * obf2GlossLeft;
+		float3 lost = obf2GlossColour * light * (1.0 - obf2GlossLeft) + obf2GlossPaint * here * obf2Fine * obf2GlossLeft;
 		shown *= pow(max(1.0 + (obf2Shine + obf2GlossOn * (mirrored - lost)) / (obf2GlossColour * max(light, 0.05)), 0.0), OBF2RealLight[2].y);
 	}
 	else
