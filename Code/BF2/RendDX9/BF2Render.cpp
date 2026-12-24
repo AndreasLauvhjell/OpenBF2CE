@@ -3210,6 +3210,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 enhancedJitterPause();
                 enhancedKeepHandDepth();
                 enhancedDrawBarrelGlow(true);
+                enhancedDrawSightBlur(false);
                 enhancedJitterResume();
             }
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;
@@ -3224,6 +3225,12 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x50, -1);                      // RSMTAux0PersonTransparency
             renderQueueFlush(0x20, m_clearDepthBeforeFirstPerson);              // RSMTDelta1PersonTransparency
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
+            if (m_clearDepthBeforeFirstPerson && enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
+            {
+                enhancedJitterPause();
+                enhancedDrawSightBlur(true);                   // dx12-enhanced: sightBlur
+            }
             enhancedJitterEnd();                               // dx12-enhanced: temporalAA
 
             stageMark("11 overlay setup");   // [TEMP] BF2_STAGETIMES

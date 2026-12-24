@@ -19,6 +19,7 @@ struct Switches {
     std::atomic<int> shadowUndergrowth{0}; // ... on undergrowth (grass, bushes)
     std::atomic<int> sm6{0};               // DXC / shader model 6 compile path (D3D12 only)
     std::atomic<int> hdr{0};               // float scene targets + tone mapping
+    std::atomic<float> sightBlur{0.0f};    // 0..2: while the player aims the weapon gets softer from the front sight to the eye (openbf2_sightblur.fx). 1 = as a real eye
     std::atomic<int> dof{0};               // depth of field (needs depth as texture)
     std::atomic<int> softParticles{0};     // particles fade near opaque depth
     std::atomic<int> ssao{0};              // screen space ambient occlusion
@@ -143,6 +144,7 @@ inline Switches::Switches() {
     shadowUndergrowth = envFlag("BF2_GFX_ENHANCED_SHADOWUNDERGROWTH");
     sm6 = envFlag("BF2_GFX_ENHANCED_SM6");
     hdr = envFlag("BF2_GFX_ENHANCED_HDR");
+    sightBlur = envFloat("BF2_GFX_ENHANCED_SIGHTBLUR", 0.0f);
     dof = envFlag("BF2_GFX_ENHANCED_DOF");
     softParticles = envFlag("BF2_GFX_ENHANCED_SOFTPARTICLES");
     ssao = envFlag("BF2_GFX_ENHANCED_SSAO");

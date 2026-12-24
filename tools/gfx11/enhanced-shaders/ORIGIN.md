@@ -59,6 +59,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_PlantLight.hlsli` | own code |
 | `OpenBF2_DepthLift.hlsli`, `gen-depthlift.py` | own code; the list of parts is our own study of the meshes (names and numbers) |
 | `OpenBF2_LodFade.hlsli` | own code |
+| `openbf2_sightblur.fx` | own code after the thin lens formula |
 | `openbf2_dof.fx` | own code after the thin lens formula |
 | `openbf2_hdr.fx`, `OpenBF2_PostFx.hlsli` (drafts) | own code; the tone curve is F4; `openbf2_hdr.fx` uses F2 |
 

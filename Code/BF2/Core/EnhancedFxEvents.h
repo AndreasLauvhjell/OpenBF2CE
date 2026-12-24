@@ -52,7 +52,9 @@ struct Ring
     Barrel barrels[kBarrels];
     unsigned barrelCount = 0;
     std::atomic<int> barrelsWanted;
-    Ring() : wanted(0), dropped(0), tracersWanted(0), glowReach(1.0f), barrelsWanted(0) {}
+    std::atomic<int> sightFlat;      // 1 = the weapon shows a flat picture of the sight then (zoomLod), 0 = its 3D model
+    std::atomic<unsigned> sights;    // counts on with each step of the simulation in which the player that looks aims with a weapon in the hands (openbf2.gfx.enhanced.sightBlur)
+    Ring() : wanted(0), dropped(0), tracersWanted(0), glowReach(1.0f), barrelsWanted(0), sightFlat(0), sights(0) {}
 };
 
 inline Ring& ring()
@@ -172,6 +174,15 @@ template <class F> inline void drainTracers(F f)
     r.lock.clear(std::memory_order_release);
     for (unsigned i = 0; i < n; ++i) f(local[i].key, local[i].mesh, local[i].pos[0], local[i].pos[1], local[i].pos[2]);
 }
+
+// The player that looks aims through the sight of the weapon in the hands. The renderer only looks whether the number changes.
+inline void noteSight(bool flat)
+{
+    ring().sightFlat.store(flat ? 1 : 0, std::memory_order_relaxed);
+    ring().sights.fetch_add(1u, std::memory_order_relaxed);
+}
+inline bool sightFlat() { return ring().sightFlat.load(std::memory_order_relaxed) != 0; }
+inline unsigned sightTick() { return ring().sights.load(std::memory_order_relaxed); }
 
 // The muzzle of a hot weapon (GenericFireArm). overheated stays set until the renderer has read it. More than 64 weapons between two frames: the newest ones are left out.
 inline bool barrelsWanted() { return ring().barrelsWanted.load(std::memory_order_relaxed) != 0; }

@@ -8,6 +8,7 @@
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
 #include "Texture.h"
+#include "../Core/EnhancedFxEvents.h"                 // sightTick
 #include "../Geom/XpLightManager.h"
 #include "../Geom/BarrelSmoke.h"
 #include "../Geom/HeatHazeSources.h"
@@ -379,6 +380,15 @@ void prepareNoGrass(Effect* effect, const ViewValues& view)
     ::renddx9abi::logf("[enhanced depth] depth without grass %ux%u %s", view.width, view.height, g_noGrass ? "created" : "FAILED, the grass darkens the ground");
 }
 EngineTexture* depthWithoutGrass() { return g_noGrassNow && g_noGrass ? g_noGrass : g_texture; }
+bool sightWanted() { return ::bf2gfx11::enhanced::get().sightBlur.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
+EngineTexture* g_sight[2] = {};                // 1 x 1: 1 / distance of the front sight that the eye looks at, of this frame and of the one before
+EngineTexture* g_sightWorld = 0;               // the scene before a flat picture of a sight was drawn
+void releaseSight()
+{
+    textureReleaseRef(g_sightWorld);
+    for (EngineTexture*& t : g_sight)
+        textureReleaseRef(t);
+}
 void releaseHand()
 {
     g_handStage = 0;
@@ -557,7 +567,7 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted() || barrelWanted() || glowWanted() || airWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || airWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
@@ -572,6 +582,8 @@ void enhancedSceneDepthBeginFrame()
         }
         if (!handWanted())
             releaseHand();
+        if (!sightWanted())
+            releaseSight();
         if (!switchedOn(on.bounceLight))
             releaseBounceTargets();
         if (!switchedOn(on.bounceLight) && !switchedOn(on.ssao))
@@ -583,6 +595,7 @@ void enhancedSceneDepthBeginFrame()
         handBack(true);
         textureReleaseRef(g_occlusion);
         releaseHand();
+        releaseSight();
         releaseNoGrass();
         releaseFogTargets();
         releaseBounceTargets();
@@ -672,6 +685,7 @@ void enhancedSceneDepthRelease()
     handBack(false);
     textureReleaseRef(g_occlusion);
     releaseHand();
+    releaseSight();
     releaseNoGrass();
     releaseFogTargets();
     releaseBounceTargets();
@@ -1210,6 +1224,100 @@ void enhancedKeepHandDepth()
     g_handView[0] = 1.0f / p[0];
     g_handView[1] = 1.0f / p[5];
     g_handStage = stage;
+}
+
+void enhancedDrawSightBlur(bool afterGlass)
+{
+    static OptionalEffect file;
+    static std::chrono::steady_clock::time_point last, noted;
+    static unsigned int lastTick = 0, keptStage = 0;
+    static float level = 0.0f, follow = 1.0f;  // level 0..1: how far the weapon is up at the eye
+    static bool failed = false;
+    if (!g_texture || !sightWanted())
+        return;
+    const unsigned int stage = g_stage.load(std::memory_order_relaxed);
+    if (afterGlass && keptStage != stage)
+        return;
+    if (!afterGlass)
+    {
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        const float seconds = std::chrono::duration<float>(now - last).count();
+        last = now;
+        const unsigned int tick = enhancedfx::sightTick();     // the game counts on while the player aims
+        if (tick != lastTick)
+            noted = now;
+        lastTick = tick;
+        const bool aims = std::chrono::duration<float>(now - noted).count() < 0.1f;
+        follow = level > 0.0f ? 1.0f - std::exp(-seconds / 0.08f) : 1.0f;       // the first frame has nothing older
+        level = seconds > 0.5f ? 0.0f : aims ? (std::min)(level + seconds * 6.0f, 1.0f) : (std::max)(level - seconds * 8.0f, 0.0f);
+    }
+    const bool flat = afterGlass || enhancedfx::sightFlat();
+    if (!(level > 0.0f) || failed)
+        return;
+    IRenderView* const own = stage - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
+    ViewValues view;
+    Effect* const effect = file.get("shaders/openbf2_sightblur.fx", "shaders/openbf2_sightblur");
+    if (!effect || !readView(view))
+        return;
+    if (flat && view.params[3] < 0.417f)       // the picture of a scope that magnifies: its lines must stay sharp (the same limit as in enhancedDrawDepthOfField)
+        return;
+    const float* const p = (own ? own : rendererGetRenderView())->getProjectionMatrixPtr()->m;
+    if (!(p[5] > 0.0f) || !(p[11] > 0.5f))
+        return;
+    // The pupil of an eye by day is 2 to 4 mm wide. A point at 1/z has a spot of pupil * |1/z - 1/focus| (tangent of the angle), and p[5] / 2 * height turns that into pixels.
+    const float height = static_cast<float>(view.height), strength = (std::min)(::bf2gfx11::enhanced::get().sightBlur.load(std::memory_order_relaxed), 2.0f);
+    const float pupil = 0.004f, most = 16.0f * strength * height / 1080.0f;
+    const float values[4] = { flat ? 0.0f : p[10], flat ? 0.0f : p[14], 0.5f * pupil * 0.5f * p[5] * height * strength * level, most };
+    const float size[4] = { view.params[0], view.params[1], static_cast<float>(view.width) / height, follow };
+
+    const EnhancedTimed timed(PassDepthOfField);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionEnhancedSceneCopy();             // leaves the scene target selected
+    if (!isFullSize(scene, view))
+        return;
+    if (g_sightWorld && (!flat || g_sightWorld->width != view.width || g_sightWorld->height != view.height || g_sightWorld->format != scene->format))
+        textureReleaseRef(g_sightWorld);
+    if (flat ? !g_sightWorld : !g_sight[0] || !g_sight[1])
+    {
+        if (flat)
+            g_sightWorld = createTarget(view.width, view.height, static_cast<D3DFORMAT>(scene->format), D3DUSAGE_RENDERTARGET);
+        else
+            for (EngineTexture*& t : g_sight)
+                if (!t) t = createTarget(1, 1, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+        failed = flat ? !g_sightWorld : !g_sight[0] || !g_sight[1];
+        ::renddx9abi::logf("[enhanced depth] %s of the sight %s", flat ? "picture without the flat view" : "focus", failed ? "FAILED" : "created");
+        if (failed)
+            return;
+    }
+    IDirect3DSurface9* const target = stateManagerGetRenderTarget(0);
+    target->AddRef();
+    stateManagerSetDepthStencilSurface(0);
+    setValue(effect, "SIGHTVIEW", values);
+    setValue(effect, "SIGHTSIZE", size);
+    setValue(effect, "TEXLAYER1", scene);
+    if (!flat)
+    {
+        setValue(effect, "TEXLAYER0", g_texture);
+        setValue(effect, "TEXLAYER2", g_sight[0]);
+        geom::lightManagerSetRenderTargetTexture(0, g_sight[1]);
+        drawPass(effect, "OpenBF2SightFocus");
+        std::swap(g_sight[0], g_sight[1]);
+        setValue(effect, "TEXLAYER2", g_sight[0]);
+    }
+    else if (!afterGlass)
+    {
+        geom::lightManagerSetRenderTargetTexture(0, g_sightWorld);
+        drawPass(effect, "OpenBF2SightKeep");
+        keptStage = stage;
+    }
+    else
+        setValue(effect, "TEXLAYER0", g_sightWorld);
+    stateManagerSetRenderTarget(0, target);
+    target->Release();
+    if (!flat || afterGlass)
+        drawPass(effect, "OpenBF2SightBlur");
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2" })
+        setValue(effect, texture, 0);
 }
 
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4])

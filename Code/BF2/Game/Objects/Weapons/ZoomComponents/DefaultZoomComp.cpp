@@ -22,6 +22,7 @@
 #include "../../WeaponHudCompTemplate.h"   // WeaponHudInfo::altGuiIndex
 #include "../../ObjectLayoutAccess.h"
 #include "../../GeometryPartAccess.h"
+#include "../../../../Core/EnhancedFxEvents.h"     // dx12-enhanced
 #include "../../../../Core/EventManager.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
@@ -204,6 +205,11 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
             m_waitingForBusy = false;
         }
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.gfx.enhanced.sightBlur; reads only. On foot: the vehicle of the player is the soldier. A LOD above 0 is the flat picture of the sight.
+    if (m_currentZoom != 0 && !m_pendingZoomLod && player && is1P() && player->getVehicle() == player->getDefaultVehicle())
+        enhancedfx::noteSight(getZoomLod() > 0);
+#endif
 }
 
 bool DefaultZoomComp::requestFire(bool, bool)

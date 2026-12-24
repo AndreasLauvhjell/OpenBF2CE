@@ -91,6 +91,10 @@ void enhancedDrawTemporal();
 bool enhancedTemporalDrawn();
 /// The distances of the first person weapon or the cockpit: after their solid parts, when the depth was cleared before them. Copies them into a texture for the next frame; the scene does not change.
 void enhancedKeepHandDepth();
+
+/// The weapon as the eye sees it while the player aims: the front sight is sharp, the rest gets softer towards the eye (openbf2.gfx.enhanced.sightBlur). First call: at the place of enhancedKeepHandDepth, after it. Second
+/// call, afterGlass: when the glass of the weapon is drawn too, for weapons that show a flat picture of the sight.
+void enhancedDrawSightBlur(bool afterGlass);
 /// That texture, 0 when there is none (switch off, first frame, no first person pass in the last frame). No reference is counted; it is made and freed as the depth is.
 /// values: tangent of half the field of view across and up, strength, height of a texel as a share of the picture.
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4]);
