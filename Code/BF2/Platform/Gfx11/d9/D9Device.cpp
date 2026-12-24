@@ -1616,6 +1616,80 @@ void Device::flush(const char* reason)
     perfStats().flush += perfNow() - started;
 }
 
+namespace {
+bool dropCopiesOn() { static const bool on = [] { const char* e = std::getenv("BF2_DX_DROPCOPY"); return e && e[0] == '1'; }(); return on; }
+bool memoryLogOn() { static const bool on = [] { const char* e = std::getenv("BF2_DX_MEMLOG"); return e && e[0] == '1'; }(); return on; }
+}
+
+void Device::handOverUploads()
+{
+    static const size_t limit = [] { const char* e = std::getenv("BF2_DX_UPLOADMB"); const long mb = e ? std::atol(e) : 32; return static_cast<size_t>(mb < 0 ? 0 : mb) << 20; }();   // 0 = off
+    if (!limit || owner_ || t_context_ || list_.data().size() < limit) return;
+    // only uploads (and other plain commands) wait: a draw, an open query or a context is left to the paths that cut there
+    if (!async_ || !items_.empty() || packetCount_ || queriesOpen_ || activeChildren_.load(std::memory_order_acquire)) return;
+    std::unique_ptr<Job> job(new Job);   // not from free_: this may be a loader thread, and only the draw thread may clean a used job
+    {
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        watchedWait(queueCv_, lock, "loading thread (uploads)", "room in queue_", [this] { return queue_.size() < 4; }, [this] { return queueState(); });
+        job->list.swap(list_);
+        job->frameId = presentsEnqueued_;
+        queue_.push_back(std::move(job));
+    }
+    list_.reset();
+    if (!deferred_) resetEmitted();
+    queueCv_.notify_all();
+}
+
+void Device::dropCopies()
+{
+    if (!dropCopiesOn() || owner_ || images_.empty()) return;
+    const uint64_t now = frameCount();
+    for (size_t n = std::min<size_t>(images_.size(), 64); n && !images_.empty(); --n) {
+        if (imageCursor_ >= images_.size()) imageCursor_ = 0;
+        const ImageRef image = images_[imageCursor_].lock();
+        if (!image) { images_[imageCursor_] = std::move(images_.back()); images_.pop_back(); continue; }
+        ++imageCursor_;
+        if (image->keepCopy || image->locked || !image->texture || image->usage || image->format->convert != Convert::None || now - image->touched < 600) continue;
+        for (Level& l : image->data)
+            if (l.depth == 1 && l.memory.size() >= 16384) { std::vector<uint8_t>().swap(l.memory); l.dropped = true; }
+    }
+}
+
+void Device::memoryLog()
+{
+    static unsigned long long next = 0;
+    if (!memoryLogOn() || owner_ || GetTickCount64() < next) return;
+    next = GetTickCount64() + 10000;
+    size_t live = 0, targets = 0, gpu = 0, targetBytes = 0, copies = 0, plain = 0;
+    for (size_t i = 0; i < images_.size();) {
+        const ImageRef image = images_[i].lock();
+        if (!image) { images_[i] = std::move(images_.back()); images_.pop_back(); continue; }
+        ++i;
+        size_t size = 0, copy = 0;
+        for (const Level& l : image->data) { size += static_cast<size_t>(l.slice) * l.depth; copy += l.memory.capacity(); }
+        copies += copy;
+        if (!image->texture) { plain += copy; continue; }
+        if (image->usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)) { ++targets; targetBytes += size; }   // one sample per pixel
+        else { ++live; gpu += size; }
+    }
+    size_t jobs = 0, jobBytes = 0, arenas = 0;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        for (const auto& j : free_) { ++jobs; jobBytes += j->list.memory() + j->expanded.memory() + j->packets.capacity() * sizeof(DrawPacket); if (j->arena) arenas += j->arena->capacity(); }
+    }
+    for (const auto& l : limbo_) arenas += l.arena->capacity();
+    for (const auto& a : spare_) arenas += a->capacity();
+    size_t shaders = 0, code = 0;
+    compiledMemory(shaders, code);
+    PROCESS_MEMORY_COUNTERS_EX counters = {};
+    counters.cb = sizeof counters;
+    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof counters);
+    std::fprintf(stderr, "[mem] private %zu MB, working set %zu MB; %s; %zu textures %zu MB, %zu targets %zu MB; system copies %zu MB (%zu MB without a texture); %zu idle jobs %zu MB, arenas %zu MB; "
+                 "%zu compiled shaders %zu MB\n", size_t(counters.PrivateUsage) >> 20, size_t(counters.WorkingSetSize) >> 20, gpuRef_->memoryText().c_str(), live, gpu >> 20, targets, targetBytes >> 20,
+                 copies >> 20, plain >> 20, jobs, jobBytes >> 20, arenas >> 20, shaders, code >> 20);
+    std::fflush(stderr);
+}
+
 ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage,
                              D3DFORMAT format, D3DPOOL pool)
 {
@@ -1668,6 +1742,8 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
             return nullptr;
         }
     }
+    image->touched = frameCount();
+    if (!owner_ && (dropCopiesOn() || memoryLogOn())) images_.push_back(image);
     return image;
 }
 
@@ -1796,8 +1872,8 @@ HRESULT Device::UpdateSurface(IDirect3DSurface9* source, const RECT* rect, IDire
     if (!from || !to || from->image->format != to->image->format) return D3DERR_INVALIDCALL;
     const uint32_t fromSub = from->face * from->image->levels + from->level;
     const uint32_t toSub = to->face * to->image->levels + to->level;
-    from->image->memoryFor(fromSub);
-    to->image->memoryFor(toSub);
+    from->image->contents(fromSub);
+    to->image->contents(toSub);
     const Level& a = from->image->data[fromSub];
     Level& b = to->image->data[toSub];
     RECT r = { 0, 0, static_cast<LONG>(a.width), static_cast<LONG>(a.height) };
@@ -1831,12 +1907,16 @@ HRESULT Device::UpdateTexture(IDirect3DBaseTexture9* source, IDirect3DBaseTextur
     for (uint32_t face = 0; face < a->image->faces; ++face) {
         for (uint32_t level = 0; level < b->image->levels && level + skip < a->image->levels; ++level) {
             const Level& from = a->image->at(face, level + skip);
+            if (from.dropped) a->image->contents(face * a->image->levels + level + skip);
             if (from.memory.empty()) continue;
             const uint32_t sub = face * b->image->levels + level;
+            b->image->data[sub].dropped = false;   // written as a whole
             b->image->memoryFor(sub);
+            b->image->touched = frameCount();
             Level& to = b->image->data[sub];
             std::memcpy(to.memory.data(), from.memory.data(), std::min(to.memory.size(), from.memory.size()));
             b->image->upload(sub, nullptr);
+            handOverUploads();
         }
     }
     return D3D_OK;
@@ -1855,7 +1935,7 @@ HRESULT Device::GetRenderTargetData(IDirect3DSurface9* source, IDirect3DSurface9
         from->image->data[fromSub].height != to->image->data[toSub].height ||
         from->image->format->bytes != to->image->format->bytes) return D3DERR_INVALIDCALL;
     if (!from->image->download(fromSub)) return D3DERR_INVALIDCALL;
-    to->image->memoryFor(toSub);
+    to->image->contents(toSub);
     const Level& a = from->image->data[fromSub];
     Level& b = to->image->data[toSub];
     std::memcpy(b.memory.data(), a.memory.data(), std::min(a.memory.size(), b.memory.size()));
@@ -2563,6 +2643,8 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     joinPending(true);   // BF2_DX_CTXHUDLATE: a carried context stays; its place keeps the order
     D9_DEVICE_LOCK();
     frameCount_.fetch_add(1, std::memory_order_relaxed);   // arena lifetimes (trimLimbo)
+    dropCopies();
+    memoryLog();
     if (swapTexture_) {
         bf2rhi::Region all;
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);

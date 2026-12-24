@@ -148,6 +148,17 @@ void Image::memoryFor(uint32_t sub)
     l.memory.resize(static_cast<size_t>(l.slice) * l.depth);
 }
 
+void Image::contents(uint32_t sub)
+{
+    touched = device->frameCount();
+    if (!data[sub].dropped) { memoryFor(sub); return; }
+    keepCopy = true;
+    data[sub].dropped = false;
+    if (download(sub)) return;
+    memoryFor(sub);
+    log("BF2_DX_DROPCOPY: level %u of a %ux%u texture could not be read back; it is empty now", unsigned(sub), unsigned(data[0].width), unsigned(data[0].height));
+}
+
 void Image::upload(uint32_t sub, const RECT* rect)
 {
     if (!texture || data[sub].memory.empty()) return;
@@ -222,7 +233,8 @@ HRESULT Image::lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RE
     const uint32_t sub = face * levels + level;
     Level& l = data[sub];
     const bool fresh = l.memory.empty();
-    memoryFor(sub);
+    if (l.dropped && (flags & D3DLOCK_DISCARD) && !rect) { l.dropped = false; keepCopy = true; }   // everything is written anew
+    contents(sub);
     // memory kept from earlier locks is current unless the GPU writes this image
     const bool written = (usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)) != 0;
     if ((written || (fresh && texture)) && !(flags & D3DLOCK_DISCARD) && written) download(sub);
@@ -243,7 +255,7 @@ HRESULT Image::unlock(uint32_t face, uint32_t level)
     D9_SHARED_LOCK();
     if (!locked || lockSub != face * levels + level) return D3DERR_INVALIDCALL;
     locked = false;
-    if (!(lockFlags & D3DLOCK_READONLY)) upload(lockSub, &lockRect);
+    if (!(lockFlags & D3DLOCK_READONLY)) { upload(lockSub, &lockRect); device->handOverUploads(); }
     return D3D_OK;
 }
 
@@ -400,14 +412,17 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
-    UploadSink sink(*device, ctxStamp);
-    if (usage & D3DUSAGE_DYNAMIC) {
-        // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
-        sink.list().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
-                                 (lockFlags & D3DLOCK_DISCARD) != 0);
-    } else {
-        sink.list().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
+    {
+        UploadSink sink(*device, ctxStamp);
+        if (usage & D3DUSAGE_DYNAMIC) {
+            // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
+            sink.list().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
+                                     (lockFlags & D3DLOCK_DISCARD) != 0);
+        } else {
+            sink.list().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
+        }
     }
+    device->handOverUploads();
     return D3D_OK;
 }
 

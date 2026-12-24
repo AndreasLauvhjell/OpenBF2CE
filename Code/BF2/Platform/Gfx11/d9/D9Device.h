@@ -258,6 +258,7 @@ private:
 // ------------------------------------------------------------------------------------------------ device
 
 // Shaders the layer's D3DXCompileShader produced. CreateVertexShader/CreatePixelShader receive the same bytes.
+void compiledMemory(size_t& count, size_t& bytes);   // BF2_DX_MEMLOG: the registry of compiled shaders (byte code only)
 void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
 bool findCompiled(const DWORD* function, bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource>& source);
 // BF2_DX_INSTANCE: the effect source of vertex shaders (kept apart from the list above, which D3DXGetShaderVersion reads: a source there would change its answer for a vertex shader).
@@ -478,6 +479,11 @@ public:
     // True when the owner may put the write into a job before the first open place: no open context bound the resource in this set, and the owner has recorded nothing yet
     // (so no earlier owner command can see the new contents). BF2_DX_CTXEARLY=0 turns it off.
     bool uploadsGoEarly(const CtxStamp& stamp);
+    // Under the shared lock, any thread: uploads that no draw follows yet go to the submit thread when there are more than 32 MB of them. A level load draws nothing for minutes, so all its
+    // textures used to pile up in one list (its memory doubled as it grew, and the list, the translated copy and the upload pages were kept).
+    void handOverUploads();
+    void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
+    void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
     void queueEarly(bf2rhi::CommandList& list);   // owner thread: the list becomes a job in front of the first unfilled place
 
     // For the effect layer: bind shaders and their constant blocks.
@@ -621,6 +627,8 @@ private:
     std::unordered_map<const void*, ContextConstants> constantSlots_;   // context: the effect constant blocks of this recording (Q1)
     std::unordered_map<const void*, ContextLocal> locals_;   // context: effect state instances of this recording (Q1 step 3)
     uint64_t epoch_ = 0;   // context: the epoch number of its open (set on the owner thread)
+    std::vector<std::weak_ptr<Image>> images_;   // owner, under the shared lock: every image that was made (BF2_DX_DROPCOPY, BF2_DX_MEMLOG; else empty)
+    size_t imageCursor_ = 0;
     Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)

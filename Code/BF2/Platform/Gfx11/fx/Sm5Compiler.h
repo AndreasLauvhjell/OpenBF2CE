@@ -43,12 +43,18 @@ void packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& r
 uint32_t constantBufferSize(const bf2fx::Shader& shader);
 void packConstantBufferInto(const bf2fx::Shader& shader, const std::vector<float>& registers, uint8_t* out);
 
+// The declarations of an effect text (functions without bodies, structures): what linkPixelShader reads. One for all pixel shaders of a text; the parsed text used to be kept once
+// per pixel shader, 160 to 350 KB each with the enhanced shaders.
+struct TextDeclarations {
+    std::mutex lock;
+    std::shared_ptr<const bf2fx::src::Effect> effect;   // made at the first link, under `lock`
+};
+
 // Everything needed to compile a pixel shader again for another vertex shader or post process.
 struct PixelSource {
     std::shared_ptr<const std::string> text; // the effect text; null for an asm block
     bf2fx::ShaderJob job;
-    mutable std::shared_ptr<const bf2fx::src::Effect> parsed; // made at the first link, under parseLock
-    mutable std::mutex parseLock;
+    std::shared_ptr<TextDeclarations> declarations = std::make_shared<TextDeclarations>();
 };
 // Any thread.
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
@@ -89,6 +95,7 @@ private:
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> pixels_;
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> vertexes_;   // BF2_DX_INSTANCE
     std::shared_ptr<const std::string> text_;
+    std::shared_ptr<TextDeclarations> declarations_;   // of text_
     std::shared_ptr<bf2fx::src::Effect> parsed_; // shared by the pixel shaders of text_
 };
 
