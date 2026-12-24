@@ -27,6 +27,7 @@
 //               z = 1: the walls have new light maps (objectLight), which hold the near light and the corners too. So upright surfaces get little of both here
 //               w = 1: TEXLAYER6 in draw 4 is that depth (an older program does not set it)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
+//               w = 1: the pictures of the sun (sunMap, thingShadows) have the shadow of every solid thing, so draw 4 looks for grass only
 //   VEHICLESHADE, VEHICLECOUNT  the vehicles and soldiers near the camera (vehicleShade): ground, floors and walls beside them see less sky. The light maps know that for houses, but not for things that move
 //   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke and dust as soft clouds (smokeShade): they take sun from the last draw, at any distance
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
@@ -144,9 +145,12 @@ float sunNear(float3 p, float3 n, float z, float jitter)
 		float front = viewZ(there), behind = qz - front;
 		if (behind > bias && behind < OBF2_BOUNCE_SUN_THICK + 0.01 * z)
 		{
+			bool grass = BounceKnown.w > 0.5 && distanceIn(SunDepthSampler, there) > front * 1.0005 + 0.002;
+			// How thick a thing is cannot be seen here. A thin rail counted as a decimetre, and a low sun drew a grey band with a straight edge above its real shadow (Gulf of Oman, the locomotive).
+			if (BounceKnown.w > 0.5 && BounceTime.w > 0.5 && !grass) continue;
 			open = t * t;                                                                  // the end of the shadow is soft. The first thing on the way counts: the later ones give more light
 			// Grass is made of long strips that are solid at the foot, so each strip had a black band on the ground before it. Real grass stands in tufts, and light goes between and through the blades.
-			if (BounceKnown.w > 0.5 && distanceIn(SunDepthSampler, there) > front * 1.0005 + 0.002) open = lerp(1.0, open, OBF2_BOUNCE_GRASS);
+			if (grass) open = lerp(1.0, open, OBF2_BOUNCE_GRASS);
 			break;
 		}
 	}
