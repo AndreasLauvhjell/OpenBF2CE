@@ -577,6 +577,19 @@ dx9rend::EngineTexture* enhancedSunShade(float values[8])
     return g_sunShade.texture;
 }
 
+dx9rend::EngineTexture* enhancedFarShade(float values[12])
+{
+    std::memset(values, 0, 12 * sizeof(float));
+    Vec3 toGround;
+    if (::bf2gfx11::enhanced::get().farShade.load(std::memory_order_relaxed) == 0 || !level(toGround)) return 0;
+    dx9rend::EngineTexture* const map = enhancedSunShade(values);
+    if (!map) return 0;
+    values[8] = -toGround.x;
+    values[9] = -toGround.y;
+    values[10] = -toGround.z;
+    return map;
+}
+
 namespace {
 
 struct GroundShadow

@@ -521,7 +521,7 @@ getLightmap(VS_OUT indata)
 		return  tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
 	#endif
 	#elif OBF2_SHARP_SUN && OBF2_SM5
-		return vec3(1, OBF2_HillSun(OBF2_SunMapWorld(indata.OBF2Clip)), 1);      // no light map: it does not know the mountains (switch hillShade)
+		return vec3(1, min(OBF2_HillSun(OBF2_SunMapWorld(indata.OBF2Clip)), OBF2_FarSun(OBF2_SunMapWorld(indata.OBF2Clip), 4.0)), 1);      // no light map: it does not know the mountains (switch hillShade)
 	#else
 		return vec3(1,1,1);
 	#endif

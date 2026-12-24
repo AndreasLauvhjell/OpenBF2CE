@@ -18,6 +18,7 @@
 #define OBF2_CLIPTOWORLD
 float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #endif
+#include "shaders/OpenBF2_FarShade.hlsli"
 
 // Metres from the camera, across the light, where a picture fades out. The second number is half - step - 4 of kRange in EnhancedSunMap.cpp, or less: the picture can be that old.
 #define OBF2_SUNMAP_FADE float2(56.0, 68.0)
@@ -300,6 +301,7 @@ float OBF2_SunMapCovers(float3 world) { return max(obf2SunMapKnown(world, 0), ob
 float OBF2_SunMapPlant(float3 world, float lift)
 {
 	float hill = OBF2_HillSun(world);                // a tree has no light map: behind a mountain it would stand in the sun
+	[branch] if (hill > 0.0) hill = min(hill, OBF2_FarSun(world, max(lift, 6.0)));     // beyond the sun map: hills and houses from the file of the level (switch farShade)
 	if (hill <= 0.0 || !OBF2_SunMapOn()) return hill;
 	float sharp = obf2SunMapKnown(world, 0);
 	int m = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;

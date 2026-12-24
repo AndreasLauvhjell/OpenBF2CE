@@ -43,6 +43,8 @@ float enhancedSeaLevel();
 // G16R16: x = share of the sun on the ground, y = height where the shade ends. Read once per level, "2026 realistic" only. 0 when the level has no such file. Draw thread.
 // values: lowest x, lowest z, 1 / metres per texel, lowest height | range of the heights, texels in x, texels in z, 1
 dx9rend::EngineTexture* enhancedSunShade(float values[8]);
+// The same map for plants and things without a light map far away (switch farShade). values = the 8 of enhancedSunShade, then the direction to the sun. 0 while the switch is off.
+dx9rend::EngineTexture* enhancedFarShade(float values[12]);
 
 // The sun shadows of houses and trees on the ground, finer than the light map of the game: objects/sunshade/<level>.sunground or common/sunshade/<level>.sunground (format: docs/bf2ce/dx12-enhanced.md).
 // A8 with mip levels. Read once per level, a zip of 2026 with openbf2.gfx.enhanced.groundShadows only. 0 without a file. values = OBF2GroundShadow in OpenBF2_GroundShadow.hlsli. Draw thread.

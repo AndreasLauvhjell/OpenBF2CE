@@ -67,6 +67,7 @@ struct Switches {
     std::atomic<int> skyDirection{0};      // the sky is not the same on all sides: brighter round the sun, whiter low down (only with realLight 1)
     std::atomic<int> bumpLight{0};         // bricks, vehicles and soldiers in the shade get their light from where it really comes (only with realLight 1 and the .bounce file of the level)
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zips of 2026)
+    std::atomic<int> farShade{0};          // beyond the sun map, plants and things without a light map read NAME.sunshade of the level ("2026 realistic")
     std::atomic<int> objectLight{0};       // new light maps for walls, roofs and bridges, from files of the level (only with the zip "2026 realistic"). Read when a level loads
     std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zips of 2026)
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
@@ -183,6 +184,7 @@ inline Switches::Switches() {
     skyDirection = envFlag("BF2_GFX_ENHANCED_SKYDIRECTION");
     bumpLight = envFlag("BF2_GFX_ENHANCED_BUMPLIGHT");
     groundShadows = envFlag("BF2_GFX_ENHANCED_GROUNDSHADOWS");
+    farShade = envFlag("BF2_GFX_ENHANCED_FARSHADE");
     objectLight = envFlag("BF2_GFX_ENHANCED_OBJECTLIGHT");
     realLightStrength = envFloat("BF2_GFX_ENHANCED_REALLIGHTSTRENGTH", 1.0f);
     realLightContrast = envFloat("BF2_GFX_ENHANCED_REALLIGHTCONTRAST", 1.5f);

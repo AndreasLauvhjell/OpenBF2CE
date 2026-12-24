@@ -157,6 +157,7 @@ Values typed in the console are not saved. Put them in the [client settings file
 ### Sun shadow map of a level
 
 `volumetricFog` with 2026 realistic reads `objects/sunshade/<level>.sunshade` or `common/sunshade/<level>.sunshade` from a mounted archive. It holds the shade of hills, houses and trees, ray traced beforehand.
+With the switch `farShade`, plants and things without a light map read the same file beyond the reach of the sun map (230 to 280 m).
 Without this file the fog uses the shadow map of the level as before. Built 2026-12-23 (x64), this form not yet seen in the game. All numbers are little endian:
 
 | Bytes | Content |
