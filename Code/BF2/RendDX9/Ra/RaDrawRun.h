@@ -72,7 +72,7 @@ bool raDrawRunOpen(RaTechniqueBindings* bindings, unsigned int entries);
 void raDrawRunBegin();
 DrawRunAnswer raDrawRunEnd(unsigned int primitives, unsigned int type, int baseVertex, unsigned int startIndex);
 /// After DrawRunCheck and the normal draw of the same entry.
-void raDrawRunCompare();
+bool raDrawRunCompare();
 /// Ends an open run before the pass ends or anything else is drawn.
 void raDrawRunClose();
 

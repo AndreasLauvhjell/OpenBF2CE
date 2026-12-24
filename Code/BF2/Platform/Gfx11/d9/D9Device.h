@@ -410,7 +410,7 @@ public:
     bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) override;
     unsigned char* runMemory(unsigned bytes) override { return arena_->allocBlock(bytes); }
     bool runDraw(const bf2drawrun::Draw& draw) override;
-    void runCompare() override;
+    bool runCompare() override;
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
     // [CHOSEN, not recovered] M12c recording context (alternative B): a second Device that shares the owner's GPU backend, resources and D3D9 objects but
     // owns its own state, targets, list, items, packets and elision state. It records one engine list on a worker thread (beginChildFrame ... play ...

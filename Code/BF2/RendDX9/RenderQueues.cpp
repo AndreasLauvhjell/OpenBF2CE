@@ -2002,7 +2002,10 @@ void RenderQueue::drawWalkDefault()
                     }
                     shader->draw(e);                               // +0x18
                     if (answer == DrawRunCheck)
-                        Ra::raDrawRunCompare();
+                    {
+                        if (!Ra::raDrawRunCompare())
+                            drawRunDetail("check: difference with shader ", shader->m_name.c_str());
+                    }
                     else if (runs)
                     {
                         // The entries that follow with this shader and technique.
@@ -2124,7 +2127,10 @@ void RenderQueue::drawWalkNear()
                         shader->applyInstanceParameters(e);        // +0x10
                         shader->draw(e);                           // +0x18
                         if (answer == DrawRunCheck)
-                            Ra::raDrawRunCompare();
+                        {
+                            if (!Ra::raDrawRunCompare())
+                                drawRunDetail("check: difference with shader ", shader->m_name.c_str());
+                        }
                         else if (runs)
                         {
                             run = shader->runOpen(templates, e, left);

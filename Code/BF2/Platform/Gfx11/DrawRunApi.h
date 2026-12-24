@@ -42,7 +42,7 @@ public:
     // Records one draw. False: nothing was recorded, take the normal path (the run is full, a vertex buffer needs a conversion first, another primitive type, a buffer or texture was written since the first draw ...).
     virtual bool runDraw(const Draw& draw) = 0;
     // check only: the normal path has drawn the same draw; compares its packet with what the records say.
-    virtual void runCompare() = 0;
+    virtual bool runCompare() = 0;      // false: they differ
 protected:
     ~Recorder() {}
 };

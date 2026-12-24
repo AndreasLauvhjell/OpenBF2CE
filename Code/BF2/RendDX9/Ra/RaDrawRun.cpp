@@ -38,7 +38,7 @@ void raRunEffectTexture(RaDirectBinding*, IDirect3DBaseTexture9*) {}
 bool raDrawRunOpen(RaTechniqueBindings*, unsigned int) { return false; }
 void raDrawRunBegin() {}
 DrawRunAnswer raDrawRunEnd(unsigned int, unsigned int, int, unsigned int) { return DrawRunNormal; }
-void raDrawRunCompare() {}
+bool raDrawRunCompare() { return true; }
 void raDrawRunClose() {}
 void raDrawRunNewPass() {}
 
@@ -114,11 +114,7 @@ public:
         return check ? DrawRunCheck : DrawRunDone;
     }
 
-    void compare()
-    {
-        if (m_drawn)
-            m_recorder->runCompare();
-    }
+    bool compare() { return !m_drawn || m_recorder->runCompare(); }
 
     // The texture stages as the last entry left them. The buffers wait in the state manager already.
     void close()
@@ -382,7 +378,7 @@ bool raDrawRunOpen(RaTechniqueBindings* bindings, unsigned int entries)
 }
 void raDrawRunBegin() { meshRun().begin(); }
 DrawRunAnswer raDrawRunEnd(unsigned int primitives, unsigned int type, int baseVertex, unsigned int startIndex) { return meshRun().end(primitives, type, baseVertex, startIndex); }
-void raDrawRunCompare() { meshRun().compare(); }
+bool raDrawRunCompare() { return meshRun().compare(); }
 void raDrawRunClose() { meshRun().close(); }
 void raDrawRunNewPass() { meshRun().newPass(); }
 

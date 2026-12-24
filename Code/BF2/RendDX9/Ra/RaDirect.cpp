@@ -239,6 +239,18 @@ void bindSet(RaDirectSet* out, const std::vector<RaBoundParameter>* set, ID3DXEf
             b.fast = 0;
             b.fastToken = 0;
             bindOne(b, probe, texture, technique);
+            if (b.kind == RaDirectBinding::Stages)
+            {
+                // The DX11/DX12 facade sends every texture its effect holds again at each commit, so a texture that went to the stage behind its back would be replaced by an older one.
+                // It stays with the effect there; a draw run asks the effect for the stages.
+                void* api = 0;
+                if (SUCCEEDED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) && api)
+                {
+                    effect->Release();
+                    b.kind = RaDirectBinding::Effect;
+                    b.stages.clear();
+                }
+            }
             if (b.kind == RaDirectBinding::Effect)   // BF2_DX_RADIRECT: only the DX11/DX12 facade answers this interface; D3DX gives E_NOINTERFACE and nothing changes
             {
                 void* api = 0;

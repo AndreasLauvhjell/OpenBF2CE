@@ -1843,10 +1843,10 @@ bool Device::runDraw(const bf2drawrun::Draw& draw)
     return true;
 }
 
-void Device::runCompare()
+bool Device::runCompare()
 {
     static bf2selfcheck::Counter& chk = bf2selfcheck::get("DRAWRUN");
-    if (!run_.open || !run_.check || !runCheck_) return;
+    if (!run_.open || !run_.check || !runCheck_) return true;
     const char* what = nullptr;
     char where[96] = "";
     // A packet names its constant block in the arena or carries a copy of it (the owner thread while contexts record): the same bytes either way.
@@ -1875,7 +1875,13 @@ void Device::runCompare()
         else if (std::memcmp(packetRender(k, renderSnaps_), c.render, sizeof c.render)) what = "render states";
         else if (std::memcmp(&k.viewport, &c.viewport, sizeof c.viewport) || std::memcmp(&k.scissor, &c.scissor, sizeof c.scissor)) what = "viewport or scissor";
         for (uint32_t s = 0; s < kStages && !what; ++s) {
-            if (packetTexture(k, s, texRefs_).get() != c.texture[s]) what = "texture";
+            if (packetTexture(k, s, texRefs_).get() != c.texture[s]) {
+                what = "texture";
+                const bf2rhi::Texture* const now = packetTexture(k, s, texRefs_).get();
+                const bf2rhi::Texture* const record = c.texture[s];
+                std::snprintf(where, sizeof where, " (stage %u: %ux%u%s against %ux%u%s)", s, record ? record->width : 0u, record ? record->height : 0u, record && record->cube ? " cube" : "",
+                              now ? now->width : 0u, now ? now->height : 0u, now && now->cube ? " cube" : "");
+            }
             else if (std::memcmp(packetSampler(k, samplerSnaps_, s), c.sampler[s], sizeof c.sampler[s])) what = "sampler states";
         }
         for (uint32_t s = 0; s < kStreams && !what; ++s)
@@ -1886,6 +1892,7 @@ void Device::runCompare()
         static std::atomic<unsigned> shown{ 0 };
         if (shown.fetch_add(1) < 16) std::fprintf(stderr, "[DRAWRUN check] %s: the record and the normal path differ%s\n", what, where);
     }
+    return !what;
 }
 
 void Device::invalidateEmitted()
