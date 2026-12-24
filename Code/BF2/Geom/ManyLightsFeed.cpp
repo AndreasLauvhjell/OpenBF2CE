@@ -63,6 +63,7 @@ const float kLampFar = 500.0f;             // metres
 
 // When a lamp of the map got the picture of the walls round it (EnhancedLampShadow.h). Until then its light would go through walls and floors, so the light map keeps it.
 std::unordered_map<std::uintptr_t, std::chrono::steady_clock::time_point> g_pictured;
+unsigned int g_picturedLevel = 0;          // the pictures that these times belong to: the next level has other lamps
 const float kLampComes = 0.5f;             // seconds in which one takes the place of the other
 
 // A lamp with a direction takes the place of its light in the light map. The length of the direction says how much of it (OpenBF2_ManyLightsTex.hlsli), so both fade together.
@@ -262,8 +263,8 @@ void manyLightsFrame()
     frame.lights.reserve(count);
     frame.range.reserve(count);
     frame.shadow.resize(count * 4);
-    const bool pictures = enhancedLampShadowOn();
-    if (!pictures) g_pictured.clear();
+    const unsigned int pictures = enhancedLampShadowOn();
+    if (pictures != g_picturedLevel) { g_pictured.clear(); g_picturedLevel = pictures; }
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     for (size_t i = 0; i < count; ++i)
     {

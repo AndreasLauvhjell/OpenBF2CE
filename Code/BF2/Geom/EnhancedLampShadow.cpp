@@ -128,6 +128,7 @@ struct Work
     unsigned int      numbers = 0;
     unsigned int      side = 0;
     bool              on = false;
+    unsigned int      level = 1;                   // goes up when all lamps are forgotten
     std::uintptr_t    current = 0;                 // key of the lamp whose picture is being made, 0 = none
     bool              first = true;
     std::string       name;                        // template that is looked at now
@@ -272,6 +273,7 @@ void dropWork()                                    // the picture that is being 
 
 void forgetLamps()
 {
+    if (!++g_work.level) g_work.level = 1;
     g_work.lamps.clear();
     g_work.blocks.clear();
     g_work.current = 0;
@@ -580,7 +582,7 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     out[3] = static_cast<float>(lamp.block);
 }
 
-bool enhancedLampShadowOn() { return g_work.on; }
+unsigned int enhancedLampShadowOn() { return g_work.on ? g_work.level : 0; }
 
 void enhancedLampShadowFrame()
 {

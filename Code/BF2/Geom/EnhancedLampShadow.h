@@ -35,8 +35,9 @@ struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float a
 /// number is -1 while there is none, -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
 /// ones, those asked for first come first.
 void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4], const LampShadowWish& wish);
-/// Game thread. True while lights get pictures. Then a lamp of the map whose number is still -1 leaves its light to the light maps, or it would shine through the floor until its picture is there.
-bool enhancedLampShadowOn();
+/// Game thread. 0 = no light gets a picture, else a number that is new when all pictures were thrown away (a new level, another size). While it is not 0, a lamp of the map whose number is still -1 leaves
+/// its light to the light maps, or it would shine through the floor until its picture is there.
+unsigned int enhancedLampShadowOn();
 /// Game thread, once per frame after the list was made: finds the next lamp and the walls round it.
 void enhancedLampShadowFrame();
 
