@@ -198,3 +198,39 @@ rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws th
 openbf2.gfx.enhanced.temporalScale 1
 rem Light sharpening and less banding. 0 or 1. Default 0. Turn the sharpening of the graphics driver off.
 openbf2.gfx.enhanced.postPolish 1
+
+rem ---- Other switches, set to their defaults (no change of the picture) ----
+rem Bloom is replaced by glare in this file. 0 or 1. Default 0.
+openbf2.gfx.enhanced.bloom 0
+rem Depth of field. 0 or 1. Default 0.
+openbf2.gfx.enhanced.dof 0
+rem The fog is warmer towards the sun and cooler away from it. 0 or 1. Default 0.
+openbf2.gfx.enhanced.sunHaze 0
+rem Most lights in one picture. 1 to 1024. Default 1024 = no limit.
+openbf2.gfx.enhanced.lightLimit 1024
+rem Lights fade out at this distance in metres. 0 = no fade. Default 0.
+openbf2.gfx.enhanced.lightFadeMeters 0
+rem How strong bounceLight is. 0 to 1. Default 1.
+openbf2.gfx.enhanced.bounceLightStrength 1
+rem Grass shade with ssao and bounceLight. 0, 1 or 2. Default 1.
+openbf2.gfx.enhanced.grassShade 1
+rem How strong exposure is. 0 to 1. Default 1.
+openbf2.gfx.enhanced.exposureStrength 1
+rem How strong glare is. 0 to 2. Default 1.
+openbf2.gfx.enhanced.glareStrength 1
+rem Width of the soft edges of sun shadows. 0 to 2. Default 1.
+openbf2.gfx.enhanced.softShadowsStrength 1
+rem How strong waterMirror is. 0 to 1. Default 1.
+openbf2.gfx.enhanced.waterMirrorStrength 1
+rem One roughness and one metal value for every material, for tests. 0 = use the table. Default 0.
+openbf2.gfx.enhanced.surfaceRoughness 0
+openbf2.gfx.enhanced.surfaceMetal 0
+rem Writes the time of each pass into the log, for tests. 0 or 1. Default 0.
+openbf2.gfx.enhanced.timing 0
+rem The commands below exist but nothing uses them yet. They do nothing. windTime is written by the game: do not set it.
+rem openbf2.gfx.enhanced.shadowTerrain 0
+rem openbf2.gfx.enhanced.shadowUndergrowth 0
+rem openbf2.gfx.enhanced.hdr 0
+rem openbf2.gfx.enhanced.heatHazeScreen 0
+rem openbf2.gfx.enhanced.effectLightGlow 0
+rem openbf2.gfx.sm6 0

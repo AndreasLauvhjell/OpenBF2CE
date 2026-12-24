@@ -107,6 +107,36 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.grassShape 0\|1` | 0 | Grass without visible triangles, stars and rows. As much grass and as high as before. |
 | `openbf2.gfx.enhanced.grassTufts 0\|1` | 0 | Free-standing tufts of grass, no wide cards that show as lines. As much grass and as high as before. 2020 and 2026. Set it before the map is loaded. |
 | `openbf2.gfx.enhanced.grassBlend 0..1` | 0 | The foot of the grass takes the colour of the ground. 2020 and 2026. Not with MSAA. |
+| `openbf2.gfx.enhanced.realLight 0\|1` | 0 | Sun and sky as strong as the real weather of the map. Only with the zip 2026 realistic; not on expansion maps. |
+| `openbf2.gfx.enhanced.realLightStrength 0..1` | 1 | How far the light goes from the original game to the real weather. Needs `realLight 1`. |
+| `openbf2.gfx.enhanced.realLightContrast 1..2.5` | 1.5 | From light to picture. 1 = plain eye, 1.8 = slide film. Higher = darker shade. Needs `realLight 1`. |
+| `openbf2.gfx.enhanced.skyDirection 0\|1` | 0 | The sky is brighter round the sun and whiter low down. Needs `realLight 1`. |
+| `openbf2.gfx.enhanced.exposure 0\|1` | 0 | The eye gets used to dark and bright places. Zip 2026 realistic, needs `realLight 1`. |
+| `openbf2.gfx.enhanced.exposureStrength 0..1` | 1 | How strong `exposure` is. |
+| `openbf2.gfx.enhanced.floatScene 0\|1` | 0 | The scene keeps light above white, so `exposure` can darken a bright place. More memory. Read when the render path starts: set it in the file. |
+| `openbf2.gfx.enhanced.bounceLight 0\|1` | 0 | Light from one surface to the next, dark corners, short sun shadows of grass. Zip 2026 realistic, needs `realLight 1`. Takes the place of `ssao`. |
+| `openbf2.gfx.enhanced.bounceLightStrength 0..1` | 1 | How strong `bounceLight` is. |
+| `openbf2.gfx.enhanced.grassShade 0..2` | 1 | With `ssao` and `bounceLight`: 0 = grass throws no shade, 1 = a short sun shadow only, 2 = it also darkens the ground (dark lines). |
+| `openbf2.gfx.enhanced.crownShade 0..1` | 1 | Leaves inside and under the crown of a tree are darker than those outside. |
+| `openbf2.gfx.enhanced.groundShadows 0\|1` | 0 | Sharp sun shadows of houses and trees on the ground, from a file of the level. Zips of 2026. |
+| `openbf2.gfx.enhanced.farShade 0\|1` | 0 | Beyond the sun map, plants and things without a light map read `NAME.sunshade` of the level. Zip 2026 realistic. |
+| `openbf2.gfx.enhanced.softShadows 0\|1` | 0 | The edges of sun shadows get wider with the distance to the thing that throws them. Tier 2020+. |
+| `openbf2.gfx.enhanced.softShadowsStrength 0..2` | 1 | How wide those edges are. 1 = the width in `OpenBF2_Strength.fxh`. |
+| `openbf2.gfx.enhanced.surface 0\|1` | 0 | Roughness and metal shape the sun highlight of houses and vehicles. Tier 2020+. |
+| `openbf2.gfx.enhanced.surfaceRoughness 0..1` | 0 | One roughness for every material, in place of the table. For tests; 0 = use the table. |
+| `openbf2.gfx.enhanced.surfaceMetal 0..1` | 0 | One metal value for every material, in place of the table. For tests. |
+| `openbf2.gfx.enhanced.parallax 0\|1` | 0 | Depth in flat walls from height maps. Tier 2020+. The height maps load with a level: set it before the level starts. |
+| `openbf2.gfx.enhanced.parallaxStrength 0..4` | 1 | 1 = the height that the table gives. |
+| `openbf2.gfx.enhanced.parallaxShadow 0..1` | 0.8 | How dark the small shadows in the relief are. Zip 2026 realistic. |
+| `openbf2.gfx.enhanced.lampFog 0\|1` | 0 | Lamps, flashes and explosions light the air round them. Zip 2026 realistic; needs `manyLights 1` and `volumetricFog 1`. |
+| `openbf2.gfx.enhanced.waterMirror 0\|1` | 0 | Calm water mirrors what stands on its banks. Tier 2020+, needs `water 1`. |
+| `openbf2.gfx.enhanced.waterMirrorStrength 0..1` | 1 | How strong `waterMirror` is. |
+| `openbf2.gfx.enhanced.waterGlitter 0\|1` | 0 | Sun glitter on the water. Needs `water 1`. |
+| `openbf2.gfx.enhanced.wind 0\|1` | 0 | Gusts move over grass and trees; trunks bend with the leaves. Tier 2015+. The maps of the game have no wind, so plants stand nearly still. |
+| `openbf2.gfx.enhanced.temporalAA 0\|1` | 0 | Smooth edges over time (`openbf2_taa.fx`). |
+| `openbf2.gfx.enhanced.temporalScale 0.5..1` | 1 | Size of the world picture as a part of the screen. Below 1 the frames together make a full-size picture. HUD and text keep full size. |
+| `openbf2.gfx.enhanced.timing 0\|1` | 0 | Writes how long the graphics card needs for each pass into the renderer log, once per second. For tests. |
+| `openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow`, `openbf2.gfx.sm6` | 0 | The commands exist, but nothing uses them yet. They do nothing. |
 
 ## Server file: `openbf2-serversettings.con`
 

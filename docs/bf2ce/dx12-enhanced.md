@@ -50,6 +50,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.lampShadowSize` | 128, 256, 512 | 256 | `lampShadow` | finer edges, more memory on the graphics card: 0.2, 0.8 and 3 MB for each light. The texture grows with the number of lights on the map. It ends at 16384 x 16384 texels, room for 160 lights with 512 and 672 with 256 |
 | `openbf2.gfx.enhanced.lightFadeMeters` | 0 or metres | 0 | `manyLights 1` | lights fade out at this distance; 0 = no fade |
 | `openbf2.gfx.enhanced.shadowOvergrowth` | 0, 1 | 0 | tier 2015+ | trees get the moving sun shadow |
+| `openbf2.gfx.enhanced.farShade` | 0, 1 | 0 | 2026 realistic | Beyond the reach of the sun map, plants and things without a light map read the file `NAME.sunshade` of the level (see below). |
 | `openbf2.gfx.enhanced.bloom` | 0, 1 | 0 | tier 2015+ | bright spots glow a little |
 | `openbf2.gfx.enhanced.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+; at 2026 a mild tone: light parts warmer, dark parts cooler (NOT RUN YET) |
 | `openbf2.gfx.enhanced.heatHaze` | 0, 1 | 0 | tier 2015+ | hot air over explosions and fires. BUILT 2026-12-24, NOT TESTED YET. From tier 2020 on, without MSAA, walls in front hide it and the weapon in the hands is not bent. Nothing moves within 6 % of the picture height round the middle of the screen, and nothing moves more than 3 pixels at 1080 lines. The 8 largest sources in the picture count |
