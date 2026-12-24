@@ -15,6 +15,7 @@ int OBF2_Active_bf2_Decals = OBF2_TIER;   // proof marker, read by the renderer 
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
+#include "shaders/OpenBF2_DepthLift.hlsli"   // switch depthLift
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #define OBF2_REALLIGHT_WALL 1
@@ -97,7 +98,7 @@ OUT_vsDecal vsDecal(appdata input)
 	Out.Diffuse *= OBF2_CloudShade(Pos);   // cloud shadows
 #endif
  	
- 	scalar alpha = 1.0f - saturate((Out.HPos.z - decalFadeDistanceAndInterval.x)/decalFadeDistanceAndInterval.y);
+ 	scalar alpha = 1.0f - saturate((Out.HPos.w - decalFadeDistanceAndInterval.x)/decalFadeDistanceAndInterval.y);
 	alpha *= input.TexCoordsInstanceIndexAndAlpha.w;
 	Out.Alpha = alpha;
 	Out.Color = input.Color;
@@ -106,6 +107,7 @@ OUT_vsDecal vsDecal(appdata input)
 	
 	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 
 #if OBF2_REALISM && OBF2_SM5
+	Out.HPos.z = OBF2_FlatLift(Out.HPos, 0.0001, Pos - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), worldNorm, float2(0.015, 0.0025));
 	// A mark on the ground has no object, so its matrix changes nothing.
 	mat4x3 obf2Owner = instanceTransformations[index];
 	bool obf2Ground = obf2Owner[0].x > 0.9999 && obf2Owner[1].y > 0.9999 && dot(abs(obf2Owner[3]), 1.0) < 0.001;
@@ -229,7 +231,7 @@ OUT_vsDecalShadowed vsDecalShadowed(appdata input)
 #endif
 
  	vec3 color = input.Color;
- 	scalar alpha = 1.0f - saturate((Out.HPos.z - decalFadeDistanceAndInterval.x)/decalFadeDistanceAndInterval.y);
+ 	scalar alpha = 1.0f - saturate((Out.HPos.w - decalFadeDistanceAndInterval.x)/decalFadeDistanceAndInterval.y);
 	alpha *= input.TexCoordsInstanceIndexAndAlpha.w;
 	Out.Alpha = alpha;
 

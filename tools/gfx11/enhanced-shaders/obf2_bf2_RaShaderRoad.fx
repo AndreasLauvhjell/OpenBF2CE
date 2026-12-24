@@ -12,6 +12,7 @@ int OBF2_Active_bf2_RaShaderRoad = OBF2_TIER;   // proof marker, read by the ren
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
+#include "shaders/OpenBF2_DepthLift.hlsli"   // switch depthLift
 vec4	OBF2SurfaceRow;     // w = size of the texture
 #endif
 #if OBF2_REALISM && OBF2_SM5
@@ -107,6 +108,9 @@ float2 tex0	: TEXCOORD0
  	Out.lightTex.y = 1-Out.lightTex.y;
  	Out.lightTex.xy = Out.lightTex.xy * Out.Pos.w;
 	Out.lightTex.zw = Out.Pos.zw;
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	Out.Pos.z = OBF2_FlatLift(Out.Pos, 0.00001, wPos.xyz - WorldSpaceCamPos.xyz, float3(0.0, 1.0, 0.0), OBF2_ROADLIFT);
+#endif
 #if _FORCE_1_3_SHADERS_
 	Out.lightTex.y /= Out.lightTex.z;
 #endif

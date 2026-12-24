@@ -19,6 +19,7 @@
 #include "../../Game/Objects/IObject.h"               // getVisualAbsoluteTransformation, PE +0x8C
 #include "../../Game/Objects/Visual/LightSource.h"    // getColor +0x198 / getDirection +0x17C
 #include "../../Math/Mat4.h"
+#include "../../Core/DepthMode.h"             // BF2_DX_REVDEPTH
 #include "../../RendDX9/RendDX9Base.h"                // effect / state-manager seams
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendMisc/IRenderView.h"
@@ -500,6 +501,7 @@ bool DecalRenderer::render(dx9rend::IRenderView* view)
     const Mat4* const projection  = view->getProjectionMatrixPtr();        // +0x6C
     const Mat4* const inverseView = view->getInverseViewMatrixPtr();       // +0x68
     m_worldViewProjection.fullMult(*inverseView, *projection);
+    bf2depth::addBias(m_worldViewProjection.m, -0.0001f);                  // [CHOSEN, not recovered] BF2_DX_REVDEPTH only; the value of kDecalDepthBiasBits
 
     m_fadeDistanceAndInterval.x = decalManager()->fadeDistance();         // +0x2B0
     m_fadeDistanceAndInterval.y = decalManager()->startFadeDistance();    // +0x2B4

@@ -17,6 +17,7 @@
 #include "Terrain.h"                            // Terrain, terrainOriginScratch
 #include "EnhancedHeightMaps.h"                   // enhancedSizedLayerHandle
 #include "../Core/PerfCache.h"
+#include "../Core/DepthMode.h"                   // BF2_DX_REVDEPTH
 #include "XpLightManager.h"                     // lightManagerSetRenderTargetTexture (sub_10005920)
 #include "HemiMapManager/HemiMapDependencies.h"
 
@@ -663,6 +664,7 @@ void RoadCompiledRenderer::drawAll()
 
         Mat4 worldViewProjection;
         worldViewProjection.fullMult(road->m_transform, viewProjection);
+        bf2depth::addBias(worldViewProjection.m, m_depthBias);          // [CHOSEN, not recovered] BF2_DX_REVDEPTH only
         m_paramWorldViewProjection->setValue(&worldViewProjection, 0);
 
         Mat4 inverseTransform;
@@ -820,6 +822,13 @@ void* roadCompiledRendererListener()
 const float* roadCompiledRendererFadeOut()
 {
     return static_cast<RoadCompiledRenderer*>(static_cast<void*>(g_RoadCompiledRenderer))->m_fadeOut;
+}
+
+// [CHOSEN, not recovered] The same value as a number; 0 without compiled roads (BF2_DX_REVDEPTH).
+float roadCompiledRendererDepthBias()
+{
+    return g_RoadCompiledRenderer
+        ? static_cast<RoadCompiledRenderer*>(static_cast<void*>(g_RoadCompiledRenderer))->m_depthBias : 0.0f;
 }
 
 unsigned int roadCompiledRendererDepthBiasBits()

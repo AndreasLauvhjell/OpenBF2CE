@@ -101,6 +101,7 @@ void roadCompiledRendererAdd(RoadCompiled* road);
 // RoadCompiledRenderer.cpp - the singleton's +0x8C view-distance scale (1.3f), which the per-chunk
 // visibility reads straight off g_RoadCompiledRenderer (0x1015AEA3).
 float roadCompiledRendererViewDistanceScale();
+float roadCompiledRendererDepthBias();         // [CHOSEN, not recovered] for BF2_DX_REVDEPTH
 // RoadCompiledRenderer.cpp - the singleton's RenderPathListener subobject (retail +0x24), whose +0x0C
 // renderFrame calls directly each frame. Unguarded: the caller tests the singleton.
 void* roadCompiledRendererListener();

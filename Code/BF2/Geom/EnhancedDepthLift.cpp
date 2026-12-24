@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedDepthLift.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedDepthLift.h"
+#include "../Core/DepthMode.h"          // BF2_DX_REVDEPTH
 #include "GeometryTemplateManager.h"
 #include "IGeometryTemplate.h"
 #include "EnhancedHeightMaps.h"               // enhancedBaseName
@@ -85,7 +86,13 @@ void enhancedDepthLift(float (&values)[4])
     if (!switchOn()) return;
     values[0] = 4.0f / 16777216.0f;         // one layer = 4 steps of a 24-bit depth buffer: the fewest without a wrong pixel in the study (1 cm at 50 m, 6 cm at 100 m)
     values[1] = 150.0f;                     // metres. 4 steps grow with the square of the distance; from here on one layer stays at 13 cm, so nothing shows through a wall. Parts of the list have their own, shorter limit
+    values[3] = 0.041f;                     // near plane, for OBF2_FlatLift
     values[2] = 0.041f * 0.001f;            // near plane of the game (BF2Render.cpp) x 1 mm: close to the eye 4 steps are less than the rounding of a long wall and of two objects
+    if (bf2depth::reversed())               // BF2_DX_REVDEPTH: nearer is larger there
+    {
+        values[0] = -values[0];
+        values[2] = -values[2];
+    }
 }
 
 namespace {

@@ -26,4 +26,12 @@ inline float linearize(float stored, float n, float farFromNear)
     return n * F / (F - stored * farFromNear);                   // z = n*F / (F - d*(F-n))
 }
 
+// The constant depth bias of D3D9 (a part of the whole range, the same at every distance) for a world matrix with row vectors, when depth is reversed. The bias of the pipeline cannot do it there:
+// it counts steps of the float, and those are tiny far away, so -1e-5 lifts a road at 100 m by 1 mm in place of 2.4 m, and the ground of a simpler level comes through. Does nothing when depth is not reversed.
+inline void addBias(float (&matrix)[16], float bias)
+{
+    if (!reversed()) return;
+    for (int row = 0; row < 4; ++row) matrix[row * 4 + 2] -= bias * matrix[row * 4 + 3];
+}
+
 } // namespace bf2depth

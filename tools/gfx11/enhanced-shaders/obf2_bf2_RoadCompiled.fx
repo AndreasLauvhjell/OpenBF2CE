@@ -17,6 +17,7 @@ int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the ren
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
 #include "shaders/OpenBF2_Parallax.hlsli"
+#include "shaders/OpenBF2_DepthLift.hlsli"   // switch depthLift
 scalar		OBF2RoadSize0 : OBF2ROADSIZE0;      // sizes of the two textures (Geom/EnhancedHeightMaps.cpp)
 scalar		OBF2RoadSize1 : OBF2ROADSIZE1;
 scalar		OBF2RoadHeight0 : OBF2ROADHEIGHT0;  // height of their relief / width of the tile, 0 = no height map (switch parallax)
@@ -142,6 +143,9 @@ VS2PS RoadCompiledVS(APP2VS input)
 	outdata.PosTex = projToLighting(outdata.Pos);
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	outdata.OBF2Clip = outdata.Pos;
+#endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	outdata.Pos.z = OBF2_FlatLift(outdata.Pos, 0.00001, wPos.xyz - vLocalEyePos.xyz, float3(0.0, 1.0, 0.0), OBF2_ROADLIFT);
 #endif
 	
 	outdata.Tex0.xy = input.Tex0;

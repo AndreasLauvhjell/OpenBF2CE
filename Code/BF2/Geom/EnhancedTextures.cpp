@@ -492,6 +492,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.groundLook[3] = ::bf2gfx11::enhanced::get().wetGround.load(std::memory_order_relaxed);                                       // OpenBF2_WetGround.hlsli
     v.groundLook[2] = v.groundLook[0] > 0.0f && enhancedFarMapMoves() ? 1.0f : 0.0f;
     enhancedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
+    if (v.depthLift[0] != 0.0f) viewRows(v);                   // the place of the eye, for marks (OBF2_FlatLift)
     v.waterSource = dx9rend::enhancedWaterSource(v.water);     // OpenBF2_WaterMirror.hlsli, OpenBF2_WaterDepth.hlsli; 0 while both are off
     if (const dx9rend::EngineTexture* const map = enhancedWaterFoam(v.waterFoam)) v.waterFoamMap = map->baseTexture;               // OpenBF2_WaterFoam.hlsli
     fillWake(v);

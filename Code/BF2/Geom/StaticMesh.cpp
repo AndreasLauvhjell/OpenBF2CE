@@ -59,6 +59,8 @@
 #include <new>
 #include <unordered_map>                        // mesh draw probe
 #include "../Core/PerfCache.h"
+#include "../Core/DepthMode.h"          // BF2_DX_REVDEPTH
+#include "RoadCompiled.h"               // roadCompiledRendererDepthBias
 #include "StaticBoxCache.h"               // [CHOSEN, not recovered]
 
 #include <algorithm>
@@ -2683,6 +2685,7 @@ void StaticMesh::drawVanilla()
                 std::memcpy(op.viewProjection.value,
                             dx9rend::rendererGetRenderViewDup()->getViewProjectionMatrixPtr()->m,
                             sizeof(op.viewProjection.value));
+                bf2depth::addBias(op.viewProjection.value, roadCompiledRendererDepthBias());   // [CHOSEN, not recovered] BF2_DX_REVDEPTH only
                 dx9rend::EngineTexture* const scratch =
                     dx9rend::rendererGetHemiScratchTexture();                    // Renderer +0x774
                 if (scratch)
