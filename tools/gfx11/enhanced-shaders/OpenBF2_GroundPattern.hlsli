@@ -9,12 +9,13 @@
 // rockRelief: the far map of a level holds the light and dark of rock in red (from above) and green (from the side). It is read as a height map: where the rock rises towards the sun it gets more light,
 // where it falls away it gets less. The mean stays. The shape of the ground does not change, so feet and bullet holes stay where they are.
 float4 OBF2GroundLook;                          // x = groundTiling, y = rockRelief, z = 1: the far map of this level may be moved, w = wetGround (OpenBF2_WetGround.hlsli)
-float4 OBF2GroundPattern : OBF2GROUNDPATTERN;   // of the layer that is drawn. x = 1: may be moved, y = 1: there is no list, so the near ground goes through the cells as without the switch
+float4 OBF2GroundPattern : OBF2GROUNDPATTERN;   // of the layer that is drawn. x = 1: may be moved, y = 1: there is no list, so the near ground goes through the cells as without the switch, z = 1: may be turned too
 
 struct OBF2Cells
 {
 	float3 w;               // weight of the three cells round this pixel. 0 = not read
 	float2 o1, o2, o3;      // shift of each
+	float2 t1, t2, t3;      // turn of each: cosine and sine (OpenBF2_CellTurn.hlsli)
 };
 
 // uv = texture coordinates that do not start again at a patch (obf2TopTiles). moved = false: one read, as in the original.
@@ -23,6 +24,7 @@ OBF2Cells obf2CellsOf(float2 uv, bool moved)
 	OBF2Cells c;
 	c.w = float3(1.0, 0.0, 0.0);
 	c.o1 = c.o2 = c.o3 = float2(0.0, 0.0);
+	c.t1 = c.t2 = c.t3 = float2(1.0, 0.0);
 	[branch] if (moved)
 	{
 		obf2HexGrid(uv, c.w, c.o1, c.o2, c.o3);
@@ -30,23 +32,40 @@ OBF2Cells obf2CellsOf(float2 uv, bool moved)
 	}
 	return c;
 }
+float2 obf2AngleOf(float2 shift) { float2 t; sincos(6.2831853 * frac(dot(shift, float2(7.31, 11.93))), t.y, t.x); return t; }
+// The same for the view from above of the layer that is drawn. Textures without any direction in their picture or in their light ("full" in the list) are turned too: a stone then never looks the same twice.
+// tiles = whole number of textures from the middle of the level to this patch. The turn needs it in the shift, or the ground would be cut at the edge of a patch.
+OBF2Cells obf2TopCells(float2 uv, float2 tiles, bool moved)
+{
+	OBF2Cells c = obf2CellsOf(uv + tiles, moved);
+	float2 per = abs(float2(vTexScale.x / vScaleTransXZ.x, vTexScale.z / vScaleTransXZ.y));      // only a texture that is as wide as it is long
+	[branch] if (moved && OBF2GroundLook.x > 0.5 && OBF2GroundPattern.z > 0.5 && abs(per.x - per.y) < 0.01 * per.x)
+	{
+		c.t1 = obf2AngleOf(c.o1); c.t2 = obf2AngleOf(c.o2); c.t3 = obf2AngleOf(c.o3);
+		c.o1 = frac(c.o1 + obf2Turned(tiles, c.t1));
+		c.o2 = frac(c.o2 + obf2Turned(tiles, c.t2));
+		c.o3 = frac(c.o3 + obf2Turned(tiles, c.t3));
+	}
+	return c;
+}
+void obf2UseTurn(OBF2Cells c) { obf2Turn1 = c.t1; obf2Turn2 = c.t2; obf2Turn3 = c.t3; }
 bool obf2LayerMoved() { return OBF2GroundPattern.x > 0.5; }
 bool obf2FarMoved() { return OBF2GroundLook.x > 0.5 && OBF2GroundLook.z > 0.5; }
 
 float4 obf2CellRead(sampler2D map, float2 uv, float2 dx, float2 dy, OBF2Cells c)
 {
 	float4 sum = float4(0.0, 0.0, 0.0, 0.0);
-	[branch] if (c.w.x > 0.0) sum += tex2Dgrad(map, uv + c.o1, dx, dy) * c.w.x;
-	[branch] if (c.w.y > 0.0) sum += tex2Dgrad(map, uv + c.o2, dx, dy) * c.w.y;
-	[branch] if (c.w.z > 0.0) sum += tex2Dgrad(map, uv + c.o3, dx, dy) * c.w.z;
+	[branch] if (c.w.x > 0.0) sum += tex2Dgrad(map, obf2Turned(uv, c.t1) + c.o1, obf2Turned(dx, c.t1), obf2Turned(dy, c.t1)) * c.w.x;
+	[branch] if (c.w.y > 0.0) sum += tex2Dgrad(map, obf2Turned(uv, c.t2) + c.o2, obf2Turned(dx, c.t2), obf2Turned(dy, c.t2)) * c.w.y;
+	[branch] if (c.w.z > 0.0) sum += tex2Dgrad(map, obf2Turned(uv, c.t3) + c.o3, obf2Turned(dx, c.t3), obf2Turned(dy, c.t3)) * c.w.z;
 	return sum;
 }
 float4 obf2CellReadLod(sampler2D map, float2 uv, float lod, OBF2Cells c)
 {
 	float4 sum = float4(0.0, 0.0, 0.0, 0.0);
-	[branch] if (c.w.x > 0.0) sum += tex2Dlod(map, float4(uv + c.o1, 0.0, lod)) * c.w.x;
-	[branch] if (c.w.y > 0.0) sum += tex2Dlod(map, float4(uv + c.o2, 0.0, lod)) * c.w.y;
-	[branch] if (c.w.z > 0.0) sum += tex2Dlod(map, float4(uv + c.o3, 0.0, lod)) * c.w.z;
+	[branch] if (c.w.x > 0.0) sum += tex2Dlod(map, float4(obf2Turned(uv, c.t1) + c.o1, 0.0, lod)) * c.w.x;
+	[branch] if (c.w.y > 0.0) sum += tex2Dlod(map, float4(obf2Turned(uv, c.t2) + c.o2, 0.0, lod)) * c.w.y;
+	[branch] if (c.w.z > 0.0) sum += tex2Dlod(map, float4(obf2Turned(uv, c.t3) + c.o3, 0.0, lod)) * c.w.z;
 	return sum;
 }
 // The blend of three samples is flatter than one: this gives the contrast back.

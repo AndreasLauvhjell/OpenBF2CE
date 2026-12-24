@@ -104,13 +104,14 @@ float3 obf2HexSharp(float3 w)
 	return w / (w.x + w.y + w.z);
 }
 
+#include "shaders/OpenBF2_CellTurn.hlsli"
 // The detail texture through the hex cells of one pixel: weights and offsets come from obf2HexGrid, so samples beside the pixel (relief) show the same stones.
 float3 obf2Detail(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
 	float3 c = float3(0.0, 0.0, 0.0);
-	[branch] if (w.x > 0.0) c += tex2Dgrad(dsampler3Wrap, uv + o1, dx, dy).rgb * w.x;
-	[branch] if (w.y > 0.0) c += tex2Dgrad(dsampler3Wrap, uv + o2, dx, dy).rgb * w.y;
-	[branch] if (w.z > 0.0) c += tex2Dgrad(dsampler3Wrap, uv + o3, dx, dy).rgb * w.z;
+	[branch] if (w.x > 0.0) c += tex2Dgrad(dsampler3Wrap, obf2Turned(uv, obf2Turn1) + o1, obf2Turned(dx, obf2Turn1), obf2Turned(dy, obf2Turn1)).rgb * w.x;
+	[branch] if (w.y > 0.0) c += tex2Dgrad(dsampler3Wrap, obf2Turned(uv, obf2Turn2) + o2, obf2Turned(dx, obf2Turn2), obf2Turned(dy, obf2Turn2)).rgb * w.y;
+	[branch] if (w.z > 0.0) c += tex2Dgrad(dsampler3Wrap, obf2Turned(uv, obf2Turn3) + o3, obf2Turned(dx, obf2Turn3), obf2Turned(dy, obf2Turn3)).rgb * w.z;
 	return c;
 }
 
@@ -126,7 +127,11 @@ float3 obf2SideDetail(float2 uv, float2 dx, float2 dy, float3 mean)
 		obf2HexGrid(uv, w, o1, o2, o3);
 		w = obf2HexSharp(w);
 	}
-	return (obf2Detail(uv, dx, dy, w, o1, o2, o3) - mean) / max(sqrt(dot(w, w)), 0.4);
+	float2 t1 = obf2Turn1, t2 = obf2Turn2, t3 = obf2Turn3;      // the side has its own cells, and they are not turned
+	obf2Turn1 = obf2Turn2 = obf2Turn3 = float2(1.0, 0.0);
+	float3 side = obf2Detail(uv, dx, dy, w, o1, o2, o3);
+	obf2Turn1 = t1; obf2Turn2 = t2; obf2Turn3 = t3;
+	return (side - mean) / max(sqrt(dot(w, w)), 0.4);
 }
 #endif
 
@@ -134,9 +139,9 @@ float3 obf2SideDetail(float2 uv, float2 dx, float2 dy, float3 mean)
 float3 obf2DetailLod(float2 uv, float lod, float3 w, float2 o1, float2 o2, float2 o3)
 {
 	float3 c = float3(0.0, 0.0, 0.0);
-	[branch] if (w.x > 0.0) c += tex2Dlod(dsampler3Wrap, float4(uv + o1, 0, lod)).rgb * w.x;
-	[branch] if (w.y > 0.0) c += tex2Dlod(dsampler3Wrap, float4(uv + o2, 0, lod)).rgb * w.y;
-	[branch] if (w.z > 0.0) c += tex2Dlod(dsampler3Wrap, float4(uv + o3, 0, lod)).rgb * w.z;
+	[branch] if (w.x > 0.0) c += tex2Dlod(dsampler3Wrap, float4(obf2Turned(uv, obf2Turn1) + o1, 0, lod)).rgb * w.x;
+	[branch] if (w.y > 0.0) c += tex2Dlod(dsampler3Wrap, float4(obf2Turned(uv, obf2Turn2) + o2, 0, lod)).rgb * w.y;
+	[branch] if (w.z > 0.0) c += tex2Dlod(dsampler3Wrap, float4(obf2Turned(uv, obf2Turn3) + o3, 0, lod)).rgb * w.z;
 	return c;
 }
 #endif
@@ -460,7 +465,8 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float3 obf2W; float2 obf2O1, obf2O2, obf2O3;
 		#if OBF2_TIER >= 2020
 			obf2CellsOn = OBF2GroundLook.x < 0.5 || obf2LayerMoved() || OBF2GroundPattern.y > 0.5;               // switch groundTiling: only textures of the list, and without a cut between two pieces of the ground
-			OBF2Cells obf2Near3 = obf2CellsOf(obf2Uv + (OBF2GroundLook.x < 0.5 ? float2(0.0, 0.0) : obf2TopTiles(vNearTexTiling)), obf2CellsOn);
+			OBF2Cells obf2Near3 = obf2TopCells(obf2Uv, OBF2GroundLook.x < 0.5 ? float2(0.0, 0.0) : obf2TopTiles(vNearTexTiling), obf2CellsOn);
+			obf2UseTurn(obf2Near3);
 			obf2W = obf2Near3.w; obf2O1 = obf2Near3.o1; obf2O2 = obf2Near3.o2; obf2O3 = obf2Near3.o3;
 		#else
 			obf2HexGrid(obf2Uv, obf2W, obf2O1, obf2O2, obf2O3);
@@ -768,7 +774,8 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
           #endif
           // Cells (switch groundTiling) for textures of the list. Without the switch this pass repeats the texture as the original does.
           bool obf2Moved = OBF2GroundLook.x > 0.5 && obf2LayerMoved();
-          OBF2Cells obf2CellsTop = obf2CellsOf(indata.Tex6.xy + obf2TopTiles(vNearTexTiling), obf2Moved);
+          OBF2Cells obf2CellsTop = obf2TopCells(indata.Tex6.xy, obf2TopTiles(vNearTexTiling), obf2Moved);
+          obf2UseTurn(obf2CellsTop);
           OBF2Cells obf2CellsX = obf2CellsOf(indata.Tex0.wz + obf2SideXTiles(vNearTexTiling), obf2Moved && indata.BlendValueAndFade.x > 0.0);
           OBF2Cells obf2CellsZ = obf2CellsOf(indata.Tex6.wz + obf2SideZTiles(vNearTexTiling), obf2Moved && indata.BlendValueAndFade.z > 0.0);
           float2 obf2Top = indata.Tex6.xy;
@@ -997,7 +1004,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	vec4 detailmap = tex2D(dsampler3Wrap, indata.Tex3.xy);
 #if HIGHTERRAIN && OBF2_TIER >= 2020 && OBF2_SM5
 	float2 obf2Uv = indata.Tex3.xy, obf2Dx = ddx(indata.Tex3.xy), obf2Dy = ddy(indata.Tex3.xy), obf2Wet = float2(0.0, 0.0);
-	OBF2Cells obf2Cells = obf2CellsOf(obf2Uv + obf2TopTiles(vNearTexTiling), OBF2GroundLook.x > 0.5 && obf2LayerMoved());      // switch groundTiling
+	OBF2Cells obf2Cells = obf2TopCells(obf2Uv, obf2TopTiles(vNearTexTiling), OBF2GroundLook.x > 0.5 && obf2LayerMoved());      // switch groundTiling
 	[branch] if (OBF2GroundLook.x > 0.5 && obf2LayerMoved()) detailmap = obf2CellRead(dsampler3Wrap, obf2Uv, obf2Dx, obf2Dy, obf2Cells);
 	[branch] if (OBF2GroundLook.w > 0.0)
 	{

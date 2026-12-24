@@ -71,7 +71,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
 | `openbf2.gfx.enhanced.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |
 | `openbf2.gfx.enhanced.waterFoam 0..1` | 0 | Waves break on the shore and leave foam, and the sand beside the water is wet. Needs `water 1`. |
-| `openbf2.gfx.enhanced.groundTiling 0\|1` | 0 | Ground without a pattern that repeats. 2020 and 2026. Reads `common/groundpattern.csv`: `texture,mode`, mode `full` or `shift` = may be moved, `off` = lies still. |
+| `openbf2.gfx.enhanced.groundTiling 0\|1` | 0 | Ground without a pattern that repeats. 2020 and 2026. Reads `common/groundpattern.csv`: `texture,mode`, mode `full` = may be moved and turned, `shift` = may be moved, `off` = lies still. |
 | `openbf2.gfx.enhanced.lampDirection 0\|1` | 0 | Lamps of the map light forward in a wide cone, not the wall behind them. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.wetGround 0..1` | 0 | Puddles mirror the sky and the houses, the mud round them is wet. 2020 and 2026. Only on ground that has puddles in the original game. |
 | `openbf2.gfx.enhanced.rockRelief 0..2` | 0 | Light and shade on the stones of rock. 2020 and 2026. Only light: the ground keeps its shape. |

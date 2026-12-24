@@ -145,13 +145,14 @@ float4 OBF2GroundHeightParams : OBF2GROUNDHEIGHTPARAMS;
 texture OBF2GroundHeightMap : OBF2GROUNDHEIGHTMAP;
 sampler OBF2GroundHeightSampler = sampler_state { Texture = (OBF2GroundHeightMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
 
+#include "shaders/OpenBF2_CellTurn.hlsli"
 // The height through the same three samples as the colour of the ground (obf2HexGrid), so each stone has its own height.
 float obf2GroundHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
 	float h = 0.0;
-	[branch] if (w.x > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).a * w.x;
-	[branch] if (w.y > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).a * w.y;
-	[branch] if (w.z > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).a * w.z;
+	[branch] if (w.x > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, obf2Turned(uv, obf2Turn1) + o1, obf2Turned(dx, obf2Turn1), obf2Turned(dy, obf2Turn1)).a * w.x;
+	[branch] if (w.y > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, obf2Turned(uv, obf2Turn2) + o2, obf2Turned(dx, obf2Turn2), obf2Turned(dy, obf2Turn2)).a * w.y;
+	[branch] if (w.z > 0.0) h += tex2Dgrad(OBF2GroundHeightSampler, obf2Turned(uv, obf2Turn3) + o3, obf2Turned(dx, obf2Turn3), obf2Turned(dy, obf2Turn3)).a * w.z;
 	return h;
 }
 
@@ -160,9 +161,9 @@ float obf2GroundHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, flo
 float2 obf2GroundOpenHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3)
 {
 	float2 v = float2(0.0, 0.0);
-	[branch] if (w.x > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, uv + o1, dx, dy).ga * w.x;
-	[branch] if (w.y > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, uv + o2, dx, dy).ga * w.y;
-	[branch] if (w.z > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, uv + o3, dx, dy).ga * w.z;
+	[branch] if (w.x > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, obf2Turned(uv, obf2Turn1) + o1, obf2Turned(dx, obf2Turn1), obf2Turned(dy, obf2Turn1)).ga * w.x;
+	[branch] if (w.y > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, obf2Turned(uv, obf2Turn2) + o2, obf2Turned(dx, obf2Turn2), obf2Turned(dy, obf2Turn2)).ga * w.y;
+	[branch] if (w.z > 0.0) v += tex2Dgrad(OBF2GroundHeightSampler, obf2Turned(uv, obf2Turn3) + o3, obf2Turned(dx, obf2Turn3), obf2Turned(dy, obf2Turn3)).ga * w.z;
 	return v;
 }
 #endif

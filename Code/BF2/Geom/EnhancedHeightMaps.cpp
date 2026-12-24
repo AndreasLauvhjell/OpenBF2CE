@@ -126,15 +126,15 @@ void readPatterns()
         from = to + 1;
         const std::size_t comma = line.find(',');
         if (comma == std::string::npos || comma == 0) continue;
-        // full = may be moved and turned. The shader only moves, so it is the same as shift. Every other word (off, the heading) = lies still.
-        const int mode = line.compare(comma + 1, 5, "shift") == 0 || line.compare(comma + 1, 4, "full") == 0 ? 1 : 0;
+        // full = may be moved and turned, shift = may only be moved. Every other word (off, the heading) = lies still.
+        const int mode = line.compare(comma + 1, 4, "full") == 0 ? 2 : line.compare(comma + 1, 5, "shift") == 0 ? 1 : 0;
         g_patterns[enhancedBaseName(line.substr(0, comma) + ".dds")] = mode;
-        moved += static_cast<unsigned>(mode);
+        moved += mode > 0 ? 1u : 0u;
     }
     ::renddx9abi::logf("[enhanced ground] common/groundpattern.csv: %u line(s), %u texture(s) may be moved", static_cast<unsigned int>(g_patterns.size()), moved);
 }
 
-// 1 = the texture may be moved, 0 = it lies still, -1 = not in the list
+// 2 = the texture may be moved and turned, 1 = only moved, 0 = it lies still, -1 = not in the list
 int patternOf(const std::string& name)
 {
     std::lock_guard<std::mutex> guard(g_tableLock);
@@ -373,8 +373,9 @@ void enhancedGroundHeightLoad(const void* texture, const std::string& detailMap)
     float ratio = 0.0f;
     if (!texture || !::bf2gfx11::active()) return;
     dx9rend::EngineTexture* const heights = loadHeights(detailMap, ratio);
+    const int pattern = patternOf(enhancedBaseName(detailMap));
     const GroundHeight entry = { heights, { ratio, ratio, heights ? 1.0f : 0.0f, enhancedSizeCode(texture) },         // detail maps of the ground are square
-                                 { patternOf(enhancedBaseName(detailMap)) > 0 ? 1.0f : 0.0f, g_listMissing.load(std::memory_order_relaxed) ? 1.0f : 0.0f, 0.0f, 0.0f } };
+                                 { pattern > 0 ? 1.0f : 0.0f, g_listMissing.load(std::memory_order_relaxed) ? 1.0f : 0.0f, pattern > 1 ? 1.0f : 0.0f, 0.0f } };
     dx9rend::EngineTexture* old = 0;
     {
         std::lock_guard<std::mutex> guard(g_groundLock);
