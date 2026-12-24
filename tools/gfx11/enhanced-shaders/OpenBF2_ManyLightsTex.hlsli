@@ -140,7 +140,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
-					float whole = length(d.xyz);                     // less than 1 while a lamp fades out (ManyLightsFeed.cpp)
+					float whole = length(d.xyz);                     // less than 1 while a lamp fades out (ManyLightsFeed.cpp). Of a flame, a shot or an explosion: its size, see below
 					d.xyz /= max(whole, 1e-3);
 					float straight = dot(-dir, d.xyz);
 					amount *= saturate((straight - d.w) * b.w);
@@ -156,12 +156,16 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						amount = 0.0;
 						obf2LampSize = 0.25;                         // the glass
 					}
-					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. A ball of that size: near a surface, a part of it is still over the horizon when its middle is not (fire in a window lights the wall round it)
+					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * whole square metres (d.x is 1 here, for the axis was brought to length 1). A ball of that size: near a surface, a part of it is still over the horizon when its middle is not (fire in a window lights the wall round it)
 					{
-						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x), edge = sqrt(wide), facing = dot(normal, dir);
-						obf2LampSize = min(sqrt(max(d.x, 0.0)), 1.5);       // the ball
-						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : facing > edge ? facing : pow(max(facing + edge, 0.0), 2.0) / (4.0 * max(edge, 1e-3))));
+						float x = distSq * a.w, window = saturate(1.0 - x * x), facing = dot(normal, dir);
 						isBurst = d.w < -3.5;                          // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
+						// [CHOSEN] A small fire counts as a ball with a radius of a metre: OBF2_FLAME_LIGHT was chosen by eye with that. A larger one has a ball of its real size, and from 9 square metres on it gives the light of that size too
+						// A shot or an explosion has exactly the size that was worked out for it.
+						float ball = max(whole, isBurst ? 1e-4 : 1.0), gives = isBurst ? ball : max(whole / OBF2_FLAME_LIGHT, 1.0);
+						float wide = gives / (distSq + gives), edge = sqrt(ball / (distSq + ball));
+						obf2LampSize = min(sqrt(ball), 1.5);       // the ball
+						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : facing > edge ? facing : pow(max(facing + edge, 0.0), 2.0) / (4.0 * max(edge, 1e-3))));
 						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;
 						// A fire in a window: its middle is in the room or in the opening, so the wall stops its light to the wall's own outside. But the flames come out. When the middle lies less than its own size
 						// behind the plane of the wall AND nothing stands between it and a place outside (straight out: only an opening lets that through), the part that is outside lights the wall.
@@ -173,7 +177,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 							float3 to = toLight + normal * (0.5 * size - over);                                   // from here to the flames that are outside
 							float far2 = dot(to, to), close = saturate(1.0 - far2 / (36.0 * size * size));          // what stands between the two is not known: not farther than 6 times the size
 							obf2LampSize = 0.0;
-							outside = b.xyz * (OBF2_FLAME_LIGHT * part * close * window * window * d.x / (far2 + d.x) * 0.5 * size * rsqrt(max(far2, 1e-4)));
+							outside = b.xyz * (OBF2_FLAME_LIGHT * part * close * window * window * gives / (far2 + gives) * 0.5 * size * rsqrt(max(far2, 1e-4)));
 							[branch] if (close > 0.0) outside *= OBF2_LampShadow(id, a.xyz + normal * (size - over), float3(0, 0, 0));
 							obf2LampSize = size;
 						}
