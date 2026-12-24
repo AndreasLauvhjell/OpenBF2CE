@@ -1,5 +1,12 @@
 # OpenBF2
 
+## BF2CE fix: alpha test on skinned meshes
+
+The flags on the flag poles no longer have a black outline, and soldiers and hands use their normal maps, as in the original. Client only. Not built and not run yet.
+
+- [Fix page](docs/bf2ce/alfa-test-fix.md)
+- [Tutorial](docs/bf2ce/tutorial-alfa-test-fix.md)
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
