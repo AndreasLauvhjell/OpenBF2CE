@@ -39,10 +39,10 @@ float OBF2_SpecBumps(sampler2D bumps, float2 uv, float2 dx, float2 dy, float siz
 		float2 fx = 0.25 * dx, fy = 0.25 * dy;
 		float3 a = tex2Dgrad(bumps, uv + 0.125 * dx + 0.375 * dy, fx, fy).xyz * 2.0 - 1.0, b = tex2Dgrad(bumps, uv - 0.375 * dx + 0.125 * dy, fx, fy).xyz * 2.0 - 1.0;
 		float3 c = tex2Dgrad(bumps, uv - 0.125 * dx - 0.375 * dy, fx, fy).xyz * 2.0 - 1.0, d = tex2Dgrad(bumps, uv + 0.375 * dx - 0.125 * dy, fx, fy).xyz * 2.0 - 1.0;
-		float4 long4 = max(float4(length(a), length(b), length(c), length(d)), 0.2);
-		float mean = length(a / long4.x + b / long4.y + c / long4.z + d / long4.w) * 0.25;
+		float4 lengths = max(float4(length(a), length(b), length(c), length(d)), 0.2);
+		float mean = length(a / lengths.x + b / lengths.y + c / lengths.z + d / lengths.w) * 0.25;
 		// A mip level that did average the normals has shorter ones. The compression of the texture makes them a little shorter or longer too: that much says nothing
-		float within = max(1.0 - OBF2_SPECAA_NOISE - 0.25 * dot(long4, float4(1.0, 1.0, 1.0, 1.0)), 0.0);
+		float within = max(1.0 - OBF2_SPECAA_NOISE - 0.25 * dot(lengths, float4(1.0, 1.0, 1.0, 1.0)), 0.0);
 		spread = share * min(2.0 * (1.333 * (1.0 - mean) + within), OBF2_SPECAA_MOST);      // 1.333: four samples show three quarters of the spread
 	}
 	return spread;
