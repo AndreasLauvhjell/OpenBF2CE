@@ -82,6 +82,7 @@ struct Slice                                       // the work of one frame
     std::vector<Draw> draws;
     unsigned int      sides = 0;                   // that the light can reach
     std::shared_ptr<const LampGround> ground;      // drawn with the last part, null = none
+    float             aim[3] = { 0, 0, 0 };        // where a lamp of the map looks, zero = not known
 };
 
 struct Lit                                         // a lamp in the picture that has its shadow of the still world: things that move get a shadow too
@@ -118,6 +119,7 @@ struct Lamp                                        // game thread only
     bool              fire = false;
     bool              carried = false;
     unsigned int      sides = 0;                   // of the picture that have the walls, one bit each
+    float             aim[3] = { 0, 0, 0 };        // where a lamp of the map looks, zero = not known
     unsigned int      litFrame = 0;                // number of the frame in whose picture it is, for short lights
     Clock::time_point asked;
     Clock::time_point since, seen, made, lit;      // lit = in the picture, with a finished picture of its own
@@ -567,6 +569,8 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
         lamp.since = now;
     }
     lamp.carried = wish.carried;
+    const float along = std::sqrt(wish.axis[0] * wish.axis[0] + wish.axis[1] * wish.axis[1] + wish.axis[2] * wish.axis[2]);      // shorter than 1 while the lamp fades
+    if (wish.lamp && along > 1e-3f) for (int i = 0; i < 3; ++i) lamp.aim[i] = wish.axis[i] / along;
     lamp.seen = now;
     lamp.distance2 = distance2;
     lamp.fire = wish.fire;
@@ -696,7 +700,7 @@ void enhancedLampShadowFrame()
     slice.first = g_work.first;
     slice.sides = lamp.sides;
     slice.reach = lamp.reach;
-    for (int i = 0; i < 3; ++i) slice.place[i] = lamp.place[i];
+    for (int i = 0; i < 3; ++i) { slice.place[i] = lamp.place[i]; slice.aim[i] = lamp.aim[i]; }
     g_work.first = false;
     if (slice.last) { g_work.current = 0; slice.ground = ground; }
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -833,6 +837,8 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect, dx9rend::EngineTextu
     dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2LampShadow"));
     const float place[4] = { slice.place[0], slice.place[1], slice.place[2], slice.reach * 1.05f };
     dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LAMPPLACE"))->setValue(place, 0);
+    const float aim[4] = { slice.aim[0], slice.aim[1], slice.aim[2], kOwnLamp };
+    dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LAMPAIM"))->setValue(aim, 0);
     dx9rend::ShaderParameter* const look = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LAMPSIDE"));
     dx9rend::ShaderParameter* const world = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LAMPWORLD"));
     dx9rend::ShaderParameter* const unpack = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LAMPUNPACK"));

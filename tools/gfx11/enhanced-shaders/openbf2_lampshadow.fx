@@ -3,6 +3,7 @@
 // Writes the way from the lamp to the wall as a share of 256 m. 1 = the light meets nothing.
 // Inputs by SEMANTIC (Geom/EnhancedLampShadow.cpp):
 //   LAMPPLACE   xyz = the lamp, w = metres that the picture is deep
+//   LAMPAIM     xyz = where a lamp of the map looks, zero = not known, w = metres: its own shade and bracket
 //   LAMPSIDE    [0] right, w = part of the picture that shows the 90 degrees   [1] up, w = 1 / texels on a side   [2] ahead
 //   LAMPWORLD   the object in the world; the last number of its first row = metres: what of it lies nearer does not stop the light. Below 0: a fire sits in it or on it
 //   LAMPWORLD, LAMPUNPACK, TEXLAYER0   as in openbf2_sunmap.fx
@@ -10,6 +11,7 @@
 #include "shaders/OpenBF2_Tier.fxh"
 
 float4 LampPlace : LAMPPLACE;
+float4 LampAim : LAMPAIM;
 float4 LampSide[3] : LAMPSIDE;
 float4x4 LampWorld : LAMPWORLD;
 float4 LampUnpack : LAMPUNPACK;
@@ -36,6 +38,8 @@ float4 wayOf(float4 way)
 {
 	float l = length(way.xyz);
 	float3 n = cross(ddx(way.xyz), ddy(way.xyz));
+	// What is so near and not behind the lamp is a part of the lamp, also when lamp and house are one mesh. The wall or the ceiling that it hangs on is behind it.
+	if (l < LampAim.w && dot(LampAim.xyz, LampAim.xyz) > 0.5) clip(-0.01 - dot(way.xyz, LampAim.xyz));
 	if (way.w >= 0.0) clip(l - way.w);      // 0.35 for a lamp: its glass and its shade. 0.06 for walls and roofs, and for all with an explosion
 	else
 	{

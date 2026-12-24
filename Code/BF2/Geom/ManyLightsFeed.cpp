@@ -295,7 +295,7 @@ void manyLightsFrame()
         const L::SceneLight& l = it.light;
         const bool fire = isFire(l);      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
         const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire || it.burns, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
-            { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f };       // below: lamps, flames and shots, whose numbers mean something else
+            { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.key, it.light.position, it.range, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
         if (pictures && it.placed)

@@ -172,7 +172,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
 						if (d.w > -0.255 && ahead > -0.32 && ahead < -0.14 && distSq < 0.9 && dot(normal, d.xyz) > 0.9) taken = 0.0;
 #if OBF2_REALISM
-						if (d.w < -0.255) obf2LampsHere = max(obf2LampsHere, saturate(2.5 - 2.5 * distSq));
+						if (d.w < -0.255) obf2LampsHere = max(obf2LampsHere, saturate(1.25 - 1.25 * distSq));
 #endif
 						obf2LampsTaken = max(obf2LampsTaken, taken * whole);
 					}

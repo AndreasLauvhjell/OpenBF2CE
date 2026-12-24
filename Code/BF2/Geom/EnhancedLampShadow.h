@@ -29,8 +29,9 @@ struct Mat4;
 namespace geom {
 
 /// What kind of light it is. quick = short, moving or just begun, and in the picture. fire = it burns in things that must not stop it. sway = metres that it may move to and fro and still be at one place.
+/// lamp = a lamp of the map that looks along `axis`: its own shade, glass and bracket stop no light before it, the wall or the ceiling behind it does.
 /// carried = it sits on a soldier or a vehicle, which does not stop it. axis, cosOuter = its cone; cosOuter -1 = it lights to all sides.
-struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float axis[3]; float cosOuter; };
+struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float axis[3]; float cosOuter; bool lamp; };
 /// Game thread, for each light of the list of this frame. `key` is the same for the same light in all frames. `out` gets the place from which the picture was taken and the number of its block; the
 /// number is -1 while there is none, -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
 /// ones, those asked for first come first.
