@@ -19,6 +19,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "XpLightManager.h"
+#include "EnhancedLampShadow.h"
 #include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
@@ -9334,6 +9335,77 @@ void constructLightManager(void* self)
 bool createShadowResources(LightManager* manager)
 {
     return createShadowResourcesBody(manager);
+}
+
+// [CHOSEN, not recovered] dx12-enhanced, openbf2.gfx.enhanced.lampShadowMoving (EnhancedLampShadow.h). The search and
+// the choice of casters are those of the directional pass above, the draw is that of the point and spot records.
+namespace {
+class MovingCasterPredicator : public world::ObjectPredicator
+{
+public:
+    virtual bool predicate(world::IObject* object) { return shadowCasterPredicateBody(object, 0); }
+    virtual unsigned int getFlags() const { return 0; }
+    virtual bool performCulling(world::IObject*) { return true; }
+    virtual bool predicateSurface(int) { return true; }
+};
+}
+
+void lightManagerMovingCasters(std::vector<MovingCaster>& out)
+{
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    world::ObjectManager* const objects = reinterpret_cast<world::ObjectManager*>(objectManager);
+    if (!g_LightManager || !view || !objects)
+        return;
+    const LightManagerData& data = lm(g_LightManager);
+    const Mat4& viewMatrix = *view->getViewMatrixPtr();
+    const Vec3 camera = { viewMatrix.m[12], viewMatrix.m[13], viewMatrix.m[14] };
+    MovingCasterPredicator predicate;
+    LocalBoundingBox bounds;                                               // the search needs it; not read
+    std::vector<world::IObject*> roots;
+    std::vector<world::IObject*> parts;
+    objects->getDynamicObjectsFromGridRend(camera, data.shadowDistance, roots, &bounds, &predicate, 2, false);
+    for (std::vector<world::IObject*>::const_iterator root = roots.begin(); root != roots.end(); ++root)
+    {
+        if (!objectGeometry(*root))
+            continue;
+        parts.clear();
+        objects->addChildrenRend(*root, parts, &bounds, 0);
+        for (std::vector<world::IObject*>::const_iterator part = parts.begin(); part != parts.end(); ++part)
+        {
+            void* const geometry = objectGeometry(*part);
+            if (!geometry)
+                continue;
+            const unsigned int type = geometryReflectionType(geometry);
+            if (type != kSkinnedMeshReflectionType && type != kBundledMeshReflectionType)      // static meshes are in the still picture
+                continue;
+            const ShadowEffectMap::const_iterator effect = data.shadowEffects.find(type);
+            if (effect == data.shadowEffects.end() || !effect->second)
+                continue;
+            const Vec3& middle = objectAbsolutePosition(*part);
+            const MovingCaster caster = { geometry, effect->second, { middle.x, middle.y, middle.z }, objectVisualRadius(*part) };
+            out.push_back(caster);
+        }
+    }
+}
+
+void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t count, const Mat4& view, const Mat4& projection)
+{
+    static LightShadowRecord record;                                       // draw thread only
+    record.matrices[1] = view;
+    record.matrices[2] = projection;
+    record.tail494[1] = 1;                                                 // the meshes take the matrices of the record
+    dx9rend::stateManagerPush();
+    dx9rend::stateManagerSetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);     // half of the sides are mirrored
+    for (std::size_t first = 0; first < count;)
+    {
+        dx9rend::Effect* const effect = casters[first]->effect;
+        dx9rend::effectBegin(effect);
+        dx9rend::effectBeginPass(effect, 0);                               // closed materials, light with a view and a projection
+        for (; first < count && casters[first]->effect == effect; ++first)
+            geometryDrawShadow(casters[first]->geometry, &record, 0, 0);
+        dx9rend::effectEnd(effect);
+    }
+    dx9rend::stateManagerPop();
 }
 
 namespace {

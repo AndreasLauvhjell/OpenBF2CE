@@ -47,6 +47,45 @@ float4 holesPS(VS_OUT i) : COLOR
 	return wayOf(i.Way);
 }
 
+// Things that move (openbf2.gfx.enhanced.lampShadowMoving): six sides of any lamps at once. The game has drawn their depth, the still picture is there; the nearer one counts.
+//   LIVEPARTS   for each side: xy = its corner in the texture with all pictures, z = metres that the depth ends at
+//   LIVESIZE    x = texels on a side, zw = size of one texel in the texture with all pictures
+//   TEXLAYER1   all pictures      TEXLAYER2   the depth
+float4 LiveParts[6] : LIVEPARTS;
+float4 LiveSize : LIVESIZE;
+texture StillTex : TEXLAYER1;
+texture DepthTex : TEXLAYER2;
+sampler StillSampler = sampler_state { Texture = (StillTex); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+
+#define LIVE_NEAR 0.1       // kLiveNear in EnhancedLampShadow.cpp
+
+float4 liveVS(float4 pos : POSITION) : POSITION { return float4(pos.xy, 0, 1); }
+
+float4 livePS(float4 pixel : VPOS) : COLOR
+{
+	float size = LiveSize.x;
+	float2 at = floor(pixel.xy), side = floor(at / size), inside = at - side * size;
+	float4 part = LiveParts[(int)(side.y * 3.0 + side.x + 0.5)];
+	float still = tex2Dlod(StillSampler, float4(part.xy + (inside + 0.5) * LiveSize.zw, 0, 0)).r;
+	float depth = tex2Dlod(DepthSampler, float4((at + 0.5) / float2(size * 3.0, size * 2.0), 0, 0)).r;
+	if (depth >= 1.0 || part.z < 1.0) return still;
+	float ahead = LIVE_NEAR * part.z / (part.z - depth * (part.z - LIVE_NEAR));
+	float2 slope = (inside - (0.5 * size - 0.5)) / (0.5 * (size - 4.0));             // as OBF2_LampShadow
+	return min(still, ahead * sqrt(1.0 + dot(slope, slope)) * (1.0 / 256.0));
+}
+
+technique OpenBF2LampLive
+{
+	pass Both
+	{
+		VertexShader = compile vs_3_0 liveVS();
+		PixelShader  = compile ps_3_0 livePS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; FogEnable = FALSE; StencilEnable = FALSE;
+		ScissorTestEnable = FALSE; ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
 technique OpenBF2LampShadow
 {
 	pass Closed

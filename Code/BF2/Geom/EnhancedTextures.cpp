@@ -129,6 +129,7 @@ struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
     IDirect3DTexture9* lights = 0;
     unsigned long long frameNumber = 0;
+    unsigned liveSerial = 0;
     unsigned long long used = 0;   // BeginView counter, for replacing the oldest
 };
 
@@ -482,7 +483,8 @@ void fillLights(Values& v, unsigned width, unsigned height)
     if (!L::latestFor(width, height, frame) || frame.viewWidth == 0 || frame.viewHeight == 0) return;       // not a view the feed published
     ViewSet& set = slotFor(frame.viewWidth, frame.viewHeight);
     set.used = ++g_tick;
-    if (frame.number != set.frameNumber)
+    const unsigned live = enhancedLampShadowLiveSerial();
+    if (frame.number != set.frameNumber || live != set.liveSerial)
     {
         L::View view;
         std::memcpy(view.viewProj, frame.viewProj, sizeof(view.viewProj));
@@ -490,8 +492,11 @@ void fillLights(Values& v, unsigned width, unsigned height)
         L::TextureData data;
         if (!L::packTextureData(frame, view, data)) return;
         enhancedLightTiles(frame, data);
+        for (unsigned i = 0; i < data.lightCount; ++i)
+            enhancedLampShadowLive(reinterpret_cast<float (&)[4]>(*data.shadow(i)), reinterpret_cast<float (&)[4]>(*data.shadow(L::kTexMaxLights + i)));
         if (!upload(set.lights, data)) return;
         set.frameNumber = frame.number;
+        set.liveSerial = live;
     }
     if (!set.lights || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
     v.lights = set.lights;

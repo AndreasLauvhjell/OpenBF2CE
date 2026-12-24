@@ -72,7 +72,7 @@ void packTileBuffer(const TileGrid& grid, uint32_t lightCount, std::vector<uint3
 // ---- What the shaders read (OpenBF2_ManyLightsTex.hlsli) ----
 // One RGBA32F texture with POINT sampling, kTexWidth x kTexRows. Only its first `rows` rows have to be sent.
 //   row 0, the lights: texel 0 = header {tilesX, tilesY, tilePixels, lightCount} as floats; texel 1 + 3 i + k (k = 0..2) = row k of SceneLight i.
-//   row 1, the shadows: texel i = Frame::shadow of light i.
+//   row 1, the shadows: texel i = Frame::shadow of light i, w + 0.5 when things that move stand in its light; texel kTexMaxLights + i = then their pictures, see enhancedLampShadowLive.
 //   rows 2 to 5, which lights reach which tile: for each tile 64 chunks of 16 lights, 4 in a texel. Chunk c covers the lights 16 c .. 16 c + 15 and lies in row 2 + c / 16, texel 4 t + (c % 16) / 4 of
 //     tile t, as a whole number in a float (0..65535). Whole numbers below 2^24 are exact there, so no bit patterns are needed. 256 lights fill one row.
 constexpr uint32_t kTexMaxLights = 1024;
@@ -83,6 +83,7 @@ static_assert(1 + 3 * kTexMaxLights <= kTexWidth, "the lights must fit into one 
 struct TextureData {
     std::vector<float> texels;   // rows * kTexWidth * 4 floats
     uint32_t rows = 0, tilesX = 0, tilesY = 0, tilePixels = 0, lightCount = 0;
+    float* shadow(uint32_t light) { return &texels[(size_t(kTexWidth) + light) * 4]; }
     // The number that holds the bit of `light` for the tile (x, y).
     float& chunk(uint32_t x, uint32_t y, uint32_t light)
     {

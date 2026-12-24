@@ -30,12 +30,14 @@ namespace geom {
 
 extern IBase* g_StaticMeshRenderer;                // ModuleGeom.cpp
 void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture);      // XpLightManager.cpp
+void fsQuadDrawerDrawCurrentEffect(unsigned int grid);                                           // FSQuadDrawer.cpp
 
 namespace {
 
 using namespace stillmeshes;
 
 constexpr unsigned int kSides = 6;                 // of a picture: +x -x +y -y +z -z
+constexpr float kLiveNear = 0.1f;                  // metres. As LIVE_NEAR in openbf2_lampshadow.fx
 constexpr unsigned int kLargest = 16384;           // texels: the largest side of a texture on a graphics card
 constexpr float kLongest = 250.0f;                 // metres: no light reaches farther (the picture holds the way as a share of 256 m)
 constexpr double kStandsStill = 1.0;               // seconds at one place before a light gets a picture
@@ -59,8 +61,16 @@ struct Slice                                       // the work of one frame
     std::vector<Draw> draws;
 };
 
-std::mutex                g_mutex;                 // guards the next three
+struct Lit                                         // a lamp in the picture that has its shadow of the still world: things that move get a shadow too
+{
+    unsigned int lamp = 0, block = 0;
+    float        place[3] = { 0, 0, 0 };
+    float        reach = 0.0f, distance2 = 0.0f;
+};
+
+std::mutex                g_mutex;                 // guards the next four
 std::vector<Slice>        g_slices;                // from the game thread to the draw thread
+std::vector<Lit>          g_lit;                   // the same way, the newest
 bool                      g_wanted = false;
 bool                      g_again = false;         // to the game thread: work or finished pictures were lost
 constexpr unsigned int    kMostBlocks = 1024;      // as many as there are lights in the list (kTexMaxLights)
@@ -76,7 +86,7 @@ struct Lamp                                        // game thread only
     float             reach = 0.0f;                // the picture has all within this way
     float             distance2 = 0.0f;
     int               block = -1;
-    Clock::time_point since, seen, made;
+    Clock::time_point since, seen, made, lit;      // lit = in the picture, with a finished picture of its own
 };
 struct Work
 {
@@ -116,13 +126,14 @@ unsigned int wantedSide()
 }
 
 unsigned int columnsOf(unsigned int side) { return kLargest / (3u * side); }                       // blocks side by side in the texture. As OpenBF2_LampShadow.hlsli
+unsigned int roomOf(unsigned int side) { return columnsOf(side) * (kLargest / (2u * side)); }      // blocks in the largest texture
 
 // The most pictures that the owner of the game allows; below 0 = no limit but the size of a texture.
 unsigned int mostBlocks(unsigned int side)
 {
     const int asked = ::bf2gfx11::enhanced::get().lampShadow.load(std::memory_order_relaxed);
     if (!asked || !::bf2gfx11::active() || enhancedTierYear() < 2026) return 0;
-    const unsigned int room = (std::min)(columnsOf(side) * (kLargest / (2u * side)), kMostBlocks);
+    const unsigned int room = (std::min)(roomOf(side), kMostBlocks);
     return asked < 0 ? room : (std::min)(static_cast<unsigned int>(asked), room);
 }
 
@@ -250,6 +261,7 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     lamp.seen = now;
     lamp.distance2 = distance2;
     if (!ready(lamp)) return;
+    lamp.lit = now;
     out[0] = lamp.place[0]; out[1] = lamp.place[1]; out[2] = lamp.place[2];
     out[3] = static_cast<float>(lamp.block);
 }
@@ -275,9 +287,27 @@ void enhancedLampShadowFrame()
         }
     }
     const unsigned int blocks = static_cast<unsigned int>(g_work.blocks.size());
+    static std::vector<Lit> lit;                                               // keeps its memory
+    lit.clear();
+    if (const int moving = most ? ::bf2gfx11::enhanced::get().lampShadowMoving.load(std::memory_order_relaxed) : 0)
+    {
+        for (const auto& entry : g_work.lamps)
+        {
+            const Lamp& lamp = entry.second;
+            if (seconds(lamp.lit, now) > 0.1 || !ready(lamp)) continue;
+            Lit one;
+            one.lamp = lamp.number; one.block = static_cast<unsigned int>(lamp.block);
+            for (int i = 0; i < 3; ++i) one.place[i] = lamp.place[i];
+            one.reach = lamp.reach; one.distance2 = lamp.distance2;
+            lit.push_back(one);
+        }
+        std::sort(lit.begin(), lit.end(), [](const Lit& a, const Lit& b) { return a.distance2 < b.distance2; });
+        if (moving > 0 && lit.size() > static_cast<std::size_t>(moving)) lit.resize(static_cast<std::size_t>(moving));
+    }
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_wanted = most != 0;
+        g_lit = lit;
         if (!blocks) return;
         if (g_slices.size() >= kWaiting) { g_slices.clear(); g_again = true; }                      // no frame was drawn: the pointers must not grow old
         if (g_again)                                                          // every picture that is not finished starts again
@@ -328,7 +358,10 @@ struct Pictures                                    // draw thread only
     dx9rend::EngineTexture* target = 0;            // the block that is being made
     dx9rend::EngineTexture* before = 0;            // the smaller `map` of this frame: the effects still have it. It goes when the next view begins
     IDirect3DSurface9*      depth = 0;
+    dx9rend::EngineTexture* liveDepth = 0;         // things that move, six sides of any lamps
+    dx9rend::EngineTexture* liveTarget = 0;        // the same sides together with the still world
     unsigned int            blocks = 0, side = 0;
+    unsigned int            live = 0;              // blocks behind those of the lamps, for things that move. Written anew in each frame, one side of a lamp in each sixth
     unsigned int            failedBlocks = 0, failedSide = 0;
     unsigned int            drawing = 0;           // number of the lamp in `target`, 0 = none
     unsigned int            finished = 0;          // for the log
@@ -364,27 +397,30 @@ bool copyInto(dx9rend::EngineTexture& to, dx9rend::EngineTexture& from, LONG lef
     return good;
 }
 
-// More room; the pictures keep their places, because the number of columns stays.
-void growTextures(unsigned int blocks)
+// More room; the pictures of the lamps keep their places, because the number of columns stays. Those of things that move are not older than a frame.
+void growTextures(unsigned int blocks, unsigned int live)
 {
-    if (g_pictures.before || (g_pictures.failedBlocks && blocks >= g_pictures.failedBlocks)) return;
-    dx9rend::EngineTexture* map = emptyMap(blocks, g_pictures.side);
+    live = (std::min)(live, roomOf(g_pictures.side) - blocks);
+    if (blocks <= g_pictures.blocks && live <= g_pictures.live) return;
+    if (g_pictures.before || (g_pictures.failedBlocks && blocks + live >= g_pictures.failedBlocks)) return;
+    dx9rend::EngineTexture* map = emptyMap(blocks + live, g_pictures.side);
     if (!map || !copyInto(*map, *g_pictures.map, 0, 0))
     {
         if (map) dx9rend::textureReleaseRef(map);
-        g_pictures.failedBlocks = blocks;
+        g_pictures.failedBlocks = blocks + live;
         return;
     }
     g_pictures.before = g_pictures.map;
     g_pictures.map = map;
     g_pictures.blocks = blocks;
+    g_pictures.live = live;
 }
 
 bool makeTextures(unsigned int blocks, unsigned int side)
 {
     if (g_pictures.blocks && g_pictures.side == side)
     {
-        if (blocks > g_pictures.blocks && !g_pictures.drop) growTextures(blocks);                  // without it the nearest lamps have pictures and the others none
+        if (blocks > g_pictures.blocks && !g_pictures.drop) growTextures(blocks, g_pictures.live);                  // without it the nearest lamps have pictures and the others none
         return !g_pictures.drop;
     }
     if (g_pictures.blocks) { g_pictures.drop = true; return false; }
@@ -480,18 +516,169 @@ bool takeOver(unsigned int block)
 
 } // namespace
 
+namespace {
+
+struct LiveSide { const Lit* lamp; unsigned int side; std::vector<const MovingCaster*> casters; };
+
+// The numbers of the sides with things that move, for the shaders. Draw thread only.
+struct LiveTable
+{
+    std::vector<unsigned short> sides;             // 6 for each lamp block: 0 = the still picture is enough, else 1 + the place behind the lamp blocks
+    unsigned int serial = 1;                       // new when `sides` changes
+} g_live;
+
+// The view and the projection of one side, the same as lampVS in openbf2_lampshadow.fx.
+void sideMatrices(const Lit& lamp, unsigned int side, float texels, Mat4& view, Mat4& projection)
+{
+    const unsigned int axis = side / 2;
+    float axes[3][3] = {};
+    axes[0][axis == 0 ? 2 : 0] = 1.0f;
+    axes[1][axis == 1 ? 2 : 1] = 1.0f;
+    axes[2][axis] = side & 1u ? -1.0f : 1.0f;
+    view = Mat4::getIdentity();
+    for (int column = 0; column < 3; ++column)
+    {
+        for (int row = 0; row < 3; ++row) view.m[row * 4 + column] = axes[column][row];
+        view.m[12 + column] = -(axes[column][0] * lamp.place[0] + axes[column][1] * lamp.place[1] + axes[column][2] * lamp.place[2]);
+    }
+    projection = Mat4::getIdentity();
+    projection.m[0] = projection.m[5] = (texels - 4.0f) / texels;
+    projection.m[8] = -1.0f / texels;
+    projection.m[9] = 1.0f / texels;
+    projection.m[10] = lamp.reach / (lamp.reach - kLiveNear);
+    projection.m[11] = 1.0f;
+    projection.m[14] = -kLiveNear * projection.m[10];
+    projection.m[15] = 0.0f;
+}
+
+bool makeLiveTargets()
+{
+    if (g_pictures.liveDepth && g_pictures.liveTarget) return true;
+    const unsigned int width = g_pictures.side * 3, height = g_pictures.side * 2;
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    if (!g_pictures.liveDepth) g_pictures.liveDepth = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(width, height, D3DFMT_D24X8, 1, D3DUSAGE_DEPTHSTENCIL, 0));
+    if (!g_pictures.liveTarget) g_pictures.liveTarget = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(width, height, D3DFMT_R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    return g_pictures.liveDepth && g_pictures.liveTarget;
+}
+
+// Up to six sides of any lamps: things that move into liveDepth, together with the still pictures into liveTarget, from there into a block behind those of the lamps.
+bool drawLiveBlock(const LiveSide* sides, unsigned int count, unsigned int block, dx9rend::Effect* effect)
+{
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+    IDirect3DSurface9* const depth = dx9rend::textureGetLevelSurface(g_pictures.liveDepth, 0, 0x7FFFFFFFu);
+    if (!depth) return false;
+    const unsigned int texels = g_pictures.side, columns = columnsOf(texels), width = texels * 3, height = texels * 2;
+    lightManagerSetRenderTargetTexture(0, g_pictures.liveTarget);              // the shaders of the game can write a colour here too. It is not read
+    dx9rend::stateManagerSetDepthStencilSurface(depth);
+    dx9rend::flushRenderTargetsSeam();
+    device->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+    const float mapWidth = 1.0f / static_cast<float>(g_pictures.map->width), mapHeight = 1.0f / static_cast<float>(g_pictures.map->height);
+    float parts[kSides][4] = {};
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        const unsigned int side = sides[i].side, still = sides[i].lamp->block;
+        const LONG left = static_cast<LONG>(i % 3 * texels), top = static_cast<LONG>(i / 3 * texels);
+        const D3DVIEWPORT9 port = { static_cast<DWORD>(left), static_cast<DWORD>(top), texels, texels, 0.0f, 1.0f };
+        const RECT inside = { left, top, left + static_cast<LONG>(texels), top + static_cast<LONG>(texels) };
+        device->SetViewport(&port);
+        device->SetScissorRect(&inside);                                       // the passes of the game turn the scissor test on
+        Mat4 view, projection;
+        sideMatrices(*sides[i].lamp, side, static_cast<float>(texels), view, projection);
+        lightManagerDrawCasters(sides[i].casters.data(), sides[i].casters.size(), view, projection);
+        parts[i][0] = static_cast<float>((still % columns * 3 + side % 3) * texels) * mapWidth;
+        parts[i][1] = static_cast<float>((still / columns * 2 + side / 3) * texels) * mapHeight;
+        parts[i][2] = sides[i].lamp->reach;
+    }
+    dx9rend::stateManagerSetDepthStencilSurface(g_pictures.depth);             // liveDepth is read now
+    dx9rend::flushRenderTargetsSeam();
+    const D3DVIEWPORT9 whole = { 0, 0, width, height, 0.0f, 1.0f };
+    device->SetViewport(&whole);
+    const float size[4] = { static_cast<float>(texels), 0.0f, mapWidth, mapHeight };
+    dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2LampLive"));
+    dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LIVEPARTS"))->setValue(parts, 0);
+    dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("LIVESIZE"))->setValue(size, 0);
+    dx9rend::ShaderParameter* const still = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
+    dx9rend::ShaderParameter* const moving = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER2"));
+    still->setValue(g_pictures.map, 0);
+    moving->setValue(g_pictures.liveDepth, 0);
+    dx9rend::effectBegin(effect);
+    dx9rend::effectBeginPass(effect, 0);
+    fsQuadDrawerDrawCurrentEffect(0u);
+    dx9rend::effectEnd(effect);
+    still->setValue(0, 0);
+    moving->setValue(0, 0);
+    depth->Release();
+    return copyInto(*g_pictures.map, *g_pictures.liveTarget, static_cast<LONG>(block % columns * width), static_cast<LONG>(block / columns * height));
+}
+
+// Soldiers and vehicles in the light of the lamps: only the sides of a lamp that have one are drawn.
+void drawLive(const std::vector<Lit>& lit, dx9rend::Effect* effect)
+{
+    static std::vector<MovingCaster> casters;                                  // both keep their memory
+    static std::vector<LiveSide> sides;
+    casters.clear();
+    sides.clear();
+    std::vector<unsigned short> table(static_cast<std::size_t>(g_pictures.blocks) * kSides, 0);
+    if (!lit.empty()) lightManagerMovingCasters(casters);
+    for (const Lit& lamp : lit)
+    {
+        if (casters.empty() || lamp.block >= g_pictures.blocks || g_owner[lamp.block].load(std::memory_order_relaxed) != lamp.lamp) continue;
+        LiveSide own[kSides];
+        for (const MovingCaster& caster : casters)
+        {
+            float middle[3];
+            float way2 = 0.0f;
+            for (int i = 0; i < 3; ++i) { middle[i] = caster.middle[i] - lamp.place[i]; way2 += middle[i] * middle[i]; }
+            if (way2 > (caster.radius + lamp.reach) * (caster.radius + lamp.reach)) continue;
+            const unsigned int touched = sidesOf(middle, caster.radius);
+            for (unsigned int side = 0; side < kSides; ++side)
+                if (touched >> side & 1u) own[side].casters.push_back(&caster);
+        }
+        for (unsigned int side = 0; side < kSides; ++side)
+            if (!own[side].casters.empty() && sides.size() < 4095u)            // the shaders get two numbers of 12 bits in one float
+            {
+                own[side].lamp = &lamp;
+                own[side].side = side;
+                sides.push_back(std::move(own[side]));
+            }
+    }
+    if (!sides.empty())
+    {
+        const unsigned int need = static_cast<unsigned int>(sides.size() + kSides - 1) / kSides;
+        if (need > g_pictures.live)
+        {
+            const unsigned int columns = columnsOf(g_pictures.side);
+            growTextures(g_pictures.blocks, (std::max)((need + columns - 1) / columns * columns, g_pictures.live * 2u));
+        }
+        const std::size_t fits = (std::min)(sides.size(), static_cast<std::size_t>(g_pictures.live) * kSides);         // the nearest lamps come first
+        if (fits && makeLiveTargets())
+            for (std::size_t first = 0; first < fits; first += kSides)
+            {
+                const unsigned int count = static_cast<unsigned int>((std::min)(fits - first, static_cast<std::size_t>(kSides)));
+                if (!drawLiveBlock(&sides[first], count, g_pictures.blocks + static_cast<unsigned int>(first / kSides), effect)) continue;
+                for (std::size_t i = first; i < first + count; ++i) table[sides[i].lamp->block * kSides + sides[i].side] = static_cast<unsigned short>(i + 1);
+            }
+    }
+    if (table != g_live.sides) { g_live.sides.swap(table); ++g_live.serial; }
+}
+
+} // namespace
+
 void enhancedLampShadowDraw()
 {
-    static std::vector<Slice> mine;                                            // keeps its memory
+    static std::vector<Slice> mine;                                            // both keep their memory
+    static std::vector<Lit> lit;
     mine.clear();
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         mine.swap(g_slices);
+        lit = g_lit;
         if (!g_wanted) { g_pictures.drop = g_pictures.blocks != 0; return; }
     }
-    if (mine.empty()) return;
+    if (mine.empty() && lit.empty() && g_live.sides.empty()) return;
     dx9rend::Effect* const effect = lampEffect();
-    if (!effect || !makeTextures(mine.back().blocks, mine.back().side))
+    if (!effect || (mine.empty() ? !g_pictures.blocks || g_pictures.drop : !makeTextures(mine.back().blocks, mine.back().side)))
     {
         mine.clear();
         if (!g_pictures.drop) return;                                          // no file or no memory: the game thread asks again after kAgain
@@ -519,6 +706,7 @@ void enhancedLampShadowDraw()
         if ((g_pictures.finished & (g_pictures.finished - 1)) == 0)            // 1, 2, 4, 8 ...
             ::renddx9abi::logf("[enhanced light] lamp shadows: %u pictures made", g_pictures.finished);
     }
+    drawLive(lit, effect);                                                     // after the still pictures: it reads them
     dx9rend::stateManagerPop();
     dx9rend::stateManagerSetRenderTarget(0, target);
     dx9rend::stateManagerSetDepthStencilSurface(dx9rend::rendererDepthStencilSurface());
@@ -535,14 +723,32 @@ const dx9rend::EngineTexture* enhancedLampShadow(float (&values)[4])
     if (!g_pictures.blocks || !::bf2gfx11::enhanced::get().lampShadow.load(std::memory_order_relaxed)) return 0;
     const unsigned int columns = columnsOf(g_pictures.side);
     values[0] = 1.0f / static_cast<float>(g_pictures.side * 3 * columns);
-    values[1] = 1.0f / static_cast<float>(g_pictures.side * 2 * ((g_pictures.blocks + columns - 1) / columns));
+    values[1] = 1.0f / static_cast<float>(g_pictures.side * 2 * ((g_pictures.blocks + g_pictures.live + columns - 1) / columns));
     values[2] = static_cast<float>(g_pictures.side);
     values[3] = 1.0f;
     return g_pictures.map;
 }
 
+unsigned int enhancedLampShadowLiveSerial() { return g_live.serial; }
+
+bool enhancedLampShadowLive(float (&shadow)[4], float (&live)[4])
+{
+    if (shadow[3] < 0.0f || !g_pictures.blocks || !::bf2gfx11::enhanced::get().lampShadow.load(std::memory_order_relaxed)) return false;
+    const std::size_t at = static_cast<std::size_t>(shadow[3]) * kSides;
+    if (at + kSides > g_live.sides.size()) return false;
+    const unsigned short* const sides = &g_live.sides[at];
+    if (!(sides[0] | sides[1] | sides[2] | sides[3] | sides[4] | sides[5])) return false;
+    for (int i = 0; i < 3; ++i) live[i] = static_cast<float>(sides[2 * i] + 4096u * sides[2 * i + 1]);
+    live[3] = static_cast<float>(g_pictures.blocks);
+    shadow[3] += 0.5f;
+    return true;
+}
+
 void enhancedLampShadowRelease()
 {
+    if (!g_live.sides.empty()) { g_live.sides.clear(); ++g_live.serial; }
+    if (g_pictures.liveDepth) dx9rend::textureReleaseRef(g_pictures.liveDepth);
+    if (g_pictures.liveTarget) dx9rend::textureReleaseRef(g_pictures.liveTarget);
     if (g_pictures.map) dx9rend::textureReleaseRef(g_pictures.map);            // nulls the slot
     if (g_pictures.before) dx9rend::textureReleaseRef(g_pictures.before);
     if (g_pictures.target) dx9rend::textureReleaseRef(g_pictures.target);

@@ -70,6 +70,7 @@ struct Switches {
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
     std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
     std::atomic<int> lampShadow{0};        // walls stop the light of lamps and fires: the most lights with a shadow picture, -1 = no limit, 0 = off (only with the zips of 2026, needs manyLights)
+    std::atomic<int> lampShadowMoving{0};  // ... soldiers and vehicles too: the most lights that they throw a shadow of, -1 = no limit, 0 = off
     std::atomic<int> lampShadowSize{256};  // ... texels on each of the six sides of a picture: 128, 256 or 512
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
@@ -177,6 +178,7 @@ inline Switches::Switches() {
     hillShade = envFlag("BF2_GFX_ENHANCED_HILLSHADE");
     sunMapSize = envInt("BF2_GFX_ENHANCED_SUNMAPSIZE", 4096);
     lampShadow = envInt("BF2_GFX_ENHANCED_LAMPSHADOW", 0);
+    lampShadowMoving = envInt("BF2_GFX_ENHANCED_LAMPSHADOWMOVING", 0);
     lampShadowSize = envInt("BF2_GFX_ENHANCED_LAMPSHADOWSIZE", 256);
     bounceLight = envFlag("BF2_GFX_ENHANCED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);

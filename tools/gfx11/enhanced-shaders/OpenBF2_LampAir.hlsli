@@ -80,7 +80,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				float2 v = place * alongView * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
 				amount *= saturate(max(v.y, least) - v.x * v.x * v.x) * smoothstep(1.0, 5.0, length(to));
 				if (amount <= 0.0) continue;
-				amount *= OBF2_LampShadow(OBF2_FetchLampShadow(id), camera + direction * place, 0.0);      // at the brightest place only
+				amount *= OBF2_LampShadow(id, camera + direction * place, 0.0);      // at the brightest place only
 				sum += (b.rgb < 1.0 ? pow(max(b.rgb, 0.0), 2.2) : b.rgb) * amount;
 			}
 		}

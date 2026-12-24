@@ -22,8 +22,6 @@
 #define OBF2_FLAME_LIGHT 2.5            // see OpenBF2_Strength.fxh
 #endif
 
-#include "shaders/OpenBF2_LampShadow.hlsli"
-
 texture OBF2LightsTexture;
 sampler OBF2LightsSampler = sampler_state { Texture = (OBF2LightsTexture); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 
@@ -32,6 +30,8 @@ float4 OBF2_FetchLights(float texel) { return obf2FetchList(texel, 0.0); }
 float4 OBF2_FetchLampShadow(float light) { return obf2FetchList(light, 1.0); }                       // for OBF2_LampShadow
 // Part 0 .. 15 of the mask of a tile: 4 chunks of 16 lights, 64 lights in all
 float4 OBF2_FetchMasks(float tile, float part) { return obf2FetchList(tile * 4.0 + fmod(part, 4.0), 2.0 + floor(part * 0.25)); }
+
+#include "shaders/OpenBF2_LampShadow.hlsli"
 
 // Tier 2026 [CHOSEN]: softer light shading. (1) Diffuse is wrapped (0.2) so a light does not cut off hard at the terminator; (2) a broad soft specular sheen per light when the caller
 // sets OBF2_MLView (the unit vector from the surface to the camera; zero = no specular). The sheen is small (0.12) and sits next to the diffuse sum, so the average brightness near a light
@@ -155,7 +155,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				}
 				float3 plain = b.xyz * amount;
 				if (dot(plain + lamp, 1.0) <= 0.0) continue;
-				float open = OBF2_LampShadow(OBF2_FetchLampShadow(id), worldPos, normal);       // last: it reads four texels
+				float open = OBF2_LampShadow(id, worldPos, normal);       // last: it reads four texels
 				if (isBurst) burst += lamp * open;
 				else lamps += lamp * open;
 				if (isFlash) flash += plain * open;
