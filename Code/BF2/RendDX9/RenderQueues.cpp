@@ -1863,19 +1863,37 @@ void RenderQueue::arrangeByMaterial()
     if (drawMode != 1u || rendererIsExpansionPack())
         return;                                                         // drawWalkDefault goes through the entries as they stand
     std::vector<RenderQueueEntry*>& entries = entriesNow();
-    static std::unordered_map<const void*, unsigned int> s_group;
+    // A table of materials with open addressing; a place counts only when it carries the number of this call, so nothing is cleared.
+    struct Place { const void* material; unsigned int group, call; };
+    static std::vector<Place> s_places;
+    static unsigned int s_call = 0;
     static std::vector<unsigned int> s_groupOf, s_start;
     static std::vector<RenderQueueEntry*> s_out;
-    s_group.clear();
+    std::size_t size = 256;
+    while (size < 2 * entries.size())
+        size *= 2;
+    if (s_places.size() < size || !++s_call)
+    {
+        s_places.assign((std::max)(size, s_places.size()), Place());
+        s_call = 1;
+    }
+    const std::size_t mask = s_places.size() - 1;
+    unsigned int next = 0;
     s_groupOf.resize(entries.size());
     s_start.assign(1, 0u);
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
-        const unsigned int next = static_cast<unsigned int>(s_group.size());
-        const unsigned int group = s_group.emplace(entries[i]->material, next).first->second;
-        s_groupOf[i] = group;
-        if (group == next)
+        const void* const material = entries[i]->material;
+        std::size_t at = (reinterpret_cast<std::uintptr_t>(material) >> 4) * 2654435761u >> 8 & mask;
+        while (s_places[at].call == s_call && s_places[at].material != material)
+            at = (at + 1) & mask;
+        if (s_places[at].call != s_call)
+        {
+            s_places[at] = { material, next++, s_call };
             s_start.push_back(0u);
+        }
+        const unsigned int group = s_places[at].group;
+        s_groupOf[i] = group;
         ++s_start[group + 1];
     }
     for (std::size_t g = 1; g < s_start.size(); ++g)
