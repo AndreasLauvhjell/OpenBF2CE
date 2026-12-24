@@ -71,6 +71,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.skyDirection` | 0, 1 | 0 | 2026 realistic, `realLight 1` | Built 2026-12-23 (x64), this form not yet seen in the game. A clear sky is not the same on all sides: bright low down and round the sun, dark high up on the other side. A surface gets light by the part of the sky that it sees. So a wall under arches, that sees only the low sky, gets more light than before, and the floor under a bridge less. Low down the sky is also whiter. Clouds: even light, walls a little darker than the ground. |
 | `openbf2.gfx.enhanced.skyShine` | 0 to 2 | 0 | 2026 realistic, `realLight 1`; `surface 1` for the right roughness | Built 2026-12-23 (x64), this form not yet seen in the game. The sky shows in roads, sheet iron, windows, walls, vehicles and weapons when you look at them at a flat angle: asphalt 30 m down the road is about 9 % lighter in the sun and 20 % in the shade, at your feet it does not change. 1 = as in nature. Not on grass, sand and soldiers, and not in rooms |
 | `openbf2.gfx.enhanced.streetMirror` | 0 to 1 | 0 | 2026 realistic, `realLight 1`, `skyShine` above 0, MSAA off; best with `temporalAA 1` | Built 2026-12-23 (x64), this form not yet seen in the game. The houses, trees and cars of the street show in windows, roads, sheet iron and vehicles, where `skyShine` alone shows the open sky. A road before a house no longer shines as if the house were not there. A rough road mirrors a wide, soft picture, a window a sharp one. Only things that are in the picture count, up to 70 m; everything else keeps the sky. The mirror shows the frame before. Without `temporalAA` there is a fine grain. 1 = as in nature |
+| `openbf2.gfx.enhanced.localMirror` | 0, 1 | 0 | 2026 realistic, `realLight 1`, `skyShine` above 0, and the file `<level>.mirrors` (see below) | NOT BUILT, NOT TESTED YET. The original game has one reflection map for all things of a level. With this, metal, windows and vehicles mirror the place where they stand: a jet in a hangar shows the hangar. The pictures hold only what stands still, `streetMirror` adds what moves and is in the picture. Without a file nothing changes |
 | `openbf2.gfx.enhanced.handShade` | 0 to 1 | 0 | 2026 realistic, MSAA off; `realLight 1` for the corners | Built 2026-12-23 (x64), this form not yet seen in the game. The weapon in your hands throws shadows on itself and on the hands: the carrying handle on the receiver, the sight on the rail, the fingers on the grip. Corners between its parts see less of the sky. In a cockpit the frame of the window does the same. The game keeps the distances of the weapon from the last frame; nothing is drawn twice. Without `temporalAA` a soft shadow shows a fine grain. 1 = as in a traced picture |
 | `openbf2.gfx.enhanced.closeDetail` | 0 to 1 | 0 | 2026 realistic or faithful; `surface 1` for the right roughness | Built 2026-12-23 (x64), this form not yet seen in the game. Walls, ground, roads, vehicles and weapons close to the eye are no longer a blur. On a 4K screen one point of a wall texture covers ten to forty pixels when you stand beside the wall. There the shader adds fine grains that lie still on the surface: soft borders get rough, and the grains tilt a little in the light. Rough stone gets more than wood, wood more than painted metal. The colours, the brightness and everything farther away stay. Not on soldiers, plants, glass and the marks of a sight. 1 = full |
 | `openbf2.gfx.enhanced.skyDetail` | 0 to 1 | 0 | 2026 realistic or faithful | Built 2026-12-23 (x64), this form not yet seen in the game. The clouds have fine, torn edges instead of soft stains. One point of the sky picture covers 8 pixels on a 4K screen, and 40 in a rifle scope. The shader moves the place where it reads the picture by up to two points, in eddies of all sizes. Clear sky and the colours stay, clouds stay where they are, drifting clouds take their eddies along. Hills that are painted at the horizon keep nearly straight edges. 1 = full |
@@ -212,6 +213,25 @@ Built 2026-12-23 (x64), this form not yet seen in the game. All numbers are litt
 | light that comes back | 4 bytes for each point | square root of colour / largest, y of its direction / 2 + 0.5 |
 | direction | 2 bytes for each point | x and z of that direction / 2 + 0.5 |
 | walls | 1 byte for each point | bits 0 to 5: a wall towards -x +x -z +z -up +up; bit 6: the point is inside a wall |
+### Mirror pictures of a level
+
+`localMirror` reads `objects/mirrors/<level>.mirrors` or `common/mirrors/<level>.mirrors` from a mounted archive. It holds what about a hundred places of the level see round them, worked out beforehand from
+the still things of the level, and a list that says which places serve each 8 m of ground. NOT BUILT, NOT TESTED YET. All numbers are little endian:
+
+| Part | Type | Content |
+| --- | --- | --- |
+| mark | 8 bytes | `MIRROR01` |
+| texture | 2 int32 | width and height in texels |
+| list | 2 int32 | cells in x and z |
+| pictures | 6 int32 | size of the sharp picture, levels (5), width and height of the block of one place, blocks side by side, number of places |
+| place | 4 float | lowest x, lowest z, metres of a cell, height that counts as 0 |
+| light | 9 float | direction to the sun, colour of the sun, colour of the sky |
+| texels | 4 half floats each, row after row | first the list: one row for each cell in z, 4 texels for each cell in x, the best place first: x and z from the middle of the cell with the height between them, number of the picture (below 0 = none). Then the blocks |
+
+A block has the sharp picture on the left and four blurred ones on the right, each half as wide as the one before, on top of each other. All have a rim of one texel that repeats the other side of the fold.
+A picture is an octahedron laid flat with up in the middle (`obf2MirrorOct` in `OpenBF2_LocalMirror.hlsli`). Red, green, blue = light, 1 = a white surface on open level ground in the sun, without the disc
+of the sun. Alpha = distance in metres, 1000 = sky. In level k the light is
+blurred with the GGX lobe of roughness 0.1 + 0.225 * k. The distance is not blurred like that, it is the mean of 1 / distance over the texel: the shader asks it where the walls are.
 
 x comes first, then z, then the layer.
 
