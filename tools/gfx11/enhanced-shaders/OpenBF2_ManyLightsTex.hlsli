@@ -73,7 +73,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	if (head.w < 0.5) return 0;                                      // no light published for this view: skip every mask fetch
 	float2 tile = min(floor(pixelXY / head.z), head.xy - 1.0);
 	float tileIndex = tile.y * head.x + tile.x;
-	float3 sum = 0, flash = 0, lamps = 0;                                       // flash = the part of explosions and fires, limited at the end
+	float3 sum = 0, flash = 0, lamps = 0, burst = 0;                            // flash = the part of explosions and fires, limited at the end; burst = the same on the scale of real light
 	// A mask texel holds 4 chunks of 16 lights = 64 lights. With 64 or fewer lights published only the first texel can hold bits: 1 fetch instead of 4 (same result).
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 4 texels per tile at most, 4 chunks (16 lights each) per texel
@@ -134,7 +134,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. It is wide, so close to it the light goes round edges
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x);
-						lamps += b.xyz * (OBF2_FLAME_LIGHT * window * window * wide * (scatter ? 0.6 : saturate((dot(normal, dir) + 0.5 * wide) / (1.0 + 0.5 * wide))));
+						float3 light = b.xyz * (window * window * wide * (scatter ? 0.6 : saturate((dot(normal, dir) + 0.5 * wide) / (1.0 + 0.5 * wide))));
+						if (d.w < -3.5) burst += light;                 // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
+						else lamps += light * OBF2_FLAME_LIGHT;
 						continue;
 					}
 					if (obf2LampsBaked > 0.5 && d.w < -0.2)          // no light of a gun or a vehicle has such a wide cone
@@ -152,6 +154,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 			}
 		}
 	}
+	// Beside a grenade there is a hundred times the light of the sun for a moment. No picture shows that: the light never gets over 4 suns, with its colour kept.
+	float bright = max(burst.r, max(burst.g, burst.b));
+	if (bright > 1e-4) lamps += burst * (4.0 * (1.0 - exp(-0.25 * bright)) / bright);
 	[branch] if (lamps.r > 0.0) sum += obf2LampsShown(lamps);
 	// Explosions: peaks of 5 to 9 added up made grass and walls white. Limit * (1 - exp(-x / limit)): unchanged when small, never above the limit. One factor for the three colours keeps the hue.
 	float most = max(flash.r, max(flash.g, flash.b));

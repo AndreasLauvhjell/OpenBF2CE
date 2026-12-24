@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EffectFlashLights.h"
 #include "EnhancedFlames.h"
+#include "EnhancedRealFlash.h"
 #include "HeatHazeSources.h"
 #include "WeaponLights.h"
 #include "../Core/EnhancedFxEvents.h"
@@ -265,10 +266,17 @@ void effectFlashLightsCollect(std::vector<FlashItem>& out)
     if (!::bf2gfx11::enhanced::get().effectLights.load(std::memory_order_relaxed))
         return;
     const double now = nowSeconds();
+    const bool real = enhancedRealFlashWanted();
     std::lock_guard<std::mutex> guard(g_lock);
     for (size_t i = 0; i < g_flashes.size();) {
         const Flash& f = g_flashes[i];
         const float t = static_cast<float>(now - f.start);
+        if (real && enhancedRealFlashAdd(f.kind->name, f.pos, f.start, 1.0f, out))
+        {
+            // Never before 0.2 s: effectFlashLightsStart needs the list to know a bundle that reports twice.
+            if (t >= std::max(enhancedRealFlashSeconds(f.kind->name), 0.2f)) g_flashes.erase(g_flashes.begin() + i); else ++i;
+            continue;
+        }
         if (t >= f.kind->duration) { g_flashes.erase(g_flashes.begin() + i); continue; }
         ++i;
         // Two-frame style ramp (0.03 s) so the light does not pop, then exponential decay.

@@ -41,6 +41,7 @@ Work in progress. State on 2026-12-23:
 - `lampDirection`: lamps light forward in a wide cone and not the wall behind them.
 - `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not tested yet).
 - `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not built yet).
+- `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not built yet).
 - `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
 - `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
 - `weaponLights` and `tracerLights`: shots of ordinary weapons and their tracers give light. Off in the settings files.
@@ -58,7 +59,7 @@ Work in progress. State on 2026-12-23:
 **Good to know**
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
 
-**Switches** (`openbf2.gfx.enhanced.<name>`, 0 = original path): `manyLights`, `effectLights`, `flameLight`, `hillShade`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `objectLight`, `wind`, `surface`, `parallax`, `modelNormals`, `softShadows`, `waterMirror`, `streetMirror`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `radialFog` (0 or 1, default 1), `lightLimit` (1 to 256, default 256), `weaponLights` and `tracerLights` (number of lights, 0 to 32, default 0) and `lightFadeMeters` (metres, default 0).
+**Switches** (`openbf2.gfx.enhanced.<name>`, 0 = original path): `manyLights`, `effectLights`, `flameLight`, `realFlash`, `hillShade`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `objectLight`, `wind`, `surface`, `parallax`, `modelNormals`, `softShadows`, `waterMirror`, `streetMirror`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `radialFog` (0 or 1, default 1), `lightLimit` (1 to 256, default 256), `weaponLights` and `tracerLights` (number of lights, 0 to 256 = no limit, default 0) and `lightFadeMeters` (metres, default 0).
 What each one does and needs: [feature page](docs/bf2ce/dx12-enhanced.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md).
 Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 

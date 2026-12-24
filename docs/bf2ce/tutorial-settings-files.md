@@ -36,8 +36,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | --- | --- | --- |
 | `openbf2.gfx.enhanced.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
 | `openbf2.gfx.enhanced.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
-| `openbf2.gfx.enhanced.weaponLights <0-32>` | 0 | Shots of ordinary weapons give light. The number is the largest number at one time, nearest first. Needs `manyLights 1`. |
-| `openbf2.gfx.enhanced.tracerLights <0-32>` | 0 | A weak light flies with tracers. Same meaning of the number. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.weaponLights <0-256>` | 0 | Shots of ordinary weapons give light. The number is the largest number at one time, nearest first. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.tracerLights <0-256>` | 0 | A weak light flies with tracers. Same meaning of the number. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lightLimit <1-256>` | 256 | Most lights in one picture. 256 = no limit. |
 | `openbf2.gfx.enhanced.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
@@ -75,6 +75,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.groundTiling 0\|1` | 0 | Ground without a pattern that repeats. 2020 and 2026. Reads `common/groundpattern.csv`: `texture,mode`, mode `full` = may be moved and turned, `shift` = may be moved, `off` = lies still. |
 | `openbf2.gfx.enhanced.lampDirection 0\|1` | 0 | Lamps of the map light forward in a wide cone, not the wall behind them. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.flameLight 0..4` | 0 | Flames of the map light what is round them and flicker with their animation. 1 = usual. 2026 realistic, with `manyLights 1`. |
+| `openbf2.gfx.enhanced.realFlash 0..4` | 0 | Shots, explosions and launches give the light of real ones: strength, colour and time. 1 = usual. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.wetGround 0..1` | 0 | Puddles mirror the sky and the houses, the mud round them is wet. 2020 and 2026. Only on ground that has puddles in the original game. |
 | `openbf2.gfx.enhanced.rockRelief 0..2` | 0 | Light and shade on the stones of rock. 2020 and 2026. Only light: the ground keeps its shape. |
 | `openbf2.gfx.enhanced.grassShape 0\|1` | 0 | Grass without visible triangles, stars and rows. As much grass and as high as before. |

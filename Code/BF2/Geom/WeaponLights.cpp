@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "WeaponLights.h"
 #include "EffectFlashLights.h"
+#include "EnhancedRealFlash.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
 #include <chrono>
@@ -174,6 +175,7 @@ bool weaponLightsReplace(const std::string& lightName)
 void weaponLightsCollect(const float* camera, std::vector<FlashItem>& out)
 {
     const double now = nowSeconds();
+    const bool real = enhancedRealFlashWanted();
     static std::vector<Candidate> list;             // used again: no memory for each frame
     list.clear();
     if (!weaponLightsWanted()) g_shots.clear();
@@ -184,7 +186,15 @@ void weaponLightsCollect(const float* camera, std::vector<FlashItem>& out)
         if (t >= kFlashEnd) { g_shots[i] = g_shots.back(); g_shots.pop_back(); continue; }
         ++i;
         const float uneven = 0.8f + 0.4f * static_cast<float>((s.count * 2654435761u) >> 24) / 255.0f;       // no two flashes are the same
-        if (camera) addCandidate(list, camera, s.pos, kFlashColour, s.kind->level * uneven * std::exp(-t / kFlashTau), s.kind->range);
+        if (camera && real)
+        {
+            Candidate c;
+            c.gap = gapSquared(camera, s.pos);
+            static std::vector<FlashItem> one;
+            one.clear();
+            if (c.gap < kFarthest * kFarthest && enhancedRealFlashAdd(s.kind->name, s.pos, s.last, uneven, one)) for (const FlashItem& item : one) { c.item = item; list.push_back(c); }
+        }
+        else if (camera) addCandidate(list, camera, s.pos, kFlashColour, s.kind->level * uneven * std::exp(-t / kFlashTau), s.kind->range);
     }
     takeNearest(list, weaponCap(), out);
 
@@ -200,7 +210,16 @@ void weaponLightsCollect(const float* camera, std::vector<FlashItem>& out)
         const float part = static_cast<float>((std::min)(since / step, 1.0));
         float at[3];
         for (int c = 0; c < 3; ++c) at[c] = t.from[c] + (t.to[c] - t.from[c]) * part;
-        if (camera) addCandidate(list, camera, at, t.kind->colour, t.kind->level, t.kind->range);
+        if (camera && real)
+        {
+            Candidate c;
+            c.gap = gapSquared(camera, at);
+            static std::vector<FlashItem> one;
+            one.clear();
+            if (c.gap < kFarthest * kFarthest) enhancedRealFlashTracer(t.kind->colour, at, t.kind->range > 6.0f, one);
+            for (const FlashItem& item : one) { c.item = item; list.push_back(c); }
+        }
+        else if (camera) addCandidate(list, camera, at, t.kind->colour, t.kind->level, t.kind->range);
     }
     takeNearest(list, tracerCap(), out);
 }

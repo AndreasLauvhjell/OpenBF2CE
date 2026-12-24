@@ -6,6 +6,7 @@
 #include "EnhancedLamps.h"
 #include "WeaponLights.h"
 #include "EnhancedFlames.h"
+#include "EnhancedRealFlash.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
@@ -14,6 +15,7 @@
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/d9/D9LightList.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -180,6 +182,7 @@ void manyLightsFrame()
     {   // flash lights of effects (openbf2.gfx.enhanced.effectLights), of weapons and of tracers: same list, same sort
         static std::vector<FlashItem> flashes;
         flashes.clear();
+        enhancedRealFlashFrame(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
         effectFlashLightsCollect(flashes);
         weaponLightsCollect(haveCam ? cam : 0, flashes);
         enhancedFlamesCollect(flashes);

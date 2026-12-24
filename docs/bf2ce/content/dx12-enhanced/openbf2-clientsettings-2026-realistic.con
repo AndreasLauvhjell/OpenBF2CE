@@ -24,9 +24,9 @@ rem Up to 256 lights on all surfaces. 0 or 1. Default 0.
 openbf2.gfx.enhanced.manyLights 1
 rem Explosions and fires give light. 0 or 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.effectLights 1
-rem Shots of ordinary weapons give light: the largest number of lights at one time, the nearest weapons first, your own is always the first. 0 to 32. Default 0 = off. Try 8. Needs manyLights.
+rem Shots of ordinary weapons give light: the largest number of lights at one time, the nearest weapons first, your own is always the first. 0 to 256, 256 = no limit. Default 0 = off. Try 8. Needs manyLights.
 openbf2.gfx.enhanced.weaponLights 0
-rem The same for tracers. 0 to 32. Default 0 = off. Try 6. Needs manyLights.
+rem The same for tracers. 0 to 256, 256 = no limit. Default 0 = off. Try 6. Needs manyLights.
 openbf2.gfx.enhanced.tracerLights 0
 rem Softer edge of each light. 0 or 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lightFalloff 1
@@ -72,6 +72,8 @@ rem Lamps of the map light forward in a wide cone and not the wall behind them. 
 openbf2.gfx.enhanced.lampDirection 1
 rem Flames light what is round them and flicker with their animation. 0 to 4, 1 = usual strength. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.flameLight 1
+rem Shots, explosions and rocket launches give the light of real ones: strength, colour and time. 0 to 4, 1 = usual strength. Default 0. Needs manyLights and effectLights or weaponLights.
+openbf2.gfx.enhanced.realFlash 1
 
 rem ---- Surfaces ----
 rem Roughness and metal of walls and vehicles. 0 or 1. Default 0. Needs the zip with objects/surface.csv.
