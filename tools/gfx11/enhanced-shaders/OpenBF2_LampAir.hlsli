@@ -44,10 +44,10 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // as in OBF2_ManyLightsDiffuseEx
 	{
 		float4 chunks = OBF2_FetchMasks(tileIndex, chunk4);
-		[unroll] for (int c = 0; c < 4; ++c)
+		[loop] for (int c = 0; c < 4; ++c, chunks = chunks.yzwx)
 		{
 			float firstLight = (chunk4 * 4 + c) * 16.0;
-			uint bits = firstLight < head.w ? (uint)chunks[c] : 0u;
+			uint bits = firstLight < head.w ? (uint)chunks.x : 0u;
 			[loop] while (bits != 0)
 			{
 				uint bit = firstbitlow(bits);

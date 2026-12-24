@@ -84,10 +84,10 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 16 texels per tile at most, 4 chunks (16 lights each) per texel
 	{
 		float4 chunks = OBF2_FetchMasks(tileIndex, chunk4);
-		[unroll] for (int c = 0; c < 4; ++c)
+		[loop] for (int c = 0; c < 4; ++c, chunks = chunks.yzwx)      // not unrolled: that made four copies of the whole light in every shader
 		{
 			float firstLight = (chunk4 * 4 + c) * 16.0;
-			uint bits = firstLight < head.w ? (uint)chunks[c] : 0u;   // chunks past the last light are empty by construction: do not even look
+			uint bits = firstLight < head.w ? (uint)chunks.x : 0u;   // chunks past the last light are empty by construction: do not even look
 			[loop] while (bits != 0)
 			{
 				uint bit = firstbitlow(bits);
