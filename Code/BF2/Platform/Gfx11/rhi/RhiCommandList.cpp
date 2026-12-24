@@ -13,7 +13,7 @@ void CommandList::reset()
 {
     // One large upload (a level load) would otherwise stay as memory in every pooled list. It goes when eight recordings in a row used less than a quarter of it.
     // A list of this size is always a level load (the draws of a frame need a few MB at most): it goes at once.
-    if (data_.capacity() > size_t(48) << 20) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
+    if (data_.capacity() > size_t(12) << 20) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
     else if (data_.capacity() > size_t(1) << 20 && data_.size() < data_.capacity() / 4) {
         if (++roomy_ >= 8) { std::vector<uint8_t>().swap(data_); roomy_ = 0; }
     } else roomy_ = 0;
