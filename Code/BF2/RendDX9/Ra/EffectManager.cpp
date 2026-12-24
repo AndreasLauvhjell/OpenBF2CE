@@ -1143,6 +1143,20 @@ renddx9abi::HostStream* raOpen(const std::string& path, int mode, int access)
                                           static_cast<renddx9abi::HostFileAccess>(access), 0);
 }
 
+#if defined(_WIN32)
+// [CHOSEN, not recovered] Key of the failure memory (D3dxCompile.h, failState().dead). The level-load warm-up names an effect
+// "mods/bf2/shaders/x.fx", a draw asks for "shaders/x.fx". One effect must have one key, or an effect that no profile builds is
+// held back in the warm-up and then tried again in play (seen 24.12: 18 effects, 10 attempts each, about 17 minutes in play).
+// The mod folder is the one that compileEffect uses for a name without one.
+std::string raDeadKey(const std::string& key)
+{
+    if (key.compare(0, 5, "mods/") == 0)
+        return key;
+    const bool expansion = g_Renderer && static_cast<IRenderer*>(g_Renderer)->isExpansionPack();
+    return std::string(expansion ? "mods/xpack/" : "mods/bf2/") + key;
+}
+#endif
+
 // Returns the basename without its final extension, accepting either path separator.
 void raCacheStem(std::string& out, const std::string& in)
 {
@@ -2273,7 +2287,7 @@ compiled:
         if (!effect && attempts != 0 && d3dxcompile::failCacheEnabled())
         {
             d3dxcompile::FailState& state = d3dxcompile::failState();
-            if (state.dead.insert(name).second)
+            if (state.dead.insert(raDeadKey(name)).second)
             {
                 ++state.deadCount;
                 ::renddx9abi::logf("[SHADERFAIL] DEAD %s: no profile built an effect (%u attempts); "
@@ -2333,7 +2347,7 @@ void* EffectManager::getEffect(const std::string& name)
     // batch and frame. Its profile loop then cost hundreds of milliseconds per frame. The effect
     // stays null, exactly as before, but is not rebuilt until the next effect reset.
     // BF2_SHADER_FAILCACHE=0 restores the shipped behaviour.
-    else if (d3dxcompile::failCacheEnabled() && d3dxcompile::failState().dead.count(key) != 0)
+    else if (d3dxcompile::failCacheEnabled() && d3dxcompile::failState().dead.count(raDeadKey(key)) != 0)
     {
         effect = 0;
     }
@@ -2353,7 +2367,7 @@ void* EffectManager::getEffect(const std::string& name)
 #if defined(_WIN32)
         else if (d3dxcompile::failCacheEnabled())
         {
-            d3dxcompile::failState().dead.insert(key);   // also covers a missing source file
+            d3dxcompile::failState().dead.insert(raDeadKey(key));   // also covers a missing source file
         }
 #endif
     }
@@ -2426,7 +2440,7 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys)
         const Precompiling scope(precompile);
         for (std::size_t i = 0; i < keys.size(); ++i)
         {
-            if (m_effectCache.find(keys[i]) != m_effectCache.end() || state.dead.count(keys[i]) != 0)
+            if (m_effectCache.find(keys[i]) != m_effectCache.end() || state.dead.count(raDeadKey(keys[i])) != 0)
                 continue;
             void* effect = 0;
             compileEffect(keys[i], 0, &effect);   // answers at once for a cached one, else calls g_precompile->add
@@ -2489,7 +2503,7 @@ void EffectManager::warmShaderCache()
         const std::string& key = keys[i];
         ++total;
 
-        if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(key) != 0)
+        if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(raDeadKey(key)) != 0)
         {
             ++skipped;
             continue;
