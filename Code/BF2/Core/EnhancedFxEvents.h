@@ -42,7 +42,17 @@ struct Ring
     unsigned tracerCount = 0;
     std::atomic<int> tracersWanted;
     std::atomic<float> glowReach;    // the glow of a lamp stays in the picture this many times farther away (openbf2.gfx.enhanced.lampGlow), 1 = as in the original
-    Ring() : wanted(0), dropped(0), tracersWanted(0), glowReach(1.0f) {}
+    // Particle systems (their templates, only to compare) that wheels and tracks have started since the level began: openbf2.gfx.enhanced.wheelDust.
+    static const unsigned kWheelKinds = 256;                                // the 44 effects of the original game for wheels hold 78
+    const void* wheelKinds[kWheelKinds];
+    unsigned wheelKindCount = 0;
+    // Muzzles of hot weapons, one slot per weapon as above: openbf2.gfx.enhanced.barrelSmoke, and free for the heat haze.
+    static const unsigned kBarrels = 64;
+    struct Barrel { unsigned long long key; float pos[3]; float heat; bool ownView, overheated; };      // heat 0..1 = cool to too hot, more = locked; ownView: held by the player that looks
+    Barrel barrels[kBarrels];
+    unsigned barrelCount = 0;
+    std::atomic<int> barrelsWanted;
+    Ring() : wanted(0), dropped(0), tracersWanted(0), glowReach(1.0f), barrelsWanted(0) {}
 };
 
 inline Ring& ring()
@@ -52,7 +62,7 @@ inline Ring& ring()
     if (!shared)
     {
         char value[48] = { 0 };
-        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING3", value, sizeof(value));
+        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING5", value, sizeof(value));
         void* p = 0;
         unsigned long owner = 0;
         if (n > 0 && n < sizeof(value) && std::sscanf(value, "%lu %p", &owner, &p) == 2 && owner == GetCurrentProcessId() && p)
@@ -61,7 +71,7 @@ inline Ring& ring()
         {
             static Ring own;
             std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
-            SetEnvironmentVariableA("BF2_ENHANCED_FXRING3", value);
+            SetEnvironmentVariableA("BF2_ENHANCED_FXRING5", value);
             shared = &own;
         }
     }
@@ -161,6 +171,65 @@ template <class F> inline void drainTracers(F f)
     r.tracerCount = 0;
     r.lock.clear(std::memory_order_release);
     for (unsigned i = 0; i < n; ++i) f(local[i].key, local[i].mesh, local[i].pos[0], local[i].pos[1], local[i].pos[2]);
+}
+
+// The muzzle of a hot weapon (GenericFireArm). overheated stays set until the renderer has read it. More than 64 weapons between two frames: the newest ones are left out.
+inline bool barrelsWanted() { return ring().barrelsWanted.load(std::memory_order_relaxed) != 0; }
+inline void wantBarrels(bool value) { ring().barrelsWanted.store(value ? 1 : 0, std::memory_order_relaxed); }
+inline void noteBarrel(unsigned long long key, float x, float y, float z, float heat, bool ownView, bool overheated)
+{
+    Ring& r = ring();
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    unsigned i = 0;
+    while (i < r.barrelCount && r.barrels[i].key != key) ++i;
+    if (i < Ring::kBarrels)
+    {
+        Ring::Barrel& b = r.barrels[i];
+        if (i == r.barrelCount) { ++r.barrelCount; b.key = key; b.overheated = false; }
+        b.pos[0] = x; b.pos[1] = y; b.pos[2] = z;
+        b.heat = heat; b.ownView = ownView; b.overheated = b.overheated || overheated;
+    }
+    r.lock.clear(std::memory_order_release);
+}
+template <class F> inline void drainBarrels(F f)
+{
+    Ring& r = ring();
+    Ring::Barrel local[Ring::kBarrels];
+    unsigned n;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    n = r.barrelCount;
+    for (unsigned i = 0; i < n; ++i) local[i] = r.barrels[i];
+    r.barrelCount = 0;
+    r.lock.clear(std::memory_order_release);
+    for (unsigned i = 0; i < n; ++i) f(local[i]);
+}
+
+// A wheel or a track starts an effect: each of its particle systems is noted once. Seldom, only when the ground under the wheel changes or it touches the ground again.
+inline void noteWheelKind(const void* kind)
+{
+    Ring& r = ring();
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    unsigned i = 0;
+    while (i < r.wheelKindCount && r.wheelKinds[i] != kind) ++i;
+    if (i == r.wheelKindCount && r.wheelKindCount < Ring::kWheelKinds) r.wheelKinds[r.wheelKindCount++] = kind;
+    r.lock.clear(std::memory_order_release);
+}
+inline bool isWheelKind(const void* kind)
+{
+    Ring& r = ring();
+    bool known = false;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    for (unsigned i = 0; i < r.wheelKindCount && !known; ++i) known = r.wheelKinds[i] == kind;
+    r.lock.clear(std::memory_order_release);
+    return known;
+}
+// The templates end with the level.
+inline void clearWheelKinds()
+{
+    Ring& r = ring();
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    r.wheelKindCount = 0;
+    r.lock.clear(std::memory_order_release);
 }
 
 // Renderer side: takes every pending position (the table is emptied).

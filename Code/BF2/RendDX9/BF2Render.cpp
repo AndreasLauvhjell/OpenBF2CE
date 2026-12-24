@@ -3175,6 +3175,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
+                enhancedDrawBarrelSmoke();                 // dx12-enhanced
                 enhancedDrawDepthOfField();
                 enhancedKeepWorldDepth();                  // dx12-enhanced: temporalAA
             }

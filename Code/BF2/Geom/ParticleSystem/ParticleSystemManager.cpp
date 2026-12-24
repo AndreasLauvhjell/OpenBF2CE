@@ -39,6 +39,8 @@
 #include "ParticleRendererCallbacks.h"
 #include "../EnhancedFlames.h"           // dx12-enhanced
 #include "../EnhancedRealFlash.h"
+#include "../../Core/EnhancedFxEvents.h"
+#include "../../Platform/Gfx11/EnhancedSwitches.h"
 #include <unordered_map>
 #include "MeshParticleMesh/MeshParticleMesh.h"          // G1: the mesh renderer draws through it
 #include "MeshParticleMesh/MeshParticleMeshTemplate.h"  // G1: g_meshParticleMeshEffectState
@@ -1599,6 +1601,7 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
     g_psmFlameKinds.clear();                                               // dx12-enhanced: its keys are the templates that end here
     enhancedFlamesClear();
     g_psmMotorKinds.clear();
+    enhancedfx::clearWheelKinds();
     enhancedRealFlashMotors(std::vector<RealMotor>());
     g_templatesByName.clear();                                             // sub_100D6C20 + relink
     g_templatesById.clear();                                               // sub_100D5F40 walk + relink

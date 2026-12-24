@@ -28,6 +28,7 @@
 #include "../Game/RotationalBundle.h"
 #include "../Projectiles/GenericProjectile.h"
 #include "../../IGameLogic.h"
+#include "../../../Core/EnhancedFxEvents.h"                // dx12-enhanced
 #include "../../Common/OpenBF2Channel.h"                // [CHOSEN, not recovered] openbf2.sv.realShots
 #include "../../GameServer/NetTuning.h"
 #include "../../../Physics/IPhysicsNode.h"
@@ -452,6 +453,22 @@ void GenericFireArm::updateGeometry()
 // after Recoil; reload-complete notifications run Fire/Ammo/Animation/Sound/Radio in that order;
 // and a queued reload takes the Fire/Zoom/Target vote before doReload.  Animation remains an
 // independent named boundary; it is not required by DefaultAmmoComp itself.
+#if !DEDICATED
+namespace {
+// [CHOSEN, not recovered] Where the muzzle of a hot weapon is, for the renderer: the place of its first muzzle effect (e_muzz_*), a child of the weapon. A weapon without one is left out.
+void noteHotBarrel(GenericFireArm* weapon, float heat, bool ownView, bool overheated)
+{
+    for (IObject* child = static_cast<IObject*>(weapon)->getChild(); child; child = child->getSibling())
+    {
+        if (!child->getTemplate() || compareIgnoreCase(std::string(child->getTemplate()->getName(), 0, 7), "e_muzz_")) continue;
+        const Vec3& at = child->getAbsolutePosition();
+        enhancedfx::noteBarrel(static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(weapon)), at.x, at.y, at.z, heat, ownView, overheated);
+        return;
+    }
+}
+} // namespace
+#endif
+
 void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
 {
     if (flags & 4u)
@@ -583,6 +600,9 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
 
     if (getFireState() == 0)
         coolWeapon(deltaTime);
+#if !DEDICATED
+    if (m_heat > 0.05f && enhancedfx::barrelsWanted()) noteHotBarrel(this, m_heat, is1P(), false);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.barrelSmoke; reads only
+#endif
 
     if (m_ammoComp)
     {
@@ -1558,6 +1578,9 @@ void GenericFireArm::postFire(FireState requestedState,
             m_heat = m_template->m_overheatPenalty;
             if (m_soundComp)
                 m_soundComp->fireStop(false);
+#if !DEDICATED
+            if (enhancedfx::barrelsWanted()) noteHotBarrel(this, m_heat, is1P(), true);                 // [CHOSEN, not recovered] openbf2.gfx.enhanced.barrelSmoke; reads only
+#endif
         }
         m_float1A4 = m_heat;
         m_heatSetTick = WorldPref::getTickCount();

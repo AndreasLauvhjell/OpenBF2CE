@@ -37,6 +37,19 @@ static void psmParticleCopyParameters(unsigned char* destination, unsigned char*
         psmDrawField<float>(destination, i * 4) = psmDrawField<float>(source, i * 4);
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.wheelDust and smokeShape. No shader reads the light colour of a template (floats 4 to 6 of its parameters, never below zero). Here a number below zero
+// tells the 2026 realistic shaders which cloud this is (OpenBF2_WheelDust.hlsli): float 4 = dust of wheels, float 5 = smoke. Only the copy for the shader changes, never the template.
+static void psmMarkClouds(unsigned char* parameters, const void* descriptor)
+{
+    const auto& on = ::bf2gfx11::enhanced::get();
+    const float dust = on.wheelDust.load(std::memory_order_relaxed), smoke = on.smokeShape.load(std::memory_order_relaxed);
+    if (!(dust > 0.0f) && !(smoke > 0.0f)) return;
+    const bool lit = psmDrawField<float>(parameters, 11 * 4) > 0.05f;               // light factor: fire and sparks have 0
+    const bool wheel = lit && enhancedfx::isWheelKind(descriptor);
+    psmDrawField<float>(parameters, 4 * 4) = wheel ? -dust : 0.0f;
+    psmDrawField<float>(parameters, 5 * 4) = lit && !wheel && psmDrawField<float>(parameters, 3 * 4) >= 2.0f ? -smoke : 0.0f;      // half a side of 2 m and more: smoke grenades, smoke launchers, wrecks
+}
+
 // PE 0x1016F740
 static void psmParticleBlend(bool additive)
 {
@@ -124,6 +137,7 @@ static unsigned int psmBatchSortedParticles(unsigned char* renderer, unsigned in
         // PE 100D4CE0 is map::operator[], including insertion on a missing ID.
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
+        psmMarkClouds(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor);
         ++count;
     }
     psmParticleParameter(renderer, 0x1DE8)->setValue(psmSpriteField<void*>(renderer, 0x1DC8), 0);

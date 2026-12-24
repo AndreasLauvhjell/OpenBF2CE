@@ -438,6 +438,32 @@ dx9rend::EngineTexture* enhancedGroundShade(float& extent)
     return g_shade.texture;
 }
 
+void enhancedFoamLight(float* sunlit, float* shade)
+{
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain) return;
+    Vec3 sun, light;
+    terrain->getSunColor(&sun);
+    terrain->getGIColorTimes2(&light);
+    sunlit[0] = sun.x; sunlit[1] = sun.y; sunlit[2] = sun.z;
+    shade[0] = light.x; shade[1] = light.y; shade[2] = light.z;
+    float real[kRealSurfaceFloats];
+    if (enhancedRealSurfaces(real))
+        for (int i = 0; i < 3; ++i)
+        {   // the same light as on the ground beside the water. The colours of the map give blue foam in the shade
+            const float dark = std::pow((std::max)(real[4 + i], 0.0f), real[9]);
+            const float open = std::pow((std::max)(real[i] * real[7] + real[4 + i], 0.0f), real[9]);
+            shade[i] += (dark - shade[i]) * real[3];
+            sunlit[i] += (open - dark - sunlit[i]) * real[3];
+        }
+}
+
+float enhancedSeaLevel()
+{
+    world::IHeightmapCluster* const heights = g_Terrain ? cluster() : 0;
+    return heights ? heights->getSeaWaterLevel() : -10000.0f;
+}
+
 dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
@@ -462,24 +488,12 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
         sea = false;
         for (const char* const level : kSea) if (name == level) sea = true;
     }
-    Vec3 sun, light;
-    terrain->getSunColor(&sun);
-    terrain->getGIColorTimes2(&light);
     values[0] = 0.5f / extent;
     values[1] = static_cast<float>(std::fmod(dx9rend::g_waterClock, 100.0) / 100.0);
     values[2] = strength;
     values[3] = sea ? 1.0f : 0.0f;
-    values[4] = sun.x; values[5] = sun.y; values[6] = sun.z; values[7] = 0.0f;
-    values[8] = light.x; values[9] = light.y; values[10] = light.z; values[11] = 0.0f;
-    float real[kRealSurfaceFloats];
-    if (enhancedRealSurfaces(real))
-        for (int i = 0; i < 3; ++i)
-        {   // the same light as on the ground beside the water. The colours of the map give blue foam in the shade
-            const float shade = std::pow((std::max)(real[4 + i], 0.0f), real[9]);
-            const float open = std::pow((std::max)(real[i] * real[7] + real[4 + i], 0.0f), real[9]);
-            values[8 + i] += (shade - values[8 + i]) * real[3];
-            values[4 + i] += (open - shade - values[4 + i]) * real[3];
-        }
+    enhancedFoamLight(values + 4, values + 8);
+    values[7] = values[11] = 0.0f;
     world::IHeightmapCluster* const heights = cluster();     // not 0: the map was made from it
     values[12] = heights ? heights->getSeaWaterLevel() : 0.0f;
     values[13] = sea ? 0.45f : 0.15f;                        // [CHOSEN] metres over the water that waves keep wet

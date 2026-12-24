@@ -15,6 +15,7 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SmokeLight.hlsli"
+#include "shaders/OpenBF2_WheelDust.hlsli"
 #include "shaders/OpenBF2_LateFog.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -104,6 +105,7 @@ struct VS_PARTICLE_OUTPUT {
 #if OBF2_REALISM && OBF2_SM5
 	float4 OBF2Fog : TEXCOORD8;   // OBF2_LateFogAt
 	float2 OBF2Air : TEXCOORD9;   // light on the dust in the air, another number for each picture
+	float4 OBF2Cloud : TEXCOORD10;   // OBF2_CloudKind, age 0..1, a number of the picture that never changes
 #endif
 	
 };
@@ -166,6 +168,8 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
 	Out.Fog = OBF2_LateFogFixed(Out.Fog);
 	Out.OBF2Air.y = frac(dot(float3(input.randomSizeAlphaAndIntensityBlendFactor.x, uvOffsets.xy), float3(91.7, 37.3, 59.1)));
+	Out.OBF2Cloud = float4(OBF2_CloudKind(templ[input.ageFactorAndGraphIndex.y].m_lightColorAndRandomIntensity), saturate(input.ageFactorAndGraphIndex.x),
+	                       frac(dot(float2(input.randomSizeAlphaAndIntensityBlendFactor.x, input.intensityAndRandomIntensity.y), float2(91.7, 137.3))));
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	Out.OBF2WPos = float4(input.pos.xyz, size);
@@ -231,7 +235,11 @@ vec4 psParticleLow(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	OBF2_FIRE(input)
-	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
+	color.a *= input.lightFactorAndAlphaBlend.b;
+#if OBF2_REALISM && OBF2_SM5
+	OBF2_CloudShape(color, input.OBF2Ball, input.OBF2ToSun.xy, input.OBF2Cloud.xy, input.OBF2Cloud.z, input.OBF2Cloud.w, input.OBF2WPos.w);
+#endif
+	color.a *= OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
 #endif
@@ -256,7 +264,11 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	OBF2_FIRE(input)
-	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
+	color.a *= input.lightFactorAndAlphaBlend.b;
+#if OBF2_REALISM && OBF2_SM5
+	OBF2_CloudShape(color, input.OBF2Ball, input.OBF2ToSun.xy, input.OBF2Cloud.xy, input.OBF2Cloud.z, input.OBF2Cloud.w, input.OBF2WPos.w);
+#endif
+	color.a *= OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
 #endif
@@ -281,7 +293,11 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, tLut.a) + obf2Ml;
 	OBF2_FIRE(input)
-	color.a *= input.lightFactorAndAlphaBlend.b * OBF2_SOFT(input);
+	color.a *= input.lightFactorAndAlphaBlend.b;
+#if OBF2_REALISM && OBF2_SM5
+	OBF2_CloudShape(color, input.OBF2Ball, input.OBF2ToSun.xy, input.OBF2Cloud.xy, input.OBF2Cloud.z, input.OBF2Cloud.w, input.OBF2WPos.w);
+#endif
+	color.a *= OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
 #endif

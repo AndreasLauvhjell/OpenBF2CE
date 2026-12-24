@@ -4,6 +4,8 @@
 #include "WheelEffectBundleTemplate.h"
 #include "EffectBundle.h"
 #include "../ObjectLayoutAccess.h"
+#include "../../../Core/EnhancedFxEvents.h"      // dx12-enhanced
+#include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../../../Physics/IPhysicsNode.h"
 #include "../../../Physics/MaterialManager.h"
 #if !DEDICATED
@@ -124,6 +126,11 @@ void WheelEffectBundle::updateCurrentState()
     if (!m_playing)
     {
         if (m_currentEffect) m_currentEffect->handleMessage(static_cast<TemplateMessage>(0), 0, false);
+#if !DEDICATED
+        if (m_currentEffect)                    // [CHOSEN, not recovered] openbf2.gfx.enhanced.wheelDust: the renderer learns which dust is that of wheels
+            for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_currentEffect->m_instances.begin(); i != m_currentEffect->m_instances.end(); ++i)
+                if (*i) ::dice::hfe::enhancedfx::noteWheelKind((*i)->getTemplate());
+#endif
         m_playing = true;
     }
 }

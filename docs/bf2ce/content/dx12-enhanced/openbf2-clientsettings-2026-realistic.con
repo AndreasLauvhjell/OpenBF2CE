@@ -130,6 +130,8 @@ rem Water gets darker with its depth and ends softly on the bank. 0 or 1. Defaul
 openbf2.gfx.enhanced.waterDepthColor 1
 rem Waves break on the shore and leave foam. 0 to 1, default 0. Needs water 1.
 openbf2.gfx.enhanced.waterFoam 1
+rem Boats leave foam and waves behind them. 0 to 1, default 0. Needs water 1.
+openbf2.gfx.enhanced.waterWake 1
 
 rem ---- Ground ----
 rem Ground without a pattern that repeats. Needs common/groundpattern.csv for the textures that may be moved. 0 or 1. Default 0.
@@ -150,6 +152,12 @@ rem Plants and water react to rotors, low jets and explosions. Nearly still with
 openbf2.gfx.enhanced.wind 1
 rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1
+rem Dust from wheels and tracks rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.
+openbf2.gfx.enhanced.wheelDust 1
+rem Large smoke (smoke grenades, smoke launchers, fires) rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.
+openbf2.gfx.enhanced.smokeShape 1
+rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.
+openbf2.gfx.enhanced.barrelSmoke 1
 rem Hot air over explosions and fires. 0 or 1. Default 0.
 openbf2.gfx.enhanced.heatHaze 1
 rem A ring that bends the picture after a large explosion. 0 or 1. Default 0.

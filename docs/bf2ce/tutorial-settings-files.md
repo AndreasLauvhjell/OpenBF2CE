@@ -70,6 +70,9 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.vehicleShade 0..1` | 0 | Soft dark shade on the ground under and beside vehicles. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.wheelDust 0..1` | 0 | Dust from wheels and tracks rolls and has a light and a dark side. |
+| `openbf2.gfx.enhanced.smokeShape 0..1` | 0 | The same for smoke grenades, smoke launchers and other large smoke. |
+| `openbf2.gfx.enhanced.barrelSmoke 0..1` | 0 | A thin line of smoke from the barrel of an overheated weapon. The original game has none. MSAA off. |
 | `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |
 | `openbf2.gfx.enhanced.radialFog 0\|1` | **1** | Fog by the real distance, so nobody sees farther at the sides of the picture. 2026. |
@@ -79,6 +82,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.waterFresnel 0\|1`, `.waterGlitter 0\|1` | 0 | Water: reflection by angle, sun glitter. Need `water 1`. |
 | `openbf2.gfx.enhanced.waterDepthColor 0\|1` | 0 | Water gets darker with its depth and ends softly on the bank. Needs `water 1`. Not with MSAA. |
 | `openbf2.gfx.enhanced.waterFoam 0..1` | 0 | Waves break on the shore and leave foam, and the sand beside the water is wet. Needs `water 1`. |
+| `openbf2.gfx.enhanced.waterWake 0..1` | 0 | Boats leave foam and waves behind them. Needs `water 1`. |
 | `openbf2.gfx.enhanced.groundTiling 0\|1` | 0 | Ground without a pattern that repeats. 2020 and 2026. Reads `common/groundpattern.csv`: `texture,mode`, mode `full` = may be moved and turned, `shift` = may be moved, `off` = lies still. |
 | `openbf2.gfx.enhanced.lampDirection 0\|1` | 0 | Lamps of the map light forward in a wide cone, not the wall behind them. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.lampGlow 1..8` | 1 | The bright spot of a lamp is seen this many times farther away. In the original it goes out at 80 to 190 m. 6 = 380 to 1140 m. |

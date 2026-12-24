@@ -9,6 +9,7 @@
 #include "ShaderParameter.h"
 #include "Texture.h"
 #include "../Geom/XpLightManager.h"
+#include "../Geom/BarrelSmoke.h"
 #include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
 #include "../Geom/EnhancedVehicleShade.h"
@@ -408,6 +409,7 @@ bool thingsMirror()                            // the mirror picture replaces a 
 }
 bool streetWanted() { return thingsMirror() || wetWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
+bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
 unsigned int handStep(unsigned int height) { return height > 1200u ? 2u : 1u; }
@@ -546,7 +548,7 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || handWanted() || streetWanted() || barrelWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
@@ -1397,6 +1399,51 @@ void enhancedDrawTemporal()
     static_cast<IDirect3DDevice9*>(renderDevice())->Clear(0, 0, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
     if (!g_temporalState.drawn)
         geom::fsQuadDrawerTexturePass(0, smaller, whole, false, 0);           // no picture over time in this frame: the smaller one, stretched
+}
+
+void enhancedDrawBarrelSmoke()
+{
+    static OptionalEffect file;
+    static geom::BarrelSmokeGpu lines;         // draw thread only
+    geom::barrelSmokePump();
+    if (!g_texture || !barrelWanted())
+        return;
+    ViewValues view;
+    if (!readView(view))
+        return;
+    // The weapon in the hands may have a field of view of its own (as in enhancedKeepHandDepth), and its smoke must start where its barrel is in the picture.
+    const bool ownView = g_stage.load(std::memory_order_relaxed) - g_ownViewStage.load(std::memory_order_relaxed) <= 4u;
+    IRenderView* const world = rendererGetRenderView();
+    IRenderView* const hand = ownView ? rendererGetRenderView2() : 0;
+    const Mat4* const worldMatrix = world->getViewProjectionMatrixPtr();
+    const Mat4* const handMatrix = hand ? hand->getViewProjectionMatrixPtr() : 0;
+    const float handScale = hand ? hand->getProjectionMatrixPtr()->m[5] : 0.0f;
+    if (!worldMatrix || !geom::barrelSmokeConstants(worldMatrix->m, handMatrix && handScale > 0.0f ? handMatrix->m : 0, view.params[3], handScale > 0.0f ? 1.0f / handScale : view.params[3], lines))
+        return;
+    Effect* const effect = file.get("shaders/openbf2_barrelsmoke.fx", "shaders/openbf2_barrelsmoke");
+    if (!effect)
+        return;
+    const float values[4] = { view.m22, view.m32, static_cast<float>(view.width) / static_cast<float>(view.height), ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) };
+    float sun[4] = {}, shade[4] = {};
+    geom::enhancedFoamLight(sun, shade);
+
+    const EnhancedTimed timed(PassHeatHaze);   // both are drawn only for a hot barrel or a fire; no counter of its own
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPassSource();
+    if (!isFullSize(scene, view))
+        return;
+    setValue(effect, "BARRELVIEW", values);
+    setValue(effect, "BARRELSUN", sun);
+    setValue(effect, "BARRELSHADE", shade);
+    setValue(effect, "BARRELPOINTS", lines.points);
+    setValue(effect, "BARRELSTRENGTH", lines.strength);
+    setValue(effect, "BARRELBOUNDS", lines.bounds);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    drawPass(effect, "OpenBF2BarrelSmoke");
+    postProductionPassDone();
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
 }
 
 void enhancedDrawDepthOfField()

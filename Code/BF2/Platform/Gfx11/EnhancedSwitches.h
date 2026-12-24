@@ -78,6 +78,10 @@ struct Switches {
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
+    std::atomic<float> waterWake{0.0f};            // 0..1: boats leave foam and bow waves on the water (needs water 1; Geom/EnhancedWake.h, OpenBF2_WaterWake.hlsli)
+    std::atomic<float> wheelDust{0.0f};            // 0..1: dust of wheels and tracks looks like a cloud and not like round pictures, 2026 realistic (OpenBF2_WheelDust.hlsli)
+    std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
+    std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, 2026 realistic (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
     std::atomic<int> grassTufts{0};        // grass: free-standing tufts in place of the wide cards. The same area of grass, the same height and places (tier 2020 and up, Geom/EnhancedGrassTufts.h)
@@ -194,6 +198,10 @@ inline Switches::Switches() {
     bounceLight = envFlag("BF2_GFX_ENHANCED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);
     grassShade = envInt("BF2_GFX_ENHANCED_GRASSSHADE", 1);
+    waterWake = envFloat("BF2_GFX_ENHANCED_WATERWAKE", 0.0f);
+    wheelDust = envFloat("BF2_GFX_ENHANCED_WHEELDUST", 0.0f);
+    smokeShape = envFloat("BF2_GFX_ENHANCED_SMOKESHAPE", 0.0f);
+    barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
     vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");
     grassTufts = envFlag("BF2_GFX_ENHANCED_GRASSTUFTS");

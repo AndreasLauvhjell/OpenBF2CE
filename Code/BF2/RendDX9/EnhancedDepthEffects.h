@@ -95,6 +95,8 @@ void enhancedKeepHandDepth();
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4]);
 /// Any thread: a first person mesh with a field of view of its own (a weapon, not a cockpit) is drawn in this frame. The depth buffer does not tell which projection it was drawn with.
 void enhancedNoteOwnView();
+/// Smoke of overheated barrels (openbf2.gfx.enhanced.barrelSmoke, "2026 realistic" only): just before the depth of field. Does nothing while no barrel smokes.
+void enhancedDrawBarrelSmoke();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void enhancedDrawDepthOfField();
 

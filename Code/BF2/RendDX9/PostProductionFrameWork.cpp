@@ -1098,6 +1098,7 @@ static bool enhancedPassOn()
     if (set(on.exposure) || (set(on.glare) && geom::enhancedTierRealism() != 0)) return true;
     return !rendererPostMultisampleActive()     // the others read the depth of the scene
         && (set(on.bounceLight) || set(on.volumetricFog) || set(on.sunHaze) || set(on.temporalAA) || set(on.waterMirror) || (set(on.water) && set(on.waterDepthColor)) || set(on.streetMirror)
+            || (set(on.barrelSmoke) && geom::enhancedTierRealism() != 0)
             || (geom::enhancedTierYear() >= 2020 && (set(on.grassBlend) || set(on.wetGround))));
 }
 

@@ -233,6 +233,13 @@
 #define OBF2_SMOKE_SUN           OBF2_PICK(  0.0,   0.0,   0.0,   0.30,  0.50  )   // each puff is lit like a ball: lighter on the side of the sun, darker on the other side. The average over the puff is taken out, the alpha is never touched
 #define OBF2_SMOKE_BALL          0.80                                              // realistic only: how much each puff is a ball of its own. 0 = one light for the whole cloud, by the angle to the sun
 #define OBF2_SMOKE_SUN_MOST      2.20                                              // realistic only: brightest edge of smoke against the sun (1 = smoke in full sun seen from the side)
+#define OBF2_CLOUD_DUST          0.60                                              // realistic only, switch wheelDust: how much thicker and thinner the billows in the dust of wheels are. The mean stays
+#define OBF2_CLOUD_SMOKE         0.40                                              // ... switch smokeShape: the same for large smoke. Less than in dust: a thin place is a place to look through
+#define OBF2_CLOUD_LIGHT         0.32                                              // ... light on the side of a billow to the sun and shade on the other side. 0 on average
+#define OBF2_CLOUD_ROLL_DUST     2.0                                               // ... how often the billows of dust change in the life of a picture
+#define OBF2_CLOUD_ROLL_SMOKE    5.0                                               // ... and of smoke, which lives longer
+#define OBF2_BARREL_ALPHA        0.22                                              // smoke of an overheated barrel (switch barrelSmoke): the most that it hides
+#define OBF2_BARREL_WHITE        0.55                                              // ... how light it is
 #define OBF2_SMOKE_SOFT_RANGE    0.40                                              // metres over which a particle fades out in front of solid things (switch softParticles)
 
 // ---- post passes (openbf2_bloom, openbf2_polish) ----             2005   2010   2015   2020   2026
@@ -263,6 +270,9 @@
 #define OBF2_FOAM_LAKE           0.35                                              // ... and on lakes and rivers
 #define OBF2_FOAM_WAVES          16.0                                              // ... waves in the 100 seconds of the clock (Geom/EnhancedRealLight.cpp). A whole number, or they jump when it starts again
 #define OBF2_SHORE_DARK          0.70                                              // ... wet sand beside the water: what is left of its brightness. Half of the light, on the curve of the screen
+#define OBF2_WAKE_LIFE           14.0                                              // wake of boats (switch waterWake): seconds until it is gone. The same number as kLife in Geom/EnhancedWake.cpp
+#define OBF2_WAKE_STEEP          0.30                                              // ... steepest slope of the bow waves beside a fast boat
+#define OBF2_WAKE_MILK           0.35                                              // ... how much the bubbles under the surface lighten the water behind the stern
 #define OBF2_FOAM_WHITE          0.70                                              // ... how white foam is, for the light on open ground
 #define OBF2_CONTACT_FULL        OBF2_PICK(  0,     0,     0,     0,     0     )   // contact shadow: 1 = worked out at full size (75 reads per pixel), 0 = at half size (35). The picture itself always stays at full size
 #define OBF2_BLOOM_FULL          OBF2_PICK(  1,     1,     1,     1,     0     )   // bloom and sun rays: 1 = every read (2026: 61), 0 = fewer reads in better places (19 to 47, about 33)

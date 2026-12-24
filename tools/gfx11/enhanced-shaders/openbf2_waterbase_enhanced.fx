@@ -48,6 +48,7 @@
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_WaterMirror.hlsli"
 #include "shaders/OpenBF2_WaterFoam.hlsli"
+#include "shaders/OpenBF2_WaterWake.hlsli"
 #include "shaders/OpenBF2_WaterAir.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
@@ -162,6 +163,14 @@ in OPENBF2_VS_OUT VsData
 		TN /= longer;                                    // reflect() needs the length 1
 		OBF2WaterWaves = VsData.Wave.xy * OpenBF2PsCtl.x / longer;
 	}
+	OBF2_WakePrepare(VsData.Position.xz);                // openbf2.gfx.enhanced.waterWake, 0 change while it is off
+	[branch] if (any(obf2WakeSlope != 0.0))
+	{
+		TN.xz += obf2WakeSlope;
+		float wakeLonger = length(TN);
+		TN /= wakeLonger;
+		OBF2WaterWaves = (OBF2WaterWaves + obf2WakeSlope) / wakeLonger;      // a true slope, like that of the waves
+	}
 #endif
 
 	vec3 lookup = -(WorldSpaceCamPos - VsData.Position);
@@ -185,7 +194,7 @@ in OPENBF2_VS_OUT VsData
 		}
 	}
 	#endif
-	envcol = OBF2_WaterMirrorColour(envcol, VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x);   // what stands on the bank, 0 change while the switch is off
+	envcol = OBF2_WaterMirrorColour(envcol, VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x + obf2WakeSlope);   // what stands on the bank, 0 change while the switch is off
 #endif
 
 #ifdef USE_SPECULAR
@@ -232,6 +241,7 @@ in OPENBF2_VS_OUT VsData
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	finalColor = OBF2_WaterFoamOver(float4(finalColor.rgb, saturate(finalColor.a)), saturate(lightmap.r + _WaterColor.w), VsData.Position, length(lookup), TN, saturate(shadFac));     // openbf2.gfx.enhanced.waterFoam, 0 change while it is off
+	finalColor = OBF2_WakeOver(finalColor, saturate(lightmap.r + _WaterColor.w), VsData.Position.xz, length(lookup), TN, saturate(shadFac));      // openbf2.gfx.enhanced.waterWake, 0 change while it is off
 	finalColor = OBF2_WaterAirSpray(finalColor, saturate(shadFac));
 #endif
 #if OBF2_SM5
