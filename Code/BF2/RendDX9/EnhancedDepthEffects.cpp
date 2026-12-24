@@ -429,6 +429,7 @@ bool streetWanted() { return thingsMirror() || wetWanted() || contactWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
 bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 bool glowWanted() { return ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
+bool shockWanted() { return switchedOn(::bf2gfx11::enhanced::get().shockwave) && geom::enhancedTierYear() >= 2020; }
 bool airWanted() { return switchedOn(::bf2gfx11::enhanced::get().heatHaze) && geom::enhancedTierYear() >= 2020; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
@@ -568,7 +569,7 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || airWanted();
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
         ++g_temporalState.stage;
         if (!switchedOn(on.temporalAA))
             releaseTemporalTargets();
@@ -1588,6 +1589,71 @@ void enhancedDrawHeatHaze()
     setValue(effect, "TEXLAYER0", scene);
     setValue(effect, "TEXLAYER1", g_texture);
     drawPass(effect, "OpenBF2HeatHazeDepth");
+    postProductionPassDone();
+    setValue(effect, "TEXLAYER0", 0);
+    setValue(effect, "TEXLAYER1", 0);
+}
+
+namespace {
+OptionalEffect g_shockFile;
+Effect* shockEffect()
+{
+    Effect* const effect = g_shockFile.get("shaders/openbf2_shockwave.fx", "shaders/openbf2_shockwave");
+    return effect && effectHasTechnique(effect, "OpenBF2ShockwaveDepth") ? effect : 0;                // else the zip is older than the program
+}
+bool shockValues(Effect* effect)
+{
+    static geom::ShockGpu waves;               // draw thread only
+    if (geom::shockwaveConstants(waves) <= 0)
+        return false;
+    setValue(effect, "SHOCKBALL", waves.ball);
+    setValue(effect, "SHOCKWAVE", waves.wave);
+    setValue(effect, "SHOCKRIGHT", waves.right);
+    setValue(effect, "SHOCKUP", waves.up);
+    return true;
+}
+}
+
+bool enhancedShockwaveHasDepth()
+{
+    return g_texture && shockWanted() && shockEffect();
+}
+
+bool enhancedDrawShockwaveFlat(EngineTexture* picture)
+{
+    Effect* const effect = shockEffect();
+    const float* const p = rendererGetRenderView()->getProjectionMatrixPtr()->m;
+    if (!effect || !(p[0] > 0.0f) || !(p[5] > 0.0f) || !shockValues(effect))
+        return false;
+    const float values[4] = { 0.0f, 0.0f, 1.0f / p[0], 1.0f / p[5] };
+    setValue(effect, "SHOCKVIEW", values);
+    setValue(effect, "TEXLAYER0", picture);
+    drawPass(effect, "OpenBF2Shockwave");
+    setValue(effect, "TEXLAYER0", 0);
+    return true;
+}
+
+void enhancedDrawShockwave()
+{
+    if (!enhancedShockwaveHasDepth() || !geom::shockwaveActive())
+        return;
+    Effect* const effect = shockEffect();
+    ViewValues view;
+    if (!readView(view) || !shockValues(effect))
+        return;
+    const float values[4] = { view.m22, view.m32, view.params[2], view.params[3] };
+    const float size[4] = { view.params[0], view.params[1], 0.0f, 0.0f };
+
+    const EnhancedTimed timed(PassShockwave);
+    const SceneBracket bracket;
+    EngineTexture* const scene = postProductionPassSource();
+    if (!isFullSize(scene, view))
+        return;
+    setValue(effect, "SHOCKVIEW", values);
+    setValue(effect, "SHOCKSIZE", size);
+    setValue(effect, "TEXLAYER0", scene);
+    setValue(effect, "TEXLAYER1", g_texture);
+    drawPass(effect, "OpenBF2ShockwaveDepth");
     postProductionPassDone();
     setValue(effect, "TEXLAYER0", 0);
     setValue(effect, "TEXLAYER1", 0);

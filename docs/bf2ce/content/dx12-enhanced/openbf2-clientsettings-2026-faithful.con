@@ -98,7 +98,7 @@ rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1
 rem Hot air over explosions and fires. 0 or 1. Default 0.
 openbf2.gfx.enhanced.heatHaze 1
-rem A ring that bends the picture after a large explosion. 0 or 1. Default 0.
+rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
 
 rem ---- Edges and speed ----

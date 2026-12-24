@@ -72,7 +72,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.heatHazeBarrel 0\|1` | 0 | Hot air over weapon barrels that have fired much. Needs `heatHaze`. |
 | `openbf2.gfx.enhanced.heatHazeExhaust 0\|1` | 0 | Hot air behind the engines of helicopters, jets and tanks. Needs `heatHaze`. Tier 2020+. |
 | `openbf2.gfx.enhanced.barrelGlow 0..1` | 0 | A barrel that is too hot glows dull red in the dark. 2026 realistic, MSAA off. |
-| `openbf2.gfx.enhanced.shockwave 0\|1` | 0 | A ring that bends the picture after a large explosion. Tier 2020+. |
+| `openbf2.gfx.enhanced.shockwave 0\|1` | 0 | The shock wave of an explosion bends the light for a moment, and dry ground close by throws up dust. Tier 2020+. |
 | `openbf2.gfx.enhanced.lodFade 0\|1` | 0 | Houses and vehicles change softly to their simpler shape at a distance, with the same shading. Zip "2026 realistic". |
 | `openbf2.gfx.enhanced.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |

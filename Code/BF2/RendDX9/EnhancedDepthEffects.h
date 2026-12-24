@@ -107,6 +107,12 @@ void enhancedDrawHeatHaze();
 bool enhancedHeatHazeHasDepth();
 /// Fills all constants of openbf2_heathaze.fx but the pictures. False when there is nothing to draw. aspect = width / height, seconds = a clock for the movement.
 bool enhancedHeatHazeValues(Effect* effect, float aspect, float seconds);
+/// Shock waves of explosions and the dust that they throw up (openbf2.gfx.enhanced.shockwave): just before the hot air.
+void enhancedDrawShockwave();
+/// True when that function draws the waves of this frame. Else the pass after the first person weapon calls the one below, without depth and without dust.
+bool enhancedShockwaveHasDepth();
+/// The target must be selected. False when there was nothing to draw.
+bool enhancedDrawShockwaveFlat(EngineTexture* picture);
 /// Metal that glows (openbf2.gfx.enhanced.barrelGlow). own = false: with the call above. own = true: after the solid parts of the first person weapon, when the depth holds only that.
 void enhancedDrawBarrelGlow(bool own);
 /// Smoke of overheated barrels (openbf2.gfx.enhanced.barrelSmoke, "2026 realistic" only): just before the depth of field. Does nothing while no barrel smokes.

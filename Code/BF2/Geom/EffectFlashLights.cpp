@@ -144,9 +144,7 @@ void effectFlashLightsStart(const std::string& effectName, float x, float y, flo
         }
         if (k.hazeRadius > 0.0f)
             heatHazeAddSource(x, y + 1.0f, z, k.hazeRadius, k.hazeStrength, k.hazeSeconds);   // no-op while openbf2.gfx.enhanced.heatHaze is off
-        // Shock wave only for big explosions (haze radius 8 m or more: xlarge, large, fuel, vehicle explosions). [CHOSEN] reach 4x the haze radius, 70 m/s, strength 0.5..0.8.
-        if (k.hazeRadius >= 8.0f)
-            shockwaveAddSource(x, y + 0.5f, z, 4.0f * k.hazeRadius, 70.0f, std::min(0.8f, 0.3f + k.hazeRadius * 0.035f));   // no-op while openbf2.gfx.enhanced.shockwave is off
+        shockwaveAddSource(x, y + 0.5f, z, enhancedRealFlashCharge(name.c_str()));       // no-op while openbf2.gfx.enhanced.shockwave is off, and for shots
         return;
     }
 }

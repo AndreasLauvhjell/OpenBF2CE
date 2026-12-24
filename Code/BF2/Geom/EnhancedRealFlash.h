@@ -23,6 +23,9 @@ bool enhancedRealFlashAdd(const char* effect, const float* place, double start, 
 /// Seconds after which an effect gives no light any more, 0 = not known.
 float enhancedRealFlashSeconds(const char* effect);
 
+/// Kilograms of explosive that make the shock wave of this effect, 0 = none. Burning fuel makes nearly none.
+float enhancedRealFlashCharge(const char* effect);
+
 /// Adds the light of a tracer. colour = its hue.
 void enhancedRealFlashTracer(const float* colour, const float* place, bool large, std::vector<FlashItem>& out);
 

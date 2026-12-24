@@ -33,12 +33,18 @@ struct HazeGpu
 int heatHazeConstants(HazeGpu& out, const float* handView, float handScale);
 
 
-// ---- Shock wave rings (openbf2.gfx.enhanced.shockwave, tier 2020 and up, big explosions only). Same file as the haze: one list, one lock, no new source file. ----
-// World position, largest radius in metres, speed in m/s (the ring lives maxRadius / speed seconds), strength 0..1 at the start (fades out with the age).
-void shockwaveAddSource(float x, float y, float z, float maxRadius, float speed, float strength);
-bool shockwaveActive();   // switch on, DX layer active, at least one live ring
-struct ShockRingGpu { float x, y, radius, strength, halfThickness; };   // screen uv 0..1, screen heights, 0..1, screen heights
-// Fills `out` (up to `maxCount`) from the live rings seen by the current main view; returns the count.
-int shockwaveConstants(ShockRingGpu* out, int maxCount);
+// ---- Shock waves of explosions (openbf2.gfx.enhanced.shockwave, tier 2020 and up). Same file as the haze: one list, one lock. ----
+// A ball of dense air that grows as fast as that of a real charge: far above the speed of sound close to it, 340 m/s farther out. kilograms = explosive (TNT).
+void shockwaveAddSource(float x, float y, float z, float kilograms);
+bool shockwaveActive();   // switch on, DX layer active, at least one wave or its dust still to be seen
+const int kShockBalls = 4;
+struct ShockGpu
+{
+    float ball[kShockBalls][4];    // centre as the camera sees it (right, up, forward, metres), radius
+    float wave[kShockBalls][4];    // strength (radians, 0 = not used), thickness of the wave, width of its front, dust (cube root of the charge, 0 = none)
+    float right[4], up[4];         // the axes x and y of the world as the camera sees them
+};
+// Fills `out` with the waves that the main view can see, the strongest first. Returns the count.
+int shockwaveConstants(ShockGpu& out);
 
 } } }

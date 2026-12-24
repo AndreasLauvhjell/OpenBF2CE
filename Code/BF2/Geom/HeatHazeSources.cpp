@@ -204,23 +204,68 @@ int heatHazeConstants(HazeGpu& out, const float* handView, float handScale)
 }
 
 
-// ---- Shock wave rings ----
+// ---- Shock waves of explosions ----
 namespace {
-struct Ring { float p[3]; float maxRadius; float speed; float strength; double start; };
-std::vector<Ring> g_rings;
-const size_t kMaxRings = 8;
-inline double ringLife(const Ring& r) { return double(r.maxRadius) / (std::max)(double(r.speed), 1.0); }
+struct Blast { float p[3]; float size; double start; };                         // size = cube root of the charge: the wave of a charge 8 times as large is the same at twice the distance and time
+std::vector<Blast> g_blasts;
+const size_t kMostBlasts = 32;
+const float kSound = 340.0f;
+const float kGroundGain = 1.8f;                                                 // the ground sends the lower half back: the wave of nearly twice the charge
+const float kAirBends = 0.00027f;                                               // refraction of air of the usual density (index less 1)
+const float kShown = 24.0f;                                                     // [CHOSEN] times the real bend: a real one moves the picture by a pixel or less
+const float kFaint = 0.02f;                                                     // the wave ends where its pressure is this part of that of the air
+const float kDustSeconds = 1.4f, kDustPressure = 0.08f;
+
+// Pressure of the front above that of the air (1 = that of the air). z = metres / cube root of the charge. Fit of Kinney and Graham to measured charges of TNT.
+float frontPressure(float z)
+{
+    const float a = z / 4.5f, b = z / 0.048f, c = z / 0.32f, d = z / 1.35f;
+    return 808.0f * (1.0f + a * a) / std::sqrt((1.0f + b * b) * (1.0f + c * c) * (1.0f + d * d));
+}
+// Time at which the front is at z = kStepZ * i, for a charge of 1 kg.
+const int kSteps = 512;
+const float kStepZ = 0.1f;
+struct Travel
+{
+    float seconds[kSteps];
+    Travel()
+    {
+        double t = 0.0;
+        for (int i = 0; i < kSteps; ++i)
+        {
+            seconds[i] = static_cast<float>(t);
+            t += kStepZ / (kSound * std::sqrt(1.0 + 6.0 / 7.0 * frontPressure((static_cast<float>(i) + 0.5f) * kStepZ)));
+        }
+    }
+};
+const Travel g_travel;
+float travelled(float seconds)                                                  // z after this time, for 1 kg
+{
+    const float* const end = g_travel.seconds + kSteps;
+    const float* const next = std::upper_bound(g_travel.seconds, end, seconds);
+    if (next == g_travel.seconds) return 0.0f;
+    if (next == end) return kStepZ * (kSteps - 1) + (seconds - end[-1]) * kSound;
+    const int i = static_cast<int>(next - g_travel.seconds) - 1;
+    return kStepZ * (static_cast<float>(i) + (seconds - next[-1]) / (next[0] - next[-1]));
+}
+const float kEndZ = []() { float z = 1.0f; while (frontPressure(z) > kFaint) z += 0.25f; return z; }();
+const float kDustZ = []() { float z = 1.0f; while (frontPressure(z) > kDustPressure) z += 0.25f; return z; }();
+double blastLife(const Blast& b)
+{
+    const float wave = g_travel.seconds[(std::min)(kSteps - 1, static_cast<int>(kEndZ / kStepZ))], dust = g_travel.seconds[(std::min)(kSteps - 1, static_cast<int>(kDustZ / kStepZ))];
+    return (std::max)(wave * b.size, dust * b.size + kDustSeconds);
+}
 }
 
-void shockwaveAddSource(float x, float y, float z, float maxRadius, float speed, float strength)
+void shockwaveAddSource(float x, float y, float z, float kilograms)
 {
-    if (!::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active())
+    if (!::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active() || !(kilograms > 0.0f))
         return;
     std::lock_guard<std::mutex> guard(g_lock);
-    if (g_rings.size() >= kMaxRings)
-        g_rings.erase(g_rings.begin());
-    Ring r = { { x, y, z }, maxRadius, speed, strength, now() };
-    g_rings.push_back(r);
+    if (g_blasts.size() >= kMostBlasts)
+        g_blasts.erase(g_blasts.begin());
+    const Blast b = { { x, y, z }, std::pow(kGroundGain * kilograms, 1.0f / 3.0f), now() };
+    g_blasts.push_back(b);
 }
 
 bool shockwaveActive()
@@ -229,43 +274,60 @@ bool shockwaveActive()
         return false;
     std::lock_guard<std::mutex> guard(g_lock);
     const double t = now();
-    g_rings.erase(std::remove_if(g_rings.begin(), g_rings.end(), [t](const Ring& r) { return t - r.start > ringLife(r) + 0.1; }), g_rings.end());   // same 0.1 s grace as the haze
-    return !g_rings.empty();
+    g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [t](const Blast& b) { return t - b.start > blastLife(b) + 0.1; }), g_blasts.end());   // same 0.1 s grace as the haze
+    return !g_blasts.empty();
 }
 
-int shockwaveConstants(ShockRingGpu* out, int maxCount)
+int shockwaveConstants(ShockGpu& out)
 {
-    auto* const view = dx9rend::rendererGetRenderView();
-    if (!view || !out || maxCount <= 0) return 0;
-    const Mat4* const vp = view->getViewProjectionMatrixPtr();   // row-vector form: clip = [x y z 1] * M
-    if (!vp) return 0;
-    const float* const port = view->getViewport();
-    if (!port || port[3] <= 0.0f) return 0;
-    int count = 0;
-    std::lock_guard<std::mutex> guard(g_lock);
-    const double t = now();
-    for (const Ring& r : g_rings) {
-        if (count >= maxCount) break;
-        const double age = t - r.start, life = ringLife(r);
-        if (age < 0.0 || age > life) continue;
-        const float* m = vp->m;
-        const float cx = r.p[0] * m[0] + r.p[1] * m[4] + r.p[2] * m[8]  + m[12];
-        const float cy = r.p[0] * m[1] + r.p[1] * m[5] + r.p[2] * m[9]  + m[13];
-        const float cw = r.p[0] * m[3] + r.p[1] * m[7] + r.p[2] * m[11] + m[15];
-        if (cw <= 0.1f) continue;                                 // behind the camera
-        const float nx = cx / cw, ny = cy / cw;
-        if (nx < -1.6f || nx > 1.6f || ny < -1.6f || ny > 1.6f) continue;
-        const float worldRadius = float(age) * r.speed;
-        const float u = float(age / life);                        // 0..1
-        ShockRingGpu g;
-        g.x = nx * 0.5f + 0.5f;
-        g.y = 0.5f - ny * 0.5f;
-        g.radius = (std::min)(1.2f, std::fabs(worldRadius * m[5] / cw) * 0.5f);   // screen heights, same projection as the haze
-        g.halfThickness = (std::max)(0.008f, g.radius * 0.12f);
-        const float fadeIn = (std::min)(1.0f, float(age) / 0.04f), fadeOut = (1.0f - u) * (1.0f - u);
-        g.strength = (std::min)(1.0f, (std::max)(0.0f, r.strength * fadeIn * fadeOut));
-        if (g.strength <= 0.001f) continue;
-        out[count++] = g;
+    std::memset(&out, 0, sizeof(out));
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    if (!view) return 0;
+    const Mat4* const world = view->getViewProjectionMatrixPtr();                // row-vector form: clip = [x y z 1] * M
+    const Mat4* const projection = view->getProjectionMatrixPtr();
+    if (!world || !projection || !(projection->m[0] > 0.0f) || !(projection->m[5] > 0.0f)) return 0;
+    const float* const m = world->m;
+    const float wide = 1.0f / projection->m[0], high = 1.0f / projection->m[5];
+    out.right[0] = m[0] * wide; out.right[1] = m[1] * high; out.right[2] = m[3];
+    out.up[0] = m[4] * wide;    out.up[1] = m[5] * high;    out.up[2] = m[7];
+    struct Seen { float much; float ball[4], wave[4]; };
+    std::vector<Seen> list;
+    {
+        std::lock_guard<std::mutex> guard(g_lock);
+        const double t = now();
+        for (const Blast& b : g_blasts)
+        {
+            const float age = static_cast<float>(t - b.start);
+            if (age < 0.0f || age > blastLife(b)) continue;
+            Seen s;
+            float clip[3];
+            toClip(m, b.p, clip);
+            s.ball[0] = clip[0] * wide; s.ball[1] = clip[1] * high; s.ball[2] = clip[2];
+            const float z = (std::max)(travelled(age / b.size), 0.25f), radius = z * b.size;
+            s.ball[3] = radius;
+            const float over = frontPressure(z), ratio = (1.0f + 6.0f * (1.0f + over)) / (7.0f + over);           // density behind the front against that of the air
+            s.wave[0] = kAirBends * kShown * (ratio - 1.0f) * (std::min)(1.0f, (std::max)(0.0f, (over - kFaint) / kFaint));
+            s.wave[1] = (std::min)(0.6f * radius, 0.51f * std::sqrt(b.size * radius));                            // Sadovsky: the pressure lasts 1.5 ms * sqrt(size * radius)
+            s.wave[2] = 0.06f + 0.01f * radius;
+            const float away = std::sqrt(s.ball[0] * s.ball[0] + s.ball[1] * s.ball[1] + s.ball[2] * s.ball[2]);
+            const float reach = (std::min)(radius, kDustZ * b.size);
+            const float dusty = age < g_travel.seconds[static_cast<int>(kDustZ / kStepZ)] * b.size + kDustSeconds ? reach / (std::max)(away, reach) : 0.0f;
+            s.wave[3] = dusty > 0.02f ? b.size : 0.0f;
+            // A ball wholly behind the camera, or too small and weak to move a pixel.
+            const bool ahead = s.ball[2] + radius > 0.3f;
+            const float bend = s.wave[0] * std::sqrt(2.0f * radius / s.wave[2]);                                  // at the edge, radians. A pixel is about 0.0008
+            if (!ahead || bend < 0.0002f || radius < 0.002f * away) s.wave[0] = 0.0f;
+            if (!ahead || !(s.wave[0] > 0.0f || s.wave[3] > 0.0f)) continue;
+            s.much = (s.wave[0] > 0.0f ? bend * 1000.0f : 0.0f) * radius / (std::max)(away, radius) + 0.3f * dusty;
+            list.push_back(s);
+        }
+    }
+    std::sort(list.begin(), list.end(), [](const Seen& a, const Seen& b) { return a.much > b.much; });
+    const int count = (std::min)(kShockBalls, static_cast<int>(list.size()));
+    for (int i = 0; i < count; ++i)
+    {
+        std::memcpy(out.ball[i], list[i].ball, sizeof(out.ball[i]));
+        std::memcpy(out.wave[i], list[i].wave, sizeof(out.wave[i]));
     }
     return count;
 }

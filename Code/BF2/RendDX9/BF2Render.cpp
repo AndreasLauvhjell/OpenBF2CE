@@ -3180,6 +3180,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
+                enhancedDrawShockwave();                   // dx12-enhanced
                 enhancedDrawHeatHaze();                    // dx12-enhanced
                 enhancedDrawBarrelGlow(false);
                 enhancedDrawBarrelSmoke();

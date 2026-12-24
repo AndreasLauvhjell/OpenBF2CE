@@ -181,6 +181,12 @@ void enhancedRealFlashFrame(double now)
     g_to = (std::max)(now + step, g_from + 0.5 * step);
 }
 
+float enhancedRealFlashCharge(const char* effect)
+{
+    const Blast* const b = blastOf(effect);
+    return b ? b->explosive + 0.05f * b->fuel : 0.0f;
+}
+
 float enhancedRealFlashSeconds(const char* effect)
 {
     if (const Glow* const g = glowOf(effect)) return (std::max)(g->seconds, kEye);

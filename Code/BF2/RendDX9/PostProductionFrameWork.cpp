@@ -1098,7 +1098,7 @@ static bool enhancedPassOn()
     if (set(on.exposure) || (set(on.glare) && geom::enhancedTierRealism() != 0)) return true;
     return !rendererPostMultisampleActive()     // the others read the depth of the scene
         && (set(on.bounceLight) || set(on.volumetricFog) || set(on.sunHaze) || set(on.temporalAA) || set(on.waterMirror) || set(on.sightBlur) || (set(on.water) && set(on.waterDepthColor)) || set(on.streetMirror)
-            || ((set(on.barrelSmoke) || set(on.barrelGlow) || (set(on.lampContact) && set(on.manyLights))) && geom::enhancedTierRealism() != 0) || (set(on.heatHaze) && geom::enhancedTierYear() >= 2020)
+            || ((set(on.barrelSmoke) || set(on.barrelGlow) || (set(on.lampContact) && set(on.manyLights))) && geom::enhancedTierRealism() != 0) || ((set(on.heatHaze) || set(on.shockwave)) && geom::enhancedTierYear() >= 2020)
             || (geom::enhancedTierYear() >= 2020 && (set(on.grassBlend) || set(on.wetGround))));
 }
 
@@ -1817,54 +1817,15 @@ void drawHeatHaze(PostProductionOwner* o)
     enhancedRestoreTarget(saved);
 }
 
-// [CHOSEN, not recovered] dx12-enhanced: explosion shock wave (openbf2.gfx.enhanced.shockwave). Same steps as drawHeatHaze with its own effect
-// (tier 2020+ zip; missing = no pass). Parameters by semantic: TEXLAYER0, SHOCKRINGS, SHOCKSHAPE, SHOCKPARAMS. Draw thread only.
+// [CHOSEN, not recovered] dx12-enhanced: the shock wave of an explosion without the depth of the scene (openbf2.gfx.enhanced.shockwave with MSAA). Same steps as drawHeatHaze.
 void drawShockwave(PostProductionOwner*)
 {
-    ::dice::hfe::geom::ShockRingGpu rings[4];
-    const int count = ::dice::hfe::geom::shockwaveConstants(rings, 4);
-    if (count <= 0)
-        return;
-    static Effect* shockEffect = 0;
-    static bool tried = false;
-    if (!tried)
-    {
-        tried = true;
-        if (effectSourceExists("shaders/openbf2_shockwave.fx"))   // a missing file would open the retail "not found" retry dialog
-            shockEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_shockwave"));
-    }
-    if (!shockEffect)
-        return;
-    float packed[4 * 4] = {};
-    float shape[4 * 4] = {};
-    for (int i = 0; i < count; ++i)
-    {
-        packed[i * 4 + 0] = rings[i].x; packed[i * 4 + 1] = rings[i].y;
-        packed[i * 4 + 2] = rings[i].radius; packed[i * 4 + 3] = rings[i].strength;
-        shape[i * 4 + 0] = rings[i].halfThickness;
-    }
-    const float* const viewport = rendererGetRenderView()->getViewport();
-    const float params[4] = { 1.0f / viewport[2], 1.0f / viewport[3], viewport[2] / viewport[3], 0.0f };
     IDirect3DSurface9* const saved = stateManagerGetRenderTarget(0);
     saved->AddRef();
     stateManagerPush();
     EngineTexture* const picture = postProductionPassSource();
-    if (!picture)               // an unset texture is not black any more (the stage keeps its last texture): draw nothing
-    {
-        stateManagerPop();
-        enhancedRestoreTarget(saved);
-        return;
-    }
-    effectSetTechniqueByName(shockEffect, std::string("OpenBF2Shockwave"));
-    effectBegin(shockEffect);
-    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
-    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKRINGS"))->setValue(packed, 0);
-    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKSHAPE"))->setValue(shape, 0);
-    effectGetShaderParameterBorrowedTyped(shockEffect, std::string("SHOCKPARAMS"))->setValue(params, 0);
-    effectBeginPass(shockEffect, 0);
-    geom::fsQuadDrawerDrawCurrentEffect(0u);
-    effectEnd(shockEffect);
-    enhancedPassDone(shockEffect);
+    if (picture && enhancedDrawShockwaveFlat(picture))
+        postProductionPassDone();
     stateManagerPop();
     enhancedRestoreTarget(saved);
 }
@@ -2343,7 +2304,7 @@ bool drawPostProduction(PostProductionOwner* o)
         const EnhancedTimed timed(PassHeatHaze);
         drawHeatHaze(o);
     }
-    if (::dice::hfe::geom::shockwaveActive())                         // dx12-enhanced
+    if (::dice::hfe::geom::shockwaveActive() && !enhancedShockwaveHasDepth())      // dx12-enhanced: else it was drawn before the first person weapon
     {
         const EnhancedTimed timed(PassShockwave);
         drawShockwave(o);

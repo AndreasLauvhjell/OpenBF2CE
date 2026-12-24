@@ -184,7 +184,7 @@ rem Hot air behind the engines of helicopters, jets and tanks. 0 or 1. Default 0
 openbf2.gfx.enhanced.heatHazeExhaust 1
 rem The barrel of a weapon that is too hot glows dull red in the dark. The original game has no such glow. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelGlow 1
-rem A ring that bends the picture after a large explosion. 0 or 1. Default 0.
+rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
 
 rem ---- Edges and speed ----
