@@ -252,10 +252,12 @@ float4 applyPS(VS_OUT i) : COLOR
 	float knee = OBF2_EXPOSURE_KNEE / clamp(exposure, 1.0, 1.75);
 	if (peak > knee)
 	{
-		float room = 1.0 - knee;
+		float room = 1.0 - knee, least = min(c.r, min(c.g, c.b));
 		float bent = knee + room * (1.0 - exp((knee - peak) / room));
 		c *= bent / peak;
-		c = lerp(c, float3(bent, bent, bent), saturate((peak - 1.0) * 0.35));
+		// A strong colour turns white later: a flame is several pictures one on the other, and its middle was a flat white area (Sharqi Peninsula, 2026-12-24).
+		float plain = 1.0 - 0.6 * (peak - least) / peak;
+		c = lerp(c, float3(bent, bent, bent), saturate((peak - 1.0) * 0.35 * plain));
 	}
 	return float4(saturate(c), 1.0);
 }
