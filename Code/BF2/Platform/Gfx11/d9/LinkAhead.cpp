@@ -47,18 +47,6 @@ struct Book {
                 byFunction[function].insert(post);
         }
     }
-    // For a function that was never drawn: what most functions are drawn with.
-    std::vector<Post> usual() const
-    {
-        std::map<Post, unsigned> count;
-        for (const auto& f : byFunction) for (const Post& p : f.second) ++count[p];
-        std::vector<std::pair<unsigned, Post>> order;
-        for (const auto& c : count) order.push_back({ c.second, c.first });
-        std::sort(order.rbegin(), order.rend());
-        std::vector<Post> out;
-        for (std::size_t i = 0; i < order.size() && i < 2; ++i) out.push_back(order[i].second);
-        return out;
-    }
 };
 Book& book() { static Book& b = *new Book; return b; }   // never destroyed: threads may still run when the process ends
 
@@ -70,7 +58,47 @@ const std::string& functionName(const PixelSource& source)
 
 // ---- pairs of an effect
 
-// Calls use(vertex byte code, pixel byte code) once for each pair a pass binds. A pass that picks its shaders at run time is left out.
+// What a pass says itself about the alpha test and fog of its draws. -1 = not at all, or it comes from a parameter.
+struct PassStates {
+    int alphaTest = -1, alphaFunc = -1, fog = -1;
+    bool operator<(const PassStates& o) const { return std::tie(alphaTest, alphaFunc, fog) < std::tie(o.alphaTest, o.alphaFunc, o.fog); }
+
+    bool allows(const Post& p) const
+    {
+        return (alphaTest < 0 || (alphaTest != 0) == (p.first != 0)) && (alphaFunc < 0 || !p.first || int(p.first) == alphaFunc) &&
+               (fog < 0 || (fog != 0) == (p.second != 0));
+    }
+    // For a function without a learned combination that fits. BF2 tests with GREATER and takes the fog from the vertex shader:
+    // the only two that its draws used in the general test of six maps.
+    std::vector<Post> likely() const
+    {
+        const uint32_t test = alphaFunc > 0 && alphaFunc < 8 ? uint32_t(alphaFunc) : uint32_t(D3DCMP_GREATER);
+        const uint32_t fogKind = fog > 0 ? 1u : 0u;
+        std::vector<Post> out;
+        if (alphaTest <= 0) out.push_back({ 0u, fogKind });
+        if (alphaTest != 0) out.push_back({ test, fogKind });
+        return out;
+    }
+};
+
+PassStates statesOf(const bf2fx::Pass& pass)
+{
+    PassStates out;
+    int blend = 0;
+    for (const bf2fx::State& state : pass.states) {
+        int* const to = state.id == 4 ? &out.alphaTest : state.id == 11 ? &out.alphaFunc : state.id == 13 ? &blend : state.id == 14 ? &out.fog : nullptr;
+        if (!to) continue;                       // ids of Platform/Gfx/Effect/FxStates.cpp
+        const bool literal = state.value.expression.empty() && !state.value.words.empty();
+        *to = literal ? static_cast<int>(state.value.words[0]) : -1;
+    }
+    if (out.alphaFunc == D3DCMP_ALWAYS) { out.alphaTest = 0; out.alphaFunc = -1; }   // as the draw reads it (D9Draw.cpp)
+    // the queue of see-through objects turns the alpha test on over the state of the pass (RenderQueues.cpp)
+    if (out.alphaTest == 0 && blend != 0) out.alphaTest = -1;
+    return out;
+}
+
+// Calls use(vertex byte code, pixel byte code, states of the pass) once for each different set of the three. A pass that picks
+// its shaders at run time is left out.
 template<class F> void eachPair(const bf2fx::Description& effect, F use)
 {
     const auto find = [&](uint32_t object) -> const bf2fx::Shader* {
@@ -78,7 +106,7 @@ template<class F> void eachPair(const bf2fx::Description& effect, F use)
             if (s.object == object) return s.selectorKind || s.bytecode.empty() ? nullptr : &s;
         return nullptr;
     };
-    std::set<std::pair<const bf2fx::Shader*, const bf2fx::Shader*>> seen;
+    std::set<std::tuple<const bf2fx::Shader*, const bf2fx::Shader*, PassStates>> seen;
     for (const auto& technique : effect.techniques)
         for (const auto& pass : technique.passes) {
             const bf2fx::Shader *vertex = nullptr, *pixel = nullptr;
@@ -86,9 +114,9 @@ template<class F> void eachPair(const bf2fx::Description& effect, F use)
                 if ((state.id != 146 && state.id != 147) || !state.value.expression.empty() || state.value.words.empty()) continue;
                 (state.id == 146 ? vertex : pixel) = find(state.value.words[0]);   // VERTEXSHADER, PIXELSHADER
             }
-            if (vertex && pixel && vertex->stage == bf2fx::VertexShader && pixel->stage == bf2fx::PixelShader &&
-                seen.insert({ vertex, pixel }).second)
-                use(vertex->bytecode, pixel->bytecode);
+            if (!vertex || !pixel || vertex->stage != bf2fx::VertexShader || pixel->stage != bf2fx::PixelShader) continue;
+            const PassStates states = statesOf(pass);
+            if (seen.insert(std::make_tuple(vertex, pixel, states)).second) use(vertex->bytecode, pixel->bytecode, states);
         }
 }
 
@@ -169,6 +197,26 @@ struct Pool {
 };
 Pool& pool() { static Pool& p = *new Pool; return p; }
 
+// The combinations to make ready for one pass: the learned ones of the function that the pass can have. BF2 builds hundreds
+// of effects around one function name, so without the pass every one of them got all combinations of all.
+std::vector<PostProcess> linksOf(const PixelSource& source, PassStates states)
+{
+    if (source.job.profile.compare(0, 4, "ps_3") == 0) states.fog = 0;   // no fog after ps_3_0 (D9Draw.cpp)
+    std::vector<Post> posts;
+    {
+        Book& b = book();
+        std::lock_guard<std::mutex> lock(b.mutex);
+        b.load();
+        const auto found = b.byFunction.find(functionName(source));
+        if (found != b.byFunction.end())
+            for (const Post& p : found->second) if (states.allows(p)) posts.push_back(p);
+    }
+    if (posts.empty()) posts = states.likely();
+    std::vector<PostProcess> out;
+    for (const Post& p : posts) { PostProcess post; post.alphaFunc = p.first; post.fog = p.second; out.push_back(post); }
+    return out;
+}
+
 Key keyOf(const PixelSource* source, const std::string& layout, const PostProcess& post)
 {
     return Key(source, layout, post.alphaFunc * 16 + post.fog);
@@ -197,19 +245,6 @@ void noteLink(const PixelSource& source, const PostProcess& post)
     file << functionName(source) << ' ' << post.alphaFunc << ' ' << post.fog << '\n';
 }
 
-std::vector<PostProcess> learnedLinks(const PixelSource& source)
-{
-    Book& b = book();
-    std::vector<PostProcess> out;
-    std::lock_guard<std::mutex> lock(b.mutex);
-    b.load();
-    const auto found = b.byFunction.find(functionName(source));
-    const auto add = [&](const Post& p) { PostProcess post; post.alphaFunc = p.first; post.fog = p.second; out.push_back(post); };
-    if (found != b.byFunction.end()) for (const Post& p : found->second) add(p);
-    else for (const Post& p : b.usual()) add(p);
-    return out;
-}
-
 std::string layoutText(const std::vector<Varying>& outputs)
 {
     std::string text;
@@ -222,12 +257,12 @@ std::string layoutText(const std::vector<Varying>& outputs)
 unsigned linkEffect(const bf2fx::Description& effect, const Sm5Backend& sources)
 {
     unsigned count = 0;
-    eachPair(effect, [&](const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel) {
+    eachPair(effect, [&](const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, const PassStates& states) {
         const std::shared_ptr<const PixelSource> source = sources.source(pixel);
         std::vector<Varying> outputs;
         std::string error;
         if (!source || !vertexOutputs(vertex, outputs, error)) return;
-        for (const PostProcess& post : learnedLinks(*source)) {
+        for (const PostProcess& post : linksOf(*source, states)) {
             bf2fx::Bytes code;
             if (linkPixelShader(*source, outputs, post, code, error)) ++count;
         }
@@ -239,7 +274,7 @@ void linkAhead(const bf2fx::Description& effect)
 {
     Pool& p = pool();
     if (p.paused || !shaderThreads()) return;
-    eachPair(effect, [&](const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel) {
+    eachPair(effect, [&](const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, const PassStates& states) {
         bf2fx::Bytes code;
         std::shared_ptr<const PixelSource> source;
         std::vector<Varying> outputs;
@@ -247,8 +282,7 @@ void linkAhead(const bf2fx::Description& effect)
         // the source the pixel shader object got: the draw asks with that one
         if (!bf2d9::findCompiled(reinterpret_cast<const DWORD*>(pixel.data()), code, source) || !source ||
             !vertexOutputs(vertex, outputs, error)) return;
-        const std::vector<PostProcess> posts = learnedLinks(*source);
-        if (posts.empty()) return;
+        const std::vector<PostProcess> posts = linksOf(*source, states);
         const std::string layout = layoutText(outputs);
         std::lock_guard<std::mutex> lock(p.mutex);
         for (const PostProcess& post : posts) {
