@@ -303,9 +303,13 @@
 #define OBF2_WATER_RIPPLE        1.00                                              // ... share of the ripples that do it. Measured: the normal map of the original water is calm, slope 0.07 (a light wind has 0.12), so all of it
 #if OBF2_REALISM
 #define OBF2_WATER_SKY           0.22                                              // ... light of the sky in deep water, seen from above. The original game: 0.4 at every angle
+#define OBF2_WATER_SKY_SHADE     0.70                                              // ... and what is left of it where the sun does not reach the water
 #else
 #define OBF2_WATER_SKY           0.40
+#define OBF2_WATER_SKY_SHADE     0.40
 #endif
+#define OBF2_WATER_SHADE_MIRROR  0.40                                              // ... how much of the original loss of the mirror in the shade stays where no picture of the level is near (2026 realistic, switch skyMirror)
+#define OBF2_WATER_SHINE_SIDE    0.35                                              // ... what is left of the wide original shine of the sun beside its middle (2026 realistic)
 #define OBF2_WATER_SLOPE_NEAR    0.05                                              // how much the water mirrors (switch waterFresnel): slope of the ripples that the normal map does not show, beside the player ...
 #define OBF2_WATER_SLOPE_FAR     0.15                                              // ... and at 150 metres. 0.12 to 0.15 is a light wind
 #define OBF2_WATER_SUNLINES      0.60                                              // ... strength of the bright lines on a shallow bottom (2026 realistic)

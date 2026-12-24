@@ -130,7 +130,7 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 #if OBF2_REALISM
 	if (OBF2_SkyIsThere()) over = pow(obf2SkyRead(float2(0.5, 0.5), 4.0), 1.0 / 2.2);                    // switch skyMirror
 #endif
-	float3 body = lerp(colour, over, saturate((OBF2_WATER_SKY * lerp(0.4, 1.0, shade) - share) / (1.0 - min(share, 0.9))));
+	float3 body = lerp(colour, over, saturate((OBF2_WATER_SKY * lerp(OBF2_WATER_SKY_SHADE, 1.0, shade) - share) / (1.0 - min(share, 0.9))));
 
 	// Without the picture's own part: `sharp` is what the usual blending keeps of the screen.
 	float edge = saturate(deep * 12.0) * saturate(mask * 20.0);

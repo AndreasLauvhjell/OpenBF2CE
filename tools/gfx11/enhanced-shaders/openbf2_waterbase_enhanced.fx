@@ -235,6 +235,9 @@ in OPENBF2_VS_OUT VsData
 	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));
 	scalar clearSky = 1;
 #if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5
+	// The original mirrors less where the sun does not reach the water. But the sky still shines on water in the shade of a hill or a house, so the edge of that shade stood on the water as a line between waves and a flat,
+	// dark surface. Under a bridge localMirror knows what stands above. Where no picture of the level is near, a part of the old rule stays.
+	if (OBF2_SkyIsThere()) lerpMod *= OBF2_WATER_SHADE_MIRROR * (1.0 - obf2LocalKnown);
 	if (OBF2WaterFoam[1].w > 0.5) clearSky = saturate(OBF2WaterFoam[2].w);      // how much of the sun gets through the clouds of this map
 #endif
 

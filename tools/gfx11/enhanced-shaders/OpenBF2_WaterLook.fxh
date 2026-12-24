@@ -87,6 +87,10 @@ vec4 OBF2_WaterLook(vec3 envcol, vec3 waterColor, vec3 specColor, scalar specTer
 #else
 	sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg;   // ^128
 #endif
+#if defined(OBF2_SM5) && OBF2_TIER >= 2020 && OBF2_REALISM
+	// The original shine is so wide that it lies on water far beside the sun, and each hole in the shade of a town was a white patch on the sea. Only its middle keeps its strength.
+	spec *= lerp(OBF2_WATER_SHINE_SIDE, 1.0, saturate(spec));
+#endif
 	spec = spec * (0.4 + 0.6 * clearSky) + sg * OBF2_GLITTER_STRENGTH * clearSky * clearSky;
 #endif
 

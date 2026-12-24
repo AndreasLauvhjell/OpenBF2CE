@@ -61,7 +61,7 @@ float obf2FoamAmount(float2 place, float deep)
 	float band = exp(-behind * 4.5) * smoothstep(0.0, 0.03, behind);
 	band *= smoothstep(1.0, 0.55, way) * smoothstep(0.15, 0.6, size + 0.25 * sea);
 	float edge = exp(-deep * lerp(22.0, 14.0, sea)) * (0.35 + 0.65 * exp(-behind * 2.0));      // the last thin water on the sand
-	return saturate(max(band * lerp(0.45, 1.0, sea), edge * lerp(0.5, 0.8, sea)));
+	return saturate(max(band * lerp(0.45, 1.0, sea), edge * lerp(0.12, 0.8, sea)));      // still water leaves hardly any foam on its bank
 }
 
 // water = colour and alpha for the usual blending, mapAlpha = how much water the map shows here (the alpha of the original water), world = position of the water, metres = distance from the camera, normal = with ripples, shade = 1 in the sun.
@@ -84,7 +84,8 @@ float4 OBF2_WaterFoamOver(float4 water, float mapAlpha, float3 world, float metr
 				[loop] for (int k = 0; k < 8; ++k) wet += saturate(world.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv + round8[k] * 80.0 * OBF2WaterFoam[0].x, 0, 0)).y - 0.5);
 				obf2FoamSea *= smoothstep(1.8, 2.8, wet);
 			}
-			float amount = obf2FoamAmount(world.xz, max(deep, 0.0));
+			// The height map is coarser than the ground that one sees. Where it lies above the water all of the place had the foam of depth 0: a straight row of white pieces along the bank.
+			float amount = obf2FoamAmount(world.xz, max(deep, 0.0)) * smoothstep(-0.12, 0.03, deep);
 			float2 at = world.xz + clamp(normal.xz, -1.0, 1.0) * 0.12;            // the ripples carry it
 			float2 bend = float2(obf2FoamHills(at * 1.9), obf2FoamHills(at * 1.9 + 31.4)) - 0.5;
 			float patches = 0.65 * obf2FoamHills(at * 0.8 + float2(3.0, 9.0)) + 0.35 * (bend.y + 0.5);
