@@ -3715,7 +3715,13 @@ void Renderer::presentTail(bool doPresent)
         // [TEMP] BF2_DX_FENCERING=N (1..5): ring length for a test row; the engine default is 2.
         static const unsigned int s_ringOverride = std::getenv("BF2_DX_FENCERING") ? static_cast<unsigned int>(std::atoi(std::getenv("BF2_DX_FENCERING"))) : 0u;
         const unsigned int count = (s_ringOverride >= 1 && s_ringOverride <= 5) ? s_ringOverride : m_renderAheadLimit;
-        if (count)
+        const long long paceFrom = stageFenceNow();   // [TEMP] BF2_STAGETIMES
+        if (count && ::bf2gfx11::active() && ::bf2gfx11::framePace(static_cast<RendDX9Base*>(g_rendererBase)->device, count))   // BF2_DX_FRAMEFENCE
+        {
+            if (paceFrom)
+                stageFenceNote(stageFenceNow() - paceFrom, 1);
+        }
+        else if (count)
         {
             queryIssueEnd(m_frameFences[m_fenceCursor % count]);
             const unsigned int cursor = ++m_fenceCursor;

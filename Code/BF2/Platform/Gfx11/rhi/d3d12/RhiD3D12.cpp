@@ -397,6 +397,14 @@ public:
     std::shared_ptr<HostMemory> createHostMemory(uint32_t size) override;
     uint64_t submittedTicket() override { return open_ || !mergePending_.empty() ? signalled_ + 1 : signalled_; }   // what is not executed yet ends before the next signal
     bool ticketDone(uint64_t ticket) override { return fence_->GetCompletedValue() >= ticket; }
+    bool ticketWait(uint64_t ticket, uint32_t milliseconds) override
+    {
+        if (milliseconds && !ticketDone(ticket)) {
+            static thread_local HANDLE own = CreateEventW(nullptr, FALSE, FALSE, nullptr);   // event_ belongs to the submit thread's wait()
+            if (own && SUCCEEDED(fence_->SetEventOnCompletion(ticket, own))) WaitForSingleObject(own, milliseconds);
+        }
+        return true;
+    }
     bool supportsCompute() const override { return computeRoot_ && drawIndirectSig_; }
     PipelineRef createComputePipeline(const void* bytecode, size_t size) override;
     SamplerRef createSampler(const SamplerState& state) override;

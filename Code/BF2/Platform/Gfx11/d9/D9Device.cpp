@@ -1508,7 +1508,8 @@ void Device::submitMain()
             if (!more) { std::lock_guard<std::mutex> gpu(gpuMutex_); gpuRef_->sendHeld(); }
         }
         unsigned presents = 0;
-        const uint64_t ticket = constDirect_ ? gpuRef_->submittedTicket() : 0;
+        const uint64_t sent = gpuRef_->submittedTicket();
+        const uint64_t ticket = constDirect_ ? sent : 0;
         for (auto& j : batch) {
             j->gpuTicket = ticket;
             j->list.reset();
@@ -1525,6 +1526,7 @@ void Device::submitMain()
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
             for (unsigned i = 0; i < presents && framesQueued_; ++i) --framesQueued_;
+            for (unsigned i = 0; i < presents; ++i) { ++presentsSent_; presentTicket_[presentsSent_ % kPaceFrames] = sent; }
             for (auto& j : batch) free_.push_back(std::move(j));
             submitBusy_ = false;
         }
@@ -1683,6 +1685,39 @@ bool Device::uploadsGoEarly(const CtxStamp& stamp)
         if (noted.fetch_add(1) < 4) log("[ctx] an upload to a resource that an open context uses stays behind that context's place");
         return false;
     }
+    return true;
+}
+
+bool Device::framePace(unsigned ring)
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_FRAMEFENCE"); return e && e[0] == '1'; }();
+    static const long long budget = [] { const char* e = std::getenv("BF2_DX_PACEMS"); return e ? static_cast<long long>(std::atof(e) * 1.0e6) / bf2inputlat::tickNs() : 0ll; }();
+    if (!on || !async_ || owner_ || !ring || ring + 1 >= kPaceFrames || !gpuRef_->ticketWait(0, 0)) return false;
+    const uint64_t frame = presentsEnqueued_;      // the one just handed over; the first is 1
+    if (!frame) return true;
+    const unsigned long long started = perfNow();
+    const long long now = bf2inputlat::qpcNow();
+    handedAt_[frame % kPaceFrames] = now;
+    if (frame < ring) return true;
+    uint64_t target = frame - (ring - 1);
+    if (budget && now - handedAt_[target % kPaceFrames] < budget && !--target) return true;
+    uint64_t ticket;
+    {
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        watchedWait(drawSignal_, handOffUs_, lock, "draw thread (frame pace)", "the present of an earlier frame", [this, target] { return presentsSent_ >= target; }, [this] { return queueState(); });
+        ticket = presentTicket_[target % kPaceFrames];
+    }
+    const long long spinUntil = now + static_cast<long long>(std::max(handOffUs_, 100u)) * 1000 / bf2inputlat::tickNs();
+    while (!gpuRef_->ticketDone(ticket)) {
+        if (bf2inputlat::qpcNow() < spinUntil) { for (int i = 0; i < 16; ++i) _mm_pause(); continue; }
+        gpuRef_->ticketWait(ticket, 1);
+        if (bf2inputlat::qpcNow() - now > 1000000000ll / bf2inputlat::tickNs()) {   // as openbf2.mt.fenceLimit: a card that does not answer must not stop the game for ever
+            static std::atomic<int> noted{0};
+            if (noted.fetch_add(1) < 5) log("[fence] no answer from the graphics card for a second (frame pace)");
+            break;
+        }
+    }
+    stallTicks_ += perfNow() - started;
     return true;
 }
 
@@ -3305,12 +3340,15 @@ HRESULT Query::Issue(DWORD flags)
     if (flags & D3DISSUE_BEGIN) { device->active().commands().beginQuery(query); device->active().noteQuery(true); }
     if (flags & D3DISSUE_END) { device->active().commands().endQuery(query); device->active().noteQuery(false); }
     flushed = false;
+    issuedFrame = device->frameCount();
     return D3D_OK;
 }
 
 HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
 {
     const bool flush = (flags & D3DGETDATA_FLUSH) != 0;
+    // [CHOSEN, not recovered] Asked in the frame of its End and without D3DGETDATA_FLUSH: the answer cannot be there yet, and D3D9 sends nothing for such a call. The present will.
+    if (!flushed && !flush && type == D3DQUERYTYPE_OCCLUSION && issuedFrame == device->frameCount()) return S_FALSE;
     if (!flushed) device->flush("query GetData"); // the query must have reached the GPU before it can be answered
     flushed = true;
     // [CHOSEN, not recovered] BF2_DX_FASTQUERY=1: an Event query is answered from the backend's atomic numbers, with no device lock and no try_lock; while it is
@@ -3406,6 +3444,11 @@ void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, 
     if (!c) return nullptr;
     c->beginChildFrame(ordered, ordered && placeLater);
     return c;
+}
+
+bool framePace(IDirect3DDevice9* ownerDevice, unsigned ring)
+{
+    return ownerDevice && active() && static_cast<bf2d9::Device*>(ownerDevice)->framePace(ring);
 }
 
 static bool lockUsedOn()

@@ -54,5 +54,10 @@ void contextJoin(IDirect3DDevice9* owner);
 // BF2_DX_CTXHUDLATE=1 (drawContexts 3): the same, but the ordered context of `keepSlot` is not waited for. Its place stays in the owner's queue, Present is queued behind it, and the owner
 // waits for it only when it opens that slot again (contextOpen), at Reset, or at the next full join. Anything else joins as before.
 void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepSlot);
+// [CHOSEN, not recovered] BF2_DX_FRAMEFENCE=1 (D3D12). Draw thread, right after Present: does the work of the engine's fence ring of length `ring` (waits until the graphics card has finished
+// the frame ring-1 before the one just presented) with the numbers the submit thread keeps anyway. The ring's own event query costs one more command list, one more ExecuteCommandLists and one
+// more signal in every frame. BF2_DX_PACEMS=<ms>: a frame that was handed over less than this long ago may stay unfinished (one frame more than `ring`), so a short frame does not wait for the
+// submit thread and the card in turn; long frames, where a waiting frame is felt as delay, keep the ring. False: off or not possible, the caller uses its ring.
+bool framePace(IDirect3DDevice9* owner, unsigned ring);
 
 } // namespace bf2gfx11

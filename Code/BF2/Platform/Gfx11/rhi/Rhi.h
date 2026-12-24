@@ -355,6 +355,8 @@ public:
     // Submit thread, after a submit: stands for everything given to the backend so far. ticketDone (any thread): the GPU has finished all of it. 0 is always done.
     virtual uint64_t submittedTicket() { return 0; }
     virtual bool ticketDone(uint64_t ticket) { (void)ticket; return true; }
+    // Any thread: blocks up to `milliseconds` until the ticket is done (an OS wait, no spinning). False: this backend has no real tickets, so ticketDone says nothing about the GPU.
+    virtual bool ticketWait(uint64_t ticket, uint32_t milliseconds) { (void)ticket; (void)milliseconds; return false; }
 
     virtual void submit(const CommandList& list) = 0;
     // The same for a list the caller resets next: a backend that keeps the objects until the GPU is done takes the references of the list instead of making its own.

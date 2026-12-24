@@ -201,6 +201,7 @@ public:
     bf2rhi::QueryRef query;
     Device* device = nullptr;
     bool flushed = false;
+    uint64_t issuedFrame = 0;   // Device::frameCount at the last Issue
     unsigned polls = 0;   // BF2_DX_FASTQUERY: polls of the last Event wait
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     D3DQUERYTYPE STDMETHODCALLTYPE GetType() override { return type; }
@@ -490,6 +491,7 @@ public:
     void handOverUploads();
     void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
     void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
+    bool framePace(unsigned ring);   // bf2gfx11::framePace
     void queueEarly(bf2rhi::CommandList& list);   // owner thread: the list becomes a job in front of the first unfilled place
 
     // For the effect layer: bind shaders and their constant blocks.
@@ -642,6 +644,11 @@ private:
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
     uint64_t presentsEnqueued_ = 0;             // owner: presents handed to the queue so far (the frame number of the next job, BF2_DX12_CTXRECORD)
+    // BF2_DX_FRAMEFENCE, see bf2gfx11::framePace. presentsSent_ and presentTicket_: written by the submit thread under queueMutex_; handedAt_ (performance counter): draw thread only.
+    static constexpr uint32_t kPaceFrames = 8;
+    uint64_t presentsSent_ = 0;
+    uint64_t presentTicket_[kPaceFrames] = {};
+    long long handedAt_[kPaceFrames] = {};
     uint64_t placeFrame_ = 0;                   // context: presentsEnqueued_ of the owner when this recording's place was reserved
     int carriedSlot_ = -1;                      // owner: slot of an ordered context that was not joined at the end of the frame (BF2_DX_CTXHUDLATE); -1 none
     uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
