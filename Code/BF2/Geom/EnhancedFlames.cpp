@@ -25,7 +25,7 @@ const float kFollow = 0.03f;            // seconds: smooths the step when one pi
 const float kMean = 2.0f;               // seconds of the mean that the flicker is measured against
 const float kContrast = 2.2f;           // the pictures of a flame overlap in time, so their sum moves less than a real flame does
 const float kLeast = 0.3f, kMost = 2.2f;
-const float kFull = 6.0f, kHelp = 7.0f; // light * square metres of a fire that counts as it is; the most that a smaller one gets on top
+const float kFull = 3.0f, kHelp = 6.0f; // light * square metres of a fire that counts as it is; the most that a smaller one gets on top
 const float kOut = 0.4f;                // seconds until the light of a flame that ended is gone
 const float kDark = 0.003f;             // light (1 = open ground in the sun) at the end of the reach
 const float kReachLeast = 4.0f, kReachMost = 35.0f;

@@ -17,9 +17,9 @@
 #define OBF2_LAMP_LIGHT 8.0             // see OpenBF2_Strength.fxh
 #endif
 #define OBF2_LAMP_GLASS 0.24
-// Flames (Geom/EnhancedFlames.cpp, switch flameLight): their light is made from their pictures, on the same scale. With it a fire is about 11 times as strong as a real sooty one [CHOSEN], as the lamps are: it is meant to show by day too.
+// Flames (Geom/EnhancedFlames.cpp, switch flameLight): their light is made from their pictures, on the same scale. With it a fire is about 10 times as strong as a real sooty one [CHOSEN], as the lamps are: it is meant to show by day too.
 #ifndef OBF2_FLAME_LIGHT
-#define OBF2_FLAME_LIGHT 3.5            // see OpenBF2_Strength.fxh
+#define OBF2_FLAME_LIGHT 3.0            // see OpenBF2_Strength.fxh
 #endif
 
 texture OBF2LightsTexture;
