@@ -430,6 +430,7 @@ struct FrameDrawLists
     bool             noLights;          // no point or spot light in this frame
     bool             restOwned;         // openbf2.mt.frameRest is in use for this frame
     bool             complete;          // openbf2.mt.phaseEarly: the draw reads nothing that the game thread changes
+    bool             objectsRead;       // dx12-enhanced: the draw itself reads soldiers and vehicles after the shadow maps, so it reports phase 1, not the thread that builds the lists
     bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
     /// Draw thread: returns when the lists of this stage are finished.
@@ -2781,6 +2782,16 @@ static void handOverRest(DrawFrameValues& values)
         static_cast<geom::SkyDome*>(geom::g_SkyDome)->flareHandOver();
 }
 
+/// dx12-enhanced: the pictures of soldiers and vehicles for the sun and the lamps, and the air round rotors, are made by the draw from the live objects.
+/// The game thread must not restore the poses, run the next tick or build the next frame before that: it changes the level of detail of a mesh and its
+/// list of materials while the draw reads them (crash in BundledMesh::drawShadowMap on Kubra Dam, 2026-12-24), and the shadows had poses of two ticks.
+static bool enhancedDrawReadsObjects()
+{
+    if (!::bf2gfx11::active()) return false;
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    return on.thingShadows.load(std::memory_order_relaxed) || on.lampShadowMoving.load(std::memory_order_relaxed) || on.wind.load(std::memory_order_relaxed);
+}
+
 void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
     const StageFrameScope stageFrameScope;   // [TEMP] BF2_STAGETIMES
@@ -2792,7 +2803,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
         stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
+        {
+            ::dice::hfe::mt::setDrawPhase(1);           // this draw reads no objects
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
+        }
         if (sceneBegun)
         {
             stageMark("01 frame setup");   // [TEMP] BF2_STAGETIMES
@@ -2823,6 +2837,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             geom::enhancedTexturesLampsDrawn();
             geom::enhancedSkyPictureDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.skyMirror
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
+            if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->objectsRead
+                && g_drawFrame->lists->ready.load(std::memory_order_acquire) == kListsDone && g_drawFrame->lists->complete)
+                ::dice::hfe::mt::setDrawPhase(2);       // the lists were done before this point and left it to the draw
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
 
@@ -3517,7 +3534,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         g_drawFrame = lists.values;
         g_drawDrawerOverride = lists.drawer;
     }
-    if (!::dice::hfe::mt::onGameThread())
+    if (!::dice::hfe::mt::onGameThread() && !lists.objectsRead)
         ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
 
     const auto recordParticles = [&]()
@@ -3636,7 +3653,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         && (lists.hasGrass || !self->sw(1702) || !geom::g_UndergrowthSystem)
         && (lists.hasOvergrowth || !self->sw(1703) || !g_OverGrowth);     // editable roads are fixed once the map is loaded
     lists.ready.store(kListsDone, std::memory_order_release);
-    if (lists.complete && !::dice::hfe::mt::onGameThread())
+    if (lists.complete && !::dice::hfe::mt::onGameThread() && (!lists.objectsRead || ::dice::hfe::mt::drawHasPassed(1)))
         ::dice::hfe::mt::setDrawPhase(2);
 
 }
@@ -3653,7 +3670,8 @@ void Renderer::buildDrawListsJob(void* p)
             if (lists.ready.load(std::memory_order_acquire) == kListsDone)
                 return;
             lists.complete = lists.hasOvergrowth = lists.hasGrass = lists.hasDecals = lists.hasParticles = lists.hasSky = lists.hasRoads = lists.hasTerrain = false;
-            ::dice::hfe::mt::setDrawPhase(1);
+            if (!lists.objectsRead)
+                ::dice::hfe::mt::setDrawPhase(1);
             lists.ready.store(kListsDone, std::memory_order_release);
         }
     } release = { lists };
@@ -4216,7 +4234,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             g_particlesOnListJob.store(listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList), std::memory_order_release);
             s_postedLists = drawLists;
             ::dice::hfe::mt::setDrawInFlight(true);
-            if (drawLists && !listJob)
+            if (drawLists && !listJob && !drawLists->objectsRead)
                 ::dice::hfe::mt::setDrawPhase(drawLists->complete ? 2 : 1);     // this draw never reads the poses: the tick may start at once
             if (listJob)
             {
@@ -4343,6 +4361,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
             drawLists->restOwned = restOwned;
+            drawLists->objectsRead = enhancedDrawReadsObjects();
             drawLists->view = Rend::renderViewCopyConstruct(s_aheadView.bytes, *getRenderView());
             drawLists->values = &s_aheadValues;
             drawLists->drawer = m_objectDrawer;
@@ -4376,6 +4395,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
             drawLists->restOwned = restOwned;
+            drawLists->objectsRead = enhancedDrawReadsObjects();
             drawLists->ahead = false;
             drawLists->ready.store(0, std::memory_order_relaxed);
             if (!listJob)
