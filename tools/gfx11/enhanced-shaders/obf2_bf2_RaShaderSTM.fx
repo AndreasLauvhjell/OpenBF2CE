@@ -571,6 +571,31 @@ getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 }
 
 
+#if OBF2_REALISM && OBF2_SM5
+// A normal map tilts most of its pixels away from the wall, and the relief throws small shadows. Both took light away from the whole wall: the sunny side of a wall of sandbags had 0.59 of the light of open
+// ground where the traced one has 0.79. The relief moves light, it does not eat it, so its mean goes back: the smallest level of a normal map holds the mean of its normals, that of a height map its mean
+// share of open sky. A flat texture gives 1.
+scalar obf2SunKept(VS_OUT indata)
+{
+	scalar kept = 1.0;
+#if _NDETAIL_ || _PARALLAXDETAIL_
+	vec3 mean = tex2Dlod(NormalMapSampler, vec4(indata.Interpolated[__TEXDETAIL_INTER].xy, 0, 12)).xyz * 2 - 1;
+	kept = clamp(mean.z, 0.7, 1.0);
+#elif _NBASE_
+	vec3 mean = tex2Dlod(NormalMapSampler, vec4(indata.Interpolated[__TEXBASE_INTER].xy, 0, 12)).xyz * 2 - 1;
+	kept = clamp(mean.z, 0.7, 1.0);
+#endif
+#if OBF2_PARALLAX
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2ParallaxParams.y > 0.0 && OBF2HeightParams.z > 0.5)
+	{
+		scalar open = tex2Dlod(OBF2HeightMapSampler, vec4(indata.Interpolated[OBF2_HEIGHT_INTER].xy, 0, 12)).g;
+		if (open > 0.02) kept *= lerp(1.0, saturate(obf2OpenOf(open)), 0.5);
+	}
+#endif
+	return min(1.0 / kept, 1.4);
+}
+#endif
+
 vec3 
 getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec, VS_OUT indata)
 {
@@ -590,7 +615,7 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 	scalar obf2Face = saturate(normalizedLightVec.z);
 	obf2FlatSun = lightmap.g * obf2Face;
 	obf2FlatStock = obf2Lum(lightmap.b * skyNormal.z * CEXP(StaticSkyColor) + obf2FlatSun * CEXP(Lights[0].color));
-	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)), lightmap.b, indata.OBF2Clip, obf2Face);
+	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)) * obf2SunKept(indata), lightmap.b, indata.OBF2Clip, obf2Face);
 #endif
 
 	diffuse += lightmap.r * CEXP(SinglePointColor); //tl: Jonas, disable once we know which materials are actually affected.
