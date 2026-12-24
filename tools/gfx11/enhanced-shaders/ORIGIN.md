@@ -21,7 +21,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_Surface.hlsli` | own code after published formulas (GGX lobe, Schlick) |
 | `OpenBF2_SpecularAA.hlsli` | own code after published formulas (Kaplanyan 2016, Tokuyoshi and Kaplanyan 2019, Toksvig 2005) |
 | `OpenBF2_FarRelief.hlsli` | own code; waves in the cells of a grid after the idea of Gabor noise (Lagae and others 2009) |
-| `OpenBF2_GroundFilter.hlsli` | own code |
+| `OpenBF2_GroundFilter.hlsli`, `OpenBF2_RoadFilter.hlsli` | own code |
 | `OpenBF2_WaterLook.fxh` | own code; it uses names of the original water shader |
 | `RaShaderLeafOGShadowed.fx` | own code: five settings and an include |
 | `openbf2_heathaze.fx`, `openbf2_shockwave.fx` | own code, common technique |

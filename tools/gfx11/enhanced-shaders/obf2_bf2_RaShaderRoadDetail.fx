@@ -12,6 +12,7 @@ int OBF2_Active_bf2_RaShaderRoadDetail = OBF2_TIER;   // proof marker, read by t
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
+#include "shaders/OpenBF2_RoadFilter.hlsli"
 #include "shaders/OpenBF2_DepthLift.hlsli"   // switch depthLift
 vec4	OBF2SurfaceRow;     // w = size of the texture
 #endif

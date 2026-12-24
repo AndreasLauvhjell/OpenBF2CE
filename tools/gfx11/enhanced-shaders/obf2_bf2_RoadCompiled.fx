@@ -16,6 +16,7 @@ int OBF2_Active_bf2_RoadCompiled = OBF2_TIER;   // proof marker, read by the ren
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_CloseDetail.hlsli"
+#include "shaders/OpenBF2_RoadFilter.hlsli"
 #include "shaders/OpenBF2_Parallax.hlsli"
 #include "shaders/OpenBF2_DepthLift.hlsli"   // switch depthLift
 scalar		OBF2RoadSize0 : OBF2ROADSIZE0;      // sizes of the two textures (Geom/EnhancedHeightMaps.cpp)
