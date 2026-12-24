@@ -24,6 +24,7 @@ float4 OBF2ClipToWorld[3];     // see OpenBF2_ManyLightsApply.hlsli
 #define OBF2_SUNMAP_FADE_WIDE float2(230.0, 280.0)
 #define OBF2_SUNMAP_WIDE 4                       // first index of the coarse picture in OBF2SunMap, 0 = the sharp one
 #define OBF2_SUNMAP_THINGS 8                     // ... of the sharp picture with soldiers and vehicles; + 4 = the coarse one
+#define OBF2_SUNMAP_SIMPLER 0.12                 // metres that the simpler meshes of the distance lie inside the finest ones
 #define OBF2_SUNMAP_DISC 0.00465                 // half the width of the sun, for each metre between the thing and the place where its shadow falls
 #define OBF2_SUNMAP_WIDEST 3.5                   // texels: the softest edge
 #define OBF2_SUNMAP_LONG 3.0                     // texels: a pixel that covers more than this takes the mean along its longest side
@@ -173,6 +174,14 @@ float obf2SunMapClose(float3 place, float2 slope, int m)
 // A light map holds 0.5 where the shadow has its edge. A third is enough here: the picture draws the edge.
 float obf2SunMapUnsmear(float baked) { return max(baked, smoothstep(0.04, 0.35, baked)); }
 
+// The pictures hold the finest mesh of every thing. Farther away the game draws a simpler one: a round tank gets ten flat sides, and the middle of each lies up to a decimetre inside the round one of the
+// picture. That gave a dark stripe on each side (Mashtuur City, the tank at the service station). tilt = n . direction of the light, below 0. Metres along the light.
+float obf2SunMapSimpler(float3 world, float tilt)
+{
+	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w));
+	return OBF2_SUNMAP_SIMPLER * smoothstep(12.0, 45.0, eye) / clamp(-tilt, 0.2, 1.0);
+}
+
 float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 {
 	float3 place = obf2SunMapPlace(world, m);
@@ -181,6 +190,7 @@ float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 	float tilt = min(facing, -0.1);
 	float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[m].xyz), dot(n, OBF2SunMap[m + 1].xyz)) * (whole * OBF2SunMap[m + 3].y / -tilt) : float2(0.0, 0.0);
 	float lift = facing < 0.0 ? 0.015 + 0.25 * length(slope) : 0.3;                                               // leaves and thin walls that are seen from their dark side
+	if (facing < 0.0) lift += obf2SunMapSimpler(world, facing);
 	if (m > 0) lift += 0.1;                                                                                       // far away the game draws a simpler house than the picture has
 	float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 	float limit = baked;
@@ -241,7 +251,7 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 			float facing = dot(n, OBF2SunMap[m + 2].xyz), tilt = min(facing, -0.1);              // below 0: it looks at the sun
 			float2 slope = facing < 0.0 ? float2(dot(n, OBF2SunMap[m].xyz), dot(n, OBF2SunMap[m + 1].xyz)) * (whole * texel / -tilt) : float2(0.0, 0.0);
 			// A round thing has flat sides, but its light goes round it smoothly. A side that just looks away from the sun still has light, and the thing is thin there: no shadow on itself.
-			float lift = facing < 0.0 ? 0.012 + 0.25 * length(slope) : 0.6;
+			float lift = facing < 0.0 ? 0.012 + 0.25 * length(slope) + obf2SunMapSimpler(world, facing) : 0.6;
 			float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 			sun += (share - moving) * known;
 			done += known;
