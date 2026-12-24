@@ -9386,10 +9386,31 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
             if (effect == data.shadowEffects.end() || !effect->second)
                 continue;
             const Vec3& middle = objectAbsolutePosition(*part);
-            const MovingCaster caster = { geometry, effect->second, { middle.x, middle.y, middle.z }, objectVisualRadius(*part) };
+            const MovingCaster caster = { geometry, effect->second, { middle.x, middle.y, middle.z }, objectVisualRadius(*part), *root };
             out.push_back(caster);
         }
     }
+}
+
+bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], float round)
+{
+    void* const collision = objectCollisionMesh(caster.root);
+    const LocalBoundingBox* const box = collision && static_cast<world::ICollisionMesh*>(collision)->hasLod(0) ? collisionBoundingBox(collision, 0) : 0;
+    if (!box)
+    {
+        float way2 = 0.0f;
+        for (int i = 0; i < 3; ++i) way2 += (caster.middle[i] - place[i]) * (caster.middle[i] - place[i]);
+        return way2 < 0.36f * caster.radius * caster.radius;
+    }
+    const float* const m = objectAbsoluteTransformation(caster.root).m;
+    const float low[3] = { box->m_min.x, box->m_min.y, box->m_min.z }, high[3] = { box->m_max.x, box->m_max.y, box->m_max.z };
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        float at = 0.0f;                                                   // the axes of a vehicle have the length 1
+        for (int i = 0; i < 3; ++i) at += (place[i] - m[12 + i]) * m[4 * axis + i];
+        if (at < low[axis] - round || at > high[axis] + round) return false;
+    }
+    return true;
 }
 
 bool lightManagerIsBundledMesh(const MovingCaster& caster) { return geometryReflectionType(caster.geometry) == kBundledMeshReflectionType; }

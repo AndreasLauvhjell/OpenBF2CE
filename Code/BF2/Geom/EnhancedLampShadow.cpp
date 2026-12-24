@@ -68,6 +68,7 @@ constexpr float kLeastPlant = 0.75f;               // metres, half the size of a
 constexpr float kPlantSeen = 0.1f;                 // half its size, as a share of the way from a short light: a tree farther away stops little of it
 constexpr float kPlantNear = 12.0f;                // metres: a tree that is closer to the light has its fine mesh
 constexpr float kBurning = 9.0f;                   // metres: the longest vehicle that a fire can sit in
+constexpr float kInCar = 0.1f;                     // metres round the box of a vehicle that still count as inside: the middle of a fire moves a little
 constexpr float kBurnsNear = 1.5f;                 // metres round a fire in which the doors, the roof and the seats of a burning car stop no light. Its floor and the bed of a lorry do
 constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded. All lamps are new
 
@@ -1051,7 +1052,7 @@ void drawLive(const std::vector<Lit>& lit, dx9rend::Effect* effect)
             for (int i = 0; i < 3; ++i) { middle[i] = caster.middle[i] - lamp.place[i]; way2 += middle[i] * middle[i]; }
             if (way2 > (caster.radius + lamp.reach) * (caster.radius + lamp.reach)) continue;
             if (lamp.quick && caster.radius < kSmallCaster && way2 < caster.radius * caster.radius) continue;
-            if (lamp.fire && caster.radius < 0.5f * kBurning && way2 < 0.36f * caster.radius * caster.radius) continue;        // a vehicle that burns
+            if (lamp.fire && caster.radius < 0.5f * kBurning && lightManagerInCaster(caster, lamp.place, kInCar)) continue;        // a vehicle that burns, wherever the fire sits in it. One that stands beside the fire stops the light
             if (lamp.carried && way2 < caster.radius * caster.radius) continue;
             const unsigned int touched = sidesOf(middle, caster.radius) & lamp.sides;
             for (unsigned int side = 0; side < kSides; ++side)

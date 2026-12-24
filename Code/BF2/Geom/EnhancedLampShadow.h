@@ -24,6 +24,7 @@
 namespace dice { namespace hfe {
 
 namespace dx9rend { struct EngineTexture; class Effect; }
+namespace world { class IObject; }
 struct Mat4;
 
 namespace geom {
@@ -57,10 +58,13 @@ unsigned int enhancedLampShadowLiveSerial();
 void enhancedLampShadowRelease();
 
 /// A part of a soldier or a vehicle near the camera, and the shadow effect of the game for it. Only good until the draw of this frame has let the poses go.
-struct MovingCaster { void* geometry; dx9rend::Effect* effect; float middle[3]; float radius; };
+/// root = the soldier or the vehicle that it is a part of.
+struct MovingCaster { void* geometry; dx9rend::Effect* effect; float middle[3]; float radius; world::IObject* root; };
 /// XpLightManager.cpp, draw thread, while the shadow maps are drawn: all of them within the shadow distance of the camera, or within `atLeast` metres when that is more.
 /// own = also the player's own soldier or vehicle in the first-person view. The shadow map of the game has it; lamps leave it out, or it would darken the hands.
 void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast = 0.0f, bool own = false);
+/// ... true when the place lies in the box of the soldier or the vehicle, or within `round` metres of it. Without a box: within 0.6 of the radius of the part.
+bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], float round);
 /// ... draws their depth into the target, viewport and scissor rectangle that are set.
 void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t count, const Mat4& view, const Mat4& projection);
 
