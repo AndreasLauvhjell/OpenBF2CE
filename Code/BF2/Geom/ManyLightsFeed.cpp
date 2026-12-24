@@ -7,6 +7,7 @@
 #include "EnhancedLampShadow.h"
 #include "WeaponLights.h"
 #include "EnhancedFlames.h"
+#include "EnhancedFlamePlace.h"
 #include "EnhancedRealFlash.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
@@ -136,7 +137,7 @@ void manyLightsFrame()
             if (src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate()))) visible.push_back(src);
     }
 
-    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; bool burns = false; };
+    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; bool free = false; };
     static std::vector<Item> items;
     items.clear();
     items.reserve(visible.size());
@@ -202,20 +203,25 @@ void manyLightsFrame()
         enhancedRealFlashMotorsCollect(flashes);
         for (const FlashItem& f : flashes) { Item it; it.quick = true; it.carried = false; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
     }
-    // The effect of a fire has a small light of the original game too. It sits in the fire, not on a soldier or a vehicle: what stops the light of the flames stops this one.
+    static EnhancedFlamePlace flamePlace;              // game thread, as the rest here
+    const EnhancedFlamePlace::Clock::time_point frameTime = EnhancedFlamePlace::Clock::now();
     for (Item& it : items)
+        if (isFire(it.light)) it.free = flamePlace.comeOut(it.key, it.light.position, std::sqrt(it.light.direction[0]), frameTime);
+    flamePlace.tidy(frameTime);
+    // The effect of a fire has a small light of the original game too, one point somewhere in the thing that burns. The light of the flames takes its place: together they gave two shadows.
+    static std::vector<L::SceneLight> flames;
+    flames.clear();
+    for (const Item& it : items) if (isFire(it.light)) flames.push_back(it.light);
+    items.erase(std::remove_if(items.begin(), items.end(), [](const Item& it)
     {
-        if (!it.carried) continue;
-        for (const Item& flame : items)
+        if (!it.carried) return false;
+        for (const L::SceneLight& flame : flames)
         {
-            if (!isFire(flame.light)) continue;
-            const float dx = it.light.position[0] - flame.light.position[0], dy = it.light.position[1] - flame.light.position[1], dz = it.light.position[2] - flame.light.position[2];
-            if (dx * dx + dy * dy + dz * dz > kSameFire * kSameFire) continue;
-            it.carried = false;
-            it.burns = true;
-            break;
+            const float dx = it.light.position[0] - flame.position[0], dy = it.light.position[1] - flame.position[1], dz = it.light.position[2] - flame.position[2];
+            if (dx * dx + dy * dy + dz * dz < kSameFire * kSameFire) return true;
         }
-    }
+        return false;
+    }), items.end());
     static uint64_t counter = 0;
     frame.number = ++counter;
     const ::bf2gfx11::enhanced::Switches& sw = ::bf2gfx11::enhanced::get();
@@ -294,7 +300,7 @@ void manyLightsFrame()
         float shadow[4];
         const L::SceneLight& l = it.light;
         const bool fire = isFire(l);      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
-        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire || it.burns, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
+        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
             { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.key, it.light.position, it.range, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
