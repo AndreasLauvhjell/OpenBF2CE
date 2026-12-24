@@ -1874,15 +1874,16 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures, uin
         for (uint32_t i = 0; i < TableSize; ++i) hash = (hash ^ static_cast<uint64_t>(sources[i].ptr)) * 1099511628211ull;
         cacheEntry = &viewCache_[(hash ^ (hash >> 29)) & 127];
         cacheGeneration = viewGeneration_.load(std::memory_order_acquire);
+        const bool counted = cacheMode == 2 || gpuTime_;    // a counted step per draw that several recording threads would share
         bool served = false;
         if (cacheEntry->stamp == cacheStamp) {
             const bool same = std::memcmp(cacheEntry->sources, sources, sizeof sources) == 0;
-            if (!same) viewStatCollisions_.fetch_add(1, std::memory_order_relaxed);   // another list in this entry: normal in a table of 128
-            else if (cacheEntry->generation != cacheGeneration) viewStatStale_.fetch_add(1, std::memory_order_relaxed);   // a view was written since: copy again
+            if (!same) { if (counted) viewStatCollisions_.fetch_add(1, std::memory_order_relaxed); }   // another list in this entry: normal in a table of 128
+            else if (cacheEntry->generation != cacheGeneration) { if (counted) viewStatStale_.fetch_add(1, std::memory_order_relaxed); }   // a view was written since: copy again
             else served = true;
         }
         if (served) {
-            viewStatHits_.fetch_add(1, std::memory_order_relaxed);
+            if (counted) viewStatHits_.fetch_add(1, std::memory_order_relaxed);
             if (cacheMode == 1) return cacheEntry->out;
             // =2: copy as in the old way below; the check is that the kept slice lies inside what this heap has used so far
             ID3D12DescriptorHeap* const kept = f.viewHeaps[f.viewHeap].Get();
@@ -1890,10 +1891,10 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures, uin
             static bf2selfcheck::Counter& check = bf2selfcheck::get("VIEWCACHE");
             check.note(!(cacheEntry->out.ptr >= base && cacheEntry->out.ptr < base + static_cast<UINT64>(f.viewUsed) * viewStep_));
         } else {
-            viewStatMisses_.fetch_add(1, std::memory_order_relaxed);
+            if (counted) viewStatMisses_.fetch_add(1, std::memory_order_relaxed);
         }
         const uint64_t lookups = viewStatHits_.load(std::memory_order_relaxed) + viewStatMisses_.load(std::memory_order_relaxed);
-        if (lookups % 200000 == 0)
+        if (counted && lookups % 200000 == 0)
             std::fprintf(stderr, "[VIEWCACHE stat] %llu hits, %llu misses, %llu collisions, %llu stale (view written since)\n", static_cast<unsigned long long>(viewStatHits_.load()),
                          static_cast<unsigned long long>(viewStatMisses_.load()), static_cast<unsigned long long>(viewStatCollisions_.load()), static_cast<unsigned long long>(viewStatStale_.load()));
     }
@@ -2429,7 +2430,7 @@ struct Replayer final : CommandSink {
     {
         if (before == after) return;
         D3D12_RESOURCE_BARRIER b = {};
-        device.statBarriers_.fetch_add(1, std::memory_order_relaxed);
+        if (device.gpuTime_) device.statBarriers_.fetch_add(1, std::memory_order_relaxed);
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         b.Transition.pResource = resource;
         b.Transition.Subresource = subresource;
@@ -2541,7 +2542,7 @@ struct Replayer final : CommandSink {
     {
         endPass();
         if (!plan && cutDraws() && device.draws_ >= cutDraws()) cutList();   // between two passes: nothing of this list is open
-        device.statPasses_.fetch_add(1, std::memory_order_relaxed);
+        if (device.gpuTime_) device.statPasses_.fetch_add(1, std::memory_order_relaxed);
         pass = p;
         inPass = true;
         {   // decided before the barriers: a read-only view exists only for a sampled, single-sample, non-cube depth texture
@@ -2687,7 +2688,7 @@ struct Replayer final : CommandSink {
             at = k.gpu;
         } else {
             const Allocation a = place(need, 256);
-            device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
+            if (device.gpuTime_) device.statCbBytes_.fetch_add(need, std::memory_order_relaxed);
             if (!a.cpu) return false;
             // upload memory is write-combined: write every byte once (data, then zero for the rest of the range), not zero first and data over it
             const uint32_t used = std::min(k.size, need);

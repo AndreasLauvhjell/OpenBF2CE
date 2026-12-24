@@ -26,6 +26,7 @@
 #include "../Platform/Gfx11/DrawRunApi.h"   // BF2_DX_DRAWRUN
 #endif
 
+#include <cstdlib>
 #include <cstring>
 #include <stddef.h>
 #include <stdint.h>
@@ -259,6 +260,19 @@ void RD9_THUNK blockCopyPlain(void* RD9_THUNK_EDX, StateValue* dst, StateValue* 
     *dst = *src;
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXPACK=1: the manager of a drawing context takes no references on the textures in its cells. Each texture change costs up to six counted steps on a counter
+// that every other context changes as well (light map, detail and shadow textures are shared), so the threads waited for each other's cache line. The textures live until the draw has left the
+// frame: the queue entries and effect parameters hold them, and the game thread frees nothing before. BF2_DX_CTXTEXREF=1 takes the references again.
+bool contextHoldsNoTextures()
+{
+    static const bool on = [] {
+        const char* const pack = std::getenv("BF2_DX_CTXPACK");
+        const char* const refs = std::getenv("BF2_DX_CTXTEXREF");
+        return pack && pack[0] == '1' && !(refs && refs[0] == '1');
+    }();
+    return on && t_contextManager;
+}
+
 // The texture block's override, Release the outgoing reference, AddRef the incoming.
 // The shipped body calls vtable +0x08 to release and +0x04 to add - IUnknown's Release/AddRef
 // slots, __stdcall with the object pushed - because what travels through these cells is the RAW
@@ -266,6 +280,11 @@ void RD9_THUNK blockCopyPlain(void* RD9_THUNK_EDX, StateValue* dst, StateValue* 
 // PE 0x100276F0
 void RD9_THUNK blockCopyTextureRef(void* RD9_THUNK_EDX, StateValue* dst, StateValue* src)
 {
+    if (contextHoldsNoTextures())
+    {
+        *dst = *src;
+        return;
+    }
     if (*dst)
         reinterpret_cast<IUnknown*>(*dst)->Release();
     *dst = *src;
@@ -1053,7 +1072,8 @@ void flushRenderTargets(StateManager* self)
                     if (topSurfaceOf(reinterpret_cast<void*>(cell.f0Device))
                         == self->renderTarget)
                     {
-                        reinterpret_cast<IUnknown*>(cell.f0Device)->Release();
+                        if (!contextHoldsNoTextures())
+                            reinterpret_cast<IUnknown*>(cell.f0Device)->Release();
                         cell.f0Device = 0;
                         self->device->SetTexture(stage, 0);
                     }
@@ -1167,9 +1187,12 @@ inline StateManager* fromListener(void* listener)
 // sub_10025980 - release all three references of all 16 texture cells.
 void dropTextureBlockRefs(TextureBlock* block)
 {
+    const bool held = !contextHoldsNoTextures();
     for (unsigned int stage = 0; stage < 16; ++stage)
     {
         StateCell& cell = block->cells[stage];
+        if (!held)
+            cell.f0Device = cell.f1Base = cell.f2Wanted = 0;
         if (cell.f0Device) reinterpret_cast<IUnknown*>(cell.f0Device)->Release();
         cell.f0Device = 0;
         if (cell.f1Base) reinterpret_cast<IUnknown*>(cell.f1Base)->Release();
@@ -1688,9 +1711,35 @@ void stateManagerSetVertexShaderConstantF(unsigned int reg, const float* data, u
 // enable byte +644; DIP counters +452/+456, DP counters +460/+464, shared prim total +448 -
 // sub_1000D5B0 / sub_1000D620). A zero primitive count skips everything, wrappers included.
 
+// [CHOSEN, not recovered] The draws of a drawing context are counted on its own thread and added when its list ends: the counters are on by default, and with several contexts every draw
+// had to fetch the cache line with them from another processor.
+namespace { struct ContextDrawCounts { unsigned int plain, plainPrimitives, indexed, indexedPrimitives; }; }
+static thread_local ContextDrawCounts t_contextDraws = { 0, 0, 0, 0 };
+static void contextDrawsAdd()
+{
+    unsigned char* const stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
+    const ContextDrawCounts& c = t_contextDraws;
+    const auto add = [stats](unsigned int offset, unsigned int count) { if (count) InterlockedExchangeAdd(reinterpret_cast<volatile LONG*>(stats + offset), static_cast<LONG>(count)); };
+    if (stats[644])
+    {
+        add(452, c.indexed);
+        add(456, c.indexedPrimitives);
+        add(460, c.plain);
+        add(464, c.plainPrimitives);
+        add(448, c.indexedPrimitives + c.plainPrimitives);
+    }
+    t_contextDraws = ContextDrawCounts();
+}
+
 // The statistics of a plain draw, on its own for the draws of a draw run (DrawRun.cpp).
 void rendererCountDraw(unsigned int primCount)
 {
+    if (t_contextManager)
+    {
+        ++t_contextDraws.plain;
+        t_contextDraws.plainPrimitives += primCount;
+        return;
+    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
@@ -1720,6 +1769,12 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
 // The statistics of an indexed draw (PE 0x1000D5B0), on its own for the draws of a draw run (DrawRun.cpp), which do not pass rendererDrawIndexedPrimitive.
 void rendererCountIndexedDraw(unsigned int primCount)
 {
+    if (t_contextManager)
+    {
+        ++t_contextDraws.indexed;
+        t_contextDraws.indexedPrimitives += primCount;
+        return;
+    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
@@ -1880,6 +1935,7 @@ void stateManagerContextEnd(void* handle)
 {
     ContextManager* const c = static_cast<ContextManager*>(handle);
     listenerOnDeviceLost(static_cast<void*>(&c->manager->listenerVptr) RD9_THUNK_ARG);
+    contextDrawsAdd();
     t_contextManager = 0;
     t_vsSentBound = 0;
     t_psSentBound = 0;
