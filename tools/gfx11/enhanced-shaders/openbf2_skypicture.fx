@@ -64,7 +64,7 @@ float3 domeLight(float3 dir)
 	// Low down the sky on the screen has the light of the fog (applyPS in openbf2_fogvolume.fx). The same change here, or the water would end at the horizon with a line.
 	if (OBF2FogLight[2].w > 0.5)
 	{
-		float3 fog = OBF2_FogGlow(OBF2_FogOnScreen(OBF2FogLight, dot(dir, -OBF2SunDirection.xyz), max(dir.y, 0.0), 1.0), SkyFog.rgb);
+		float3 fog = OBF2_FogGlow(OBF2FogLight, OBF2_FogOnScreen(OBF2FogLight, dot(dir, -OBF2SunDirection.xyz), max(dir.y, 0.0), 1.0), SkyFog.rgb, dir.y);
 		seen += (fog - SkyFog.rgb) * OBF2_FogLow(dir.y);
 	}
 	return pow(max(seen, 0.0), 2.2);

@@ -146,6 +146,7 @@
 // everywhere in the picture, and the fog is complete at the same distance straight ahead as there.
 #define OBF2_RADIAL_WAY(ahead, real, range) min(lerp((ahead), (real), OBF2_RADIAL_PART), lerp((ahead), max((ahead), (1.0 - (range).z) / max((range).x, 1e-6)), OBF2_RADIAL_PART))
 #define OBF2_FOGR_GLOW           0.30                                              // most light that the fog gets on top of its own colour towards the sun, 0..1 on the screen
+#define OBF2_FOGR_SKY_LESS       0.70                                              // ... the part of it that is gone 14 degrees over the horizon, so clouds towards the sun keep their shape
 #define OBF2_FOGR_SHADE          0.70                                              // least light of fog in the shade, as a part of the fog colour of the map. Less made dark leaves of palms before a bright sky
 #define OBF2_FOGR_BEHIND         0.85                                              // how far complete haze over the horizon goes to the colour of the sky behind it (switches volumetricFog and skyMirror)
 #define OBF2_SKY_DEPTH           (1.0 - 4e-7)                                      // depth of the sky dome in "2026 realistic" (obf2_bf2_SkyDome.fx)
@@ -155,6 +156,8 @@
 #define OBF2_FOGR_MIST_SIZE      28.0                                              // ... metres of one thicker or thinner place
 #define OBF2_DUST_REACH          60.0                                              // dust that shows the rays of the sun: metres until it counts only a third. The amount for each map: column dust of realistic-maps.csv
 #define OBF2_DUST_HEIGHT         25.0                                              // ... metres over the ground where it is down to a third
+#define OBF2_DUST_MOST           0.20                                              // ... most light that it adds to a pixel, 0..1 on the screen
+#define OBF2_DUST_SKY            0.35                                              // ... the part of it that the painted sky gets
 #define OBF2_LAMP_AIR            1.00                                              // lamps, flashes and explosions in fog (OpenBF2_LampAir.hlsli): 1 = as much as the fog of the map gives, more = thicker glow
 #define OBF2_LAMP_AIR_MOST       0.30                                              // ... most light that they add to a pixel, 0..1 on the screen
 #define OBF2_DUST_FORWARD        0.60                                              // ... how much of the light goes straight on: 0 = the same to all sides, 0.8 = a bright glow round the sun only

@@ -24,7 +24,7 @@ float4 OBF2_LateFogAt(float3 fromCam, float3 toSun, float clear, out float dust)
 	float3 view = fromCam / metres;
 	float c = dot(view, toSun);
 	dust = OBF2FogLight[3].w * OBF2_DUST_REACH * OBF2_DustAlong(metres, clear) * exp(-OBF2FogLight[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD);
-	float3 light = OBF2_FogGlow(OBF2_FogOnScreen(OBF2FogLight, c, view.y, 1.0), FogColor.rgb);
+	float3 light = OBF2_FogGlow(OBF2FogLight, OBF2_FogOnScreen(OBF2FogLight, c, view.y, 1.0), FogColor.rgb, view.y);
 	return float4(lerp(FogColor.rgb, light, OBF2_FogLow(view.y)), clear);
 }
 
@@ -36,7 +36,7 @@ float3 OBF2_LateFog(float3 colour, float4 fog, float dust)
 		[branch] if (dust > 0.0005)            // as OBF2_DustOnScreen
 		{
 			float3 before = obf2FogCurveBack(colour);
-			colour += obf2FogCurve(before + OBF2FogLight[0].rgb * dust) - obf2FogCurve(before);
+			colour += obf2DustLimit(obf2FogCurve(before + OBF2FogLight[0].rgb * dust) - obf2FogCurve(before), 1.0 - fog.w);
 		}
 	}
 	return colour;
