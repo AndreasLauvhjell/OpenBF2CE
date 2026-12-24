@@ -2609,6 +2609,7 @@ void Renderer::geometryStreamTick()
     const float* vfMatrix = vf->m_transformation.m;                         // frustum +0x174
     if (!streamScanDue(vfMatrix))
         return;
+    playListsWaitOlder(0);      // BF2_DX_CTXFRAMELATE: contexts of the last draw may still use what is freed here
 
     m_dword74C = 0;
     m_dword750 = 0;

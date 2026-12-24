@@ -508,13 +508,13 @@ struct EffectLive {
     std::shared_ptr<void> plans;                // the pass plans of this instance (Effect::planStore)
     bool plansStale = false;                    // the plans stay right, but what they remember about values does not (startFrom)
     // BF2_DX_CTXLIVE: an instance that was used before starts again with the values of `base`. Its resolved names, copy plans and pass plans belong to the shared description and stay.
-    void startFrom(const EffectLive& base) {
-        runtime.copyValuesFrom(base.runtime);
+    void startFrom(const EffectLive& base, bool borrow) {
+        runtime.copyValuesFrom(base.runtime, borrow);
         generation = base.generation; poolSeen = 0; lastParameter = UINT32_MAX; contextManager = nullptr;
         current = base.current; techniqueWrites = techniqueStart = base.techniqueWrites; begun = false; active = -1; applied = 0; plansStale = true;
     }
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
-    EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current), techniqueWrites(base.techniqueWrites), techniqueStart(base.techniqueWrites) {}
+    EffectLive(const EffectLive& base, bool, bool borrow) : runtime(base.runtime, true, borrow), generation(base.generation), current(base.current), techniqueWrites(base.techniqueWrites), techniqueStart(base.techniqueWrites) {}
 };
 // [CHOSEN, not recovered] BF2_DX_CTXLIVE=1 (off by default, needs BF2_DX_CTXEFFECT=1): the instances of an effect for drawing contexts, and the owner's snapshots, are used again. Without it every
 // context builds a new one for each effect it touches in each frame: a heap block per parameter, all names, copy plans and pass plans again, and the owner thread frees them.
@@ -522,6 +522,23 @@ bool contextLivePooled()
 {
     static const bool on = std::getenv("BF2_DX_CTXLIVE") != nullptr && std::getenv("BF2_DX_CTXLIVE")[0] == '1';
     return on;
+}
+// [CHOSEN, not recovered] BF2_DX_CTXPACK=1: a context's instance of an effect holds no references on its textures. Every texture parameter that was set took a reference, a heap block for its
+// owner and gave both back later, on counters that all contexts share. The owner's values, or its snapshot, keep what the instance started with; what the context sets belongs to the queue
+// entries, which live until the draw has left the frame. What goes back to the owner is owned again (ownTexture). BF2_DX_CTXTEXREF=1 takes the references as before.
+bool contextBorrowsTextures()
+{
+    static const bool on = [] {
+        const char* const pack = std::getenv("BF2_DX_CTXPACK");
+        const char* const refs = std::getenv("BF2_DX_CTXTEXREF");
+        return pack && pack[0] == '1' && !(refs && refs[0] == '1');
+    }();
+    return on;
+}
+std::shared_ptr<void> ownTexture(void* texture)
+{
+    static_cast<IDirect3DBaseTexture9*>(texture)->AddRef();
+    return std::shared_ptr<void>(texture, [](void* p) { static_cast<IDirect3DBaseTexture9*>(p)->Release(); });
 }
 bool contextEffectsOn()
 {
@@ -581,14 +598,14 @@ public:
         std::vector<std::unique_ptr<Live>> waiting;
     };
     std::shared_ptr<LivePool> livePool = std::make_shared<LivePool>();   // held by every instance that is out, so an instance may come back after the effect has gone
-    std::shared_ptr<Live> newLive(const Live& source) const {
-        if (!contextLivePooled()) return std::make_shared<Live>(source, true);
+    std::shared_ptr<Live> newLive(const Live& source, bool borrow = false) const {
+        if (!contextLivePooled()) return std::make_shared<Live>(source, true, borrow);
         std::unique_ptr<Live> made;
         {
             SnapGuard guard(livePool->lock);
             if (!livePool->waiting.empty()) { made = std::move(livePool->waiting.back()); livePool->waiting.pop_back(); }
         }
-        if (made) made->startFrom(source); else made.reset(new Live(source, true));
+        if (made) made->startFrom(source, borrow); else made.reset(new Live(source, true, borrow));
         const std::shared_ptr<LivePool> home = livePool;
         return std::shared_ptr<Live>(made.release(), [home](Live* done) {
             std::unique_ptr<Live> back(done);
@@ -663,7 +680,7 @@ public:
         }
         if (!r) { r.reset(new Return); r->home = e->self; }
         r->epoch = epoch;
-        l.runtime.collectWrites(r->writes);
+        l.runtime.collectWrites(r->writes, &ownTexture);
         const bool chosen = l.techniqueWrites != l.techniqueStart;
         r->technique = chosen ? l.current : -1;
         r->techniqueBase = l.techniqueStart;
@@ -693,7 +710,7 @@ public:
                 const Live* source = &ownerLive;
                 const std::uint64_t epoch = bf2d9::contextEpoch();
                 for (const auto& s : snaps) if (s.first >= epoch) { source = s.second.get(); break; }
-                slot->object = newLive(*source);
+                slot->object = newLive(*source, contextBorrowsTextures());
                 static_cast<Live*>(slot->object.get())->effect = const_cast<EffectBase*>(this);
                 slot->close = &EffectBase::closeContextLive;
             }
@@ -1331,6 +1348,10 @@ public:
         void* current = nullptr;
         if (!live().runtime.getTextureRaw(p, current)) return D3DERR_INVALIDCALL;
         if (current == static_cast<void*>(t)) return result(true, true);
+        if (live().runtime.borrows()) {      // a context's instance; such an effect has no pool (contextLive)
+            if (!live().runtime.setTexture(p, bf2fx::Runtime::borrowed(t))) return D3DERR_INVALIDCALL;
+            return result(true, true);
+        }
         std::shared_ptr<void> previous;
         if (!live().runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
         std::shared_ptr<void> owner;

@@ -54,8 +54,11 @@ public:
     explicit Runtime(Description description);
     // [CHOSEN, not recovered] Q1 step 3: a twin shares the description (and its shader records, so the Shader pointers the plans keep stay valid) and starts with a copy of the
     // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
-    Runtime(const Runtime& base, bool twin);
-    void copyValuesFrom(const Runtime& base);   // values, versions, clock, textures (the description is the same)
+    // `borrow`: the twin keeps the plain pointers of the textures and owns none (no counted step on a counter that other threads use too). The base, or a snapshot of it, must keep them alive.
+    Runtime(const Runtime& base, bool twin, bool borrow = false);
+    void copyValuesFrom(const Runtime& base, bool borrow = false);   // values, versions, clock, textures (the description is the same)
+    bool borrows() const { return borrow_; }
+    static std::shared_ptr<void> borrowed(void* texture) { return std::shared_ptr<void>(std::shared_ptr<void>(), texture); }
     // [CHOSEN, not recovered] BF2_DX_CTXEFFECT: what a twin wrote since copyValuesFrom goes back to its base. collectWrites copies those values out (any thread that owns the twin);
     // adoptWrites takes a value only when the base itself did not write that parameter after the copy (a later write of the base is later in the order of the frame). True: something changed.
     struct Writes {
@@ -67,7 +70,8 @@ public:
         bool empty() const { return values.empty() && textures.empty(); }
         void clear() { values.clear(); textures.clear(); words.clear(); owners.clear(); }
     };
-    void collectWrites(Writes& out) const;
+    // `own` makes an owner of a plain pointer; needed when the twin borrows its textures.
+    void collectWrites(Writes& out, std::shared_ptr<void> (*own)(void* texture) = nullptr) const;
     bool adoptWrites(const Writes& writes);
     void dropTextures();   // a twin that waits for its next use holds no texture alive
     bool valid() const { return valid_; }
@@ -183,6 +187,7 @@ private:
     uint64_t logFloor_ = 1;                     // writes at or before this clock value are not in the log
     void noteWrite(uint32_t parameter) { versions_[parameter] = ++clock_; log_[clock_ & (kLogSize - 1)] = parameter; }
     std::vector<std::vector<std::shared_ptr<void>>> textures_;
+    bool borrow_ = false;                       // see the twin constructor
     std::vector<uint64_t> textureVersions_;   // per parameter: the value of textureClock_ at its last setTexture (kept apart from versions_: constants do not depend on textures)
     uint64_t textureClock_ = 1, textureStart_ = 1;   // textureStart_: the clock of the base when this twin copied it
     const Value* value(Handle) const;

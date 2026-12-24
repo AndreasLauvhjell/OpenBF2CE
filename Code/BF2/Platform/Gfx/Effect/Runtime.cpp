@@ -54,13 +54,20 @@ Runtime::Runtime(Description description):dataOwner_(std::make_shared<Descriptio
         } catch(const Refused&) {valid_=false;}
     }
 }
-Runtime::Runtime(const Runtime& base,bool):dataOwner_(base.dataOwner_),data_(*dataOwner_),valid_(base.valid_) {
-    copyValuesFrom(base);
+Runtime::Runtime(const Runtime& base,bool,bool borrow):dataOwner_(base.dataOwner_),data_(*dataOwner_),valid_(base.valid_) {
+    copyValuesFrom(base,borrow);
 }
-void Runtime::copyValuesFrom(const Runtime& base) {
+void Runtime::copyValuesFrom(const Runtime& base,bool borrow) {
     const size_t n=base.values_.size();
+    if(borrow_!=borrow) {dropTextures(); borrow_=borrow;}
+    const auto takeTextures=[&](size_t p) {
+        const auto& from=base.textures_[p]; auto& to=textures_[p];
+        if(!borrow) {to=from;return;}
+        to.resize(from.size());
+        for(size_t i=0;i<from.size();++i) to[i]=borrowed(from[i].get());
+    };
     if(values_.size()!=n || versions_.size()!=n || textures_.size()!=n || textureVersions_.size()!=n) {
-        values_=base.values_; versions_=base.versions_; textures_=base.textures_; textureVersions_=base.textureVersions_;
+        values_=base.values_; versions_=base.versions_; textures_.resize(n); for(size_t p=0;p<n;++p) takeTextures(p); textureVersions_=base.textureVersions_;
     } else {
         // An instance that is used again (BF2_DX_CTXLIVE) takes only what differs. A version is the number of one write on the clock of the shared effect: the same version is the same value,
         // unless this instance wrote it itself (versions after logFloor_ are its own numbers).
@@ -68,7 +75,7 @@ void Runtime::copyValuesFrom(const Runtime& base) {
             values_[p]=base.values_[p]; versions_[p]=base.versions_[p];
         }
         for(size_t p=0;p<n;++p) if(textureVersions_[p]!=base.textureVersions_[p] || textureVersions_[p]>textureStart_) {
-            textures_[p]=base.textures_[p]; textureVersions_[p]=base.textureVersions_[p];
+            takeTextures(p); textureVersions_[p]=base.textureVersions_[p];
         }
     }
     clock_=base.clock_; logFloor_=clock_; textureClock_=textureStart_=base.textureClock_;
@@ -76,7 +83,7 @@ void Runtime::copyValuesFrom(const Runtime& base) {
 void Runtime::dropTextures() {
     for(size_t p=0;p<textures_.size();++p) for(auto& texture:textures_[p]) if(texture) {texture.reset();textureVersions_[p]=0;}   // 0: the next copy takes them again
 }
-void Runtime::collectWrites(Writes& out) const {
+void Runtime::collectWrites(Writes& out,std::shared_ptr<void> (*own)(void* texture)) const {
     out.clear(); out.base=logFloor_; out.textureBase=textureStart_;
     if(clock_!=logFloor_) for(uint32_t p=0;p<versions_.size();++p) if(versions_[p]>logFloor_) {
         const Words& w=values_[p];
@@ -85,7 +92,7 @@ void Runtime::collectWrites(Writes& out) const {
     }
     if(textureClock_!=textureStart_) for(uint32_t p=0;p<textureVersions_.size();++p) if(textureVersions_[p]>textureStart_) {
         out.textures.push_back({p,uint32_t(out.owners.size()),uint32_t(textures_[p].size())});
-        out.owners.insert(out.owners.end(),textures_[p].begin(),textures_[p].end());
+        for(const auto& t:textures_[p]) out.owners.push_back(borrow_ && t ? own(t.get()) : t);
     }
 }
 bool Runtime::adoptWrites(const Writes& writes) {
