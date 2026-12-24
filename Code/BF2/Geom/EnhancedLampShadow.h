@@ -24,7 +24,7 @@
 namespace dice { namespace hfe {
 
 namespace dx9rend { struct EngineTexture; class Effect; }
-class Mat4;
+struct Mat4;
 
 namespace geom {
 
