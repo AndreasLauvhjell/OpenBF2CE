@@ -39,7 +39,11 @@ struct RaRunTarget
     bool                        usable;
     std::vector<Range>          ranges;
     std::vector<unsigned short> from;
-    RaRunTarget() : pass(0), written(0), rows(false), usable(false) {}
+    unsigned long long          stagePass;      // the same for a texture that stays with the effect: the pass plan its stages were asked for
+    unsigned int                stageCount;
+    unsigned int                stage[4];
+    bool                        stagesKnown;
+    RaRunTarget() : pass(0), written(0), rows(false), usable(false), stagePass(0), stageCount(0), stagesKnown(false) {}
 };
 
 /// How a setter brings its floats.
@@ -56,6 +60,8 @@ void raRunFloats(RaDirectBinding* binding, RaRunLayout layout, const float* valu
 /// Integers, Booleans and textures that only the effect knows: they have to be what the effect holds.
 void raRunUnchanged(RaDirectBinding* binding, const void* data, unsigned int bytes);
 void raRunTexture(unsigned int stage, IDirect3DBaseTexture9* texture);
+/// A texture that stays with the effect. The effect names its stages for the open pass; after the run the effect and the state manager still hold what the first entry had.
+void raRunEffectTexture(RaDirectBinding* binding, IDirect3DBaseTexture9* texture);
 
 /// RaShader::beginPass: a pass that took no runs is not asked again before this.
 void raDrawRunNewPass();

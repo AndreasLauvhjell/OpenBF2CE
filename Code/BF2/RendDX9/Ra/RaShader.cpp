@@ -1485,6 +1485,7 @@ bool RaShader::runOpen(RenderQueueEntry* templates, RenderQueueEntry* entry, uns
     const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::DrawLean) != 0;
     g_raRunTemplate = lean ? templates->materialParameters : 0;
     g_raRunInstance = lean ? entry->materialParameters : 0;
+    g_raInstanceMaterial = 0;       // the run may leave textures of another material on the stages
     return true;
 }
 

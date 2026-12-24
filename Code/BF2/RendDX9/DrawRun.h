@@ -28,6 +28,8 @@ int drawRunMode(DrawRunPart part = DrawRunLists);
 
 /// [TEMP] BF2_DX_DRAWRUNLOG=1: every ten seconds how many draws went out as changes and why the others did not. RETIRE-WHEN: the switch is on by default.
 enum DrawRunWhy { DrawRunShort, DrawRunNoEffect, DrawRunPass, DrawRunPacket, DrawRunParameter, DrawRunState, DrawRunLayer, DrawRunWhyCount };
+/// Counts a text with the reason above, for the list of details in the log. `what` and `name` are joined.
+void drawRunDetail(const char* what, const char* name);
 void drawRunNote(DrawRunPart part, DrawRunWhy why);
 void drawRunCount(DrawRunPart part, unsigned int sequences, unsigned int draws, unsigned int changes);
 

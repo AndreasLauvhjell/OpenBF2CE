@@ -34,6 +34,7 @@ bool raRunRecording() { return false; }
 void raRunFloats(RaDirectBinding*, RaRunLayout, const float*, unsigned int) {}
 void raRunUnchanged(RaDirectBinding*, const void*, unsigned int) {}
 void raRunTexture(unsigned int, IDirect3DBaseTexture9*) {}
+void raRunEffectTexture(RaDirectBinding*, IDirect3DBaseTexture9*) {}
 bool raDrawRunOpen(RaTechniqueBindings*, unsigned int) { return false; }
 void raDrawRunBegin() {}
 DrawRunAnswer raDrawRunEnd(unsigned int, unsigned int, int, unsigned int) { return DrawRunNormal; }
@@ -123,7 +124,8 @@ public:
     void close()
     {
         for (unsigned int i = 0; i < m_stages; ++i)
-            static_cast<ID3DXEffectStateManager*>(stateManagerCurrent())->SetTexture(m_stage[i], m_texture[m_stage[i]]);
+            if (!m_ofEffect[m_stage[i]])        // the effect holds the texture of the first entry, and so does the state manager
+                static_cast<ID3DXEffectStateManager*>(stateManagerCurrent())->SetTexture(m_stage[i], m_texture[m_stage[i]]);
         m_stages = 0;
         m_barren = m_taken ? 0 : m_barren + 1;
     }
@@ -140,6 +142,7 @@ public:
             return;                 // as in the draw the run started with
         if (layout == RaRunMisfit || b->kind != RaDirectBinding::Effect)
         {
+            drawRunDetail(layout == RaRunMisfit ? "mesh: size of the value of " : "mesh: registers of ", b->desc.Name);
             m_refused = true;
             return;
         }
@@ -148,6 +151,7 @@ public:
             place(b, rows);
         if (!t.usable)
         {
+            drawRunDetail("mesh: no direct place for ", b->desc.Name);
             m_refused = true;
             return;
         }
@@ -179,11 +183,38 @@ public:
 
     void unchanged(RaDirectBinding* b, const void* data, unsigned int bytes)
     {
-        if (b->kind != RaDirectBinding::Unused && !holds(b, data, bytes))
+        if (!m_refused && b->kind != RaDirectBinding::Unused && !holds(b, data, bytes))
+        {
+            drawRunDetail(b->desc.Type == D3DXPT_TEXTURE || b->desc.Type == D3DXPT_TEXTURE2D ? "mesh: texture without a stage: " : "mesh: another value of ", b->desc.Name);
             m_refused = true;
+        }
     }
 
-    void texture(unsigned int stage, IDirect3DBaseTexture9* texture)
+    void effectTexture(RaDirectBinding* b, IDirect3DBaseTexture9* value)
+    {
+        if (m_refused || b->kind == RaDirectBinding::Unused)
+            return;
+        RaRunTarget& t = b->run;
+        if (t.stagePass != m_layout.pass)
+        {
+            t.stagePass = m_layout.pass;
+            t.stageCount = 0;
+            bf2fastparams::RunParameter where;
+            t.stagesKnown = m_api->runParameter(b->handle, where) && where.texture;
+            if (t.stagesKnown)
+                for (; t.stageCount < where.stages; ++t.stageCount)
+                    t.stage[t.stageCount] = where.stage[t.stageCount];
+        }
+        if (!value || !t.stagesKnown)       // the effect leaves the stage alone for no texture
+        {
+            unchanged(b, &value, sizeof(value));
+            return;
+        }
+        for (unsigned int i = 0; i < t.stageCount; ++i)
+            texture(t.stage[i], value, true);
+    }
+
+    void texture(unsigned int stage, IDirect3DBaseTexture9* texture, bool ofEffect)
     {
         if (m_refused)
             return;
@@ -198,6 +229,7 @@ public:
         if (known == m_stages)
         {
             m_stage[m_stages++] = stage;
+            m_ofEffect[stage] = ofEffect;
             m_texture[stage] = stateManagerDeviceTexture(stage);        // what the first entry drew with
         }
         if (m_texture[stage] == texture)
@@ -324,6 +356,7 @@ private:
     unsigned int                m_stages = 0;
     unsigned int                m_stage[kStages] = {};
     IDirect3DBaseTexture9*      m_texture[kStages] = {};
+    bool                        m_ofEffect[kStages] = {};
     unsigned int                m_streams = 0;
     bf2drawrun::Draw::Stream    m_stream[bf2drawrun::kMaxStreams] = {};
     IDirect3DIndexBuffer9*      m_indices = 0;
@@ -336,7 +369,8 @@ MeshRun& meshRun() { static thread_local MeshRun run; return run; }
 bool raRunRecording() { return t_recording; }
 void raRunFloats(RaDirectBinding* binding, RaRunLayout layout, const float* values, unsigned int count) { meshRun().floats(binding, layout, values, count); }
 void raRunUnchanged(RaDirectBinding* binding, const void* data, unsigned int bytes) { meshRun().unchanged(binding, data, bytes); }
-void raRunTexture(unsigned int stage, IDirect3DBaseTexture9* texture) { meshRun().texture(stage, texture); }
+void raRunTexture(unsigned int stage, IDirect3DBaseTexture9* texture) { meshRun().texture(stage, texture, false); }
+void raRunEffectTexture(RaDirectBinding* binding, IDirect3DBaseTexture9* texture) { meshRun().effectTexture(binding, texture); }
 
 bool raDrawRunOpen(RaTechniqueBindings* bindings, unsigned int entries)
 {

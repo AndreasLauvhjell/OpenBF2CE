@@ -46,6 +46,7 @@ extern void* g_rendererBase;
 
 int drawRunMode(DrawRunPart) { return 0; }
 void drawRunNote(DrawRunPart, DrawRunWhy) {}
+void drawRunDetail(const char*, const char*) {}
 void drawRunCount(DrawRunPart, unsigned int, unsigned int, unsigned int) {}
 bool drawRunFloats(DrawList&, void*, const void*, std::size_t, unsigned int, unsigned int) { return false; }
 bool drawRunFloat(DrawList&, void*, float) { return false; }
@@ -183,6 +184,14 @@ void noteValue(const Op& op)
     }
     noteDetail(what);
 }
+
+} // anonymous namespace
+void drawRunDetail(const char* what, const char* name)
+{
+    if (statisticsOn())
+        noteDetail(std::string(what) + (name ? name : "?"));
+}
+namespace {
 
 // The recorded call the way it always was.
 void playNormal(const Op& op)

@@ -741,7 +741,7 @@ int raSetTexture(void* effect, void* handle, IDirect3DBaseTexture9* texture)
     if (b && raRunRecording())
     {
         if (b->kind != RaDirectBinding::Stages)
-            raRunUnchanged(b, &texture, sizeof(texture));
+            raRunEffectTexture(b, texture);
         else
             for (size_t i = 0; i < b->stages.size(); ++i)
                 raRunTexture(b->stages[i], texture);
