@@ -112,6 +112,15 @@ struct Text
     std::string text, path;
 };
 
+// The effects of BF2 that are not generated permutations, so that nothing names them at a level load: "shaders/rashader" +
+// name + ".fx". Found by a first start on six maps, where each of them stopped the game while it was drawn the first time.
+const char* const kPlainEffects[] = {
+    "bmadditive", "water2d", "waterdistant2d", "watersurrounding2d", "waterhighend3d", "waterdistant3d",
+    "watersurrounding3d", "waterbase", "leafpointlight", "trunkstmdetailshadowed", "trunkstmbaseshadowed",
+    "leafshadowed", "leafpointlightshadowed", "trunkstmdetail", "trunkstmbase", "leaf", "road", "roaddetailnoblend",
+    "roaddetail", "bmzonly", "leafog", "trunkog", "leafogshadowed", "trunkogshadowed"
+};
+
 } // anonymous namespace
 
 struct ShaderPrecompile::Pool
@@ -293,6 +302,12 @@ std::vector<std::string> ShaderPrecompile::remembered()
             line.erase(line.size() - 1);
         if (!line.empty())
             names.push_back(line);
+    }
+    for (const char* const plain : kPlainEffects)
+    {
+        const std::string name = std::string("shaders/rashader") + plain + ".fx";
+        if (std::find(names.begin(), names.end(), name) == names.end())
+            names.push_back(name);
     }
     return names;
 }

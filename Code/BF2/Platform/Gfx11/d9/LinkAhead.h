@@ -4,7 +4,8 @@
 // (Sm5Link.h). Without this file that happens inside the first draw and stops the frame. Here the passes of an effect
 // name the pairs as soon as the effect is created, and threads of the lowest priority do the work.
 // - Which alpha test and fog a pixel function is drawn with is learned: links.txt in the shader store holds one line per
-//   function and combination, written at the first such draw on this computer. Nothing is guessed on the first map ever.
+//   function and combination, written at the first such draw on this computer. A pass that sets the alpha test or fog itself
+//   gets only the combinations it can have; a function that was never drawn gets the usual ones of BF2.
 // - A draw that comes before its shader is ready compiles it as before (or waits, if a thread has started it).
 // - BF2_SHADER_THREADS=0 turns this off together with the threads of the warm-up.
 #pragma once
@@ -16,9 +17,8 @@ namespace bf2gfx11 {
 // 0 also when the layer has no shader store.
 unsigned shaderThreads();
 
-// Learned combinations. Any thread.
+// A draw with this combination was made. Any thread.
 void noteLink(const PixelSource& source, const PostProcess& post);
-std::vector<PostProcess> learnedLinks(const PixelSource& source);
 
 // The links every pass of `effect` will need, compiled into the shader store on the calling thread. `sources` finds the
 // source of a pixel shader by its byte code. Returns the number of links.
