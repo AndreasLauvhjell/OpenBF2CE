@@ -109,7 +109,7 @@ void obf2GlossLight(float3 part, float3 n, float3 dir, float3 even, float rough,
 // A part of a vehicle has up to three mirrors: the older shine (switch skyShine), the one of realGloss, and glass. A pixel uses one of them, at the edge of a pane two. Each one says first what it wants to see, then ONE loop
 // looks for all of them: with three calls the compiler took the two searches three times, more than a third of its time for these shaders.
 static float3 obf2LookNormal[3], obf2LookOut[3], obf2LookWay[3];         // normal of the mirror. Normal without the bumps: 0.4 m along it starts the search in the pictures of the level. Mirrored direction
-static float3 obf2LookUse[3];                                             // x = roughness. y = weight of the things on the screen, 0 = do not look. z = look into the pictures of the level when the screen gave less than this
+static float3 obf2LookUse[3];                                             // x = roughness. y = weight of the things on the screen, 0 = do not look. z = the pictures of the level count when the screen gave less than this, 0 = do not look
 static float4 obf2LookStreet[3], obf2LookHere[3];                         // what was found, a = 0: nothing
 
 void obf2LookAll(float4 clip, float3 ray)
@@ -120,12 +120,15 @@ void obf2LookAll(float4 clip, float3 ray)
 	{
 		float3 use = obf2LookUse[i];
 		float4 street = float4(0.0, 0.0, 0.0, 0.0), here = float4(0.0, 0.0, 0.0, 0.0);
+		[branch] if (OBF2LocalMirror[0].w > 0.5 && use.z > 0.0) here = OBF2_LocalMirror(place + obf2LookOut[i] * 0.4, obf2LookWay[i], use.x);      // switch localMirror
+		// realGloss: the way through the picture takes one direction for each pixel, and on a rough surface that is grain like in a dark photo. The pictures of the level are blurred for the roughness already, so there they count alone.
+		if (i == 1) use.y *= 1.0 - here.a * smoothstep(OBF2_STREET_CLEAN, OBF2_STREET_CLEAN + 0.15, use.x);
 		[branch] if (OBF2StreetMirror[3].x > 0.0 && use.y > 0.0)
 		{
 			street = OBF2_Street(place, ray, obf2LookNormal[i], use.x, noise, 1.0);
 			street.a *= use.y;
 		}
-		[branch] if (OBF2LocalMirror[0].w > 0.5 && street.a < use.z) here = OBF2_LocalMirror(place + obf2LookOut[i] * 0.4, obf2LookWay[i], use.x);      // switch localMirror
+		if (i != 1 && street.a >= use.z) here = float4(0.0, 0.0, 0.0, 0.0);
 		obf2LookStreet[i] = street;
 		obf2LookHere[i] = here;
 	}
@@ -239,12 +242,13 @@ void OBF2_WallMirrors(float4 clip, float bumped, float slope, float3 n, OBF2Surf
 		float small = max(OBF2_GLOSS_LIMIT / wide, 1.0);
 		if (surf.a2 > 0.0) obf2GlossMost = obf2GlossPart * small * small * small * small * lerp(1.0, OBF2_GLOSS_OUTSIDE, saturate(sky));
 	}
-	// What stands there: things of the street (switch streetMirror), then the pictures of the level (switch localMirror)
+	// What stands there: the pictures of the level (switch localMirror), and things of the street before them (switch streetMirror)
 	float4 street = float4(0.0, 0.0, 0.0, 0.0), here = float4(0.0, 0.0, 0.0, 0.0);
 	float3 place = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw) + OBF2ClipToWorld[0].w, dot(OBF2ClipToWorld[1].xyz, clip.xyw) + OBF2ClipToWorld[1].w, dot(OBF2ClipToWorld[2].xyz, clip.xyw) + OBF2ClipToWorld[2].w);
+	[branch] if (OBF2LocalMirror[0].w > 0.5 && (shineSeen > 0.0 || obf2GlossOn > 0.0)) here = OBF2_LocalMirror(place + n * 0.4, dir, wide);
+	// The way through the picture takes one direction for each pixel, and on a rough surface that is grain like in a dark photo. The pictures of the level are blurred for the roughness already, so there they count alone.
+	glossSeen *= 1.0 - here.a * smoothstep(OBF2_STREET_CLEAN, OBF2_STREET_CLEAN + 0.15, wide);
 	[branch] if (OBF2StreetMirror[3].x > 0.0 && max(shineSeen, glossSeen) > 0.0) street = OBF2_Street(place, ray, n, wide, obf2StreetNoise(clip), 1.0);
-	bool glossHere = obf2GlossOn > 0.0 && street.a * glossSeen < 0.99;
-	[branch] if (OBF2LocalMirror[0].w > 0.5 && (shineSeen > 0.0 || glossHere)) here = OBF2_LocalMirror(place + n * 0.4, dir, wide);
 
 	[branch] if (older)
 	{
@@ -252,7 +256,7 @@ void OBF2_WallMirrors(float4 clip, float bumped, float slope, float3 n, OBF2Surf
 		obf2Shine = obf2SkyShineOf(dir.y, n.y, shine, rough, sky, float4(street.rgb, street.a * shineSeen), shineSeen > 0.0 ? here : float4(0.0, 0.0, 0.0, 0.0)) * ((1.0 - 0.6 * surf.metal) * (1.0 - obf2GlossOn));      // metal is strong from the front already, and that is in its texture
 	}
 	[branch] if (obf2GlossOn > 0.0)
-		obf2GlossLight(part, n, dir, n, wide, max(lit, sky), 1.0, OBF2_WALLCLOUDS, float4(street.rgb, street.a * glossSeen), glossHere ? here : float4(0.0, 0.0, 0.0, 0.0));
+		obf2GlossLight(part, n, dir, n, wide, max(lit, sky), 1.0, OBF2_WALLCLOUDS, float4(street.rgb, street.a * glossSeen), here);
 }
 #endif
 

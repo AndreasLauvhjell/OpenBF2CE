@@ -65,7 +65,8 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 		if (at.z > scene)
 		{
 			// Behind something. A real hit only when the ray was before it one step ago: things have no known thickness, so allow the way of one step and half a metre.
-			hit = at.z - scene < (metres - before) * max(abs(along.z), 0.25) + 0.5 ? 1.0 : 0.0;
+			// Behind something at the very first step: the bank begins right there, so more counts as a hit (a rail close to the camera is still too far before it). Else the ray went on behind the bank, and the sky lay as white teeth along the edge of the water.
+			hit = at.z - scene < (metres - before) * max(abs(along.z), 0.25) + 0.5 + (before <= 0.0 ? 0.25 * scene : 0.0) ? 1.0 : 0.0;
 			if (hit > 0.0) break;
 		}
 		before = metres;

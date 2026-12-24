@@ -187,6 +187,7 @@
 #define OBF2_STREET_WIDEST       0.025                                             // ... the longest one, in widths of the picture. Longer ones jump over the top of a wall
 #define OBF2_STREET_REACH        70.0                                              // ... metres
 #define OBF2_STREET_THICK        0.5                                               // ... a thing in the picture is taken for so many metres thick
+#define OBF2_STREET_CLEAN        0.35                                              // ... houses and vehicles: from this roughness on the pictures of the level (switch localMirror) take its place, up to all of it at 0.15 more. They have no grain
 #define OBF2_CLOSE_WARP          0.20                                              // grains close to the eye (switch closeDetail): move of the textures, in texels for a slope of 1
 #define OBF2_CLOSE_STEEP         0.6                                               // ... 0 = a straight line from one texel to the next, 1 = a smooth step
 #define OBF2_CLOSE_TONE          0.02                                              // ... lighter and darker grains

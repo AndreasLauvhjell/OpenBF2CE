@@ -46,13 +46,15 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing, out float metres)
 {
 	// Where does the ray meet the wall? The picture knows the distance of the wall from its middle, for each direction. Start with the far one and correct twice.
+	// The rougher the surface, the more blurred is the picture that the distances come from. Glass takes the sharp ones. With them the place that is found jumps at the edge of each leaf and post, and rough roads and sheet steel got torn, feathered edges.
 	// The fourth read is the wall at the end. One read in a loop, not four of them: this file is in every shader, and the compiler takes long for each copy.
+	float coarse = clamp(floor(1.0 + 1.7 * level), 1.0, 4.0);
 	float3 to = dir;
 	float wall = 0.0;
 	metres = 0.0;
 	[loop] for (int i = 0; i < 4; ++i)
 	{
-		wall = obf2MirrorRead(number, to, 1.0).a;
+		wall = obf2MirrorRead(number, to, coarse).a;
 		if (i == 3) break;
 		metres = i == 0 ? wall : max(metres + (wall - length(to)) / max(dot(to, dir) * rsqrt(max(dot(to, to), 1e-6)), 0.35), 0.05);
 		to = from + dir * metres;
