@@ -1848,13 +1848,28 @@ void Device::runCompare()
     static bf2selfcheck::Counter& chk = bf2selfcheck::get("DRAWRUN");
     if (!run_.open || !run_.check || !runCheck_) return;
     const char* what = nullptr;
+    char where[96] = "";
+    // A packet names its constant block in the arena or carries a copy of it (the owner thread while contexts record): the same bytes either way.
+    auto sameBlock = [&where](const uint8_t* block, uint32_t blockSize, const std::vector<uint8_t>& copy, const uint8_t* record, uint32_t recordSize) {
+        const uint8_t* const now = block ? block : copy.data();
+        const uint32_t size = block ? blockSize : static_cast<uint32_t>(copy.size());
+        if (size != recordSize) { std::snprintf(where, sizeof where, " (%u bytes against %u)", recordSize, size); return false; }
+        for (uint32_t i = 0; i + 4 <= size; i += 4)
+            if (std::memcmp(now + i, record + i, 4)) {
+                float a, b;
+                std::memcpy(&a, record + i, 4); std::memcpy(&b, now + i, 4);
+                std::snprintf(where, sizeof where, " (byte %u of %u: %g against %g)", i, size, a, b);
+                return false;
+            }
+        return true;
+    };
     if (!packetCount_ || packetCount_ > packets_.size()) what = "no packet";
     else {
         const RunCheck& c = *runCheck_;
         const DrawPacket& k = packets_[packetCount_ - 1];
         if (k.vs != c.vs || k.ps != c.ps) what = "shader";
-        else if ((k.vertexBlock ? k.vertexBlockSize : 0) != c.size[0] || (c.size[0] && std::memcmp(k.vertexBlock, c.block[0], c.size[0]))) what = "vertex constants";
-        else if ((k.pixelBlock ? k.pixelBlockSize : 0) != c.size[1] || (c.size[1] && std::memcmp(k.pixelBlock, c.block[1], c.size[1]))) what = "pixel constants";
+        else if (c.size[0] && !sameBlock(k.vertexBlock, k.vertexBlockSize, k.vertexData, c.block[0], c.size[0])) what = "vertex constants";
+        else if (c.size[1] && !sameBlock(k.pixelBlock, k.pixelBlockSize, k.pixelEffect, c.block[1], c.size[1])) what = "pixel constants";
         else if (k.count != c.count || k.first != c.first || k.base != c.base || k.indexed != c.indexed) what = "index range";
         else if (packetIndexBuffer(k, bufRefs_).get() != c.index || k.indexWide != c.wide) what = "index buffer";
         else if (std::memcmp(packetRender(k, renderSnaps_), c.render, sizeof c.render)) what = "render states";
@@ -1869,7 +1884,7 @@ void Device::runCompare()
     chk.note(what != nullptr);
     if (what) {
         static std::atomic<unsigned> shown{ 0 };
-        if (shown.fetch_add(1) < 16) std::fprintf(stderr, "[DRAWRUN check] %s: the record and the normal path differ\n", what);
+        if (shown.fetch_add(1) < 16) std::fprintf(stderr, "[DRAWRUN check] %s: the record and the normal path differ%s\n", what, where);
     }
 }
 

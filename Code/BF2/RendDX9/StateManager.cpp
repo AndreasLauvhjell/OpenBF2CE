@@ -24,6 +24,7 @@
 #if defined(BF2_GFX_DX11)
 #include "../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
 #include "../Platform/Gfx11/DrawRunApi.h"   // BF2_DX_DRAWRUN
+#include "DrawRun.h"
 #endif
 
 #include <cstdlib>
@@ -1637,7 +1638,10 @@ bool stateManagerRunChanges(bf2drawrun::Draw& changes)
     StateManager* const self = sm();
     if (self->renderStates.countPending || self->textures.countPending || self->renderTargetDirty || self->depthStencilDirty || self->vertexDeclDirty
         || self->vertexShaderDirty || self->pixelShaderDirty || self->vsConstMin < self->vsConstMax || self->psConstMin < self->psConstMax)
+    {
+        drawRunDetail("waits for the next draw: ", self->vertexDeclDirty ? "declaration" : self->renderStates.countPending ? "render state" : self->textures.countPending ? "texture" : "target, shader or constants");
         return false;
+    }
     for (unsigned int stage = 0; stage <= self->maxStageTouched; ++stage)
         if (self->samplers[stage].countPending || self->textureTransforms[stage].countPending)
             return false;
