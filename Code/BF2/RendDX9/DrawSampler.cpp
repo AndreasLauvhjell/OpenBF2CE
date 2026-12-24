@@ -3,7 +3,7 @@
 //
 // About 1000 times per second the draw thread is stopped, its registers and its stack are copied, and it runs on. Everything else (unwinding, names, counting) happens afterwards on the
 // sampler's own thread: the stopped thread may hold the heap or loader lock. Every 20 seconds three tables go to stderr as "[TEMP sampler]" lines, with function names when the pdb files
-// lie next to the modules: the time in each function itself, the time with everything it calls, and the call tree. BF2_DX_SAMPLER=2 also follows the threads that draw lists and the layer
+// lie next to the modules: the time in each function itself, the time with everything it calls, and the call tree. BF2_DX_SAMPLER=2 also follows the game thread and the threads that draw lists and the layer
 // threads (every thread whose name starts with "bf2" or "ctx"), each with tables of its own.
 #ifdef BF2_IMAGE_RENDDX9
 
@@ -20,6 +20,8 @@ namespace dice { namespace hfe { namespace dx9rend { void drawSamplerStart(unsig
 #if defined(_MSC_VER)
 #pragma comment(lib, "dbghelp.lib")
 #endif
+
+#include "../Core/Mt/JobPool.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -287,6 +289,8 @@ DWORD WINAPI samplerMain(LPVOID parameter)
 {
     const bool all = std::atoi(std::getenv("BF2_DX_SAMPLER")) >= 2;
     addTarget(static_cast<unsigned long>(reinterpret_cast<std::size_t>(parameter)), "draw");
+    if (all && ::dice::hfe::mt::table().gameThread)
+        addTarget(static_cast<unsigned long>(::dice::hfe::mt::table().gameThread), "game");
     LARGE_INTEGER hz, now, next, lastReport, lastScan;
     QueryPerformanceFrequency(&hz);
     QueryPerformanceCounter(&now);
