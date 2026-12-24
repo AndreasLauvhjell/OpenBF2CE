@@ -1143,7 +1143,6 @@ void StaticMeshTemplate::mergeMaterials()
                     const unsigned int flags = mask & g_shaderComboFlags[ls->shaderCombo];
                     if (flags == (mask & g_shaderComboFlags[rs->shaderCombo])
                         && left->m_alphaMode == right->m_alphaMode
-                        && params(left).heightParams.value[3] == params(right).heightParams.value[3]   // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift; both 0 when it is off
                         && std::equal(params(left).roundEnds.value, params(left).roundEnds.value + 4, params(right).roundEnds.value)   // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
                         && ((flags & 0x002u) == 0 || ls->textures[1] == rs->textures[1])
                         && ((flags & 0x080u) == 0 || ls->textures[5] == rs->textures[5])

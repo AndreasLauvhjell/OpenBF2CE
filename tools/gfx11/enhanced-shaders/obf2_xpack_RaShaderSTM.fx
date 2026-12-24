@@ -216,7 +216,8 @@ vec3 vsIn_Tan( VS_IN v )
 
 scalar vsIn_BinormalFlipping( VS_IN v )
 {
-	return 1.f + v.Pos.w * -2.f;
+	// OpenBF2 (depthLift): Pos.w also holds the layers above a wall, see OpenBF2_DepthLift.hlsli. The rest of the division by 2 is the flag of the original game.
+	return 1.f + (v.Pos.w - 2.f * floor(v.Pos.w * 0.5f + 0.25f)) * -2.f;
 }
 // \REFACTOR
 
@@ -351,7 +352,7 @@ vsStaticMesh(VS_IN indata, uniform int pointSun = 0)
 
 	Out.Pos	= mul(unpackedPos, WorldViewProjection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, 1.0);    // OpenBF2_DepthLift.hlsli. ObjectSpaceCamPos has three values here, and no steps are looked for on these maps
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, 1.0, indata.Pos.w);    // OpenBF2_DepthLift.hlsli. ObjectSpaceCamPos has three values here, and no steps are looked for on these maps
 #endif
 	  
 	#if _POINTLIGHT_
@@ -430,7 +431,7 @@ vsStaticMesh_AccumBuffer(VS_IN indata, uniform int pointSun)
 
 	Out.Pos	= mul(unpackedPos, WorldViewProjection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, 1.0);    // OpenBF2_DepthLift.hlsli. ObjectSpaceCamPos has three values here, and no steps are looked for on these maps
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, 1.0, indata.Pos.w);    // OpenBF2_DepthLift.hlsli. ObjectSpaceCamPos has three values here, and no steps are looked for on these maps
 #endif
 	  
 	#if _POINTLIGHT_

@@ -171,7 +171,8 @@ Light		Lights[NUM_LIGHTS];
 
 float getBinormalFlipping(VS_IN input)
 {
-	return 1.f + input.Pos.w * -2.f;
+	// OpenBF2 (depthLift): Pos.w also holds the layers above a wall, see OpenBF2_DepthLift.hlsli. The rest of the division by 2 is the flag of the original game.
+	return 1.f + (input.Pos.w - 2.f * floor(input.Pos.w * 0.5f + 0.25f)) * -2.f;
 }
 
 mat3x3 getTanBasisTranspose(VS_IN input, vec3 Normal, vec3 Tan)
@@ -204,7 +205,7 @@ vsStaticMesh(VS_IN indata)
 	Out.OBF2Clip = Out.Pos;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, ObjectSpaceCamPos.w);    // OpenBF2_DepthLift.hlsli
+	Out.Pos.z -= OBF2_DepthLift(Out.Pos.w, ObjectSpaceCamPos.w, indata.Pos.w);    // OpenBF2_DepthLift.hlsli
 #endif
 	vec3 unpackedNormal = indata.Normal * NormalUnpack.x + NormalUnpack.y;
 	#if _POINTLIGHT_

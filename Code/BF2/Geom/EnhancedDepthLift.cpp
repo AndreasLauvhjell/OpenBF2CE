@@ -28,24 +28,55 @@ extern LightManager* g_LightManager;        // ModuleGeom.cpp
 
 namespace {
 
-struct Part { const char* mesh; unsigned char geom, lod, material, layers; };
+// Triangles of one material of one LOD, numbered as in the file of the mesh. layers = 0: covered by other triangles, not drawn. tens = the shift stops growing at 10 * tens metres.
+struct Run { unsigned short first, count; unsigned char layers, tens; };
+struct Part { const char* mesh; unsigned char geom, lod, material; unsigned short triangles, run, runs; };      // triangles = 0: the study did not note the number; then the runs are one that covers all
+#define OBF2_DEPTH_RUNS
+const Run kRuns[] = {
+#include "EnhancedDepthLift.inl"
+};
+#undef OBF2_DEPTH_RUNS
 const Part kParts[] = {
 #include "EnhancedDepthLift.inl"
 };
 const Part* const kPartsEnd = kParts + sizeof(kParts) / sizeof(kParts[0]);
 
+constexpr unsigned int kFlipByte = 26;                      // of a vertex in the file: 1 = the texture is mirrored here. Goes into Pos.w of the vertex buffer (StaticMeshTemplate::buildVertexBuffers)
+
 bool switchOn() { return ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().depthLift.load(std::memory_order_relaxed) != 0; }
 
 } // namespace
 
-float enhancedDepthLayers(const std::string& mesh, unsigned int geom, unsigned int lod, unsigned int material)
+unsigned int enhancedDepthLiftTriangles(const std::string& mesh, unsigned int geom, unsigned int lod, unsigned int material,
+                                        unsigned short* indices, unsigned int indexCount, unsigned char* vertices, unsigned int vertexCount, unsigned int stride)
 {
-    if (!switchOn() || !enhancedRaOverridesMounted()) return 0.0f;
+    if (!indices || !vertices || stride <= kFlipByte || !switchOn() || !enhancedRaOverridesMounted()) return 0;
     const std::string name = enhancedBaseName(mesh);
     const Part* part = std::lower_bound(kParts, kPartsEnd, name.c_str(), [](const Part& a, const char* const b) { return std::strcmp(a.mesh, b) < 0; });
-    for (; part != kPartsEnd && name == part->mesh; ++part)
-        if (part->geom == geom && part->lod == lod && part->material == material) return static_cast<float>(part->layers);
-    return 0.0f;
+    while (part != kPartsEnd && name == part->mesh && (part->geom != geom || part->lod != lod || part->material != material)) ++part;
+    if (part == kPartsEnd || name != part->mesh) return 0;
+    const unsigned int triangles = indexCount / 3;
+    if (part->triangles && part->triangles != triangles) return 0;                  // a mod has another mesh with this name
+    unsigned int changed = 0;
+    for (const Run* run = kRuns + part->run; run != kRuns + part->run + part->runs; ++run)
+    {
+        const unsigned int end = part->triangles ? (std::min)(triangles, static_cast<unsigned int>(run->first) + run->count) : triangles;
+        for (unsigned int t = run->first; t < end; ++t, ++changed)
+        {
+            unsigned short* const corner = indices + 3 * t;
+            if (!run->layers) { corner[1] = corner[2] = corner[0]; continue; }       // no area: the card drops it, and all counts stay
+            for (int k = 0; k < 3; ++k)
+            {
+                if (corner[k] >= vertexCount) continue;
+                unsigned char& byte = vertices[static_cast<std::size_t>(corner[k]) * stride + kFlipByte];
+                const unsigned int layers = (byte >> 1) & 7u, tens = byte >> 4;
+                // A corner that two raised triangles share takes the higher layer and the shorter limit.
+                byte = static_cast<unsigned char>((byte & 1u) | ((std::max)(layers, static_cast<unsigned int>(run->layers)) << 1)
+                                                  | ((tens ? (std::min)(tens, static_cast<unsigned int>(run->tens)) : run->tens) << 4));
+            }
+        }
+    }
+    return changed;
 }
 
 void enhancedDepthLift(float (&values)[4])
@@ -53,7 +84,7 @@ void enhancedDepthLift(float (&values)[4])
     std::fill(values, values + 4, 0.0f);
     if (!switchOn()) return;
     values[0] = 4.0f / 16777216.0f;         // one layer = 4 steps of a 24-bit depth buffer: the fewest without a wrong pixel in the study (1 cm at 50 m, 6 cm at 100 m)
-    values[1] = 150.0f;                     // metres. 4 steps grow with the square of the distance; from here on one layer stays at 13 cm, so nothing shows through a wall
+    values[1] = 150.0f;                     // metres. 4 steps grow with the square of the distance; from here on one layer stays at 13 cm, so nothing shows through a wall. Parts of the list have their own, shorter limit
     values[2] = 0.041f * 0.001f;            // near plane of the game (BF2Render.cpp) x 1 mm: close to the eye 4 steps are less than the rounding of a long wall and of two objects
 }
 
@@ -64,21 +95,40 @@ constexpr unsigned int kVisits = 200;                       // templates that ar
 constexpr std::size_t  kMostPieces = 2000;                  // of one mesh. More than any map of the original game has
 constexpr float        kOverlap = 0.002f;                   // metres. Pieces that only touch do not flicker
 
-struct Piece { StaticMesh* mesh; const float* place; float middle[3], radius; };        // place = the object in the world, row vectors, no scale
+// Meshes that are built into each other: the pieces of one railway, one wall, one fence. The study found nearly all pairs of different objects with one plane in these.
+// lowest = the first step of each piece. A sidewalk has 1, because it lies in the floor of the houses, which have 0.
+struct Family { const char* names[2]; unsigned char lowest; };                          // beginnings of names of templates
+const Family kFamilies[] = {
+    { { "train_rail", "trail_rail" }, 0 }, { { "fence_corrugated", nullptr }, 0 }, { { "wirefence", nullptr }, 0 },
+    { { "stnwalls", "ch_stnwalls" }, 0 }, { { "city_concretewall", nullptr }, 0 }, { { "sidewalk", nullptr }, 1 },
+};
+constexpr unsigned int kSteps = 3;
+
+struct Piece { StaticMesh* mesh; const MeshBounds* box; const float* place; float middle[3], radius; };        // place = the object in the world, row vectors, no scale
 
 struct Walk                                                 // game thread only
 {
     std::string name;                                       // template that is looked at next
-    std::unordered_map<const void*, std::size_t> done;      // template -> number of its objects when their steps were found
+    std::unordered_map<const void*, std::size_t> done;      // template or family -> number of its objects when their steps were found
     std::chrono::steady_clock::time_point next;             // no work before this
     unsigned int meshes = 0, pieces = 0;                    // with a step, for the log
     bool changed = false;
 } g_walk;
 
-// Do the boxes of two equal objects overlap? The box of b, seen from a, on the three axes of a.
-bool boxesMeet(const MeshBounds& box, const Piece& a, const Piece& b)
+bool startsWith(const std::string& name, const char* const start) { return start && !name.compare(0, std::strlen(start), start); }
+
+const Family* familyOf(const std::string& name)
 {
-    const float low[3] = { box.min.x, box.min.y, box.min.z }, high[3] = { box.max.x, box.max.y, box.max.z };
+    for (const Family& f : kFamilies)
+        if (startsWith(name, f.names[0]) || startsWith(name, f.names[1])) return &f;
+    return nullptr;
+}
+
+// Do the boxes of two objects overlap? The box of b, seen from a, on the three axes of a.
+bool boxesMeet(const Piece& a, const Piece& b)
+{
+    const float low[3] = { a.box->min.x, a.box->min.y, a.box->min.z }, high[3] = { a.box->max.x, a.box->max.y, a.box->max.z };
+    const float from[3] = { b.box->min.x, b.box->min.y, b.box->min.z }, to[3] = { b.box->max.x, b.box->max.y, b.box->max.z };
     for (int axis = 0; axis < 3; ++axis)
     {
         const float* const line = a.place + 4 * axis;
@@ -87,33 +137,39 @@ bool boxesMeet(const MeshBounds& box, const Piece& a, const Piece& b)
         for (int k = 0; k < 3; ++k)
         {
             const float turn = line[0] * b.place[4 * k] + line[1] * b.place[4 * k + 1] + line[2] * b.place[4 * k + 2];
-            middle += turn * 0.5f * (low[k] + high[k]);
-            half += std::fabs(turn) * 0.5f * (high[k] - low[k]);
+            middle += turn * 0.5f * (from[k] + to[k]);
+            half += std::fabs(turn) * 0.5f * (to[k] - from[k]);
         }
-        const float need = (std::min)(kOverlap, 0.5f * (high[axis] - low[axis]));           // a flat object overlaps by its thickness at most
+        const float need = (std::min)({ kOverlap, 0.5f * (high[axis] - low[axis]), half });         // a flat object overlaps by its thickness at most
         if ((std::min)(high[axis], middle + half) - (std::max)(low[axis], middle - half) < need) return false;
     }
     return true;
 }
 
+bool usable(const StaticMeshTemplate& mesh) { return mesh.m_loaded && !mesh.m_isWater && !mesh.m_isRoad && !mesh.m_isVegetation; }
+
 // Every object gets the lowest step that no overlapping object before it has.
-void findSteps(StaticMeshTemplate& mesh)
+void findSteps(const std::vector<StaticMeshTemplate*>& meshes, const unsigned int lowest)
 {
-    if (mesh.m_bounds.dirty) meshBoundsFinalize(mesh.m_bounds);
-    const MeshBounds& box = mesh.m_bounds;
-    const float centre[3] = { 0.5f * (box.min.x + box.max.x), 0.5f * (box.min.y + box.max.y), 0.5f * (box.min.z + box.max.z) };
-    const float size[3] = { box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z };
-    const float radius = 0.5f * std::sqrt(size[0] * size[0] + size[1] * size[1] + size[2] * size[2]);
     std::vector<Piece> pieces;
+    float widest = 0.0f;
     const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
-    pieces.reserve(mesh.m_instances.size());
-    for (StaticMesh* const object : mesh.m_instances)
+    for (StaticMeshTemplate* const mesh : meshes)
     {
-        object->m_depthStep = 0;
-        if (!object->m_transform) continue;
-        Piece p = { object, object->m_transform->m, {}, radius };
-        for (int i = 0; i < 3; ++i) p.middle[i] = centre[0] * p.place[i] + centre[1] * p.place[4 + i] + centre[2] * p.place[8 + i] + p.place[12 + i];
-        pieces.push_back(p);
+        if (mesh->m_bounds.dirty) meshBoundsFinalize(mesh->m_bounds);
+        const MeshBounds& box = mesh->m_bounds;
+        const float centre[3] = { 0.5f * (box.min.x + box.max.x), 0.5f * (box.min.y + box.max.y), 0.5f * (box.min.z + box.max.z) };
+        const float size[3] = { box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z };
+        const float radius = 0.5f * std::sqrt(size[0] * size[0] + size[1] * size[1] + size[2] * size[2]);
+        widest = (std::max)(widest, radius);
+        for (StaticMesh* const object : mesh->m_instances)
+        {
+            object->m_depthStep = static_cast<unsigned char>(lowest);
+            if (!object->m_transform) continue;
+            Piece p = { object, &box, object->m_transform->m, {}, radius };
+            for (int i = 0; i < 3; ++i) p.middle[i] = centre[0] * p.place[i] + centre[1] * p.place[4 + i] + centre[2] * p.place[8 + i] + p.place[12 + i];
+            pieces.push_back(p);
+        }
     }
     // By place, so the result does not depend on addresses. Two objects at the same place keep the order of the set.
     std::stable_sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) {
@@ -123,15 +179,15 @@ void findSteps(StaticMeshTemplate& mesh)
     for (std::size_t i = 1; i < pieces.size(); ++i)
     {
         Piece& now = pieces[i];
-        unsigned int used[3] = { 0, 0, 0 };
-        for (std::size_t j = i; j-- > 0 && now.middle[0] - pieces[j].middle[0] < 2.0f * radius;)
+        unsigned int used[kSteps] = {};
+        for (std::size_t j = i; j-- > 0 && now.middle[0] - pieces[j].middle[0] < now.radius + widest;)
         {
             const Piece& other = pieces[j];
-            const float d[3] = { now.middle[0] - other.middle[0], now.middle[1] - other.middle[1], now.middle[2] - other.middle[2] };
-            if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 4.0f * radius * radius && boxesMeet(box, now, other) && boxesMeet(box, other, now)) ++used[other.mesh->m_depthStep];
+            const float d[3] = { now.middle[0] - other.middle[0], now.middle[1] - other.middle[1], now.middle[2] - other.middle[2] }, reach = now.radius + other.radius;
+            if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < reach * reach && boxesMeet(now, other) && boxesMeet(other, now)) ++used[other.mesh->m_depthStep - lowest];
         }
-        const unsigned char step = static_cast<unsigned char>(std::min_element(used, used + 3) - used);        // 0 when nothing overlaps; the least used one when all three are taken
-        now.mesh->m_depthStep = step;
+        const unsigned int step = static_cast<unsigned int>(std::min_element(used, used + kSteps) - used);        // 0 when nothing overlaps; the least used one when all are taken
+        now.mesh->m_depthStep = static_cast<unsigned char>(lowest + step);
         if (step) { ++g_walk.pieces; any = true; }
     }
     if (any) ++g_walk.meshes;
@@ -156,12 +212,22 @@ void enhancedDepthStepsFrame()
         if (++visits > kVisits) { g_walk.name = at->first; return; }
         if (!at->second || at->second->getClassId() != kStaticMeshClass) continue;
         StaticMeshTemplate& mesh = *static_cast<StaticMeshTemplate*>(at->second);
-        const std::size_t count = mesh.m_instances.size();
-        if (!mesh.m_loaded || mesh.m_isWater || mesh.m_isRoad || mesh.m_isVegetation || count < 2 || count > kMostPieces) continue;
-        std::size_t& done = g_walk.done[&mesh];
+        const Family* const family = familyOf(at->first);
+        std::vector<StaticMeshTemplate*> meshes;
+        std::size_t count = 0;
+        if (!family) { if (usable(mesh)) { meshes.push_back(&mesh); count = mesh.m_instances.size(); } }
+        else for (const char* const start : family->names)
+            for (GeometryTemplateRegistry::const_iterator piece = registry->lower_bound(start ? start : ""); start && piece != registry->end() && startsWith(piece->first, start); ++piece)
+                if (piece->second && piece->second->getClassId() == kStaticMeshClass && usable(*static_cast<StaticMeshTemplate*>(piece->second)))
+                {
+                    meshes.push_back(static_cast<StaticMeshTemplate*>(piece->second));
+                    count += meshes.back()->m_instances.size();
+                }
+        if (count < (family && family->lowest ? 1u : 2u) || count > kMostPieces) continue;
+        std::size_t& done = g_walk.done[family ? static_cast<const void*>(family) : &mesh];
         if (done == count) continue;
         done = count;
-        findSteps(mesh);
+        findSteps(meshes, family ? family->lowest : 0u);
         g_walk.changed = true;
         visits += static_cast<unsigned int>(count / 4);
     }

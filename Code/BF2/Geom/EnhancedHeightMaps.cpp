@@ -344,7 +344,7 @@ void* wrapLayer(void* handle, void* effect, Names... names)
 
 void enhancedBindHeightMap(RaMaterialParameters& material)
 {
-    for (int i = 0; i < 3; ++i) material.heightParams.value[i] = 0.0f;      // [2] is the flag: without it the shader never reads the texture. [3] belongs to EnhancedDepthLift.cpp
+    for (int i = 0; i < 3; ++i) material.heightParams.value[i] = 0.0f;      // [2] is the flag: without it the shader never reads the texture.
     dx9rend::EngineTexture* const normals = static_cast<dx9rend::EngineTexture*>(material.normalMap.value);
     if (!normals || !enhancedRaOverridesMounted()) return;
     float ratio = 0.0f, alongV = 0.0f;

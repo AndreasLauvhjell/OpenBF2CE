@@ -1563,9 +1563,6 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
                 ShaderMaterial* shader =
                     staticMeshStateManagerCreateMaterial(m_path, stream, m_version, this);
                 material->m_shaderMaterial = shader;
-                // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift: here the LOD and the material still have the numbers of the file.
-                staticMeshMaterialParameters(material).heightParams.value[3] =
-                    enhancedDepthLayers(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex);
                 {      // [CHOSEN, not recovered] openbf2.gfx.enhanced.roundEnds
                     float (&round)[4] = staticMeshMaterialParameters(material).roundEnds.value;
                     for (float& v : round) v = 0.0f;
@@ -1595,6 +1592,12 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
                 // any other primitive type leaves +0x188 as the resize left it
 
                 stream->read(&material->m_vertexCount, 4);         // +0x18C
+                // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift: here the LOD, the material and the triangles still have the numbers of the file.
+                if (m_primitiveType == 4 && !m_isRoad && !m_isVegetation && !m_isWater && m_indexData && m_vertexData
+                    && material->m_indexStart + indexCount <= m_indexCount && material->m_vertexStart + material->m_vertexCount <= m_vertexCount)
+                    enhancedDepthLiftTriangles(m_name, geom, static_cast<unsigned int>(lodIndex + m_geomInts[geom] - remainingSkips), materialIndex,
+                                               m_indexData + material->m_indexStart, indexCount,
+                                               static_cast<unsigned char*>(m_vertexData) + m_vertexStride * material->m_vertexStart, material->m_vertexCount, m_vertexStride);
                 stream->read(&material->m_u4, 4);                  // +0x190
                 stream->read(&material->m_u5u6, 4);                // +0x194
 
