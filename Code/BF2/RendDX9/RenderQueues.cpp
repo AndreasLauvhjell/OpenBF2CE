@@ -2775,6 +2775,7 @@ void destroyRenderEntryPool()
 {
     ::dice::hfe::mt::RenderThread::instance().shutdown();   // the render thread ends with the pool
     ::dice::hfe::mt::RenderThread::extract().shutdown();
+    ::dice::hfe::mt::RenderThread::hud().shutdown();
     textureSlotsDropSpares();
     for (unsigned int side = 0; side < 2; ++side)
     {

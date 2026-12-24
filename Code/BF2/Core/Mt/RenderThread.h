@@ -47,6 +47,22 @@ public:
         return thread;
     }
 
+    /// The thread that paints the HUD into a list (openbf2.mt.hudJob). [CHOSEN, not recovered] BF2_MT_HUDTHREAD=1 (off by default): a thread
+    /// of its own. Without it the extract thread paints. That thread also builds the draw lists of the frame before (openbf2.mt.listJob), so
+    /// the game thread had to wait for all of them before it could start the HUD and the object pass of the next frame.
+    static RenderThread& hud()
+    {
+        if (!hudOwn())
+            return extract();
+        static RenderThread thread("bf2-hud");
+        return thread;
+    }
+    static bool hudOwn()
+    {
+        static const bool on = [] { const char* e = std::getenv("BF2_MT_HUDTHREAD"); return e && std::atoi(e) > 0; }();
+        return on;
+    }
+
     /// Runs job(argument) on the render thread and returns when it has finished. An exception thrown by the job is
     /// rethrown here. Starts the thread on the first call. Call from the thread that owns the frame (the main thread).
     void runAndWait(Job job, void* argument)
@@ -162,7 +178,7 @@ private:
 
     static bool listSplit()
     {
-        static const bool on = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return e && e[0] == '1'; }();
+        static const bool on = [] { const char* e = std::getenv("BF2_DX_LISTSPLIT"); return (e && std::atoi(e) > 0) || hudOwn(); }();
         return on;
     }
 

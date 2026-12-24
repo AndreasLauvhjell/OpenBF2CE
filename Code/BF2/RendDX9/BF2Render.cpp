@@ -4046,7 +4046,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         g_hudListNext = -1;
         if (::dice::hfe::mt::value(::dice::hfe::mt::HudJob) && m_hudManager && sw(1713))
         {
-            ::dice::hfe::mt::RenderThread::extract().waitIdle();
+            ::dice::hfe::mt::RenderThread::hud().waitIdle();
             hudManagerFramePrep(deltaTime);
             g_hudPrepDone = true;
             static unsigned int s_hudList = 0;
@@ -4055,7 +4055,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             call.hud = m_hudManager;
             call.list = static_cast<int>(++s_hudList & 1u);
             g_hudListNext = call.list;
-            ::dice::hfe::mt::RenderThread::extract().post(
+            ::dice::hfe::mt::RenderThread::hud().post(
                 [](void* p)
                 {
                     const HudCall& c = *static_cast<HudCall*>(p);
@@ -4436,7 +4436,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
             if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
-                ::dice::hfe::mt::RenderThread::extract().waitIdle();
+                ::dice::hfe::mt::RenderThread::hud().waitIdle();
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
             {
                 // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
@@ -4481,6 +4481,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
             {
                 ::dice::hfe::mt::RenderThread::instance().waitIdle();
+                if (!listAhead)         // else it builds the lists of this draw already
+                    ::dice::hfe::mt::RenderThread::extract().waitIdle();    // that draw waited for its lists, so this is short: the values below are read by the thread
                 pendingStreamTick();
             }
             if (closeGate)
@@ -4594,13 +4596,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ListAhead))
         {
             const bool drawDone = ::dice::hfe::mt::RenderThread::instance().finished();
-            const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished();
+            const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished() && ::dice::hfe::mt::RenderThread::hud().finished();
             listAhead = drawDone && paintDone;
         }
         if (listAhead)
         {
             ::dice::hfe::mt::RenderThread::instance().waitIdle();       // ended: takes over its error, if any
             ::dice::hfe::mt::RenderThread::extract().waitIdle();
+            ::dice::hfe::mt::RenderThread::hud().waitIdle();
             pendingStreamTick();                                        // may free textures: before anything is recorded
             ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;       // the shadow frame stamps carry the number of this frame
             drawLists = &s_frameDrawLists[renderRingSide()];
@@ -8381,6 +8384,7 @@ void Renderer::shutdown()
     // and fonts released below. Exceptions there are moot at shutdown.
     try { ::dice::hfe::mt::RenderThread::instance().waitIdle(); } catch (...) {}
     try { ::dice::hfe::mt::RenderThread::extract().waitIdle(); } catch (...) {}
+    try { ::dice::hfe::mt::RenderThread::hud().waitIdle(); } catch (...) {}
     ::dice::hfe::eventManager->unregisterEventHandler(
         ECCore, reinterpret_cast<IEventListener*>(&m_evHandlerVptr));             // +0x30
     if (m_consoleFont)                                                            // +0x5CC
