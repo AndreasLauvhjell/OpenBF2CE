@@ -1623,7 +1623,7 @@ struct RenderQueue
     // PE 0x1003B330.
     explicit RenderQueue(const std::string& title)
         : vptr(kRenderQueueVtable), drawMode(0), sortMode(1), profiler(title)
-        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; g_queueRanksValid = false; }
+        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; oneShader[0] = oneShader[1] = 0; mixedShaders[0] = mixedShaders[1] = false; g_queueRanksValid = false; }
 
     // PE 0x1003B2E0; member destruction releases name, entries, then profiler.
     ~RenderQueue()
@@ -1655,8 +1655,30 @@ struct RenderQueue
             listed[side] = true;
             g_filledQueues[side].push_back(this);
         }
+        if (entriesSide[side].empty())
+        {
+            oneShader[side] = entry->shader;
+            mixedShaders[side] = false;
+        }
+        else if (entry->shader != oneShader[side])
+            mixedShaders[side] = true;
         entriesSide[side].push_back(entry);
     }
+    /// Calls `with` for every shader that this side's entries use; a shader may come more than once. A queue normally holds the entries of one shader, and then no entry is read.
+    template <class Fn> void eachShader(Fn with)
+    {
+        const std::vector<RenderQueueEntry*>& entries = entriesNow();
+        if (!mixedShaders[t_ringSide & 1u])
+        {
+            if (!entries.empty())
+                with(oneShader[t_ringSide & 1u]);
+            return;
+        }
+        for (std::size_t i = 0; i < entries.size(); ++i)
+            with(entries[i]->shader);
+    }
+    const void* oneShader[2];        // the shader of the entries of each side, unless mixedShaders
+    bool mixedShaders[2];
     unsigned char enabled;           // +0x288
     unsigned char pad289[3];
     std::string  name;              // +0x28C
@@ -3125,20 +3147,28 @@ void RenderQueueTable::flushWorldPass()
             // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
             std::vector<std::size_t> reach(order.size());
             {
-                std::unordered_map<const void*, std::size_t> lastQueueOf;
+                typedef std::pair<const void*, std::size_t> ShaderAt;       // a shader and a queue position that uses it
+                static std::vector<ShaderAt> s_uses;
+                s_uses.clear();
                 for (std::size_t i = 0; i < order.size(); ++i)
                 {
-                    const std::vector<RenderQueueEntry*>& entries = order[i].second->entriesNow();
-                    for (std::size_t k = 0; k < entries.size(); ++k) lastQueueOf[entries[k]->shader] = i;
+                    reach[i] = i;
+                    order[i].second->eachShader([i](const void* shader)
+                    {
+                        if (s_uses.empty() || s_uses.back() != ShaderAt(shader, i))
+                            s_uses.push_back(ShaderAt(shader, i));
+                    });
                 }
-                std::size_t running = 0;
-                for (std::size_t i = 0; i < order.size(); ++i)
+                std::sort(s_uses.begin(), s_uses.end());
+                std::size_t last = 0;
+                for (std::size_t k = s_uses.size(); k-- > 0; )              // the uses of one shader are neighbours, its last queue comes last
                 {
-                    const std::vector<RenderQueueEntry*>& entries = order[i].second->entriesNow();
-                    running = (std::max)(running, i);
-                    for (std::size_t k = 0; k < entries.size(); ++k) running = (std::max)(running, lastQueueOf[entries[k]->shader]);
-                    reach[i] = running;
+                    if (k + 1 == s_uses.size() || s_uses[k + 1].first != s_uses[k].first)
+                        last = s_uses[k].second;
+                    reach[s_uses[k].second] = (std::max)(reach[s_uses[k].second], last);
                 }
+                for (std::size_t i = 1; i < order.size(); ++i)
+                    reach[i] = (std::max)(reach[i], reach[i - 1]);
             }
             // [CHOSEN, not recovered] BF2_DX_CTXSTEAL=1 (off by default): the queues are cut into more, smaller ranges (at the same allowed borders, at least BF2_DX_CTXSTEALMIN entries each, default 48,
             // at most 8). In frame order each range goes to a context slot (13, 14) that has finished its last range; when both are busy the draw thread flushes that range itself and takes the next
