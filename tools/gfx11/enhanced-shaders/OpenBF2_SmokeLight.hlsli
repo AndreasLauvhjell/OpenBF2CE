@@ -151,7 +151,10 @@ float3 OBF2_FireLight(float3 colour, float3 around)
 {
 	float warm = saturate((around.r - around.b) / max(max(around.r, around.g), 0.02) * 3.0 - 0.9);
 	float top = max(colour.r, max(colour.g, colour.b));
-	return colour * lerp(1.0, max(OBF2_FIRE_TOP / max(top, 0.01), 1.0), warm * smoothstep(0.6, 1.0, top));
+	colour *= lerp(1.0, max(OBF2_FIRE_TOP / max(top, 0.01), 1.0), warm * smoothstep(0.6, 1.0, top));
+	// What is too bright for the eye turns from orange to yellow and then white, because red is full first. The bend at the end of the picture (openbf2_exposure.fx) keeps the hue, so the middle of a flame was
+	// salmon pink (Strike at Karkand, 2026-12-24). Here green and blue follow red as if red had stopped at white.
+	return lerp(colour, max(colour.r, 1.0) * min(colour, 1.0), 0.6 * warm);
 }
 
 // In place of calcParticleLighting. factor = light factor of the particle, 0 for fire and sparks: unchanged.
