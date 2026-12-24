@@ -131,8 +131,12 @@ struct InstanceDraw {
     uint32_t bytes = 0, instances = 0;
 };
 
+// Moves when a vertex or pixel shader goes away: what threads remember about shaders by address (Device::linkShared) is not valid any more.
+inline std::atomic<uint32_t>& shadersGone() { static std::atomic<uint32_t> n{ 1 }; return n; }
+
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
+    ~VertexShader() override { shadersGone().fetch_add(1, std::memory_order_acq_rel); }
     std::shared_ptr<const bf2gfx11::PixelSource> source;   // BF2_DX_INSTANCE: the effect source (null: not kept)
     std::mutex instMutex;                     // the fields below
     std::vector<uint32_t> instRows;           // the rows of $Globals that differed between draws of a group so far (only grows)
@@ -156,6 +160,7 @@ public:
 
 class PixelShader final : public Com<Stub_IDirect3DPixelShader9, IDirect3DPixelShader9> {
 public:
+    ~PixelShader() override { shadersGone().fetch_add(1, std::memory_order_acq_rel); }
     // The largest constant buffer of any link of this shader, 0 = not linked yet (written by the translating thread, read by the capturing thread).
     // captureDraw copies only that many device registers for a shader without an effect block. [CHOSEN, not recovered]
     std::atomic<uint32_t> linkedConstantMax{ 0 };
@@ -805,7 +810,10 @@ private:
     std::atomic<bool> xActive_{ false };
     bool xAlways_ = false;   // Q9: xActive_ stays true
     std::mutex translateMutex_;
-    bf2rhi::SamplerRef samplerShared(uint32_t stage, const DWORD (&s)[14]);
+    // For several translating threads: each remembers its last answers, so the lock and the reference counts that all of them would change are only touched for something new.
+    const bf2rhi::SamplerRef& samplerShared(uint32_t stage, const DWORD (&s)[14]);
+    PixelShader::Linked* linkShared(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
+    const uint64_t cacheSerial_ = nextSerial();   // names this device in what those threads remember
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,

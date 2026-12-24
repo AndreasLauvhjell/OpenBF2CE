@@ -1852,9 +1852,7 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     const DWORD (&rs)[256] = packetRender(v.packet, renderSnaps);
     PixelShader::Linked* linked;
     {   // BF2_DX_PARALLELX: the link cache is shared by the workers of one run
-        std::unique_lock<std::mutex> shared(translateMutex_, std::defer_lock);
-        if (xActive_.load(std::memory_order_acquire)) shared.lock();
-        linked = linkPixelUnlocked(*ps, *vs, v.post);
+        linked = xActive_.load(std::memory_order_acquire) ? linkShared(*ps, *vs, v.post) : linkPixelUnlocked(*ps, *vs, v.post);
     }
     if (!linked) return false;
     const bf2rhi::PassDesc& pass = xp();
@@ -2022,9 +2020,10 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     bf2rhi::SamplerRef heldSampler;
     const bool several = xActive_.load(std::memory_order_acquire);
     auto samplerOf = [this, &heldSampler, several](uint32_t stage, const DWORD (&state)[14]) -> const bf2rhi::SamplerRef& {   // the sampler of the draw before by reference, as readable() above
+        if (several) return samplerShared(stage, state);
         const SamplerSlot& slot = samplerSlot_[stage];
-        if (!several && slot.valid && std::memcmp(slot.key, state, sizeof state) == 0) return slot.ref;
-        heldSampler = samplerShared(stage, state);
+        if (slot.valid && std::memcmp(slot.key, state, sizeof state) == 0) return slot.ref;
+        heldSampler = samplerCached(stage, state);
         return heldSampler;
     };
     for (const auto& s : linked->slots) {
@@ -2066,11 +2065,37 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     return true;
 }
 
-bf2rhi::SamplerRef Device::samplerShared(uint32_t stage, const DWORD (&s)[14])
+const bf2rhi::SamplerRef& Device::samplerShared(uint32_t stage, const DWORD (&s)[14])
 {
-    std::unique_lock<std::mutex> shared(translateMutex_, std::defer_lock);
-    if (xActive_.load(std::memory_order_acquire)) shared.lock();
-    return samplerCached(stage, s);
+    struct Kept { uint64_t device = 0; DWORD key[14]; bf2rhi::SamplerRef ref; };
+    static thread_local Kept kept[kStages];
+    static thread_local bf2rhi::SamplerRef other;
+    Kept* const k = stage < kStages ? &kept[stage] : nullptr;
+    if (k && k->device == cacheSerial_ && k->ref && std::memcmp(k->key, s, sizeof s) == 0) return k->ref;
+    bf2rhi::SamplerRef& out = k ? k->ref : other;
+    {
+        std::lock_guard<std::mutex> shared(translateMutex_);
+        out = samplerCached(stage, s);
+    }
+    if (k) { k->device = cacheSerial_; std::memcpy(k->key, s, sizeof s); }
+    return out;
+}
+
+PixelShader::Linked* Device::linkShared(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post)
+{
+    struct Kept { const void* pixel; const void* vertex; uint32_t gone, post; uint64_t device; PixelShader::Linked* linked; };
+    static thread_local Kept kept[256] = {};
+    const uint32_t gone = shadersGone().load(std::memory_order_acquire), postBits = post.alphaFunc * 16u + post.fog;
+    const uint32_t mixed = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&pixel) >> 4) * 2654435761u ^ static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&vertex) >> 4) * 0x85EBCA6Bu ^ postBits * 0x9E3779B1u;
+    Kept& k = kept[mixed >> 24];
+    if (k.pixel == &pixel && k.vertex == &vertex && k.gone == gone && k.post == postBits && k.device == cacheSerial_) return k.linked;
+    PixelShader::Linked* linked;
+    {
+        std::lock_guard<std::mutex> shared(translateMutex_);
+        linked = linkPixelUnlocked(pixel, vertex, post);
+    }
+    if (linked) k = { &pixel, &vertex, gone, postBits, cacheSerial_, linked };   // map nodes keep their place as long as the shader lives
+    return linked;
 }
 
 // ------------------------------------------------------------------------------------------------ instancing
