@@ -37,6 +37,8 @@ static float3 obf2GlossColour = float3(1.0, 1.0, 1.0);      // colour of the sur
 static float3 obf2GlossPaint = float3(0.0, 0.0, 0.0);       // the part of this colour that is mirrored light, painted into the texture
 static float3 obf2GlossLeft = float3(1.0, 1.0, 1.0);        // light that is left for the colour at this angle
 static float3 obf2GlossSky = float3(0.0, 0.0, 0.0);         // mirrored light of sky and ground in an open place ...
+static float obf2GlossPart = 0.0;                           // part of the light that is mirrored here, as brightness
+static float obf2GlossMost = 1e6;                           // houses: brightest mirrored light, for a light of 1 at this place (OBF2_WallGloss)
 static float obf2GlossOpen = 1.0;                           // ... and the brightness of the light from all sides there
 static float3 obf2GlossStreet = float3(0.0, 0.0, 0.0);      // mirrored light of the things of the street
 
@@ -131,6 +133,7 @@ float3 OBF2_RealLight(float3 stock, float sun, float sky, float3 open)
 		// sunny wall there is more light than in an open place, but a point of the file of the level that lies in a lamp or a wall must not make a mirror of it.
 		float3 here = around * obf2Relief;
 		float3 mirrored = obf2GlossSky * min(obf2Lum(here) / obf2GlossOpen, 1.5) + obf2GlossStreet;
+		mirrored *= min(obf2GlossMost * obf2Lum(light) / max(obf2Lum(mirrored), 1e-5), 1.0);
 		float3 lost = obf2GlossColour * light * (1.0 - obf2GlossLeft) + obf2GlossPaint * here * obf2Fine * obf2GlossLeft;
 		shown *= pow(max(1.0 + (obf2Shine + obf2GlossOn * (mirrored - lost)) / (obf2GlossColour * max(light, 0.05)), 0.0), OBF2RealLight[2].y);
 	}

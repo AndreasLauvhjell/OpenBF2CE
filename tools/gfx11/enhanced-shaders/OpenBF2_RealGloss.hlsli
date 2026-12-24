@@ -73,6 +73,7 @@ void obf2GlossMirror(float4 clip, float3 ray, float3 n, float3 dir, float3 even,
 	float2 now = obf2GlossSplit(rough, facing), straight = obf2GlossSplit(rough, 1.0);
 	float3 part = (F0 * now.x + now.y) * much, usual = (F0 * straight.x + straight.y) * much;
 	obf2GlossColour = colour;
+	obf2GlossPart = obf2Lum(part);
 	obf2GlossLeft = saturate((1.0 - part) / max(1.0 - usual, 0.05));
 	obf2GlossPaint = min(usual * lerp(1.0, lerp(OBF2_GLOSS_PAINTED, 1.0, metal), roof), colour);
 
@@ -160,7 +161,11 @@ void OBF2_WallGloss(float4 clip, float bumped, float slope, float3 n, OBF2Surfac
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA());
 		rough = OBF2_SpecRough(rough, min(slope * slope, OBF2_GLOSS_BUMPS));
 		gloss = gloss > 0.99 ? 0.2 : gloss;                    // 1 = the texture has no gloss picture at all (about every tenth house texture)
-		obf2GlossMirror(clip, ray, n, normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), n, clamp(bumped, 0.03, 1.0), rough, surf.metal, gloss, open, max(lit, open), shown, 1.0, OBF2_WALLCLOUDS);
+		obf2GlossMirror(clip, ray, n, normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), n, clamp(bumped, 0.03, 1.0), rough, surf.metal * OBF2_GLOSS_SHEET, gloss, open, max(lit, open), shown, 1.0, OBF2_WALLCLOUDS);
+		// A rough surface mirrors a wide part of its surroundings, and the light that reaches it is the sum of these surroundings. So in a room its mirror cannot be much lighter than its own light. The pictures of the street
+		// and of the level do not know that: the roof of a dark hangar shone green and violet from the ground outside. The smaller the lobe (roughness to the power of 4), the lighter a spot in it may be. Not where the roughness is not known: that can be glass.
+		float small = max(OBF2_GLOSS_LIMIT / rough, 1.0);
+		if (surf.a2 > 0.0) obf2GlossMost = obf2GlossPart * small * small * small * small * lerp(1.0, OBF2_GLOSS_OUTSIDE, saturate(open));
 	}
 }
 #endif
