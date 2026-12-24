@@ -438,6 +438,8 @@ float4 applyPS(VS_OUT i) : COLOR
 	[branch] if (OBF2_SkyIsThere() && fog[2].w > 0.5 && direction.y > 0.06 && !sky)
 	{
 		float3 behind = min(pow(max(OBF2_SkySeen(direction, 0.325, 0.0), 0.0), 1.0 / 2.2), 1.0);
+		// The sky beside the thing got the light of the fog in this same draw. Without that here, palms in the fog of Karkand kept the older, darker colour of the sky and stood out twice as much as in the original game.
+		behind = lerp(behind, max(behind * through + light - HazeFogColor.rgb * through, 0.0), low);
 		colour += (behind - lerp(HazeFogColor.rgb, light, low)) * (OBF2_FOGR_BEHIND * smoothstep(0.06, 0.28, direction.y) * smoothstep(fog[1].w < 7.5 ? 0.5 : 0.85, fog[1].w < 7.5 ? 0.95 : 1.0, hazy) * hazy);
 	}
 	// The dust in front of this pixel: for things close to the camera only the part of the way that lies before them.
