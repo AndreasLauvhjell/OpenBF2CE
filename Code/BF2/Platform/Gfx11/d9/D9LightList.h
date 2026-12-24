@@ -31,6 +31,7 @@ struct Frame {
     float nearPlane = 0.1f;
     std::vector<SceneLight> lights;
     std::vector<float> range;
+    std::vector<float> shadow;  // 4 for each light: place of its shadow picture and the number of its block, -1 = none (Geom/EnhancedLampShadow.h)
     uint64_t number = 0;
 };
 
@@ -68,35 +69,27 @@ void binTiles(const Frame& frame, const View& view, TileGrid& grid);
 // Packs the grid for upload as one uint buffer: [tilesX, tilesY, lightCount, 0][tileOffset...][indices (uint32 each)].
 void packTileBuffer(const TileGrid& grid, uint32_t lightCount, std::vector<uint32_t>& out);
 
-// ---- Binning into coarse tiles (the texture variant below is built from this; the old constant buffer upload was removed) ----
-// Intermediate packing: 256 x SceneLight (12288 bytes) and a header uint4 {tilesX, tilesY, tilePixels, lightCount} followed by one 256-bit light mask
-// (8 uints) per coarse tile, at most 40 x 24 tiles (30736 bytes). packTextureData converts this to the two textures. Names say Cbuffer for history.
-constexpr uint32_t kCbufferMaxLights = 256;
-constexpr uint32_t kCbufferMaxTilesX = 40, kCbufferMaxTilesY = 24;
-constexpr uint32_t kCbufferMaxTiles = kCbufferMaxTilesX * kCbufferMaxTilesY;
-struct CbufferData {
-    std::vector<uint8_t> lights; // always kCbufferMaxLights * sizeof(SceneLight) bytes
-    std::vector<uint8_t> tiles;  // always 16 + 32 * kCbufferMaxTiles bytes
-    uint32_t lightCount = 0, tilePixels = 0;
-};
-// Fills `out` from the lights of `frame` (first 256) and the view size. False when the view is empty.
-bool packCbufferData(const Frame& frame, const View& view, CbufferData& out);
-
-// ---- Texture variant (needs no cbuffer, no parser change, no RHI change; the engine side only has to put two textures on the effect) ----
-// Two RGBA32F textures with POINT sampling, height 1:
-//   lights (width kTexLightsWidth = 1 + 3 * kCbufferMaxLights): texel 0 = header {tilesX, tilesY, tilePixels, lightCount} as floats;
-//     texel 1 + 3 i + k (k = 0..2) = row k of SceneLight i (same 48 bytes as the cbuffer variant).
-//   masks (width kTexMasksWidth = 4 * kCbufferMaxTiles): the 256 bit light mask of tile t is 16 chunks of 16 bits stored as exact float
-//     integers (0..65535): texel 4 t + j holds chunks 4 j .. 4 j + 3 (x,y,z,w). Chunk c covers lights 16 c .. 16 c + 15.
-// Float integers below 2^24 are exact in a 32 bit float texture, so no bit-pattern tricks are needed and D3D9 style sampling works.
-constexpr uint32_t kTexLightsWidth = 1 + 3 * kCbufferMaxLights;
-constexpr uint32_t kTexMasksWidth = 4 * kCbufferMaxTiles;
+// ---- What the shaders read (OpenBF2_ManyLightsTex.hlsli) ----
+// One RGBA32F texture with POINT sampling, kTexWidth x kTexRows. Only its first `rows` rows have to be sent.
+//   row 0, the lights: texel 0 = header {tilesX, tilesY, tilePixels, lightCount} as floats; texel 1 + 3 i + k (k = 0..2) = row k of SceneLight i.
+//   row 1, the shadows: texel i = Frame::shadow of light i.
+//   rows 2 to 5, which lights reach which tile: for each tile 64 chunks of 16 lights, 4 in a texel. Chunk c covers the lights 16 c .. 16 c + 15 and lies in row 2 + c / 16, texel 4 t + (c % 16) / 4 of
+//     tile t, as a whole number in a float (0..65535). Whole numbers below 2^24 are exact there, so no bit patterns are needed. 256 lights fill one row.
+constexpr uint32_t kTexMaxLights = 1024;
+constexpr uint32_t kTexMaxTilesX = 40, kTexMaxTilesY = 24;
+constexpr uint32_t kTexWidth = 4 * kTexMaxTilesX * kTexMaxTilesY;
+constexpr uint32_t kTexFirstMaskRow = 2, kTexRows = kTexFirstMaskRow + kTexMaxLights / 256;
+static_assert(1 + 3 * kTexMaxLights <= kTexWidth, "the lights must fit into one row");
 struct TextureData {
-    std::vector<float> lights;   // kTexLightsWidth * 4 floats
-    std::vector<float> masks;    // kTexMasksWidth * 4 floats
-    uint32_t lightCount = 0, tilePixels = 0;
+    std::vector<float> texels;   // rows * kTexWidth * 4 floats
+    uint32_t rows = 0, tilesX = 0, tilesY = 0, tilePixels = 0, lightCount = 0;
+    // The number that holds the bit of `light` for the tile (x, y).
+    float& chunk(uint32_t x, uint32_t y, uint32_t light)
+    {
+        return texels[size_t(kTexFirstMaskRow + light / 256) * kTexWidth * 4 + (size_t(y) * tilesX + x) * 16 + light % 256 / 16];
+    }
 };
-// Same input and binning as packCbufferData. False when the view is empty.
+// Everything but the masks, which stay zero (Geom/EnhancedLightTiles.h fills them). False when the view is empty.
 bool packTextureData(const Frame& frame, const View& view, TextureData& out);
 
 } // namespace lights

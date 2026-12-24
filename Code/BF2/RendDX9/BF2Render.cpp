@@ -122,6 +122,7 @@
 #include "../Core/PerfCache.h"
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedLampShadow.h"       // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedDepthLift.h"
 
@@ -1345,6 +1346,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
     Renderer* const self = rendererFromRenderPathListener(listener);
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced: the reference below must be the device's own depth buffer
     geom::enhancedSunMapRelease();
+    geom::enhancedLampShadowRelease();
     dx9rend::enhancedTimingRelease();
     self->m_currentRenderPath = path;                                      // +0x544
 
@@ -1364,6 +1366,7 @@ void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
     geom::enhancedSunMapRelease();
+    geom::enhancedLampShadowRelease();
     dx9rend::enhancedTimingRelease();
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
@@ -1464,6 +1467,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
     geom::enhancedSunMapRelease();
+    geom::enhancedLampShadowRelease();
     dx9rend::enhancedTimingRelease();
     releaseRendererPathResources(renderer);
 }
@@ -2700,6 +2704,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
             geom::g_LightManager->update(time);
             geom::manyLightsFrame();                // [CHOSEN, not recovered] dx12-enhanced: this frame's visible lights and camera
             geom::enhancedSunMapFrame();
+            geom::enhancedLampShadowFrame();
             geom::enhancedVehicleShadeFrame();
             geom::enhancedDepthStepsFrame();
         }
@@ -2806,6 +2811,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 5)
                 playListsJoin();                 // openbf2.mt.drawContexts: render 5 says the poses are no longer read after this point
             geom::enhancedSunMapDraw();                        // dx12-enhanced: openbf2.gfx.enhanced.sunMap
+            geom::enhancedLampShadowDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.lampShadow
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
@@ -3795,6 +3801,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-enhanced
                 geom::enhancedSunMapFrame();
+                geom::enhancedLampShadowFrame();
                 geom::enhancedVehicleShadeFrame();
                 geom::enhancedDepthStepsFrame();
             }
@@ -3810,6 +3817,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->update(time);
                 geom::manyLightsFrame();            // [CHOSEN, not recovered] dx12-enhanced
                 geom::enhancedSunMapFrame();
+                geom::enhancedLampShadowFrame();
                 geom::enhancedVehicleShadeFrame();
                 geom::enhancedDepthStepsFrame();
             }

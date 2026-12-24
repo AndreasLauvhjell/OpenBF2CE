@@ -24,6 +24,7 @@
 #include "../Game/Main/IVideoOptions.h"
 #include "StaticMeshTemplate.h"
 #include "EnhancedSunMap.h"                // [CHOSEN, not recovered] enhancedSunMapBuffersGo
+#include "EnhancedLampShadow.h"            // [CHOSEN, not recovered] enhancedLampShadowBuffersGo
 #include "StaticMesh.h"
 #include "../Core/StringUtil.h"      // eraseSubString (PE 0x10074BA0)
 
@@ -652,6 +653,7 @@ void staticMeshReleaseShadersAndStreams(StaticMeshTemplate* self)
 void StaticMeshTemplate::destroyMembers()
 {
     enhancedSunMapBuffersGo();                                      // [CHOSEN, not recovered] dx12-enhanced, sunMap
+    enhancedLampShadowBuffersGo();                                  // ... lampShadow
     staticMeshReleaseShadersAndStreams(this);
     m_occluderGroups.~OccluderGroupVector();                      // sub_10120D40 on +0x2BC
 

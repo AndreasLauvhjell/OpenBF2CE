@@ -26,6 +26,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | 2026 realistic: light of smoke (with `sunMap` also sun and shade inside the smoke), readers of the sun shadow map and the bounce light of a level |
 | `OpenBF2_LateFog.hlsli`, `gen-smokeair.py` | 2026 realistic: smoke, dust and debris get the lit fog of `volumetricFog`. The script puts both files into the four particle shaders; run it after `gen-nonscreen.py`, `gen-trail.py` and `gen-meshparticle.py` |
 | `OpenBF2_HillShade.hlsli` | 2026: the shade of mountains on all that has no light map (`hillShade`) |
+| `openbf2_lampshadow.fx`, `OpenBF2_LampShadow.hlsli` | 2026: the still world seen from each lamp and fire, so that walls stop their light (`lampShadow`). The first file draws the picture, the second one reads it |
 | `openbf2_sunmap.fx`, `OpenBF2_SunMap.hlsli` | 2026: the still world seen from the sun, for sharp sun shadows on everything near the camera (`sunMap`). The first file draws the picture, the second one reads it |
 | `OpenBF2_GroundShadow.hlsli` | 2026: sharp sun shadows of houses and trees on the ground (`groundShadows`); `pack-ground-shadow.py` makes the file of a level |
 | `OpenBF2_ObjectLight.hlsli` | 2026 realistic: reads the new light maps of walls, roofs and bridges (`objectLight`) |

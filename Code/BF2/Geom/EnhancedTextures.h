@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] One registration point for the extra textures of the enhanced shaders (branch ce/feature/dx12-enhanced).
 //
-// What it does: an enhanced effect declares plain effect textures with fixed names (OBF2LightsTexture, OBF2MasksTexture; also the float4 OBF2SunDirection, set on the draw thread from the LightManager like TerrainDraw does; later OBF2TerrainHeightTexture,
+// What it does: an enhanced effect declares plain effect textures with fixed names (OBF2LightsTexture and others; also the float4 OBF2SunDirection, set on the draw thread from the LightManager like TerrainDraw does; later OBF2TerrainHeightTexture,
 // scene copy, depth). `Effect::bind` / `Effect::~Effect` (RendDX9/Effect.cpp) call Attach / Detach. Attach keeps handles only for names the effect
 // declares, so with no enhanced shader loaded nothing is kept and nothing runs. Only active on the DX11/DX12 layer (bf2gfx11::active()).
 //

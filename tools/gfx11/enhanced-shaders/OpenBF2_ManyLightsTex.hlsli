@@ -1,19 +1,18 @@
 // OpenBF2 many dynamic lights, TEXTURE variant (tiled forward). Own code.
 // Needs the DX11/DX12 layer (OBF2_SM5): uses tex2Dlod, uint math and a loop. Include only inside `#if OBF2_SM5`.
-// Data layout: Platform/Gfx11/d9/D9LightList.h, "Texture variant". Two RGBA32F textures, POINT sampling, height 1.
-// The engine side must put them on the effect as the textures named below (NOT done yet: needs the Ra parameter plumbing, see note 02).
+// Data layout: Platform/Gfx11/d9/D9LightList.h, "What the shaders read". One RGBA32F texture, POINT sampling: row 0 the lights, row 1 their shadow pictures, rows 2 to 5 the lights of each tile.
 #ifndef OBF2_MANYLIGHTS_TEX_HLSLI
 #define OBF2_MANYLIGHTS_TEX_HLSLI
 
-#define OBF2_TEX_LIGHTS_WIDTH 769.0     // 1 + 3 * 256
-#define OBF2_TEX_MASKS_WIDTH  3840.0    // 4 * 960 tiles
+#define OBF2_LIGHTS_WIDTH 3840.0        // kTexWidth: 4 * 960 tiles
+#define OBF2_LIGHTS_ROWS 6.0            // kTexRows
 
 #ifndef OBF2_FLASH_LIMIT
 #define OBF2_FLASH_LIMIT 1.2            // see OpenBF2_Strength.fxh
 #endif
 
 // Lamps with a direction. Traced for the hangars of Clean Sweep (24 December 2026): real lamps of 15 000 lumen give 2 % of the light that the day brings in. They are LIGHT times stronger here
-// [CHOSEN], so that one sees that they are on (0.30 = a real one close to its glass, 0.65 = middle colour of the list; HDRIntensity of all lamps of the levels is 1, and their "intensity 2" is not in the list). GLASS = area of the glass / pi in square metres: close to a big glass the light does not grow without end.
+// [CHOSEN], so that one sees that they are on (0.30 = a real one close to its glass, 0.65 = middle colour of the list; the HDRIntensity of all lamps is 1). GLASS = area of the glass / pi in square metres: close to a big glass the light does not grow without end.
 #ifndef OBF2_LAMP_LIGHT
 #define OBF2_LAMP_LIGHT 8.0             // see OpenBF2_Strength.fxh
 #endif
@@ -23,13 +22,16 @@
 #define OBF2_FLAME_LIGHT 2.5            // see OpenBF2_Strength.fxh
 #endif
 
-texture OBF2LightsTexture;
-texture OBF2MasksTexture;
-sampler OBF2LightsSampler = sampler_state { Texture = (OBF2LightsTexture); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
-sampler OBF2MasksSampler  = sampler_state { Texture = (OBF2MasksTexture);  MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+#include "shaders/OpenBF2_LampShadow.hlsli"
 
-float4 OBF2_FetchLights(float texel) { return tex2Dlod(OBF2LightsSampler, float4((texel + 0.5) / OBF2_TEX_LIGHTS_WIDTH, 0.5, 0, 0)); }
-float4 OBF2_FetchMasks(float texel)  { return tex2Dlod(OBF2MasksSampler,  float4((texel + 0.5) / OBF2_TEX_MASKS_WIDTH, 0.5, 0, 0)); }
+texture OBF2LightsTexture;
+sampler OBF2LightsSampler = sampler_state { Texture = (OBF2LightsTexture); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+
+float4 obf2FetchList(float texel, float row) { return tex2Dlod(OBF2LightsSampler, float4((texel + 0.5) / OBF2_LIGHTS_WIDTH, (row + 0.5) / OBF2_LIGHTS_ROWS, 0, 0)); }
+float4 OBF2_FetchLights(float texel) { return obf2FetchList(texel, 0.0); }
+float4 OBF2_FetchLampShadow(float light) { return obf2FetchList(light, 1.0); }                       // for OBF2_LampShadow
+// Part 0 .. 15 of the mask of a tile: 4 chunks of 16 lights, 64 lights in all
+float4 OBF2_FetchMasks(float tile, float part) { return obf2FetchList(tile * 4.0 + fmod(part, 4.0), 2.0 + floor(part * 0.25)); }
 
 // Tier 2026 [CHOSEN]: softer light shading. (1) Diffuse is wrapped (0.2) so a light does not cut off hard at the terminator; (2) a broad soft specular sheen per light when the caller
 // sets OBF2_MLView (the unit vector from the surface to the camera; zero = no specular). The sheen is small (0.12) and sits next to the diffuse sum, so the average brightness near a light
@@ -74,11 +76,11 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	float2 tile = min(floor(pixelXY / head.z), head.xy - 1.0);
 	float tileIndex = tile.y * head.x + tile.x;
 	float3 sum = 0, flash = 0, lamps = 0, burst = 0;                            // flash = the part of explosions and fires, limited at the end; burst = the same on the scale of real light
-	// A mask texel holds 4 chunks of 16 lights = 64 lights. With 64 or fewer lights published only the first texel can hold bits: 1 fetch instead of 4 (same result).
+	// A mask texel holds 4 chunks of 16 lights = 64 lights. Only the texels that can hold bits are read: one with 64 or fewer lights in the picture.
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
-	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 4 texels per tile at most, 4 chunks (16 lights each) per texel
+	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // 16 texels per tile at most, 4 chunks (16 lights each) per texel
 	{
-		float4 chunks = OBF2_FetchMasks(tileIndex * 4.0 + chunk4);
+		float4 chunks = OBF2_FetchMasks(tileIndex, chunk4);
 		[unroll] for (int c = 0; c < 4; ++c)
 		{
 			float firstLight = (chunk4 * 4 + c) * 16.0;
@@ -118,6 +120,8 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 #endif
 				if (amount <= 0.0 && obf2LampsBaked < 0.5) continue; // the surface looks away: its colour is not needed
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
+				float3 lamp = 0;                                     // on the scale of real light
+				bool isBurst = false;
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
@@ -128,20 +132,20 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					if (d.w < -0.2 && d.w > -2.0)                    // a lamp with a direction: a flat glass lights most straight ahead, and nothing behind it but a little light from the room
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x);
-						lamps += b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? 0.6 : saturate(dot(normal, dir))));
+						lamp = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? 0.6 : saturate(dot(normal, dir))));
 						amount = 0.0;
 					}
 					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * d.x square metres. It is wide, so close to it the light goes round edges
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x), wide = d.x / (distSq + d.x);
-						float3 light = b.xyz * (window * window * wide * (scatter ? 0.6 : saturate((dot(normal, dir) + 0.5 * wide) / (1.0 + 0.5 * wide))));
-						if (d.w < -3.5) burst += light;                 // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
-						else lamps += light * OBF2_FLAME_LIGHT;
-						continue;
+						lamp = b.xyz * (window * window * wide * (scatter ? 0.6 : saturate((dot(normal, dir) + 0.5 * wide) / (1.0 + 0.5 * wide))));
+						isBurst = d.w < -3.5;                          // a shot or an explosion with switch realFlash (Geom/EnhancedRealFlash.cpp)
+						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;
+						amount = 0.0;
 					}
-					if (obf2LampsBaked > 0.5 && d.w < -0.2)          // no light of a gun or a vehicle has such a wide cone
+					else if (obf2LampsBaked > 0.5 && d.w < -100.0) continue;
+					if (obf2LampsBaked > 0.5 && d.w < -0.2 && d.w > -2.0)          // no light of a gun or a vehicle has such a wide cone
 					{
-						if (d.w < -100.0) continue;
 						float own = d.w > -0.255 ? 1.0 / 16.0 : 1.0 / 4.0;         // reach of the original lamp against the one here, squared (kReachGlass and kReachOther in EnhancedLamps.cpp)
 						float taken = saturate((1.5 * own - distSq * a.w) / (0.4 * own));
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
@@ -149,8 +153,13 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						obf2LampsTaken = max(obf2LampsTaken, taken * whole);
 					}
 				}
-				if (isFlash) flash += b.xyz * amount;
-				else sum += b.xyz * amount;
+				float3 plain = b.xyz * amount;
+				if (dot(plain + lamp, 1.0) <= 0.0) continue;
+				float open = OBF2_LampShadow(OBF2_FetchLampShadow(id), worldPos, normal);       // last: it reads four texels
+				if (isBurst) burst += lamp * open;
+				else lamps += lamp * open;
+				if (isFlash) flash += plain * open;
+				else sum += plain * open;
 			}
 		}
 	}

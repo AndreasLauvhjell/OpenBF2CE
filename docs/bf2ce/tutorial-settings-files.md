@@ -39,7 +39,9 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.weaponLights <0-256>` | 0 | Shots of ordinary weapons give light. The number is the largest number at one time, nearest first. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.tracerLights <0-256>` | 0 | A weak light flies with tracers. Same meaning of the number. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
-| `openbf2.gfx.enhanced.lightLimit <1-256>` | 256 | Most lights in one picture. 256 = no limit. |
+| `openbf2.gfx.enhanced.lightLimit <1-1024>` | 1024 | Most lights in one picture. 1024 = no limit. |
+| `openbf2.gfx.enhanced.lampShadow <n>` | 0 | Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many, the nearest first. Tier 2026, both versions. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.lampShadowSize 128\|256\|512` | 256 | Finer edges of these shadows, more memory on the graphics card. |
 | `openbf2.gfx.enhanced.lightFadeMeters <m>` | 0 | Lights fade out at this distance. 0 = no fade. |
 | `openbf2.gfx.enhanced.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
 | `openbf2.gfx.enhanced.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |

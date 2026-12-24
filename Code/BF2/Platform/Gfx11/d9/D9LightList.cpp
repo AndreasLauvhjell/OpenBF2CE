@@ -22,6 +22,7 @@ void publish(Frame&& frame)
     if (frame.lights.size() > kMaxSceneLights) {
         frame.lights.resize(kMaxSceneLights);
         frame.range.resize(kMaxSceneLights);
+        frame.shadow.resize(size_t(kMaxSceneLights) * 4);
     }
     std::lock_guard<std::mutex> guard(g_lock);
     size_t slot = kViewSlots, oldest = 0;
@@ -141,65 +142,26 @@ void binTiles(const Frame& frame, const View& view, TileGrid& grid)
     }
 }
 
-bool packCbufferData(const Frame& frame, const View& view, CbufferData& out)
-{
-    out.lights.assign(sizeof(SceneLight) * kCbufferMaxLights, 0);
-    out.tiles.assign(16 + 32 * kCbufferMaxTiles, 0);
-    out.lightCount = 0;
-    if (view.width == 0 || view.height == 0) return false;
-
-    // Coarse grid: at most 40 x 24 tiles, tile size a multiple of 8 pixels (>= 16).
-    uint32_t px = std::max((view.width + kCbufferMaxTilesX - 1) / kCbufferMaxTilesX,
-                           (view.height + kCbufferMaxTilesY - 1) / kCbufferMaxTilesY);
-    px = std::max<uint32_t>(16, (px + 7) & ~7u);
-    View v = view;
-    v.tilePixels = px;
-    const uint32_t tilesX = (v.width + px - 1) / px, tilesY = (v.height + px - 1) / px;
-    if (tilesX * tilesY > kCbufferMaxTiles) return false; // cannot happen with the sizes above; fail visibly instead of overflowing
-
-    Frame cut;
-    const size_t n = std::min<size_t>(frame.lights.size(), kCbufferMaxLights);
-    cut.lights.assign(frame.lights.begin(), frame.lights.begin() + n);
-    cut.range.assign(frame.range.begin(), frame.range.begin() + n);
-    out.lightCount = static_cast<uint32_t>(n);
-    if (n) std::memcpy(out.lights.data(), cut.lights.data(), n * sizeof(SceneLight));
-
-    uint32_t* header = reinterpret_cast<uint32_t*>(out.tiles.data());
-    header[0] = tilesX; header[1] = tilesY; header[2] = px; header[3] = out.lightCount;
-    uint32_t* masks = header + 4; // 8 uints (256 bits) per tile, row-major tiles
-    std::vector<TileRect> rects;
-    projectRects(cut, v, tilesX, tilesY, rects);
-    for (size_t i = 0; i < rects.size(); ++i) {
-        const TileRect& rc = rects[i];
-        if (!rc.valid) continue;
-        for (int32_t y = rc.y0; y <= rc.y1; ++y)
-            for (int32_t x = rc.x0; x <= rc.x1; ++x)
-                masks[(size_t(y) * tilesX + size_t(x)) * 8 + (i >> 5)] |= 1u << (i & 31);
-    }
-    out.tilePixels = px;
-    return true;
-}
-
 bool packTextureData(const Frame& frame, const View& view, TextureData& out)
 {
-    CbufferData cb;
-    out.lights.assign(size_t(kTexLightsWidth) * 4, 0.0f);
-    out.masks.assign(size_t(kTexMasksWidth) * 4, 0.0f);
-    out.lightCount = 0; out.tilePixels = 0;
-    if (!packCbufferData(frame, view, cb)) return false;   // one binning code path for both variants
-    const uint32_t* header = reinterpret_cast<const uint32_t*>(cb.tiles.data());
-    out.lights[0] = float(header[0]); out.lights[1] = float(header[1]);
-    out.lights[2] = float(header[2]); out.lights[3] = float(header[3]);
-    if (cb.lightCount) std::memcpy(out.lights.data() + 4, cb.lights.data(), size_t(cb.lightCount) * sizeof(SceneLight));
-    const uint32_t tiles = header[0] * header[1];
-    const uint32_t* masks = header + 4;
-    for (uint32_t t = 0; t < tiles && t < kCbufferMaxTiles; ++t)
-        for (uint32_t word = 0; word < 8; ++word) {
-            const uint32_t bits = masks[size_t(t) * 8 + word];
-            out.masks[size_t(t) * 16 + word * 2]     = float(bits & 0xFFFFu);
-            out.masks[size_t(t) * 16 + word * 2 + 1] = float(bits >> 16);
-        }
-    out.lightCount = cb.lightCount; out.tilePixels = cb.tilePixels;
+    out = TextureData();
+    if (view.width == 0 || view.height == 0) return false;
+    // Tile size: a multiple of 8 pixels, 16 or more, so that the grid is not larger than the texture.
+    uint32_t px = std::max((view.width + kTexMaxTilesX - 1) / kTexMaxTilesX, (view.height + kTexMaxTilesY - 1) / kTexMaxTilesY);
+    px = std::max<uint32_t>(16, (px + 7) & ~7u);
+    out.tilePixels = px;
+    out.tilesX = (view.width + px - 1) / px;
+    out.tilesY = (view.height + px - 1) / px;
+    out.lightCount = static_cast<uint32_t>(std::min<size_t>(std::min(frame.lights.size(), frame.range.size()), kTexMaxLights));
+    out.rows = kTexFirstMaskRow + (out.lightCount + 255) / 256;
+    out.texels.assign(size_t(out.rows) * kTexWidth * 4, 0.0f);
+    out.texels[0] = float(out.tilesX); out.texels[1] = float(out.tilesY);
+    out.texels[2] = float(px); out.texels[3] = float(out.lightCount);
+    if (!out.lightCount) return true;
+    std::memcpy(out.texels.data() + 4, frame.lights.data(), size_t(out.lightCount) * sizeof(SceneLight));
+    float* const shadow = out.texels.data() + size_t(kTexWidth) * 4;
+    if (frame.shadow.size() >= size_t(out.lightCount) * 4) std::memcpy(shadow, frame.shadow.data(), size_t(out.lightCount) * 16);
+    else for (uint32_t i = 0; i < out.lightCount; ++i) shadow[i * 4 + 3] = -1.0f;
     return true;
 }
 

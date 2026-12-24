@@ -10,7 +10,7 @@
 //
 // How much air: the fog of the map. A map with complete fog at 400 m has 3.9 / 400 = 0.01 per metre (sight of 400 m by the usual definition, 2 % contrast), a clear map much less, plus its dust.
 // So this never adds fog, only light, and nobody sees less or farther. The light stops at the surface: a soldier in front of a lamp has less lit air before him than the wall behind.
-// [CHOSEN]: walls do not stop the light of a lamp in the air (nor on the ground, see manyLights), and a light closer than 5 m counts less: the flash of the own weapon must not blind.
+// [CHOSEN]: walls stop the light of a lamp in the air only with lampShadow, and a light closer than 5 m counts less: the flash of the own weapon must not blind.
 #ifndef OBF2_LAMPAIR_HLSLI
 #define OBF2_LAMPAIR_HLSLI
 
@@ -43,7 +43,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // as in OBF2_ManyLightsDiffuseEx
 	{
-		float4 chunks = OBF2_FetchMasks(tileIndex * 4.0 + chunk4);
+		float4 chunks = OBF2_FetchMasks(tileIndex, chunk4);
 		[unroll] for (int c = 0; c < 4; ++c)
 		{
 			float firstLight = (chunk4 * 4 + c) * 16.0;
@@ -79,6 +79,8 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				}
 				float2 v = place * alongView * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
 				amount *= saturate(max(v.y, least) - v.x * v.x * v.x) * smoothstep(1.0, 5.0, length(to));
+				if (amount <= 0.0) continue;
+				amount *= OBF2_LampShadow(OBF2_FetchLampShadow(id), camera + direction * place, 0.0);      // at the brightest place only
 				sum += (b.rgb < 1.0 ? pow(max(b.rgb, 0.0), 2.2) : b.rgb) * amount;
 			}
 		}

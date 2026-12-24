@@ -1,8 +1,6 @@
 // [CHOSEN, not recovered] openbf2.gfx.enhanced.manyLights: which lights reach which tile of the picture. Built 2026-12-23 (x64), this form not yet seen in the game.
 //
-// packTextureData marks a light in every tile of a rectangle round it, and in all tiles when the light reaches the camera. That rectangle is too large for most lights, and a little too small
-// for a light far from the middle of the picture (its size leaves out how the distance along the view changes inside the ball). Here the ball of the light is tested against the four sides
-// of the tile, so a pixel looks at fewer lights and none is missing.
+// The ball of each light is tested against the four sides of the tile. A rectangle round the light on the screen would be too large for most lights and too small for one far from the middle.
 // The compute shader tools/gfx11/enhanced-shaders/openbf2_lighttiles.hlsl does the same test. Change both together.
 #pragma once
 #include "../Platform/Gfx11/d9/D9LightList.h"
@@ -31,14 +29,12 @@ inline Side side(float a, const float* first, float b, const float* second)
 }
 }
 
-// Writes data.masks anew. data comes from packTextureData with the same frame.
+// Fills the masks of `data`, which comes from packTextureData with the same frame.
 inline void enhancedLightTiles(const ::bf2gfx11::lights::Frame& frame, ::bf2gfx11::lights::TextureData& data)
 {
     using namespace enhancedtiles;
-    const std::uint32_t tilesX = static_cast<std::uint32_t>(data.lights[0]), tilesY = static_cast<std::uint32_t>(data.lights[1]);
-    if (!tilesX || !tilesY || data.masks.size() < static_cast<std::size_t>(tilesX) * tilesY * 16) return;
-    const float width = static_cast<float>(frame.viewWidth), height = static_cast<float>(frame.viewHeight), pixels = data.lights[2];
-    const std::uint32_t count = std::min<std::uint32_t>(data.lightCount, static_cast<std::uint32_t>(std::min(frame.lights.size(), frame.range.size())));
+    const std::uint32_t tilesX = data.tilesX, tilesY = data.tilesY;
+    const float width = static_cast<float>(frame.viewWidth), height = static_cast<float>(frame.viewHeight), pixels = static_cast<float>(data.tilePixels);
     const float* const rowX = frame.viewProj;
     const float* const rowY = frame.viewProj + 4;
     const float* const rowW = frame.viewProj + 12;
@@ -55,9 +51,8 @@ inline void enhancedLightTiles(const ::bf2gfx11::lights::Frame& frame, ::bf2gfx1
         bottom[y] = side(1.0f, rowY, ((y + 1) * pixels + 1.0f) / height * 2.0f - 1.0f, rowW);
     }
     const Side front = side(1.0f, rowW, 0.0f, rowW);
-    std::vector<std::uint32_t> masks(static_cast<std::size_t>(tilesX) * tilesY * 16, 0u);
     std::vector<unsigned char> column(tilesX);
-    for (std::uint32_t i = 0; i < count; ++i)
+    for (std::uint32_t i = 0; i < data.lightCount; ++i)
     {
         const float* const p = frame.lights[i].position;
         const float reach = -1.001f * frame.range[i];
@@ -66,12 +61,10 @@ inline void enhancedLightTiles(const ::bf2gfx11::lights::Frame& frame, ::bf2gfx1
         for (std::uint32_t y = 0; y < tilesY; ++y)
         {
             if (top[y].value(p) < reach || bottom[y].value(p) < reach) continue;
-            std::uint32_t* const row = &masks[static_cast<std::size_t>(y) * tilesX * 16 + i / 16];
             for (std::uint32_t x = 0; x < tilesX; ++x)
-                if (column[x]) row[x * 16] |= 1u << (i % 16);
+                if (column[x]) data.chunk(x, y, i) += static_cast<float>(1u << (i % 16));           // each light comes once, so adding sets its bit
         }
     }
-    for (std::size_t i = 0; i < masks.size(); ++i) data.masks[i] = static_cast<float>(masks[i]);
 }
 
 } } }

@@ -6,6 +6,7 @@
 #include "WaterWind.h"
 #include "EnhancedObjectBreak.h"
 #include "EnhancedRealLight.h"
+#include "EnhancedLampShadow.h"
 #include "EnhancedSunMap.h"
 #include "EnhancedHillShade.h"
 #include "EnhancedDepthLift.h"
@@ -46,12 +47,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotMasks = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotWaterFoamMap = 34, SlotWaterFoam = 35, SlotGrass = 36, SlotGrassGround = 37, SlotGroundLook = 38, SlotHillMap = 39, SlotHill = 40, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29, 31, 34, 37 and 39 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotLampShadowMap = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotWaterFoamMap = 34, SlotWaterFoam = 35, SlotGrass = 36, SlotGrassGround = 37, SlotGroundLook = 38, SlotHillMap = 39, SlotHill = 40, SlotLampShadow = 41, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29, 31, 34, 37 and 39 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2MasksTexture", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail", "OBF2WaterFoamMap", "OBF2WaterFoam", "OBF2GrassParams", "OBF2GrassGround", "OBF2GroundLook", "OBF2HillShadeMap", "OBF2HillShade" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2LampShadowMap", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail", "OBF2WaterFoamMap", "OBF2WaterFoam", "OBF2GrassParams", "OBF2GrassGround", "OBF2GroundLook", "OBF2HillShadeMap", "OBF2HillShade", "OBF2LampShadowParams" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the enhanced shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -60,7 +61,9 @@ struct Values
     float sun[4] = { 0.0f, -1.0f, 0.0f, 0.0f };
     float params[4] = { 0, 0, 0, 0 };           // all zero = many lights off
     float rows[12] = {};
-    IDirect3DBaseTexture9* texture[2] = { 0, 0 };   // borrowed from g_view; the effects hold their own reference
+    IDirect3DBaseTexture9* lights = 0;          // borrowed from g_view; the effects hold their own reference
+    float lampShadow[4] = { 0, 0, 0, 0 };       // all zero = lamps shine through walls (OpenBF2_LampShadow.hlsli)
+    IDirect3DBaseTexture9* lampShadowMap = 0;   // borrowed from EnhancedLampShadow.cpp, which lets it go only in fillValues
     float mirror[4] = { 0, 0, 0, 0 };           // all zero = switch off or no map
     IDirect3DBaseTexture9* mirrorCube = 0;      // g_values holds a reference (the level can free its map between two views); 0 = switch off or no map
     float soft[4] = { 0, 0, 0, 0 };             // all zero = switch off or no readable depth
@@ -106,7 +109,7 @@ struct Field { Slot slot; std::size_t offset; UINT count; };
 #define OBF2_FLOATS(slot, member) { slot, offsetof(Values, member), static_cast<UINT>(sizeof(Values::member) / sizeof(float)) }
 #define OBF2_MAP(slot, member) { slot, offsetof(Values, member), 0u }
 const Field kFields[] = {
-    OBF2_FLOATS(SlotSun, sun), OBF2_FLOATS(SlotParams, params), OBF2_FLOATS(SlotClipToWorld, rows), OBF2_MAP(SlotLights, texture[0]), OBF2_MAP(SlotMasks, texture[1]),
+    OBF2_FLOATS(SlotSun, sun), OBF2_FLOATS(SlotParams, params), OBF2_FLOATS(SlotClipToWorld, rows), OBF2_MAP(SlotLights, lights), OBF2_MAP(SlotLampShadowMap, lampShadowMap), OBF2_FLOATS(SlotLampShadow, lampShadow),
     OBF2_FLOATS(SlotMirrorParams, mirror), OBF2_MAP(SlotMirrorCube, mirrorCube), OBF2_FLOATS(SlotSoftParams, soft), OBF2_MAP(SlotSceneDepth, depth), OBF2_FLOATS(SlotCloud, cloud),
     OBF2_FLOATS(SlotWind, wind), OBF2_FLOATS(SlotWindPush, push), OBF2_FLOATS(SlotWindPushState, pushState), OBF2_FLOATS(SlotSurface, surface), OBF2_FLOATS(SlotParallax, parallax),
     OBF2_FLOATS(SlotSoftShadow, softShadow), OBF2_FLOATS(SlotRealLight, realLight), OBF2_FLOATS(SlotFogLight, fogLight), OBF2_FLOATS(SlotSwitchState, switches), OBF2_FLOATS(SlotWaterMirror, water),
@@ -124,7 +127,7 @@ const unsigned char* valueOf(const Values& v, const Field& field) { return reint
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
-    IDirect3DTexture9* texture[2] = { 0, 0 };
+    IDirect3DTexture9* lights = 0;
     unsigned long long frameNumber = 0;
     unsigned long long used = 0;   // BeginView counter, for replacing the oldest
 };
@@ -174,7 +177,7 @@ void setValues(Attached& a, const Values& v)
             continue;
         }
         IDirect3DBaseTexture9* const map = *reinterpret_cast<IDirect3DBaseTexture9* const*>(value);
-        if (map || (field.slot != SlotLights && field.slot != SlotMasks)) a.effect->SetTexture(a.handle[field.slot], map);      // also 0: the map of the last level must go
+        if (map || field.slot != SlotLights) a.effect->SetTexture(a.handle[field.slot], map);      // also 0: the map of the last level must go
     }
     a.serial = v.serial;
 }
@@ -206,21 +209,24 @@ bool clipToWorldRows(const float* m, float* out)
     return true;
 }
 
-// One row, RGBA32F, dynamic, DEFAULT pool (the DX layer has no device loss).
-bool upload(IDirect3DTexture9*& texture, const std::vector<float>& data, unsigned width)
+// RGBA32F, dynamic, DEFAULT pool (the DX layer has no device loss). Only the rows that hold something are sent; the shaders read no others.
+bool upload(IDirect3DTexture9*& texture, const ::bf2gfx11::lights::TextureData& data)
 {
+    namespace L = ::bf2gfx11::lights;
     if (!texture)
     {
         IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
-        if (!device || FAILED(device->CreateTexture(width, 1, 1, D3DUSAGE_DYNAMIC, D3DFMT_A32B32G32R32F, D3DPOOL_DEFAULT, &texture, 0)))
+        if (!device || FAILED(device->CreateTexture(L::kTexWidth, L::kTexRows, 1, D3DUSAGE_DYNAMIC, D3DFMT_A32B32G32R32F, D3DPOOL_DEFAULT, &texture, 0)))
         {
             texture = 0;
             return false;
         }
     }
     D3DLOCKED_RECT rect;
-    if (FAILED(texture->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return false;
-    std::memcpy(rect.pBits, data.data(), size_t(width) * 16);
+    const RECT used = { 0, 0, static_cast<LONG>(L::kTexWidth), static_cast<LONG>(data.rows) };
+    if (FAILED(texture->LockRect(0, &rect, &used, D3DLOCK_DISCARD))) return false;
+    for (unsigned row = 0; row < data.rows; ++row)
+        std::memcpy(static_cast<unsigned char*>(rect.pBits) + size_t(row) * rect.Pitch, data.texels.data() + size_t(row) * L::kTexWidth * 4, size_t(L::kTexWidth) * 16);
     texture->UnlockRect(0);
     return true;
 }
@@ -233,8 +239,7 @@ ViewSet& slotFor(unsigned width, unsigned height)
         if (v.width == width && v.height == height) return v;
         if (v.used < oldest->used) oldest = &v;
     }
-    for (int i = 0; i < 2; ++i)
-        if (oldest->texture[i]) { oldest->texture[i]->Release(); oldest->texture[i] = 0; }
+    if (oldest->lights) { oldest->lights->Release(); oldest->lights = 0; }
     oldest->width = width; oldest->height = height; oldest->frameNumber = 0;
     return *oldest;
 }
@@ -392,6 +397,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     }
     if (::bf2gfx11::enhanced::get().softParticles.load(std::memory_order_relaxed)) v.depth = dx9rend::enhancedSceneDepthSource(v.soft);
     fillLights(v, width, height);
+    if (const dx9rend::EngineTexture* const map = enhancedLampShadow(v.lampShadow)) v.lampShadowMap = map->baseTexture;            // OpenBF2_LampShadow.hlsli
     fillClouds(v);
     fillWind(v);
     if (enhancedRealSurfaces(v.realLight))                     // OpenBF2_RealLight.hlsli
@@ -484,12 +490,11 @@ void fillLights(Values& v, unsigned width, unsigned height)
         L::TextureData data;
         if (!L::packTextureData(frame, view, data)) return;
         enhancedLightTiles(frame, data);
-        if (!upload(set.texture[SlotLights], data.lights, L::kTexLightsWidth) || !upload(set.texture[SlotMasks], data.masks, L::kTexMasksWidth)) return;
+        if (!upload(set.lights, data)) return;
         set.frameNumber = frame.number;
     }
-    if (!set.texture[0] || !set.texture[1] || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
-    v.texture[0] = set.texture[0];
-    v.texture[1] = set.texture[1];
+    if (!set.lights || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
+    v.lights = set.lights;
     v.params[0] = ::bf2gfx11::enhanced::get().lampFog.load(std::memory_order_relaxed) && dx9rend::enhancedFogDrawsView() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
     v.params[1] = static_cast<float>(frame.viewWidth);
     v.params[2] = static_cast<float>(frame.viewHeight);

@@ -1,8 +1,7 @@
 // OpenBF2 many dynamic lights: which lights reach which tile of the picture, on the GPU. Own code. Compute shader, profile cs_5_0, entry csLightTiles.
 //
-// It writes the same masks as packTextureData (Platform/Gfx11/d9/D9LightList.cpp), into a buffer that is then copied to the texture OBF2MasksTexture (3840 x 1, RGBA32F, 61440 bytes).
-// So the readers (OpenBF2_ManyLightsTex.hlsli) do not change: texel 4 t + j of tile t holds the chunks 4 j .. 4 j + 3; chunk c = 16 bits for the lights 16 c .. 16 c + 15, stored as a
-// whole number in a float.
+// It writes the rows 2 to 5 of the texture OBF2LightsTexture (Platform/Gfx11/d9/D9LightList.h), into a buffer that is then copied to them (3840 x 4, RGBA32F, 61440 bytes for each row).
+// So the readers (OpenBF2_ManyLightsTex.hlsli) do not change.
 // It tests the ball of each light against the four sides of the tile. A light gives nothing outside its ball.
 // The processor does the same test in Geom/EnhancedLightTiles.h, and that is what runs today. Change both together.
 //
@@ -10,7 +9,7 @@
 // NOT RUN YET: it waits for compute dispatch in the renderer.
 
 ByteAddressBuffer   OBF2LightsIn : register(t0);   // per light 16 bytes: position, range in metres
-RWByteAddressBuffer OBF2MasksOut : register(u0);   // per tile 64 bytes: 16 floats
+RWByteAddressBuffer OBF2MasksOut : register(u0);   // in each row 64 bytes per tile: 16 floats
 
 cbuffer OBF2LightTiles : register(b0)              // 16 values, the most a dispatch takes
 {
@@ -38,8 +37,8 @@ void csLightTiles(uint3 id : SV_DispatchThreadID)
 	float4 bottom = obf2Side(OBF2TileRowY + to.y * OBF2TileRowW);
 	float4 front = obf2Side(OBF2TileRowW);
 
-	uint count = min((uint)OBF2TileView.w, 256u), first = (id.y * tiles.x + id.x) * 64;
-	for (uint texel = 0; texel < 4; ++texel)
+	uint count = min((uint)OBF2TileView.w, 1024u), first = (id.y * tiles.x + id.x) * 64;
+	for (uint texel = 0; texel * 64 < count; ++texel)
 	{
 		float4 chunks = 0;
 		for (uint c = 0; c < 4; ++c)
@@ -54,6 +53,6 @@ void csLightTiles(uint3 id : SV_DispatchThreadID)
 			}
 			chunks[c] = (float)bits;
 		}
-		OBF2MasksOut.Store4(first + 16 * texel, asuint(chunks));
+		OBF2MasksOut.Store4(texel / 4 * 61440 + first + 16 * (texel % 4), asuint(chunks));
 	}
 }

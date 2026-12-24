@@ -48,6 +48,10 @@ rem Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fo
 openbf2.gfx.enhanced.hillShade 1
 rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). Default 4096.
 openbf2.gfx.enhanced.sunMapSize 4096
+rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many. Default 0. Needs manyLights.
+openbf2.gfx.enhanced.lampShadow -1
+rem How fine. 128, 256 or 512 (0.2, 0.8 or 3 MB on the graphics card for each light). Default 256.
+openbf2.gfx.enhanced.lampShadowSize 256
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
 openbf2.gfx.enhanced.groundShadows 1
 rem New, finer light maps on walls, roofs and bridges from files of the level. 0 or 1. Default 0. Needs the zip with the lightmaps-new files. Read when a level loads.

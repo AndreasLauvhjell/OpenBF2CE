@@ -4,6 +4,7 @@
 #include "ManyLightsFeed.h"
 #include "EffectFlashLights.h"
 #include "EnhancedLamps.h"
+#include "EnhancedLampShadow.h"
 #include "WeaponLights.h"
 #include "EnhancedFlames.h"
 #include "EnhancedRealFlash.h"
@@ -191,9 +192,9 @@ void manyLightsFrame()
     static uint64_t counter = 0;
     frame.number = ++counter;
     const ::bf2gfx11::enhanced::Switches& sw = ::bf2gfx11::enhanced::get();
-    const int limit = (std::min<int>)(std::max<int>(sw.lightLimit.load(std::memory_order_relaxed), 1), int(L::kCbufferMaxLights));
+    const int limit = (std::min<int>)(std::max<int>(sw.lightLimit.load(std::memory_order_relaxed), 1), int(L::kTexMaxLights));
     const float fadeMeters = float(sw.lightFadeMeters.load(std::memory_order_relaxed));
-    if (limit >= int(L::kCbufferMaxLights) && !(fadeMeters > 0.0f))
+    if (limit >= int(L::kTexMaxLights) && !(fadeMeters > 0.0f))
     {
         // Default: the old order. Most important first, so a tile that overflows keeps the lights that matter (stable order for equal values).
         std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.importance > b.importance; });
@@ -253,7 +254,17 @@ void manyLightsFrame()
     const size_t count = (std::min<size_t>)(items.size(), L::kMaxSceneLights);
     frame.lights.reserve(count);
     frame.range.reserve(count);
-    for (size_t i = 0; i < count; ++i) { frame.lights.push_back(items[i].light); frame.range.push_back(items[i].range); }
+    frame.shadow.resize(count * 4);
+    for (size_t i = 0; i < count; ++i)
+    {
+        const Item& it = items[i];
+        frame.lights.push_back(it.light);
+        frame.range.push_back(it.range);
+        const float dx = it.light.position[0] - cam[0], dy = it.light.position[1] - cam[1], dz = it.light.position[2] - cam[2];
+        float shadow[4];
+        enhancedLampShadowOf(it.key, it.light.position, it.range, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow);
+        std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
+    }
     L::publish(std::move(frame));
 }
 

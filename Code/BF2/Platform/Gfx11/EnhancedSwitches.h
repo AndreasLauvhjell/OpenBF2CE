@@ -35,7 +35,7 @@ struct Switches {
     std::atomic<int> tracerLights{0};      // ... and from tracers
     std::atomic<int> lightFalloff{0};      // smooth inverse-square falloff in the many-lights shader
     std::atomic<int> effectLightGlow{0};   // glow sprite at flash lights (WAITING)
-    std::atomic<int> lightLimit{256};      // many lights: most lights the feed publishes (tier: 2015 = 16, 2020 = 32, 2026 = 64 or more; 256 = no limit, old order)
+    std::atomic<int> lightLimit{1024};     // many lights: most lights the feed publishes (tier: 2015 = 16, 2020 = 32, 2026 = 64 or more; 1024 = no limit, old order)
     std::atomic<int> lightFadeMeters{0};   // many lights: lights fade out between 75 % and 100 % of this distance from the camera (0 = no distance fade)
     std::atomic<int> bloom{0};             // soft bloom in one post pass over a scene copy (tier 2015 and up, no float target needed)
     std::atomic<int> shockwave{0};         // explosion shock wave ring (post pass, tier 2020 and up)
@@ -69,6 +69,8 @@ struct Switches {
     std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zips of 2026)
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
     std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
+    std::atomic<int> lampShadow{0};        // walls stop the light of lamps and fires: the most lights with a shadow picture, -1 = no limit, 0 = off (only with the zips of 2026, needs manyLights)
+    std::atomic<int> lampShadowSize{256};  // ... texels on each of the six sides of a picture: 128, 256 or 512
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
@@ -136,7 +138,7 @@ inline Switches::Switches() {
     tracerLights = envInt("BF2_GFX_ENHANCED_TRACERLIGHTS", 0);
     lightFalloff = envFlag("BF2_GFX_ENHANCED_LIGHTFALLOFF");
     effectLightGlow = envFlag("BF2_GFX_ENHANCED_EFFECTLIGHTGLOW");
-    lightLimit = envInt("BF2_GFX_ENHANCED_LIGHTLIMIT", 256);
+    lightLimit = envInt("BF2_GFX_ENHANCED_LIGHTLIMIT", 1024);
     lightFadeMeters = envInt("BF2_GFX_ENHANCED_LIGHTFADEMETERS", 0);
     shockwave = envFlag("BF2_GFX_ENHANCED_SHOCKWAVE");
     mirror = envFlag("BF2_GFX_ENHANCED_MIRROR");
@@ -174,6 +176,8 @@ inline Switches::Switches() {
     sunMap = envFlag("BF2_GFX_ENHANCED_SUNMAP");
     hillShade = envFlag("BF2_GFX_ENHANCED_HILLSHADE");
     sunMapSize = envInt("BF2_GFX_ENHANCED_SUNMAPSIZE", 4096);
+    lampShadow = envInt("BF2_GFX_ENHANCED_LAMPSHADOW", 0);
+    lampShadowSize = envInt("BF2_GFX_ENHANCED_LAMPSHADOWSIZE", 256);
     bounceLight = envFlag("BF2_GFX_ENHANCED_BOUNCELIGHT");
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);
     grassShade = envInt("BF2_GFX_ENHANCED_GRASSSHADE", 1);

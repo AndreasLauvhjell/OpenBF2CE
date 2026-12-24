@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedSunMap.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedSunMap.h"
+#include "EnhancedStillMeshes.h"
 #include "GeometryTemplateManager.h"
 #include "IGeometryTemplate.h"
 #include "Overgrowth/OverGrowth.h"
@@ -35,10 +36,6 @@ namespace dx9rend {
 extern void* g_shaderManager;                      // ShaderManager.cpp
 extern void* g_OverGrowth;                         // BF2Render.cpp
 bool rendererIsExpansionPack();                    // BF2Render.cpp
-void vertexBufferBindStream(void* wrapper, unsigned int stream);
-void indexBufferBind(void* wrapper);
-void vertexDeclarationBind(void* wrapper);
-void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int baseVertex, unsigned int minIndex, unsigned int numVertices, unsigned int startIndex);
 }
 
 namespace geom {
@@ -49,7 +46,7 @@ void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTextu
 
 namespace {
 
-constexpr unsigned int kStaticMeshClass = 0x870CA653u;     // StaticMeshTemplate::getClassId
+using namespace stillmeshes;
 struct Range
 {
     double half;                                   // metres from the middle of the picture to its edge
@@ -69,19 +66,6 @@ struct Place                                       // where the picture lies. Th
 {
     double right[3] = { 1, 0, 0 }, up[3] = { 0, 0, 1 }, down[3] = { 0, -1, 0 };
     double u = 0, v = 0, w = 0;                    // the middle, along the axes
-};
-
-struct Draw                                        // one material of one object
-{
-    void* vertices;                                // buffers of the template
-    void* indices;
-    void* leafCoordinates;                         // second stream, only for a material with holes whose coordinates lie there
-    void* holes;                                   // texture whose alpha has the holes, null = closed
-    void* declaration;
-    float world[16];
-    float unpack[4];                               // size of the packed positions, w = size of the packed texture coordinates
-    const StaticMeshMaterial* material;            // for its first vertex, which is read at the draw: mergeShadowIndexRanges changes it and the indices once for each template
-    unsigned int primitives, type, minIndex, vertexCount, startIndex;
 };
 
 struct Slice                                       // the work of one frame
@@ -161,41 +145,6 @@ Place placeFor(const Vec3& sun, const float* camera, const Range& range, unsigne
     return p;
 }
 
-void addMaterials(const StaticMeshTemplate& mesh, int geom, const Mat4& place, const StaticMeshRenderer& renderer, std::vector<Draw>& out)
-{
-    if (geom < 0 || static_cast<std::size_t>(geom) >= mesh.m_materials.size() || mesh.m_materials[geom].empty()) return;
-    for (const StaticMeshMaterial& material : mesh.m_materials[geom][0])       // the finest version: a wall must not lie in the shade of a coarser copy of itself
-    {
-        if (material.m_alphaMode == 1u || !material.m_shaderMaterial) continue;                                         // glass
-        Draw d = {};
-        d.vertices = mesh.m_vertexStream;
-        d.indices = mesh.m_indexBuffer;
-        d.declaration = mesh.m_compressVertexData ? renderer.m_decl34 : renderer.m_decl2C;
-        if (material.m_alphaMode == 2u)                                        // leaves, wire fences: as StaticMesh::drawShadowMap
-        {
-            const ShaderMaterial& shader = *material.m_shaderMaterial;
-            const bool ownCoordinates = !mesh.m_isVegetation && shader.shaderCombo != 10u && shader.shaderCombo != 0u;
-            if (shader.textures[ownCoordinates ? 2 : 1]) d.holes = shader.textures[1];
-            if (d.holes && ownCoordinates)
-            {
-                d.leafCoordinates = mesh.m_streamIndexA >= 0 && mesh.m_streamIndexA < 5 ? mesh.m_uvStreams[mesh.m_streamIndexA] : 0;
-                if (d.leafCoordinates) d.declaration = renderer.m_decl30;
-                else d.holes = 0;
-            }
-        }
-        std::memcpy(d.world, place.m, sizeof(d.world));
-        d.unpack[0] = mesh.m_decompressScale.x; d.unpack[1] = mesh.m_decompressScale.y; d.unpack[2] = mesh.m_decompressScale.z;
-        d.unpack[3] = mesh.m_uvDecompress;
-        d.primitives = static_cast<unsigned int>(material.getPrimitiveCount());
-        d.type = static_cast<unsigned int>(material.getDword1F0());
-        d.material = &material;
-        d.minIndex = static_cast<unsigned int>(material.slot_0x1C());
-        d.vertexCount = static_cast<unsigned int>(material.getVertexCount());
-        d.startIndex = static_cast<unsigned int>(material.getIndexStart());
-        if (d.primitives) out.push_back(d);
-    }
-}
-
 // True when a ball in the world throws a shadow into the picture. The light is parallel, so its height does not matter.
 bool reaches(const float* middle, double radius, const Place& place, double half)
 {
@@ -206,24 +155,9 @@ bool reaches(const float* middle, double radius, const Place& place, double half
 // The same for an object. bounds = of its mesh
 bool reaches(MeshBounds& bounds, const Mat4& world, const Place& place, double half)
 {
-    if (bounds.dirty) meshBoundsFinalize(bounds);
-    const float* const m = world.m;
-    const Vec3& c = bounds.center;
     float middle[3];
-    double stretch = 0.0;
-    for (int i = 0; i < 3; ++i)
-    {
-        middle[i] = c.x * m[i] + c.y * m[4 + i] + c.z * m[8 + i] + m[12 + i];
-        stretch = (std::max)(stretch, static_cast<double>(m[4 * i]) * m[4 * i] + static_cast<double>(m[4 * i + 1]) * m[4 * i + 1] + static_cast<double>(m[4 * i + 2]) * m[4 * i + 2]);
-    }
-    return reaches(middle, bounds.radius * std::sqrt(stretch), place, half);
-}
-
-StaticMeshTemplate* drawable(IGeometryTemplate* geometry)
-{
-    if (!geometry || geometry->getClassId() != kStaticMeshClass) return 0;
-    StaticMeshTemplate* const mesh = static_cast<StaticMeshTemplate*>(geometry);
-    return mesh->m_loaded && mesh->m_vertexStream && mesh->m_indexBuffer && !mesh->m_isWater && !mesh->m_isRoad ? mesh : 0;
+    const double radius = ballOf(bounds, world, middle);
+    return reaches(middle, radius, place, half);
 }
 
 // The objects of the level. True when all were looked at. The registry belongs to the game thread, and the sets of objects do not change while the lock is held. Both may change between two
@@ -494,11 +428,7 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
             if (begun) dx9rend::effectCommitChanges(effect);
             else dx9rend::effectBeginPass(effect, pass);
             begun = true;
-            dx9rend::vertexBufferBindStream(d.vertices, 0);
-            if (d.leafCoordinates) dx9rend::vertexBufferBindStream(d.leafCoordinates, 1);
-            dx9rend::indexBufferBind(d.indices);
-            dx9rend::vertexDeclarationBind(d.declaration);
-            dx9rend::rendererDrawIndexedPrimitive(d.primitives, d.type, static_cast<int>(d.material->getVertexStart()), d.minIndex, d.vertexCount, d.startIndex);
+            drawNow(d);
         }
     }
     dx9rend::effectEnd(effect);
