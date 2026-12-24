@@ -3,7 +3,8 @@
 // Writes the way from the lamp to the wall as a share of 256 m. 1 = the light meets nothing.
 // Inputs by SEMANTIC (Geom/EnhancedLampShadow.cpp):
 //   LAMPPLACE   xyz = the lamp, w = metres that the picture is deep
-//   LAMPSIDE    [0] right, w = part of the picture that shows the 90 degrees   [1] up, w = 1 / texels on a side   [2] ahead, w = metres: what lies nearer does not stop the light
+//   LAMPSIDE    [0] right, w = part of the picture that shows the 90 degrees   [1] up, w = 1 / texels on a side   [2] ahead
+//   LAMPWORLD   the object in the world; the last number of its first row = metres: what of it lies nearer does not stop the light
 //   LAMPWORLD, LAMPUNPACK, TEXLAYER0   as in openbf2_sunmap.fx
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -17,24 +18,24 @@ sampler HoleSampler = sampler_state { Texture = (HoleTex); MinFilter = Linear; M
 
 #define LAMP_NEAR 0.05      // metres, first plane of the depth buffer
 
-struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; float3 Way : TEXCOORD1; };
+struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; float4 Way : TEXCOORD1; };
 
 VS_OUT lampVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 {
 	VS_OUT o;
-	o.Way = mul(float4(pos.xyz * LampUnpack.xyz, 1.0), LampWorld).xyz - LampPlace.xyz;
-	float ahead = dot(LampSide[2].xyz, o.Way);
+	o.Way = float4(mul(float4(pos.xyz * LampUnpack.xyz, 1.0), LampWorld).xyz - LampPlace.xyz, LampWorld[0][3]);
+	float ahead = dot(LampSide[2].xyz, o.Way.xyz);
 	// Half a texel to the left and up: D3D9 has the middle of a pixel at its corner.
-	o.Pos = float4(dot(LampSide[0].xyz, o.Way) * LampSide[0].w - ahead * LampSide[1].w, dot(LampSide[1].xyz, o.Way) * LampSide[0].w + ahead * LampSide[1].w,
+	o.Pos = float4(dot(LampSide[0].xyz, o.Way.xyz) * LampSide[0].w - ahead * LampSide[1].w, dot(LampSide[1].xyz, o.Way.xyz) * LampSide[0].w + ahead * LampSide[1].w,
 		(ahead - LAMP_NEAR) * (LampPlace.w / (LampPlace.w - LAMP_NEAR)), ahead);
 	o.Tex = tex * LampUnpack.w;
 	return o;
 }
 
-float4 wayOf(float3 way)
+float4 wayOf(float4 way)
 {
-	float l = length(way);
-	clip(l - LampSide[2].w);      // 0.35 for a lamp: its glass and its shade. 0.06 for an explosion
+	float l = length(way.xyz);
+	clip(l - way.w);      // 0.35 for a lamp: its glass and its shade. 0.06 for walls and roofs, and for all with an explosion
 	return l * (1.0 / 256.0);
 }
 

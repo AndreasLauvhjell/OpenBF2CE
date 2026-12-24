@@ -5,7 +5,7 @@
 //
 // Lamps, fires and every other light that has stood at one place for a second get a picture, the nearest first, one at a time and spread over some frames. A light without a picture lights as
 // before. Explosions, shots, rockets and lights that move are too short or too fast to wait: see lampShadowQuick below. The pictures are made again one after the other, so a wall that was blown up lets the light through soon after.
-// The ground is in the picture too, a little lower than it is (EnhancedLampGround.h). Not in it: trees of the overgrowth.
+// The ground is in the picture too, a little lower than it is (EnhancedLampGround.h). Trees and bushes of the overgrowth are in it, their leaves with holes.
 //
 // Soldiers and vehicles (openbf2.gfx.enhanced.lampShadowMoving): in each frame, the sides of a lamp that have one are drawn again with the shadow passes of the game and put together with the still
 // picture, into blocks behind those of the lamps. The light list says for each side which picture counts, so a pixel reads no more than before, but for one texel of the list.

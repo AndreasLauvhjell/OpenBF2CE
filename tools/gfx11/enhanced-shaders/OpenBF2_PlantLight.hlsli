@@ -8,6 +8,8 @@
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 
 #define OBF2_LEAF_ROUND 0.5              // length of the normal for leaves, 1 = a hard surface
+#define OBF2_LEAF_OWN 1.5                // metres: what stands closer before a leaf or a trunk throws no lamp shadow on it. It is the tree itself (Geom/EnhancedLampShadow.cpp has the trees)
+#define OBF2_TRUNK_OWN 0.8
 #define OBF2_LEAF_FRONT 1.6              // the side that looks at the lamp gets nearly what a wall there gets
 
 float3 obf2PlantPlace(float4 clip)       // the place in the world, from the interpolated clip position
@@ -20,7 +22,8 @@ float3 OBF2_LeafLamps(float3 normal, float4 clip)
 {
 	if (!OBF2_ManyLightsOn()) return float3(0, 0, 0);
 	float2 ndc = clip.xy / clip.w;
+	obf2LampLift = OBF2_LEAF_OWN;
 	return OBF2_LEAF_FRONT * OBF2_ManyLightsDiffuse(obf2PlantPlace(clip), normal * (OBF2_LEAF_ROUND * rsqrt(max(dot(normal, normal), 1e-6))), float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * OBF2ManyLightsParams.yz, 0.0);
 }
-float3 OBF2_TrunkLamps(float3 normal, float4 clip) { return OBF2_ManyLightsAtWorld(obf2PlantPlace(clip), normal, clip); }
+float3 OBF2_TrunkLamps(float3 normal, float4 clip) { obf2LampLift = OBF2_TRUNK_OWN; return OBF2_ManyLightsAtWorld(obf2PlantPlace(clip), normal, clip); }
 #endif

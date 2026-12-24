@@ -5,6 +5,8 @@
 #include "EnhancedShaderRedirect.h"                  // enhancedTierYear
 #include "EnhancedStillMeshes.h"
 #include "GeometryTemplateManager.h"
+#include "Overgrowth/OverGrowth.h"
+#include "Overgrowth/OverGrowthCell.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"             // logf
 #include "../Platform/Gfx11/EnhancedSwitches.h"
@@ -27,6 +29,7 @@ namespace dice { namespace hfe {
 
 namespace dx9rend {
 extern void* g_shaderManager;                      // ShaderManager.cpp
+extern void* g_OverGrowth;                         // BF2Render.cpp
 }
 
 namespace geom {
@@ -58,6 +61,12 @@ constexpr double kIndexPause = 2.0;                // seconds between two walks 
 constexpr float kCell = 32.0f;                     // metres: a square of the index
 constexpr float kNearly = 3.0f;                    // metres that a rocket flies in one frame
 constexpr float kSmallCaster = 0.9f;               // metres: a rocket or a rifle that the light sits on does not stop it. A soldier is larger
+constexpr float kOwnLamp = 0.35f;                  // metres: what of a lamp post or a lamp on a wall lies nearer to the light does not stop it. Its glass and its shade
+constexpr float kOwnWall = 0.06f;                  // the same for walls and roofs, and for all with short lights: a shell bursts on the wall, and the wall counts
+constexpr float kHouse = 2.0f;                     // metres: an object that is wider and longer than this is no lamp. A lamp hangs closer under its ceiling than kOwnLamp
+constexpr float kLeastPlant = 0.75f;               // metres, half the size of a plant: smaller ones stop no light
+constexpr float kPlantSeen = 0.1f;                 // half its size, as a share of the way from a short light: a tree farther away stops little of it
+constexpr float kPlantNear = 12.0f;                // metres: a tree that is closer to the light has its fine mesh
 constexpr float kBurning = 9.0f;                   // metres: the longest vehicle that a fire can sit in
 constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded. All lamps are new
 
@@ -67,7 +76,6 @@ struct Slice                                       // the work of one frame
     unsigned int      block = 0;
     unsigned int      blocks = 0, side = 0;        // of the texture: number of blocks, texels on a side
     bool              first = false, last = false;
-    float             own = 0.35f;                 // metres: what lies nearer does not stop the light. The glass and the shade of a lamp
     float             place[3] = { 0, 0, 0 };
     float             reach = 0.0f;                // metres
     std::vector<Draw> draws;
@@ -129,11 +137,13 @@ struct Work
     int               quick = 0;                   // the most of them in one frame, below 0 = no limit
     unsigned int      frame = 1;
     bool              full = false;                // one of them found no block
-    bool              ground = false;              // the pictures that are made now have the ground
+    bool              ground = false;              // the pictures that are made now have the ground ...
+    bool              plants = false;              // ... and the trees of the overgrowth
 } g_work;
 
 // Where the still objects of the level are, for lights that cannot wait for a walk. Game thread only. An object can go at any time: `gather` asks its template whether it is still there.
 struct Placed { StaticMeshTemplate* mesh; StaticMesh* object; };
+struct Plant { int patch; unsigned int number; };  // a tree or a bush of the overgrowth. Their list does not change while a level runs
 struct Index
 {
     std::unordered_map<std::uint64_t, std::vector<Placed>> cells;
@@ -145,6 +155,10 @@ struct IndexWork
     Index       now, next;
     bool        whole = false;                     // `now` holds the level
     bool        walking = false;
+    std::unordered_map<std::uint64_t, std::vector<Plant>> plants;              // by cell, made once for a level
+    float       widest = 0.0f;                     // metres, half the size of the largest plant
+    const void* owner = 0;                         // the overgrowth that `plants` belongs to
+    int         patch = 0;                         // that is looked at now, all = done
     std::string name;
     const StaticMesh* mesh = 0;
     Clock::time_point done;
@@ -156,8 +170,53 @@ int cellAt(float metres) { return static_cast<int>(std::floor(metres / kCell)); 
 void forgetIndex()
 {
     g_index.now.clear(); g_index.next.clear();
+    g_index.plants.clear();
+    g_index.owner = 0;
+    g_index.patch = 0;
+    g_index.widest = 0.0f;
     g_index.whole = g_index.walking = false;
     g_index.done = Clock::time_point();
+}
+
+const OverGrowth* overGrowth()                     // null while there is none
+{
+    const OverGrowth* const plants = static_cast<const OverGrowth*>(dx9rend::g_OverGrowth);
+    return plants && plants->m_enabled && plants->m_loaded && plants->m_patches ? plants : 0;
+}
+
+StaticMeshTemplate* meshOf(const OverGrowth& all, const OverGrowthInstance& plant, bool fine)
+{
+    if (plant.geometryIndex < 0 || static_cast<std::size_t>(plant.geometryIndex) >= all.m_geometries.size()) return 0;
+    const OverGrowthGeometryPair& kind = all.m_geometries[plant.geometryIndex];
+    StaticMeshTemplate* const mesh = drawable(fine ? kind.full.geometryTemplate : kind.lod.geometryTemplate);
+    return mesh ? mesh : drawable(fine ? kind.lod.geometryTemplate : kind.full.geometryTemplate);
+}
+
+// Where the trees and bushes of the overgrowth are, some in each frame. True when it knows them all and there are any.
+bool walkPlants()
+{
+    const OverGrowth* const all = overGrowth();
+    if (all != g_index.owner) { g_index.plants.clear(); g_index.owner = all; g_index.patch = 0; g_index.widest = 0.0f; }
+    if (!all) return false;
+    const int patches = all->m_patchCountX * all->m_patchCountZ;
+    unsigned int visits = 0;
+    for (; g_index.patch < patches && visits < 4u * kVisits; ++g_index.patch, ++visits)
+    {
+        const OverGrowthInstanceVector& here = all->m_patches[g_index.patch].instances;
+        visits += static_cast<unsigned int>(here.size());
+        for (unsigned int i = 0; i < here.size(); ++i)
+        {
+            StaticMeshTemplate* const mesh = meshOf(*all, here[i], true);
+            if (!mesh) continue;
+            float middle[3];
+            const float radius = static_cast<float>(ballOf(mesh->m_bounds, here[i].transform, middle));
+            if (radius < kLeastPlant) continue;
+            g_index.widest = (std::max)(g_index.widest, radius);
+            const Plant plant = { g_index.patch, i };
+            g_index.plants[cellOf(cellAt(middle[0]), cellAt(middle[2]))].push_back(plant);
+        }
+    }
+    return g_index.patch >= patches && !g_index.plants.empty();
 }
 
 // One part of the walk that makes the index.
@@ -218,7 +277,7 @@ void forgetLamps()
     g_work.current = 0;
     g_work.asked.clear();
     g_work.full = false;
-    g_work.ground = false;
+    g_work.ground = g_work.plants = false;
     forgetIndex();
     lampGroundForget();
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -343,6 +402,51 @@ bool burnsIn(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world
     return true;
 }
 
+// How near to the light a part of this object can be and not stop it. shader: wayOf in openbf2_lampshadow.fx, from a number of the matrix that no position needs
+float ownOf(const Lamp& lamp, const StaticMeshTemplate& mesh)
+{
+    if (lamp.quick) return kOwnWall;
+    const MeshBounds& b = mesh.m_bounds;
+    return (std::min)(b.max.x - b.min.x, b.max.z - b.min.z) > kHouse ? kOwnWall : kOwnLamp;
+}
+void setOwn(std::vector<Draw>& draws, std::size_t from, float own) { for (; from < draws.size(); ++from) draws[from].world[3] = own; }
+
+// The trees and bushes of the overgrowth in the light of a lamp, their leaves with holes. Nothing is drawn where none stands.
+void gatherPlants(const Lamp& lamp, std::vector<Draw>& out)
+{
+    const OverGrowth* const all = overGrowth();
+    if (!all || all != g_index.owner || g_index.plants.empty()) return;
+    const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
+    const int patches = all->m_patchCountX * all->m_patchCountZ;
+    const std::size_t before = out.size();
+    const float around = lamp.reach + g_index.widest;
+    for (int x = cellAt(lamp.place[0] - around); x <= cellAt(lamp.place[0] + around); ++x)
+        for (int z = cellAt(lamp.place[2] - around); z <= cellAt(lamp.place[2] + around); ++z)
+        {
+            const auto cell = g_index.plants.find(cellOf(x, z));
+            if (cell == g_index.plants.end()) continue;
+            for (const Plant& plant : cell->second)
+            {
+                if (plant.patch >= patches || plant.number >= all->m_patches[plant.patch].instances.size()) continue;
+                const OverGrowthInstance& it = all->m_patches[plant.patch].instances[plant.number];
+                StaticMeshTemplate* mesh = meshOf(*all, it, false);
+                if (!mesh) continue;
+                float middle[3];
+                const double radius = ballOf(mesh->m_bounds, it.transform, middle);
+                double way2 = 0.0;
+                for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
+                if (way2 > (radius + lamp.reach) * (radius + lamp.reach)) continue;
+                if (lamp.quick && radius * radius < kPlantSeen * kPlantSeen * way2) continue;
+                if (way2 < (radius + kPlantNear) * (radius + kPlantNear))
+                    if (StaticMeshTemplate* const fine = meshOf(*all, it, true)) mesh = fine;
+                if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, 0, it.transform, renderer, out, sides);
+            }
+        }
+    setOwn(out, before, kOwnWall);
+    // Equal trees one after the other: the buffers and the texture stay bound
+    std::stable_sort(out.begin() + before, out.end(), [](const Draw& a, const Draw& b) { return a.vertices != b.vertices ? a.vertices < b.vertices : a.material < b.material; });
+}
+
 // True when all objects of the level were looked at. As walkObjects in EnhancedSunMap.cpp.
 bool walk(const Lamp& lamp, std::vector<Draw>& out)
 {
@@ -369,9 +473,12 @@ bool walk(const Lamp& lamp, std::vector<Draw>& out)
             double way2 = 0.0;
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
             if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *mesh, *it.m_transform)) continue;
+            const std::size_t before = out.size();
             if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
+            setOwn(out, before, ownOf(lamp, *mesh));
         }
     }
+    gatherPlants(lamp, out);
     return true;
 }
 
@@ -394,7 +501,9 @@ void gather(const Lamp& lamp, std::vector<Draw>& out)
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
             if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *placed.mesh, *it.m_transform)) continue;
             if (radius * radius * texels * texels < way2) continue;            // narrower than a texel
+            const std::size_t before = out.size();
             if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
+            setOwn(out, before, ownOf(lamp, *placed.mesh));
         }
     };
     add(g_index.now.large);
@@ -405,6 +514,7 @@ void gather(const Lamp& lamp, std::vector<Draw>& out)
             const auto cell = g_index.now.cells.find(cellOf(x, z));
             if (cell != g_index.now.cells.end()) add(cell->second);
         }
+    gatherPlants(lamp, out);
 }
 
 // A short light wants its picture now. False when it gets none in this frame.
@@ -482,9 +592,11 @@ void enhancedLampShadowFrame()
     g_work.side = side;
     g_work.lastFrame = now;
     const std::shared_ptr<const LampGround> ground = most ? lampGroundOfLevel() : std::shared_ptr<const LampGround>();
-    if (ground && !g_work.ground)                                              // the pictures from before have none: again, one after the other
+    const bool plants = most && walkPlants();
+    if ((ground && !g_work.ground) || (plants && !g_work.plants))              // the pictures from before have none: again, one after the other
     {
-        g_work.ground = true;
+        g_work.ground = ground != 0;
+        g_work.plants = plants;
         for (auto& entry : g_work.lamps) entry.second.made = Clock::time_point();
         g_work.current = 0;
     }
@@ -519,7 +631,6 @@ void enhancedLampShadowFrame()
         slice.blocks = blocks;
         slice.side = side;
         slice.first = slice.last = true;
-        slice.own = 0.06f;                                                     // a shell bursts on the wall: the wall counts
         slice.reach = lamp.reach;
         for (int i = 0; i < 3; ++i) slice.place[i] = lamp.place[i];
         slice.sides = lamp.sides;
@@ -731,7 +842,6 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect, dx9rend::EngineTextu
         axes[8 + axis] = side & 1u ? -1.0f : 1.0f;
         axes[3] = (texels - 4.0f) / texels;
         axes[7] = 1.0f / texels;
-        axes[11] = slice.own;
         bool chosen = false;
         const auto choose = [&]()
         {
@@ -747,7 +857,7 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect, dx9rend::EngineTextu
             bool begun = false;
             if (land && !pass)
             {
-                static const float kAsItIs[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }, kOne[4] = { 1, 1, 1, 0 };
+                static const float kAsItIs[16] = { 1, 0, 0, kOwnWall, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }, kOne[4] = { 1, 1, 1, 0 };
                 choose();
                 world->setValue(kAsItIs, 0);
                 unpack->setValue(kOne, 0);
