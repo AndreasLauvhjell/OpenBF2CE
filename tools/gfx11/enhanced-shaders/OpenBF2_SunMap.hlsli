@@ -231,7 +231,14 @@ float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 	float share = obf2SunMapShare(place, slope, lift, float3(float2(dot(OBF2SunMap[m].xyz, span), dot(OBF2SunMap[m + 1].xyz, span)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, span)), m);
 	float limit = baked;
 	float clean = obf2SunMapUnsmear(baked);
-	[branch] if (facing < 0.0 && share > 0.0 && baked < 0.95 && clean > baked) limit = lerp(baked, clean, obf2SunMapClose(place, slope, m));
+	if (facing < 0.0 && share > 0.0 && baked < 0.95 && clean > baked)
+	{
+		// The search near by has eight places and misses a thin rail: its shadow stood sharp inside the wide, dark smear of the light map (Gulf of Oman, the train). Where the light map has half of the sun or more, only
+		// a smear can be the cause, since everything that throws a shadow here is in the picture. So there is no need to find it.
+		float sure = smoothstep(0.25, 0.5, baked);
+		[branch] if (sure < 1.0) sure = max(sure, obf2SunMapClose(place, slope, m));
+		limit = lerp(baked, clean, sure);
+	}
 	return limit * share;
 }
 

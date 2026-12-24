@@ -136,7 +136,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				float3 lamp = 0;                                     // on the scale of real light
 				float3 outside = 0;                                  // of a fire in a window, on the wall round the window
 				bool isBurst = false;
-				obf2LampSize = 0.06;                                  // a bulb, a shot
+				obf2LampSize = isFlash ? 0.06 : 0.15;                 // a shot, a bulb with its shade. With 0.06 the boards of a hut threw thin dark lines over 15 metres of water (Dragon Valley)
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
