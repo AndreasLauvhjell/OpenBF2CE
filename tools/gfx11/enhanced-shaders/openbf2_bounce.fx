@@ -27,7 +27,7 @@
 //               z = 1: the walls have new light maps (objectLight), which hold the near light and the corners too. So upright surfaces get little of both here
 //               w = 1: TEXLAYER6 in draw 4 is that depth (an older program does not set it)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
-//   VEHICLESHADE, VEHICLECOUNT  the vehicles near the camera (vehicleShade): the ground under and beside them sees less sky. The light maps know that for houses, but not for things that move
+//   VEHICLESHADE, VEHICLECOUNT  the vehicles and soldiers near the camera (vehicleShade): ground, floors and walls beside them see less sky. The light maps know that for houses, but not for things that move
 //   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke and dust as soft clouds (smokeShade): they take sun from the last draw, at any distance
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -51,7 +51,7 @@ float4 FogvSize     : FOGVSIZE;
 float4 BounceSky    : BOUNCESKY = { 0.2, 0.22, 0.28, 0.0 };
 float4 BounceKnown  : BOUNCEKNOWN;
 float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
-float4 VehicleShade[24] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle
+float4 VehicleShade[96] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle and soldier
 float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
 float4 SmokeBalls[64] : SMOKEBALLS;                           // Geom/EnhancedSmokeShade.h: middle relative to the camera, 1 / (2 * square of its size)
 float4 SmokeThick[16] : SMOKETHICK;                           // thickness through the middle, four clouds in each
@@ -280,41 +280,85 @@ float sharedWith(float ground, float front)
 	return saturate((behind.y - (ground - front)) / (behind.y - behind.x));
 }
 
-// Part of the light of an even sky that a rectangle hides from a flat surface: Lambert's formula for the corner under the point. Both keep the sign of the sides, so four corners make a rectangle.
-float overCorner(float a, float b, float c)            // it lies level, c metres above
+// Light of an even sky that something flat with straight edges hides from a surface that looks to n: Lambert's sum over its edges, times 2 pi. This is the share of one edge.
+float hiddenByEdge(float3 a, float3 b, float3 n)
 {
-	float ac = sqrt(a * a + c * c), bc = sqrt(b * b + c * c);
-	return a / ac * atan(b / ac) + b / bc * atan(a / bc);
+	float3 c = cross(a, b);
+	float wide = length(c);
+	return wide < 1e-7 ? 0.0 : atan2(wide, dot(a, b)) * dot(c, n) / wide;
 }
-float besideEdge(float d, float h, float2 b)           // the upper edge (height h) of an upright one, d metres away, from b.x to b.y
+// Four corners as seen from the surface, in a circle. Only the part before the surface counts: the edges are cut there, and one more edge closes the cut.
+float hiddenByFace(float3 v0, float3 v1, float3 v2, float3 v3, float3 n)
 {
-	float r = sqrt(h * h + d * d);
-	return d / r * (atan(b.y / r) - atan(b.x / r));
+	float3 v[4] = { v0, v1, v2, v3 };
+	float4 up = float4(dot(v0, n), dot(v1, n), dot(v2, n), dot(v3, n));
+	if (all(up <= 0.0)) return 0.0;
+	float sum = 0.0;
+	float3 leaves = float3(0.0, 0.0, 0.0), enters = float3(0.0, 0.0, 0.0);
+	[unroll] for (int i = 0; i < 4; ++i)
+	{
+		int next = (i + 1) & 3;
+		float3 a = v[i], b = v[next];
+		float da = up[i], db = up[next];
+		if (da <= 0.0 && db <= 0.0) continue;
+		if (da <= 0.0 || db <= 0.0)
+		{
+			float3 cut = a + (b - a) * (da / (da - db));
+			if (da > 0.0) { leaves = cut; b = cut; }
+			else { enters = cut; a = cut; }
+		}
+		sum += hiddenByEdge(a, b, n);
+	}
+	if (any(up <= 0.0)) sum += hiddenByEdge(leaves, enters, n);
+	return abs(sum);
 }
-// The same for all sides of the box that the surface sees. The sides touch each other in the sky, so the sum is right.
+// The same for all sides of the box that the surface sees. The sides touch each other in the sky, so the sum is right. Only what is higher than the surface counts: the sky is up there.
 float vehicleHides(float3 p, float3 n)
 {
 	float hidden = 0.0;
-	const int count = min(int(VehicleCount.x + 0.5), 8);
+	const int count = min(int(VehicleCount.x + 0.5), 32);
 	[loop] for (int k = 0; k < count; ++k)
 	{
 		float4 a = VehicleShade[k * 3], b = VehicleShade[k * 3 + 1], c = VehicleShade[k * 3 + 2];
-		float3 q = p - a.xyz, up = cross(c.xyz, b.xyz), at = float3(dot(q, b.xyz), dot(q, up), dot(q, c.xyz)), size = float3(a.w, b.w, c.w);
+		bool soldier = c.w < 0.0;
+		float3 q = p - a.xyz, up = cross(c.xyz, b.xyz), at = float3(dot(q, b.xyz), dot(q, up), dot(q, c.xyz)), size = float3(a.w, b.w, abs(c.w));
 		float top = size.y - at.y, low = -size.y - at.y;                                   // metres from this place up to the top and to the bottom of the box
-		float2 out2 = max(abs(at.xz) - size.xz, 0.0);
-		float away = length(out2), reach = 4.0 * top;
+		float away = length(max(abs(at.xz) - size.xz, 0.0)), reach = 4.0 * top;
+		float itself = 1.0;
+		[branch] if (soldier)
+		{
+			// Nobody hides better than before: a soldier gets nothing from this, not from another one and not from a vehicle either.
+			if (all(abs(at) <= size + 0.18)) itself = saturate(1.0 + low / min(0.2, 0.5 * size.y));
+			if (itself <= 0.0) return 0.0;
+		}
 		[branch] if (top <= 0.05 || away >= reach) continue;
-		float level = saturate(dot(n, up) * 2.5 - 1.0);                                    // ground, floors and flat roofs only
-		// The vehicle itself, or its floor. The box of a wide or long vehicle was made smaller, because wings fill only a part of it (Geom/EnhancedVehicleShade.cpp): here the real one counts.
-		float2 real = float2(size.x > 2.2 ? 2.2 + (size.x - 2.2) / 0.35 : size.x, size.z > 4.5 ? 4.5 + (size.z - 4.5) / 0.35 : size.z);
-		if (all(abs(at.xz) <= real + 0.1 * (real > size.xz ? 1.0 : 0.0)) && low < -OBF2_VEHICLE_INSIDE) continue;
-		if (level <= 0.0) continue;
-		low = max(low, 0.02);
+		[branch] if (!soldier)
+		{
+			// The vehicle itself, or its floor. The box of a wide or long vehicle was made smaller, because wings fill only a part of it (Geom/EnhancedVehicleShade.cpp): here the real one counts.
+			float2 real = float2(size.x > 2.2 ? 2.2 + (size.x - 2.2) / 0.35 : size.x, size.z > 4.5 ? 4.5 + (size.z - 4.5) / 0.35 : size.z);
+			if (all(abs(at.xz) <= real + 0.25) && low < -OBF2_VEHICLE_INSIDE) continue;
+		}
+		float3 look = float3(dot(n, b.xyz), dot(n, up), dot(n, c.xyz));
+		low = max(low, 0.0);
 		float2 x = float2(-size.x, size.x) - at.x, z = float2(-size.z, size.z) - at.z;
-		float part = overCorner(x.y, z.y, low) - overCorner(x.x, z.y, low) - overCorner(x.y, z.x, low) + overCorner(x.x, z.x, low);      // its bottom
-		if (out2.x > 0.0) part += besideEdge(max(out2.x, 0.01), low, z) - besideEdge(max(out2.x, 0.01), top, z);
-		if (out2.y > 0.0) part += besideEdge(max(out2.y, 0.01), low, x) - besideEdge(max(out2.y, 0.01), top, x);
-		part = saturate(part / (2.0 * OBF2_PI)) * level * saturate(3.0 - 3.0 * away / reach);
+		bool outX = x.x > 0.0 || x.y < 0.0, outZ = z.x > 0.0 || z.y < 0.0;
+		float part = 0.0;
+		[branch] if (low > 0.02 || !(outX || outZ))                                        // its bottom
+		{
+			float h = max(low, 0.02);
+			part = hiddenByFace(float3(x.x, h, z.x), float3(x.y, h, z.x), float3(x.y, h, z.y), float3(x.x, h, z.y), look);
+		}
+		[branch] if (outX)
+		{
+			float d = x.x > 0.0 ? max(x.x, 0.01) : min(x.y, -0.01);
+			part += hiddenByFace(float3(d, low, z.x), float3(d, low, z.y), float3(d, top, z.y), float3(d, top, z.x), look);
+		}
+		[branch] if (outZ)
+		{
+			float d = z.x > 0.0 ? max(z.x, 0.01) : min(z.y, -0.01);
+			part += hiddenByFace(float3(x.x, low, d), float3(x.y, low, d), float3(x.y, top, d), float3(x.x, top, d), look);
+		}
+		part = saturate(part / (2.0 * OBF2_PI)) * itself * saturate(3.0 - 3.0 * away / reach);
 		hidden = 1.0 - (1.0 - hidden) * (1.0 - part);
 	}
 	return hidden * OBF2_VEHICLE_SHADE;

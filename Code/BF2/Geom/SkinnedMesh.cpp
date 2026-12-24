@@ -30,6 +30,7 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"        // ID3DXEffect - the shadow draw's commit
 #include "XpLightManager.h"                   // g_LightManager - the shadow lod
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
+#include "EnhancedVehicleShade.h"             // [CHOSEN, not recovered] the shade of the sky round a soldier
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
@@ -1601,6 +1602,29 @@ void SkinnedMesh::updateHeightOverTerrain()
 }
 
 
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.vehicleShade: the bones of a soldier in the world, for the light of the sky on the ground round it (EnhancedVehicleShade.h).
+void SkinnedMesh::noteSoldierShade() const
+{
+    if (m_fov != -1.0f || !m_boneTransforms || m_distanceToCamera < 0.7f || !enhancedVehicleShadeOn()) return;      // near: your own arms, their place is that of the eye
+    constexpr unsigned int kMost = 96;
+    float bones[kMost * 3];
+    unsigned int count = 0;
+    const std::size_t meshes = m_lodMaterials->size();
+    for (std::size_t mesh = 0; mesh < meshes; ++mesh)
+    {
+        for (const SkinnedMeshPart& part : m_lodRecord->parts[mesh])
+        {
+            if (count >= kMost || part.partId == m_excludedPart) continue;
+            const float* const bone = m_boneTransforms[part.partId].m;
+            const float* const body = m_transform->m;
+            for (int i = 0; i < 3; ++i)
+                bones[count * 3 + i] = body[12 + i] + bone[12] * body[i] + bone[13] * body[4 + i] + bone[14] * body[8 + i];
+            ++count;
+        }
+    }
+    enhancedSoldierShadeNote(this, bones, count);
+}
+
 // openbf2.mt.objectJobs [CHOSEN, not recovered]. See StaticMesh.h JobDraw.
 JobDraw skinnedMeshJobDraw(const void* geometry)
 {
@@ -1680,6 +1704,7 @@ void SkinnedMesh::draw(void*, void*, void*)
     fullInvert(*m_transform, m_matrix60);
 
     updateBonePalettes();
+    noteSoldierShade();                       // [CHOSEN, not recovered] openbf2.gfx.enhanced.vehicleShade
 
     // -- 5. the no-shadow branch, which returns through the common tail
     if (!rendererFlagAt(0x6AB))

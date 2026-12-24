@@ -181,7 +181,7 @@
 #define OBF2_BOUNCE_SHADE        0.80                                              // corners: metres round a point that take sky light away. Larger shade is in the light maps already
 #define OBF2_BOUNCE_AO           0.50                                              // ... its amount
 #define OBF2_BOUNCE_AO_GREY      0.80                                              // ... its amount under a grey sky
-#define OBF2_VEHICLE_SHADE       0.94                                              // vehicleShade: most of the light of the sky that a vehicle takes from the ground under it
+#define OBF2_VEHICLE_SHADE       0.98                                              // vehicleShade: most of the light of the sky that a vehicle takes from the ground under it
 #define OBF2_VEHICLE_INSIDE      0.40                                              // ... metres above the bottom of its box: what lies higher and in the box is the vehicle itself
 #define OBF2_SMOKE_SHADE         0.85                                              // smokeShade: most of the sun that thick smoke takes. The rest comes through it or is thrown down by it
 #define OBF2_BOUNCE_KNOWN        0.80                                              // walls with new light maps (objectLight): share of light and corners that this pass leaves to the maps

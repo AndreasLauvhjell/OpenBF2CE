@@ -117,6 +117,7 @@ public:
     // matrix is `partTransform * boneTransforms[partId]`; the suppressed part and the
     // no-skeleton case take shared constant matrices instead.
     void updateBonePalettes();
+    void noteSoldierShade() const;              // [CHOSEN, not recovered] dx12-enhanced (EnhancedVehicleShade.h)
     // Re-point +0x34 / +0x38 at the current geom/lod out of the template's two
     // vectors. SkinnedMeshTemplate::load calls it on every live instance once the file is in, which
     // is what turns a selection made against empty vectors into a live one.

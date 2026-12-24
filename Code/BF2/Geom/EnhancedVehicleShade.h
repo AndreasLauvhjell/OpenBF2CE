@@ -3,6 +3,8 @@
 // Under a grey sky there is no hard shadow, but a tank hides most of the sky from the ground beneath it and a good part of it from the ground beside it. The light maps know this for houses and walls. A
 // vehicle moves, so nobody knew it there, and vehicles looked as if they floated (Daqing Oilfields, 2026-12-23). openbf2_bounce.fx works it out from the box round the body of the vehicle.
 //
+// Soldiers are in the same list, as an upright box, or as one that lies when they lie. The light of the sky only: the shadow of the sun comes from the shadow maps.
+//
 // Threads: enhancedVehicleShadeFrame on the game thread; enhancedVehicleShadeNote on every thread that draws objects; enhancedVehicleShades on the draw thread. The draw thread gets the list of the last
 // frame that is complete.
 #pragma once
@@ -16,12 +18,18 @@ struct MeshBounds;
 /// Once per frame of the main picture, before its objects are drawn: a new list begins.
 void enhancedVehicleShadeFrame();
 
-/// One vehicle that is drawn. `mesh` tells vehicles apart, because one can be drawn more than once in a frame; `body` is the place of the body and `box` its size there (null = unknown, it is left out).
+/// One vehicle that is drawn. `heightOverGround` in radii of the vehicle, as BundledMesh keeps it. `mesh` tells vehicles apart, because one can be drawn more than once in a frame; `body` is the place of the body and `box` its size there (null = unknown, it is left out).
 void enhancedVehicleShadeNote(const void* mesh, const Mat4& body, const MeshBounds* box, float heightOverGround);
 
-constexpr unsigned int kVehicleShades = 8;
+/// One soldier that is drawn: the places of the `count` bones that its picture uses, in the world, three numbers each.
+void enhancedSoldierShadeNote(const void* mesh, const float* bones, unsigned int count);
+/// True when soldiers are wanted: the caller need not collect the bones otherwise.
+bool enhancedVehicleShadeOn();
+
+constexpr unsigned int kNearVehicles = 12, kNearSoldiers = 20;
+constexpr unsigned int kVehicleShades = kNearVehicles + kNearSoldiers;      // as VehicleShade in openbf2_bounce.fx
 constexpr unsigned int kVehicleShadeFloats = kVehicleShades * 12;
-/// The vehicles that are nearest to the camera, twelve numbers each: middle of the box relative to the camera, half width / direction to its side, half height / direction to its front, half length.
+/// The vehicles and soldiers that are nearest to the camera, twelve numbers each: middle of the box relative to the camera, half width / direction to its side, half height / direction to its front, half length (below zero = a soldier).
 /// Returns how many there are.
 unsigned int enhancedVehicleShades(const float (&camera)[3], float (&out)[kVehicleShadeFloats]);
 
