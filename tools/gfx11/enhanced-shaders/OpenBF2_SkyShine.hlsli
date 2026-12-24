@@ -20,12 +20,24 @@ float3 obf2ShineRay(float4 clip) { return normalize(float3(dot(OBF2ClipToWorld[0
 
 // up = height of the mirrored direction and ny = height of the normal, both in the world, -1..1. facing = normal . direction to the eye, with the bumps. open = part of the sky that is seen, 0..1.
 // n = the normal in the world, for the things of the street that show in it (switch streetMirror).
+float obf2ShinePart(float facing, float rough) { return exp(0.628 + rough * (0.253 * rough - 4.296) - clamp(facing, 0.03, 1.0) * (6.346 - 2.385 * rough)); }
+float obf2ShineSeen(float part) { return saturate((part - 0.012) * 80.0); }                              // where a surface mirrors less than one percent, nobody sees what
+
+// street, here = what OBF2_Street and OBF2_LocalMirror found in this direction, a = 0: nothing
+float3 obf2SkyShineOf(float up, float ny, float part, float rough, float open, float4 street, float4 here)
+{
+	float high = lerp(smoothstep(-0.7 * rough, 0.7 * rough, up), 1.0, saturate(2.0 * ny - 1.0));         // a rough wall sees sky and ground at the same time, a floor only what is above it
+	float3 sky = OBF2RealLight[1].rgb;
+	sky = lerp(sky, obf2Lum(sky), OBF2_SHINE_PALE * (1.0 - saturate(up)));                               // near the horizon the sky is less blue
+	float3 ground = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.7 * OBF2RealLight[2].z * OBF2RealLight[1].w);
+	float3 around = lerp(lerp(ground, sky, high) * (open * open), here.rgb, here.a);
+	return lerp(around, street.rgb, street.a) * (part * OBF2RealLight[4].w);
+}
+
 float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, float4 clip, float3 n)
 {
-	facing = clamp(facing, 0.03, 1.0);
-	float part = exp(0.628 + rough * (0.253 * rough - 4.296) - facing * (6.346 - 2.385 * rough));
-	float4 street = float4(0.0, 0.0, 0.0, 0.0);
-	float seen = saturate((part - 0.012) * 80.0);                                                       // where a surface mirrors less than one percent, nobody sees what
+	float part = obf2ShinePart(facing, rough), seen = obf2ShineSeen(part);
+	float4 street = float4(0.0, 0.0, 0.0, 0.0), here = street;
 	[branch] if (OBF2StreetMirror[3].x > 0.0 && seen > 0.0)
 	{
 		float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
@@ -33,18 +45,12 @@ float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, f
 		street.a *= seen;
 		obf2StreetSeen = street.a;
 	}
-	float high = lerp(smoothstep(-0.7 * rough, 0.7 * rough, up), 1.0, saturate(2.0 * ny - 1.0));         // a rough wall sees sky and ground at the same time, a floor only what is above it
-	float3 sky = OBF2RealLight[1].rgb;
-	sky = lerp(sky, obf2Lum(sky), OBF2_SHINE_PALE * (1.0 - saturate(up)));                               // near the horizon the sky is less blue
-	float3 ground = OBF2RealLight[0].rgb * OBF2_REAL_GROUND * (0.7 * OBF2RealLight[2].z * OBF2RealLight[1].w);
-	float3 around = lerp(ground, sky, high) * (open * open);
 	[branch] if (OBF2LocalMirror[0].w > 0.5 && seen > 0.0)
 	{
 		float3 look = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-		float4 here = OBF2_LocalMirror(look + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) + n * 0.4, reflect(normalize(look), n), rough);      // switch localMirror
-		around = lerp(around, here.rgb, here.a);
+		here = OBF2_LocalMirror(look + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) + n * 0.4, reflect(normalize(look), n), rough);      // switch localMirror
 	}
-	return lerp(around, street.rgb, street.a) * (part * OBF2RealLight[4].w);
+	return obf2SkyShineOf(up, ny, part, rough, open, street, here);
 }
 
 #ifdef OBF2_REALLIGHT_WALL

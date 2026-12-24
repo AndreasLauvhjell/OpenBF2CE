@@ -663,11 +663,6 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		#else
 			OBF2_GlossUse(texDiffuse.a);       // no gloss in the colour texture: its alpha means transparency
 		#endif
-		#if _USEHEMIMAP_
-			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 2.0 * input.Interpolated[__HEMINTERPIDX].z - 1.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor) * obf2Relief, texDiffuse.rgb);      // switch skyShine
-		#else
-			OBF2_ThingShine(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), 0.0, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor) * obf2Relief, texDiffuse.rgb);
-		#endif
 		#if _HASENVMAP_
 			vec3 obf2Even = OBF2_GlossEven(input.OBF2Clip, input.Interpolated[__ENVMAPINTERPIDX].xyz);
 		#else
@@ -678,7 +673,17 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		#else
 			scalar obf2GroundLit = saturate(2.0 * OBF2_RoofOpen(HemiMapSkyColor));
 		#endif
-		OBF2_ThingGloss(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), obf2Even, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), obf2GroundLit, texDiffuse.rgb * obf2Lum(obf2Open));      // switch realGloss
+		#if _USEHEMIMAP_
+			const scalar obf2Up = 2.0 * input.Interpolated[__HEMINTERPIDX].z - 1.0;
+		#else
+			const scalar obf2Up = 0.0;
+		#endif
+		#if _HASENVMAP_
+			const vec3 obf2Way = input.Interpolated[__ENVMAPINTERPIDX].xyz;
+		#else
+			const vec3 obf2Way = obf2Even;
+		#endif
+		OBF2_ThingMirrors(input.OBF2Clip, normal, normalize(lightVec), normalize(halfVec), obf2Up, obf2Even, obf2Surf, gloss, OBF2_RoofOpen(HemiMapSkyColor), obf2Relief, obf2GroundLit, texDiffuse.rgb, obf2Lum(obf2Open), obf2Way);      // switches skyShine, realGloss, streetMirror, localMirror
 	#endif
 	vec3 obf2More = OBF2_RealLight(obf2Stock, obf2SunPart, obf2SkyPart, obf2Open) - obf2Stock + obf2Fixed;
 	specular *= OBF2_RealSunTint();
