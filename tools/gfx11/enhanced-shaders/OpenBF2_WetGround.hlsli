@@ -32,8 +32,18 @@ float3 obf2WetMirror(float3 place, float3 dir, float3 sky, float4 near)
 		float3 along = float3(dot(OBF2StreetMirror[0].xyz, dir), dot(OBF2StreetMirror[1].xyz, dir), dot(OBF2StreetMirror[2].xyz, dir));
 		// The sky and all that is far away: the place where the ray leaves for. At the edge of the picture the last clouds go on.
 		float2 away = clamp(float2(along.x, -along.y) / max(along.z, 0.02) * 0.5 + 0.5, 0.02, 0.98);
-		float4 seen = tex2Dlod(OBF2StreetSampler, float4(away, 0, 0));
-		float sure = saturate(along.z * 6.0) * saturate(seen.a / 40.0 - 1.0);
+		// A blade of grass that stands before that place says nothing about it. The sky colour came in there, and pale upright lines lay in the rice fields of Songhua. So look past it to both sides too.
+		float4 seen = float4(0, 0, 0, 0);
+		float sure = 0.0;
+		[unroll] for (int side = 0; side < 5; ++side)
+		{
+			float4 there = tex2Dlod(OBF2StreetSampler, float4(clamp(away.x + (side == 0 ? 0.0 : side == 1 ? -0.008 : side == 2 ? 0.008 : side == 3 ? -0.024 : 0.024), 0.02, 0.98), away.y, 0, 0));
+			float knows = saturate(there.a / 40.0 - 1.0), use = knows * (1.0 - sure);
+			seen += there * use;
+			sure += use;
+		}
+		seen /= max(sure, 1e-3);
+		sure *= saturate(along.z * 6.0);
 		colour = lerp(lerp(sky, seen.rgb, sure), near.rgb, near.a * (1.0 - sure * saturate(4.0 - seen.a / 1000.0)));      // the sky behind a roof that is not in the picture must not show
 		// Things that stand near
 		float before = 0.0, metres = 0.15, hit = 0.0;

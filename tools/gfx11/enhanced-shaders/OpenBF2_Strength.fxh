@@ -53,7 +53,7 @@
 #define OBF2_WET_TO              0.17                                              // ... and where it is all water. The puddles of the game have an alpha of 0.18 (Kubra Dam), 0.24 (Daqing) or 0.35 (Zatar) at most
 #define OBF2_WET_MUD             0.25                                              // ... how wet the ground of such a layer is far from its puddles, 1 = as beside the water
 #define OBF2_WET_MUD_SHINE       0.25                                              // ... how much of the mirror of water is left on wet mud
-#define OBF2_WET_BOTTOM          0.55                                              // ... brightness of the mud under the water of a puddle, against the mean of the texture
+#define OBF2_WET_BOTTOM          0.73                                              // ... brightness of the mud under the water of a puddle, against the mean of the texture: half of the light, on the curve of the screen (0.55 was a quarter: black pools from above)
 #define OBF2_WET_STEPS           20                                                // ... steps of the mirrored ray, each 1.35 times the one before: 45 metres. Behind that only the direction counts
 #define OBF2_ROCK_HEIGHT         1.2                                               // switch rockRelief: metres of height between the darkest and the lightest place of the rock on the far map
 #define OBF2_ROCK_MOST           0.5                                               // ... and the most that it takes from the sun or gives to it
@@ -304,6 +304,7 @@
 #define OBF2_WATER_SLOPE_NEAR    0.05                                              // how much the water mirrors (switch waterFresnel): slope of the ripples that the normal map does not show, beside the player ...
 #define OBF2_WATER_SLOPE_FAR     0.15                                              // ... and at 150 metres. 0.12 to 0.15 is a light wind
 #define OBF2_WATER_SUNLINES      0.60                                              // ... strength of the bright lines on a shallow bottom (2026 realistic)
+#define OBF2_WATER_MURKY         0.40                                              // ... where the map lets less than this of the bottom show, the bottom goes away
 #define OBF2_WATER_THINNEST      0.05                                              // ... metres on the bottom for two pixels where these lines start to go away
 #define OBF2_FOAM_SEA            1.4                                               // waves that break on the shore (off by default): metres of water where they begin to break on the sea ...
 #define OBF2_FOAM_LAKE           0.35                                              // ... and on lakes and rivers

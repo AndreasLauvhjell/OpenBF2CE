@@ -232,6 +232,10 @@ in OPENBF2_VS_OUT VsData
 #endif
 	shadFac *= moving;
 	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));
+	scalar clearSky = 1;
+#if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5
+	if (OBF2WaterFoam[1].w > 0.5) clearSky = saturate(OBF2WaterFoam[2].w);      // how much of the sun gets through the clouds of this map
+#endif
 
 #if defined(OBF2_WATER_LOOK)
 #ifdef OBF2_WATER_GLITTER
@@ -240,13 +244,13 @@ in OPENBF2_VS_OUT VsData
 	vec3 TN2 = vec3(0,0,0);
 #endif
 #ifdef USE_SPECULAR
-	finalColor = OBF2_WaterLook(envcol, _WaterColor, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac);
+	finalColor = OBF2_WaterLook(envcol, _WaterColor, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
 #else
-	finalColor = OBF2_WaterLook(envcol, _WaterColor, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac);
+	finalColor = OBF2_WaterLook(envcol, _WaterColor, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
 #endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 	[branch] if (OBF2_WaterDepthOn(lookup))
-		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(shadFac));
+		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(shadFac), clearSky);
 #endif
 #else
 #ifdef USE_SPECULAR

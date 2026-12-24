@@ -8,6 +8,7 @@
 //   OBF2WaterFoamMap    texture: y = height of the ground in metres (Geom/EnhancedRealLight.cpp, the map of the fog)
 //   OBF2WaterFoam[3]    0: x = metres to a part of the map, y = time 0..1 in 100 seconds, z = strength (0 = off), w = 0 on lakes and rivers, 1 on the sea
 //                       1: rgb what the sun adds to a white thing in the picture;  2: rgb the same thing in the shade (with realLight from the calculated light, else the colours of the ground)
+//                       1: w = 1 when 2: w is known;  2: w = how much of the sun gets through the clouds, 0..1 (enhancedRealSurfaces)
 #ifndef OBF2_WATERFOAM_HLSLI
 #define OBF2_WATERFOAM_HLSLI
 

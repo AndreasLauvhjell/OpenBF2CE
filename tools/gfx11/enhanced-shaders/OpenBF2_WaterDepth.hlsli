@@ -85,8 +85,8 @@ float obf2SunLines(float3 bottom, float deep)
 }
 
 // envcol = what the water mirrors, share = how much of it (0..1), colour = colour of the water of the map, glint = light of the sun on the water, mask = alpha of the original water,
-// normal = with ripples, view = from the camera to the water, shade = 1 in the sun. Returns the colour before the fog, and alpha for the usual blending.
-float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 glint, float mask, float3 normal, float3 view, float shade)
+// normal = with ripples, view = from the camera to the water, shade = 1 in the sun, clearSky = 0..1, how much of the sun gets through the clouds. Returns the colour before the fog, and alpha for the usual blending.
+float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 glint, float mask, float3 normal, float3 view, float shade, float clearSky)
 {
 	float above;
 	float4 under = obf2UnderWater(OBF2WaterHere, view.y, above);
@@ -112,7 +112,7 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 	float3 ground = max((under.rgb - OBF2WaterFogAway.rgb * (1.0 - clear)) / clear, 0.0);
 #if OBF2_REALISM
 	[branch] if (deep > 0.02 && deep < OBF2_WATER_CLEAR && shade > 0.0)
-		ground *= lerp(1.0, obf2SunLines(bottom + WorldSpaceCamPos.xyz, deep), shade);
+		ground *= lerp(1.0, obf2SunLines(bottom + WorldSpaceCamPos.xyz, deep), shade * clearSky);      // a grey sky makes no lines
 #endif
 
 	// The way of the light through the water: down, and up again to the eye (bent at the surface, so never more than 1.5 times the depth). A colour that the water has little of goes first.
@@ -122,6 +122,8 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 	eats = clamp(max(eats.r, max(eats.g, eats.b)) / eats, 1.0, 3.0);
 	eats *= 3.0 / (eats.r + eats.g + eats.b);
 	float3 left = exp(-way * eats * (1.1 / OBF2_WATER_CLEAR));                                           // 1/10 is left at OBF2_WATER_CLEAR, on the curve of the screen
+	// In deeper water the map itself says that no bottom shows. The river of Songhua has ditches in its bed, and they stood as dark lines and dark edges in the water.
+	left *= lerp(1.0, smoothstep(0.0, OBF2_WATER_MURKY, 1.0 - saturate(mask)), saturate(deep - 0.5));      // not in the first half metre: that map is coarse
 
 	// Deep water also shows the sky that shines into it. The original mixed 0.4 of the sky into the water at every angle, and the makers of the maps chose the colour of the water for that.
 	float3 over = texCUBElod(CubeMapSampler, float4(0, 1, 0, 0)).rgb;

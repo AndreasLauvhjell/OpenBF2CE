@@ -541,7 +541,10 @@ dx9rend::EngineTexture* enhancedWaterFoam(float values[16])
     values[2] = strength;
     values[3] = sea ? 1.0f : 0.0f;
     enhancedFoamLight(values + 4, values + 8);
-    values[7] = values[11] = 0.0f;
+    float real[kRealSurfaceFloats];
+    const bool known = enhancedRealSurfaces(real) && real[15] > 0.5f;
+    values[7] = known ? 1.0f : 0.0f;                         // for the sun on the water
+    values[11] = known ? real[27] : 0.0f;                    // how clear the sky is
     world::IHeightmapCluster* const heights = cluster();     // not 0: the map was made from it
     values[12] = heights ? heights->getSeaWaterLevel() : 0.0f;
     values[13] = sea ? 0.45f : 0.15f;                        // [CHOSEN] metres over the water that waves keep wet

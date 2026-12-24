@@ -15,6 +15,7 @@
 //   lookup    camera-to-pixel vector (world, not normalised)
 //   sunDir    Lights[0].dir
 //   shadFac   lightmap.g times the dynamic shadow factor
+//   clearSky  0..1, how much of the sun gets through the clouds. Behind clouds the wide shine gets weaker and the sharp sparks go away (white pools lay on the river of Songhua)
 #ifndef OBF2_WATERLOOK_FXH
 #define OBF2_WATERLOOK_FXH
 
@@ -52,7 +53,7 @@ static vec3 OBF2WaterGlint = vec3(0, 0, 0);           // ... and the light of th
 // (specTerm = pow(...) * SpecularColor.a, 0 when the effect has no specular; specColor 0 then too).
 vec4 OBF2_WaterLook(vec3 envcol, vec3 waterColor, vec3 specColor, scalar specTerm, scalar lerpMod,
                     scalar lightmapR, scalar waterAlpha, vec3 TN, vec3 TN2, vec3 lookup, vec3 sunDir,
-                    scalar shadFac)
+                    scalar shadFac, scalar clearSky)
 {
 	vec4 finalColor;
 	scalar envRatio = COLOR_ENVMAP_RATIO + lerpMod;   // stock
@@ -86,7 +87,7 @@ vec4 OBF2_WaterLook(vec3 envcol, vec3 waterColor, vec3 specColor, scalar specTer
 #else
 	sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg; sg = sg * sg;   // ^128
 #endif
-	spec = spec + sg * OBF2_GLITTER_STRENGTH;
+	spec = spec * (0.4 + 0.6 * clearSky) + sg * OBF2_GLITTER_STRENGTH * clearSky * clearSky;
 #endif
 
 	finalColor.rgb = (spec * specColor * shadFac) + lerp(waterColor, envcol, envRatio);   // the stock expression
