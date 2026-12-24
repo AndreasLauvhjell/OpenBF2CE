@@ -393,6 +393,7 @@ set SOURCES3=^
  "%BF2%\Geom\EnhancedSunMap.cpp" ^
  "%BF2%\Geom\EnhancedAirFlow.cpp" ^
  "%BF2%\Geom\EnhancedLampShadow.cpp" ^
+ "%BF2%\Geom\EnhancedLampGround.cpp" ^
  "%BF2%\Geom\EnhancedObjectLight.cpp" ^
  "%BF2%\Geom\EnhancedObjectBreak.cpp" ^
  "%BF2%\Geom\EnhancedDepthLift.cpp" ^

@@ -126,7 +126,7 @@ void manyLightsFrame()
             if (src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate()))) visible.push_back(src);
     }
 
-    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; };
+    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; };
     static std::vector<Item> items;
     items.clear();
     items.reserve(visible.size());
@@ -177,7 +177,7 @@ void manyLightsFrame()
             dim(it.light, part);
         }
         it.range = range;
-        it.quick = templ && templ->getIsDynamic();
+        it.quick = it.carried = templ && templ->getIsDynamic();
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
         items.push_back(it);
     }
@@ -189,7 +189,7 @@ void manyLightsFrame()
         weaponLightsCollect(haveCam ? cam : 0, flashes);
         enhancedFlamesCollect(flashes);
         enhancedRealFlashMotorsCollect(flashes);
-        for (const FlashItem& f : flashes) { Item it; it.quick = true; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
+        for (const FlashItem& f : flashes) { Item it; it.quick = true; it.carried = false; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
     }
     static uint64_t counter = 0;
     frame.number = ++counter;
@@ -266,7 +266,8 @@ void manyLightsFrame()
         float shadow[4];
         const L::SceneLight& l = it.light;
         const bool fire = l.spotScale > 0.0f && l.spotCosOuter < -2.0f && l.spotCosOuter > -3.5f;      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
-        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f };
+        const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, it.range), fire, fire ? 0.5f + 0.7f * std::sqrt(l.direction[0]) : 0.0f, it.carried,
+            { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.key, it.light.position, it.range, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
     }

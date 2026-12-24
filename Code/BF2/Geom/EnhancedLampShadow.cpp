@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedLampShadow.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedLampShadow.h"
+#include "EnhancedLampGround.h"
 #include "EnhancedShaderRedirect.h"                  // enhancedTierYear
 #include "EnhancedStillMeshes.h"
 #include "GeometryTemplateManager.h"
@@ -68,6 +69,8 @@ struct Slice                                       // the work of one frame
     float             place[3] = { 0, 0, 0 };
     float             reach = 0.0f;                // metres
     std::vector<Draw> draws;
+    unsigned int      sides = 0;                   // that the light can reach
+    std::shared_ptr<const LampGround> ground;      // drawn with the last part, null = none
 };
 
 struct Lit                                         // a lamp in the picture that has its shadow of the still world: things that move get a shadow too
@@ -75,7 +78,8 @@ struct Lit                                         // a lamp in the picture that
     unsigned int lamp = 0, block = 0;
     float        place[3] = { 0, 0, 0 };
     float        reach = 0.0f, distance2 = 0.0f;
-    bool         quick = false, fire = false;
+    bool         quick = false, fire = false, carried = false;
+    unsigned int sides = 0;                        // that its light can reach
 };
 
 std::mutex                g_mutex;                 // guards the next six
@@ -101,6 +105,8 @@ struct Lamp                                        // game thread only
     int               block = -1;
     bool              quick = false;               // does not wait: its picture is made in the frame that asks
     bool              fire = false;
+    bool              carried = false;
+    unsigned int      sides = 0;                   // of the picture that have the walls, one bit each
     unsigned int      litFrame = 0;                // number of the frame in whose picture it is, for short lights
     Clock::time_point asked;
     Clock::time_point since, seen, made, lit;      // lit = in the picture, with a finished picture of its own
@@ -121,6 +127,7 @@ struct Work
     int               quick = 0;                   // the most of them in one frame, below 0 = no limit
     unsigned int      frame = 1;
     bool              full = false;                // one of them found no block
+    bool              ground = false;              // the pictures that are made now have the ground
 } g_work;
 
 // Where the still objects of the level are, for lights that cannot wait for a walk. Game thread only. An object can go at any time: `gather` asks its template whether it is still there.
@@ -209,7 +216,9 @@ void forgetLamps()
     g_work.current = 0;
     g_work.asked.clear();
     g_work.full = false;
+    g_work.ground = false;
     forgetIndex();
+    lampGroundForget();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.clear();
     g_quick.clear();
@@ -302,6 +311,19 @@ unsigned int sidesOf(const float* middle, double radius)
     return sides;
 }
 
+// The sides that a cone of light reaches. The corner of a side is 54.7 degrees from its middle.
+unsigned int sidesOfCone(const float* axis, float cosOuter)
+{
+    if (cosOuter <= -1.0f) return (1u << kSides) - 1u;
+    const float corner = 0.5774f, outer = std::sqrt((std::max)(1.0f - cosOuter * cosOuter, 0.0f));
+    const float least = cosOuter * corner - outer * 0.8166f - 0.02f;             // cos(outer + 54.7 degrees), and a little more
+    if (cosOuter <= -corner) return (1u << kSides) - 1u;                         // together 180 degrees or more
+    unsigned int sides = 0;
+    for (unsigned int side = 0; side < kSides; ++side)
+        if ((side & 1u ? -axis[side / 2] : axis[side / 2]) >= least) sides |= 1u << side;
+    return sides;
+}
+
 // A car that burns does not stop the light of its own fire. A trailer beside a fire does.
 bool burnsIn(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
 {
@@ -345,7 +367,7 @@ bool walk(const Lamp& lamp, std::vector<Draw>& out)
             double way2 = 0.0;
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
             if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *mesh, *it.m_transform)) continue;
-            addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sidesOf(middle, radius));
+            if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
         }
     }
     return true;
@@ -370,7 +392,7 @@ void gather(const Lamp& lamp, std::vector<Draw>& out)
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
             if (way2 > (radius + lamp.reach) * (radius + lamp.reach) || burnsIn(lamp, *placed.mesh, *it.m_transform)) continue;
             if (radius * radius * texels * texels < way2) continue;            // narrower than a texel
-            addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sidesOf(middle, radius));
+            if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
         }
     };
     add(g_index.now.large);
@@ -415,7 +437,8 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     Lamp& lamp = g_work.lamps[key];
     const float x = position[0] - lamp.place[0], y = position[1] - lamp.place[1], z = position[2] - lamp.place[2];
     const float reach = (std::min)(range, kLongest);
-    if (!lamp.number || x * x + y * y + z * z > (std::max)(wish.sway * wish.sway, kMoves * kMoves) || reach > lamp.reach)             // new, moved, or stronger than its picture is deep
+    const unsigned int sides = sidesOfCone(wish.axis, wish.cosOuter);
+    if (!lamp.number || x * x + y * y + z * z > (std::max)(wish.sway * wish.sway, kMoves * kMoves) || reach > lamp.reach || (sides & ~lamp.sides))             // new, moved, turned, or stronger than its picture is deep
     {
         const int block = lamp.block;
         if (g_work.current == key) g_work.current = 0;
@@ -424,8 +447,10 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
         lamp.block = block;                                                    // `ready` says no until the new picture is there
         lamp.place[0] = position[0]; lamp.place[1] = position[1]; lamp.place[2] = position[2];
         lamp.reach = (std::min)(reach * 1.25f, kLongest);                      // the light of a fire goes up and down
+        lamp.sides = sides;
         lamp.since = now;
     }
+    lamp.carried = wish.carried;
     lamp.seen = now;
     lamp.distance2 = distance2;
     lamp.fire = wish.fire;
@@ -454,6 +479,13 @@ void enhancedLampShadowFrame()
     else if (g_index.whole || g_index.walking) forgetIndex();
     g_work.side = side;
     g_work.lastFrame = now;
+    const std::shared_ptr<const LampGround> ground = most ? lampGroundOfLevel() : std::shared_ptr<const LampGround>();
+    if (ground && !g_work.ground)                                              // the pictures from before have none: again, one after the other
+    {
+        g_work.ground = true;
+        for (auto& entry : g_work.lamps) entry.second.made = Clock::time_point();
+        g_work.current = 0;
+    }
     if (most > g_work.blocks.size())                                           // room for every light that stands still, in full rows. The pictures that are there stay
     {
         unsigned int need = 0;
@@ -488,6 +520,8 @@ void enhancedLampShadowFrame()
         slice.own = 0.06f;                                                     // a shell bursts on the wall: the wall counts
         slice.reach = lamp.reach;
         for (int i = 0; i < 3; ++i) slice.place[i] = lamp.place[i];
+        slice.sides = lamp.sides;
+        slice.ground = ground;
         quick.push_back(std::move(slice));
     }
     g_work.asked.clear();
@@ -503,7 +537,7 @@ void enhancedLampShadowFrame()
             Lit one;
             one.lamp = lamp.number; one.block = static_cast<unsigned int>(lamp.block);
             for (int i = 0; i < 3; ++i) one.place[i] = lamp.place[i];
-            one.reach = lamp.reach; one.distance2 = lamp.distance2; one.quick = lamp.quick; one.fire = lamp.fire;
+            one.reach = lamp.reach; one.distance2 = lamp.distance2; one.quick = lamp.quick; one.fire = lamp.fire; one.carried = lamp.carried; one.sides = lamp.sides;
             lit.push_back(one);
         }
         std::sort(lit.begin(), lit.end(), [](const Lit& a, const Lit& b) { return a.distance2 < b.distance2; });
@@ -541,10 +575,11 @@ void enhancedLampShadowFrame()
     slice.blocks = blocks;
     slice.side = side;
     slice.first = g_work.first;
+    slice.sides = lamp.sides;
     slice.reach = lamp.reach;
     for (int i = 0; i < 3; ++i) slice.place[i] = lamp.place[i];
     g_work.first = false;
-    if (slice.last) g_work.current = 0;
+    if (slice.last) { g_work.current = 0; slice.ground = ground; }
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.push_back(std::move(slice));
 }
@@ -671,7 +706,10 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect, dx9rend::EngineTextu
     dx9rend::stateManagerSetDepthStencilSurface(depth);
     dx9rend::flushRenderTargetsSeam();                                         // sets the viewport to all sides
     if (slice.first) device->Clear(0, 0, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0);        // 1 = the light meets nothing
-    if (slice.draws.empty()) return;
+    LampGroundPart ground;
+    if (slice.ground) ground = lampGroundRound(*slice.ground, slice.place, slice.reach);
+    if (ground.size && !lampGroundReady(slice.ground)) ground.size = 0;
+    if (slice.draws.empty() && !ground.size) return;
 
     dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2LampShadow"));
     const float place[4] = { slice.place[0], slice.place[1], slice.place[2], slice.reach * 1.05f };
@@ -693,19 +731,33 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect, dx9rend::EngineTextu
         axes[7] = 1.0f / texels;
         axes[11] = slice.own;
         bool chosen = false;
+        const auto choose = [&]()
+        {
+            if (chosen) return;
+            const D3DVIEWPORT9 port = { side % 3 * g_pictures.side, side / 3 * g_pictures.side, g_pictures.side, g_pictures.side, 0.0f, 1.0f };
+            device->SetViewport(&port);
+            look->setValue(axes, 0);
+            chosen = true;
+        };
+        const bool land = ground.size && (slice.sides >> side & 1u) && (side != 2u || ground.highest > slice.place[1]);           // side 2 looks up
         for (unsigned int pass = 0; pass < 2u; ++pass)                         // closed materials, then those with holes
         {
             bool begun = false;
+            if (land && !pass)
+            {
+                static const float kAsItIs[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }, kOne[4] = { 1, 1, 1, 0 };
+                choose();
+                world->setValue(kAsItIs, 0);
+                unpack->setValue(kOne, 0);
+                dx9rend::effectBegin(effect);
+                dx9rend::effectBeginPass(effect, pass);
+                begun = true;
+                lampGroundDraw(*slice.ground, ground);
+            }
             for (const Draw& d : slice.draws)
             {
                 if (!(d.sides >> side & 1u) || (d.holes != 0) != (pass != 0)) continue;
-                if (!chosen)
-                {
-                    const D3DVIEWPORT9 port = { side % 3 * g_pictures.side, side / 3 * g_pictures.side, g_pictures.side, g_pictures.side, 0.0f, 1.0f };
-                    device->SetViewport(&port);
-                    look->setValue(axes, 0);
-                    chosen = true;
-                }
+                choose();
                 world->setValue(d.world, 0);
                 unpack->setValue(d.unpack, 0);
                 if (pass) holes->setValue(d.holes, 0);
@@ -868,7 +920,8 @@ void drawLive(const std::vector<Lit>& lit, dx9rend::Effect* effect)
             if (way2 > (caster.radius + lamp.reach) * (caster.radius + lamp.reach)) continue;
             if (lamp.quick && caster.radius < kSmallCaster && way2 < caster.radius * caster.radius) continue;
             if (lamp.fire && caster.radius < 0.5f * kBurning && way2 < 0.36f * caster.radius * caster.radius) continue;        // a vehicle that burns
-            const unsigned int touched = sidesOf(middle, caster.radius);
+            if (lamp.carried && way2 < caster.radius * caster.radius) continue;
+            const unsigned int touched = sidesOf(middle, caster.radius) & lamp.sides;
             for (unsigned int side = 0; side < kSides; ++side)
                 if (touched >> side & 1u) own[side].casters.push_back(&caster);
         }
@@ -1017,6 +1070,7 @@ void enhancedLampShadowRelease()
     if (g_pictures.depth) g_pictures.depth->Release();
     if (g_pictures.quickTarget) dx9rend::textureReleaseRef(g_pictures.quickTarget);
     if (g_pictures.quickDepth) g_pictures.quickDepth->Release();
+    lampGroundRelease();
     if (g_pictures.blocks)
     {
         for (std::atomic<unsigned int>& owner : g_owner) owner.store(0u, std::memory_order_release);

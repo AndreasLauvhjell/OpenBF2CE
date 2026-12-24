@@ -5,7 +5,7 @@
 //
 // Lamps, fires and every other light that has stood at one place for a second get a picture, the nearest first, one at a time and spread over some frames. A light without a picture lights as
 // before. Explosions, shots, rockets and lights that move are too short or too fast to wait: see lampShadowQuick below. The pictures are made again one after the other, so a wall that was blown up lets the light through soon after.
-// Not in the picture: trees of the overgrowth, the ground.
+// The ground is in the picture too, a little lower than it is (EnhancedLampGround.h). Not in it: trees of the overgrowth.
 //
 // Soldiers and vehicles (openbf2.gfx.enhanced.lampShadowMoving): in each frame, the sides of a lamp that have one are drawn again with the shadow passes of the game and put together with the still
 // picture, into blocks behind those of the lamps. The light list says for each side which picture counts, so a pixel reads no more than before, but for one texel of the list.
@@ -29,7 +29,8 @@ class Mat4;
 namespace geom {
 
 /// What kind of light it is. quick = short, moving or just begun, and in the picture. fire = it burns in things that must not stop it. sway = metres that it may move to and fro and still be at one place.
-struct LampShadowWish { bool quick; bool fire; float sway; };
+/// carried = it sits on a soldier or a vehicle, which does not stop it. axis, cosOuter = its cone; cosOuter -1 = it lights to all sides.
+struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float axis[3]; float cosOuter; };
 /// Game thread, for each light of the list of this frame. `key` is the same for the same light in all frames. `out` gets the place from which the picture was taken and the number of its block; the
 /// number is -1 while there is none, -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
 /// ones, those asked for first come first.

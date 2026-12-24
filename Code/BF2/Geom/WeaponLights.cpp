@@ -208,6 +208,7 @@ void weaponLightsCollect(const float* camera, std::vector<FlashItem>& out)
         ++i;
         // One step behind, as the game draws moving things, and never past the last place: so no light runs on behind the wall that stopped the bullet.
         const float part = static_cast<float>((std::min)(since / step, 1.0));
+        const size_t before = list.size();
         float at[3];
         for (int c = 0; c < 3; ++c) at[c] = t.from[c] + (t.to[c] - t.from[c]) * part;
         if (camera && real)
@@ -220,6 +221,7 @@ void weaponLightsCollect(const float* camera, std::vector<FlashItem>& out)
             for (const FlashItem& item : one) { c.item = item; list.push_back(c); }
         }
         else if (camera) addCandidate(list, camera, at, t.kind->colour, t.kind->level, t.kind->range);
+        for (size_t n = before; n < list.size(); ++n) list[n].item.key = t.key | 1ull;       // it moves, and it is the same light in each frame
     }
     takeNearest(list, tracerCap(), out);
 }
