@@ -58,7 +58,7 @@ float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, f
 void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, float3 shown)
 {
 	float3 n = OBF2_FlatNormal(clip);
-	float older = 1.0 - obf2GlossOn;              // switch realGloss, as in OBF2_ThingShine
+	float older = 1.0 - obf2GlossOn;              // switch realGloss: its mirror holds this light already (OpenBF2_RealGloss.hlsli)
 	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && older > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
@@ -76,22 +76,6 @@ float3 obf2ThingNormal(float3 normal, float3 toSun, float3 toEye, float3 ray, fl
 {
 	float4 world = obf2ToWorld(normal, float3(0.0, 0.0, 1.0), toSun, toEye, ray, side);
 	return world.w > 0.0 ? world.xyz : side;
-}
-
-// Vehicles, weapons, crates. Not soldiers: nobody gets easier or harder to see. toSun and toHalf = direction to the sun and halfway to the eye, length 1, in the same space as the normal.
-// ny = height of the normal in the world. open = sky that the roof over it leaves.
-void OBF2_ThingShine(float4 clip, float3 normal, float3 toSun, float3 toHalf, float ny, OBF2Surface surf, float gloss, float open, float3 shown)
-{
-	float3 side = obf2SideOf(clip);
-	float older = 1.0 - obf2GlossOn;              // switch realGloss: its mirror holds this light already (OpenBF2_RealGloss.hlsli)
-	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && older > 0.0)
-	{
-		float3 ray = obf2ShineRay(clip), toEye = 2.0 * dot(toSun, toHalf) * toHalf - toSun;
-		float facing = saturate(dot(normal, toEye));
-		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(lerp(0.9, OBF2_SHINE_PAINT, saturate(2.0 * gloss)), surf.turn * OBF2_SpecAA());      // tyres and canvas have hardly any gloss
-		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(ray.y + 2.0 * facing * ny, ny, facing, rough, open, clip, obf2ThingNormal(normal, toSun, toEye, ray, side)) * (1.0 - 0.6 * surf.metal) * older;
-	}
 }
 #endif
 

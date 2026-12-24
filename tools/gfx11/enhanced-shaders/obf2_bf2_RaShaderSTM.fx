@@ -860,8 +860,7 @@ obf2WallColour(VS_OUT indata)
 			OBF2_GlossRough(obf2Surf, gloss, OBF2SurfaceParams.w > 0.0 ? tex2Dlod(DetailMapSampler, vec4(indata.Interpolated[__TEXDETAIL_INTER].xy, 0, 12)).a : gloss);
 		#endif
 		OBF2_GlossUse(1.0);
-		OBF2_WallGloss(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Slope, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, obf2BakedOpenWall(lightmap.b), lightmap.g, 2.0 * FinalColor.rgb * obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));
-		OBF2_WallShine(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Surf, lightmap.b, 2.0 * FinalColor.rgb);      // switch skyShine
+		OBF2_WallMirrors(indata.OBF2Clip, saturate(dot(compNormals, normEyeVec)), obf2Slope, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, 2.0 * FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
 	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 	#if OBF2_PARALLAX

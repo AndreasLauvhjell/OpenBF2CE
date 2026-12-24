@@ -38,7 +38,7 @@ static float3 obf2GlossPaint = float3(0.0, 0.0, 0.0);       // the part of this 
 static float3 obf2GlossLeft = float3(1.0, 1.0, 1.0);        // light that is left for the colour at this angle
 static float3 obf2GlossSky = float3(0.0, 0.0, 0.0);         // mirrored light of sky and ground in an open place ...
 static float obf2GlossPart = 0.0;                           // part of the light that is mirrored here, as brightness
-static float obf2GlossMost = 1e6;                           // houses: brightest mirrored light, for a light of 1 at this place (OBF2_WallGloss)
+static float obf2GlossMost = 1e6;                           // houses: brightest mirrored light, for a light of 1 at this place (OBF2_WallMirrors)
 static float obf2GlossOpen = 1.0;                           // ... and the brightness of the light from all sides there
 static float3 obf2GlossStreet = float3(0.0, 0.0, 0.0);      // mirrored light of the things of the street
 

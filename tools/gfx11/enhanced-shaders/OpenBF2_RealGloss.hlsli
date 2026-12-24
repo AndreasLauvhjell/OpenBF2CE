@@ -1,5 +1,5 @@
 // OpenBF2: one mirror for vehicles, weapons, crates and houses (switch openbf2.gfx.enhanced.realGloss, "2026 realistic", needs realLight). Own code, text book formulas (GGX, Smith, Schlick, split sum).
-// Vehicles: OBF2_ThingGloss, in RaShaderBM. Houses: OBF2_WallGloss, in RaShaderSTM (define OBF2_REALLIGHT_WALL). Include after OpenBF2_SkyShine.hlsli and, in RaShaderBM, after the lines that set _HASENVMAP_ and _HASNORMALMAP_, inside `#if OBF2_REALISM && OBF2_SM5`. Define OBF2_REALGLOSS
+// Vehicles: OBF2_ThingMirrors, in RaShaderBM. Houses: OBF2_WallMirrors, in RaShaderSTM (define OBF2_REALLIGHT_WALL). Include after OpenBF2_SkyShine.hlsli and, in RaShaderBM, after the lines that set _HASENVMAP_ and _HASNORMALMAP_, inside `#if OBF2_REALISM && OBF2_SM5`. Define OBF2_REALGLOSS
 // before OpenBF2_RealLight.hlsli: that file puts the result into the light.
 //
 // Without it two reflections lie on top of each other: the original one (a quarter of the gloss of the picture of the surroundings, the same from all sides, made clearer by the switch mirror) and skyShine (only what
@@ -64,7 +64,7 @@ float3 OBF2_GlossEven(float4 clip, float3 way)
 }
 #endif
 
-// The mirror itself. ray = direction from the camera, n = normal in the world, dir = mirrored direction. pattern = see OBF2_ThingGloss. clouds = pattern of the sky alone (switch skyMirror). The rest as there.
+// The mirror itself. ray = direction from the camera, n = normal in the world, dir = mirrored direction. pattern = see OBF2_ThingMirrors. clouds = pattern of the sky alone (switch skyMirror). The rest as there.
 // First how much is mirrored: here, and at a straight look
 float3 obf2GlossShares(float facing, float rough, float metal, float gloss, float roof, float3 shown)
 {
@@ -96,26 +96,6 @@ void obf2GlossLight(float3 part, float3 n, float3 dir, float3 even, float rough,
 	obf2GlossSky = part * lerp(ground, sky, high) * (pattern * (1.0 - street.a) * (1.0 - here.a));
 	obf2GlossStreet = part * lerp(here.rgb * here.a, street.rgb, street.a);
 }
-
-#ifdef OBF2_REALLIGHT_WALL
-void obf2GlossMirror(float4 clip, float3 ray, float3 n, float3 dir, float3 even, float facing, float rough, float metal, float gloss, float roof, float lit, float3 shown, float pattern, float3 clouds)
-{
-	// Things of the street take the place of sky and ground (switch streetMirror)
-	float3 part = obf2GlossShares(facing, rough, metal, gloss, roof, shown);
-	float4 street = float4(0.0, 0.0, 0.0, 0.0), here = float4(0.0, 0.0, 0.0, 0.0);
-	float seen = obf2GlossSeen(part);
-	float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-	float3 place = view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
-	[branch] if (OBF2StreetMirror[3].x > 0.0 && seen > 0.0)
-	{
-		street = OBF2_Street(place, ray, n, rough, obf2StreetNoise(clip), 1.0);
-		street.a *= seen;
-		obf2StreetSeen = street.a;
-	}
-	[branch] if (OBF2LocalMirror[0].w > 0.5 && street.a < 0.99) here = OBF2_LocalMirror(place + even * 0.4, dir, rough);      // switch localMirror
-	obf2GlossLight(part, n, dir, even, rough, lit, pattern, clouds, street, here);
-}
-#endif
 
 #ifndef OBF2_REALLIGHT_WALL
 #define OBF2_GLASS_ROUGH(way) OBF2_SpecRough(0.1, 0.25 * OBF2_SpecTurn(way) * OBF2_SpecAA())      // switch specularAA: a round pane far away. The mirrored direction turns twice as far as the pane
@@ -237,24 +217,42 @@ void OBF2_ThingMirrors(float4 clip, float3 normal, float3 toSun, float3 toHalf, 
 #endif
 
 #else
-// Houses. Call before the light of the wall is worked out. bumped = normal of the pixel . direction to the eye. n = OBF2_FlatNormal. open = part of the sky that the light map sees here, 0..1. lit = part of the sun that reaches the wall.
+// Houses: the mirror of realGloss and the older shine (switch skyShine). Call before the light of the wall is worked out. bumped = normal of the pixel . direction to the eye. n = OBF2_FlatNormal. blue = the light map as it is.
+// lit = part of the sun that reaches the wall. shown = colour of the texture times what the shader multiplies it with later, open = light of the original game on open ground. Both mirrors are flat and look the same way, so one
+// search on the screen and in the pictures of the level is enough: two of them stood in each shader of a house.
 // slope = length of the xy of the normal of the pixel in the frame of the wall: 0 = flat.
 // The mirrored direction is that of the flat wall, because the normal of the pixel is not known in the world. So corrugated steel mirrored the street like a pane of glass. The part that the bumps would turn away goes into the
-// roughness: the mirror gets wider and weaker on the sides of the folds, and flat places stay as they are.
-void OBF2_WallGloss(float4 clip, float bumped, float slope, float3 n, OBF2Surface surf, float gloss, float open, float lit, float3 shown)
+// roughness of realGloss: the mirror gets wider and weaker on the sides of the folds, and flat places stay as they are.
+void OBF2_WallMirrors(float4 clip, float bumped, float slope, float3 n, OBF2Surface surf, float gloss, float blue, float lit, float3 shown, float open)
 {
+	float3 ray = obf2ShineRay(clip), dir = normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), part = float3(0.0, 0.0, 0.0);
+	float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA()), sky = obf2BakedOpenWall(blue);
+	float wide = obf2GlossOn > 0.0 ? OBF2_SpecRough(rough, min(slope * slope, OBF2_GLOSS_BUMPS)) : rough;
+	bool older = OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && obf2GlossOn < 1.0;
+	float shine = obf2ShinePart(bumped, rough), shineSeen = older ? obf2ShineSeen(shine) : 0.0, glossSeen = 0.0;
 	[branch] if (obf2GlossOn > 0.0)
 	{
-		float3 ray = obf2ShineRay(clip);
-		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA());
-		rough = OBF2_SpecRough(rough, min(slope * slope, OBF2_GLOSS_BUMPS));
-		gloss = gloss > 0.99 ? 0.2 : gloss;                    // 1 = the texture has no gloss picture at all (about every tenth house texture)
-		obf2GlossMirror(clip, ray, n, normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), n, clamp(bumped, 0.03, 1.0), rough, surf.metal * OBF2_GLOSS_SHEET, gloss, open, max(lit, open), shown, 1.0, OBF2_WALLCLOUDS);
+		part = obf2GlossShares(clamp(bumped, 0.03, 1.0), wide, surf.metal * OBF2_GLOSS_SHEET, gloss > 0.99 ? 0.2 : gloss, sky, shown * open);      // 1 = the texture has no gloss picture at all (about every tenth house texture)
+		glossSeen = obf2GlossSeen(part);
 		// A rough surface mirrors a wide part of its surroundings, and the light that reaches it is the sum of these surroundings. So in a room its mirror cannot be much lighter than its own light. The pictures of the street
 		// and of the level do not know that: the roof of a dark hangar shone green and violet from the ground outside. The smaller the lobe (roughness to the power of 4), the lighter a spot in it may be. Not where the roughness is not known: that can be glass.
-		float small = max(OBF2_GLOSS_LIMIT / rough, 1.0);
-		if (surf.a2 > 0.0) obf2GlossMost = obf2GlossPart * small * small * small * small * lerp(1.0, OBF2_GLOSS_OUTSIDE, saturate(open));
+		float small = max(OBF2_GLOSS_LIMIT / wide, 1.0);
+		if (surf.a2 > 0.0) obf2GlossMost = obf2GlossPart * small * small * small * small * lerp(1.0, OBF2_GLOSS_OUTSIDE, saturate(sky));
 	}
+	// What stands there: things of the street (switch streetMirror), then the pictures of the level (switch localMirror)
+	float4 street = float4(0.0, 0.0, 0.0, 0.0), here = float4(0.0, 0.0, 0.0, 0.0);
+	float3 place = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw) + OBF2ClipToWorld[0].w, dot(OBF2ClipToWorld[1].xyz, clip.xyw) + OBF2ClipToWorld[1].w, dot(OBF2ClipToWorld[2].xyz, clip.xyw) + OBF2ClipToWorld[2].w);
+	[branch] if (OBF2StreetMirror[3].x > 0.0 && max(shineSeen, glossSeen) > 0.0) street = OBF2_Street(place, ray, n, wide, obf2StreetNoise(clip), 1.0);
+	bool glossHere = obf2GlossOn > 0.0 && street.a * glossSeen < 0.99;
+	[branch] if (OBF2LocalMirror[0].w > 0.5 && (shineSeen > 0.0 || glossHere)) here = OBF2_LocalMirror(place + n * 0.4, dir, wide);
+
+	[branch] if (older)
+	{
+		obf2ShineOn = shown;
+		obf2Shine = obf2SkyShineOf(dir.y, n.y, shine, rough, sky, float4(street.rgb, street.a * shineSeen), shineSeen > 0.0 ? here : float4(0.0, 0.0, 0.0, 0.0)) * ((1.0 - 0.6 * surf.metal) * (1.0 - obf2GlossOn));      // metal is strong from the front already, and that is in its texture
+	}
+	[branch] if (obf2GlossOn > 0.0)
+		obf2GlossLight(part, n, dir, n, wide, max(lit, sky), 1.0, OBF2_WALLCLOUDS, float4(street.rgb, street.a * glossSeen), glossHere ? here : float4(0.0, 0.0, 0.0, 0.0));
 }
 #endif
 
