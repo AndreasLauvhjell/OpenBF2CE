@@ -374,6 +374,10 @@ public:
     // Submit thread only, under the caller's gpu mutex; the caller flushes before any other submit, before a present and at the end of its batch. Default: no merging.
     virtual bool submitRecordedMerge(RecordedList& recorded, uint64_t frame) { return submitRecorded(recorded, frame); }
     virtual void flushRecorded() {}
+    // [CHOSEN, not recovered] BF2_DX12_EXECLAZY (D3D12): a finished list may stay in the open native list while the submit thread has more work waiting, so one ExecuteCommandLists carries several
+    // lists. True: the caller has to call sendHeld() before it waits for work. Submit thread only, under the caller's gpu mutex.
+    virtual bool holdsLists() const { return false; }
+    virtual void sendHeld() {}
     virtual QueryRef createQuery(QueryKind kind) = 0;
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.

@@ -1396,6 +1396,7 @@ void Device::submitMain()
     const bool execMerge = std::getenv("BF2_DX12_EXECMERGE") && std::getenv("BF2_DX12_EXECMERGE")[0] == '1' && gpuRef_->recordsAhead();
     const uint32_t batchMax = gpuRef_->parallelWorkers() ? (std::getenv("BF2_DX12_PARALLEL_MIN") ? 32u : 8u) : (execMerge ? 8u : 1u);
     ::dice::hfe::mt::setThreadName("bf2-dx-submit");
+    const bool holds = gpuRef_->holdsLists();
     for (;;) {
         ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleSubmit);
         std::vector<std::unique_ptr<Job>> batch;
@@ -1450,6 +1451,11 @@ void Device::submitMain()
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
             if (last.present && last.inputStamp) { static bf2inputlat::Acc acc; acc.add("frame top to present returned on the submit thread", bf2inputlat::toMs(bf2inputlat::qpcNow() - last.inputStamp), last.inputStamp, 3); }   // [TEMP] BF2_DX_INPUTLAT
             consumerTicks_ += perfNow() - busyStart;
+        }
+        if (holds && !batch.back()->present) {   // BF2_DX12_EXECLAZY: nothing more to do right now, so the GPU gets what is recorded
+            bool more;
+            { std::lock_guard<std::mutex> lock(queueMutex_); const auto& source = split_ ? ready_ : queue_; more = !source.empty() && !source.front()->pending; }
+            if (!more) { std::lock_guard<std::mutex> gpu(gpuMutex_); gpuRef_->sendHeld(); }
         }
         unsigned presents = 0;
         const uint64_t ticket = constDirect_ ? gpuRef_->submittedTicket() : 0;

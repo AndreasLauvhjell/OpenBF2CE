@@ -379,6 +379,15 @@ public:
     }
     void submit(const CommandList& list) override { submitList(list, nullptr); }
     void submitOwned(CommandList& list) override { submitList(list, &list); }
+    // BF2_DX12_EXECLAZY=1 (off by default), or the most draws one native list may hold (1 = 200). Before, every piece of a frame (BF2_DX_CHUNK) went to the GPU with an ExecuteCommandLists and a Signal
+    // of its own, also when the next piece was waiting already. Now the submit thread sends only when nothing waits, at that many draws, and at the present.
+    static uint32_t execLazy()
+    {
+        static const uint32_t v = [] { const char* e = std::getenv("BF2_DX12_EXECLAZY"); const int n = e ? std::atoi(e) : 0; return n <= 0 ? 0u : n == 1 ? 200u : static_cast<uint32_t>(n); }();
+        return v;
+    }
+    bool holdsLists() const override { return execLazy() != 0; }
+    void sendHeld() override { if (draws_) execute(); }
     void submitList(const CommandList& list, CommandList* owned);   // owned: the same list when its references may be taken
     void submitBatch(const CommandList* const* lists, size_t count) override;
     uint32_t parallelWorkers() const override { return parallelWorkers_; }
@@ -3051,7 +3060,7 @@ void D3D12Device::submitList(const CommandList& list, CommandList* owned)
         const char* chunk = std::getenv("BF2_DX_CHUNK");   // pieces of a frame are only worth it when each piece goes to the GPU at once: 1 unless set
         return chunk && std::atoi(chunk) > 0 ? 1u : static_cast<uint32_t>(DrawsPerExecute);
     }();
-    if (draws_ >= executeDraws) execute();
+    if (draws_ >= (execLazy() ? std::max(executeDraws, execLazy()) : executeDraws)) execute();
     {   // [TEMP dx sync] RETIRE-WHEN RW-undergrowth-dx11: run every list to its end so a hang is blamed on the right list
         static const bool sync = std::getenv("BF2_DX12_SYNC") != nullptr;
         if (sync) {
