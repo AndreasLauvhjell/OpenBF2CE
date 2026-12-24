@@ -57,8 +57,8 @@ void OBF2_WakePrepare(float2 place)
 					float lead = min(2.0 * boat.y / max(speed, 0.1), 3.0);
 
 					// Churned water behind the stern. It spreads fast at first, then slowly.
-					float half2 = boat.x * 0.75 + 0.55 * sqrt(old) * (0.4 + 0.6 * power);
-					float core = age > 0.0 ? smoothstep(1.0, 0.35, metres / half2) : 0.0;
+					float halfWidth = boat.x * 0.75 + 0.55 * sqrt(old) * (0.4 + 0.6 * power);
+					float core = age > 0.0 ? smoothstep(1.0, 0.35, metres / halfWidth) : 0.0;
 					float thick = 1.1 * exp(-old * 0.45) + 0.42 * exp(-old * 0.14);
 
 					// Bow wave: from the bow to both sides.

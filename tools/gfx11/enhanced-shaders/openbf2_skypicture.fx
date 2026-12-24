@@ -92,8 +92,8 @@ float4 lobesPS(QuadOut i) : COLOR
 	{
 		float share = (k + 0.5) / 96.0, turn = 2.39996323 * k;
 		float up = sqrt((1.0 - share) / (1.0 + (a2 - 1.0) * share)), out1 = sqrt(max(1.0 - up * up, 0.0));
-		float3 half1 = dir * up + (side * cos(turn) + other * sin(turn)) * out1;
-		float3 to = 2.0 * up * half1 - dir;
+		float3 halfway1 = dir * up + (side * cos(turn) + other * sin(turn)) * out1;
+		float3 to = 2.0 * up * halfway1 - dir;
 		float much = max(dot(to, dir), 0.0) * smoothstep(-0.02, 0.05, to.y);
 		sum += domeLight(to) * much;
 		weight += much;
