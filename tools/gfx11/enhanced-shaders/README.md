@@ -63,6 +63,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_FarRelief.hlsli` | 2020 and up: gullies on slopes and mountains far away, only as light and shade (`farRelief`) |
 | `OpenBF2_GroundFilter.hlsli` | 2020 and up: detail textures, far map and colour map of the ground with the anisotropic filter that a flat angle needs (16, 16, 8; the original has 2, 1, 1) |
 | `OpenBF2_RoadFilter.hlsli` | 2020 and up: the same filter for roads (16; the original has 4 and 2) |
+| `OpenBF2_Tangent.hlsli` | 2010 and up: parts of a model without a tangent get one, else shader model 5 draws them black |
 | `openbf2_waterbase_enhanced.fx`, `OpenBF2_WaterLook.fxh` | water look; it includes `openbf2_waterwaves.fxh` from `Code/BF2/RendDX9/Shaders` |
 | `OpenBF2_Strength.fxh` | all strengths, one column per tier |
 | `OpenBF2_ManyLightsApply.hlsli`, `OpenBF2_ManyLightsTex.hlsli` | the light list for all shaders |

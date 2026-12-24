@@ -6,6 +6,9 @@
 #include "shaders/RaCommon.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaCommon (RaDefines defines OBF2_SM5)
 #include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
+#if OBF2_SM5
+#include "shaders/OpenBF2_Tangent.hlsli"   // parts of a model without a tangent
+#endif
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderSM = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -156,6 +159,9 @@ float getBinormalFlipping(SMVariableVSInput input)
 mat3x3 getTangentBasis(SMVariableVSInput input)
 {
 	float flip = getBinormalFlipping(input);
+#if OBF2_SM5
+	input.Tan = OBF2_TangentOf(input.Tan, input.Normal);
+#endif
 	vec3 binormal = normalize(cross(input.Tan, input.Normal)) * flip;
 	return mat3x3(input.Tan, binormal, input.Normal);
 }

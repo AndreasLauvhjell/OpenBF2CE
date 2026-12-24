@@ -3,6 +3,9 @@
 #include "shaders/RaDefines.fx"
 #include "shaders/OpenBF2_Tier.fxh"   // after RaDefines (OBF2_SM5)
 #include "shaders/OpenBF2_RadialFog.hlsli"   // switch radialFog
+#if OBF2_SM5
+#include "shaders/OpenBF2_Tangent.hlsli"   // parts of a model without a tangent
+#endif
 #if OBF2_TIER > 2005
 int OBF2_Active_bf2_RaShaderBM = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
@@ -260,6 +263,9 @@ mat3x3 createWorld2TanMat(BMVariableVSInput input)
 	float flip = getBinormalFlipping(input);
 	vec3 unpackedNormal = input.Normal * NormalUnpack.x + NormalUnpack.y;
 	vec3 unpackedTan = input.Tan * NormalUnpack.x + NormalUnpack.y;
+#if OBF2_SM5
+	unpackedTan = OBF2_TangentOf(unpackedTan, unpackedNormal);
+#endif
 	vec3 binormal = normalize(cross(unpackedTan, unpackedNormal)) * flip;
 
 	// Need to calculate the WorldI based on each matBone skinning world matrix
