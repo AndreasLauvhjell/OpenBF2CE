@@ -169,6 +169,7 @@
 #define OBF2_GLOSS_PAINTED       0.60                                              // ... part of the straight look that the painted colour holds already. Higher = darker vehicles, most of all dark ones in shade
 #define OBF2_GLOSS_ROUGH         0.95                                              // ... how much the gloss picture moves the roughness (0.10 for the usual spread of such a picture) ...
 #define OBF2_GLOSS_ROUGH_MOST    0.15                                              // ... and the most it moves it
+#define OBF2_GLOSS_BUMPS         0.25                                              // ... houses: most that the bumps of a wall add to the roughness to the power of 4. Steel of 0.5 gets 0.75 at most
 #define OBF2_GLOSS_BLUR          6.0                                               // ... level of the picture of the surroundings that counts as its mean: 2 x 2 texels for each side of the cube
 #define OBF2_STREET_STEPS        32                                                // houses that show in windows, paint and roads (switch streetMirror): steps of the ray through the picture, each longer than the one before
 #define OBF2_STREET_FIRST        1.5                                               // ... length of the first one in texels

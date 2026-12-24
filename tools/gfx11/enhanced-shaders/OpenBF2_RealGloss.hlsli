@@ -149,12 +149,16 @@ void OBF2_ThingGloss(float4 clip, float3 normal, float3 toSun, float3 toHalf, fl
 
 #else
 // Houses. Call before the light of the wall is worked out. bumped = normal of the pixel . direction to the eye. n = OBF2_FlatNormal. open = part of the sky that the light map sees here, 0..1. lit = part of the sun that reaches the wall.
-void OBF2_WallGloss(float4 clip, float bumped, float3 n, OBF2Surface surf, float gloss, float open, float lit, float3 shown)
+// slope = length of the xy of the normal of the pixel in the frame of the wall: 0 = flat.
+// The mirrored direction is that of the flat wall, because the normal of the pixel is not known in the world. So corrugated steel mirrored the street like a pane of glass. The part that the bumps would turn away goes into the
+// roughness: the mirror gets wider and weaker on the sides of the folds, and flat places stay as they are.
+void OBF2_WallGloss(float4 clip, float bumped, float slope, float3 n, OBF2Surface surf, float gloss, float open, float lit, float3 shown)
 {
 	[branch] if (obf2GlossOn > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA());
+		rough = OBF2_SpecRough(rough, min(slope * slope, OBF2_GLOSS_BUMPS));
 		gloss = gloss > 0.99 ? 0.2 : gloss;                    // 1 = the texture has no gloss picture at all (about every tenth house texture)
 		obf2GlossMirror(clip, ray, n, normalize(ray - 2.0 * min(dot(ray, n), 0.0) * n), n, clamp(bumped, 0.03, 1.0), rough, surf.metal, gloss, open, max(lit, open), shown, 1.0, OBF2_WALLCLOUDS);
 	}

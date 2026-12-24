@@ -92,7 +92,7 @@ float hiddenAt(float z) { return smoothstep(12.0, 25.0, z) * smoothstep(0.35, 0.
 
 // Distance of the pixel, or of the background when the pixel lies on something narrower than 2.4 m (a soldier, a pole) that has free space on BOTH sides: then the nearer one of the two sides counts. On a
 // wall or at the edge of a house one side is the house itself, so nothing changes there. It was 5 m before: the middle of a round tank of 4 m got the air of the open ground behind it, a dark strip with
-// sharp edges in the shape of what stood beside it (Mashtuur City).
+// sharp edges in the shape of what stood beside it (Mashtuur City). At the left and right edge of the picture only one side can tell, so there a wall close to the camera got the air of an opening beside it.
 float backgroundZ(float2 uv)
 {
 	float z = viewZ(uv);
@@ -105,9 +105,7 @@ float backgroundZ(float2 uv)
 		float both = min(a, b);
 		back = max(back, both > 9e5 ? z : both);
 	}
-#if OBF2_REALISM
 	back = lerp(z, back, hiddenAt(z));                                                     // in plain sight a thing has only the air before it
-#endif
 	return back;
 }
 
