@@ -457,7 +457,11 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     if(currentLod!=shadowLod)dispatch<void>(this,0x78,lodCount-1<shadowLod ? lodCount-1 : shadowLod);
     Mat4 combined;
     rendmath::constructIdentity(combined);                           // 0x10106723
-    const unsigned int materialCount=static_cast<unsigned int>(m_lodMaterials->size());
+    // [CHOSEN, not recovered] The lod list and its record are read once: another thread (the object jobs run BundledMesh::draw, which may select another lod
+    // and write both) must not change them between the count and the loop. The lists belong to the template, so the copies stay valid.
+    const std::vector<BundledMeshMaterial*>* const lodMaterials=m_lodMaterials;
+    const BundledMeshLod* const lodRecord=m_lodRecord;
+    const unsigned int materialCount=lodMaterials ? static_cast<unsigned int>(lodMaterials->size()) : 0u;
     dx9rend::vertexDeclarationBind(m_template->m_vertexDeclaration);
     dx9rend::vertexBufferBindStream(m_template->m_vertexBuffer,0);
     dx9rend::indexBufferBind(m_template->m_indexBuffer);
@@ -482,9 +486,10 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     }
     for(unsigned int i=0;i<materialCount;++i)
     {
-        BundledMeshMaterial* material=(*m_lodMaterials)[i];
+        if(i>=lodMaterials->size())break;
+        BundledMeshMaterial* material=(*lodMaterials)[i];
         if(material->m_kind==1 || material->m_kind==2)continue;
-        g_bundledOneBoneSkinning->setMatrixPointerArray(reinterpret_cast<const void* const*>(m_partTransforms),m_lodRecord->partCount);
+        g_bundledOneBoneSkinning->setMatrixPointerArray(reinterpret_cast<const void* const*>(m_partTransforms),lodRecord->partCount);
         // Keep the wrapper's declared argument order: primitive count, type, base,
         // minimum index, vertex count, then start index.
         dx9rend::rendererDrawIndexedPrimitive(material->m_primitiveCount,m_template->m_primitiveType,
