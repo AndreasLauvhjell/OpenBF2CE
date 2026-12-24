@@ -41,6 +41,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_ObjectLight.hlsli` | own code |
 | `OpenBF2_StreetMirror.hlsli` | own code; the common method of reflections from the picture, one direction of the GGX lobe for each pixel, checked against a traced street |
 | `OpenBF2_LocalMirror.hlsli` | own code; the common method of reflection probes with distance |
+| `openbf2_skypicture.fx`, `OpenBF2_SkyMirror.hlsli` | own code; stereographic picture of the dome and the usual GGX blur |
 | `OpenBF2_WaterDepth.hlsli` | own code; the law of absorption (Beer and Lambert) and of refraction (Snell). The share of the reflection in `OpenBF2_WaterLook.fxh` follows Bruneton, Neyret and Holzschuch, "Real-time realistic ocean lighting" (2010), formula only |
 | `OpenBF2_WaterFoam.hlsli` | own code; waves in shallow water move with sqrt(g * depth), the net of foam is the usual distance to the nearest random points (Worley) |
 | `OpenBF2_WaterAir.hlsli` | own code |

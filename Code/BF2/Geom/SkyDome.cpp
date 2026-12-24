@@ -1276,6 +1276,50 @@ bool SkyDome::enhancedDisc(bool set)
     return there;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.skyMirror. An effect of its own: the dome of the scene may be recorded on another thread (openbf2.mt.skyList) and uses the parameters of m_effect.
+void SkyDome::enhancedDrawPicture(dx9rend::Effect* effect)
+{
+    const auto parameter = [effect](const char* semantic) { return dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string(semantic)); };
+    Mat4 world = Mat4::getIdentity();
+    setRotateYDeg(world, m_domeRotation);
+    const float* const m = world.m;                     // row vectors: direction[c] = sum over r of position[r] * m[r * 4 + c]
+    const float place[3] = { m_position.x, m_position.y, m_position.z };
+    float turn[12];
+    for (int c = 0; c < 3; ++c)
+    {
+        for (int r = 0; r < 3; ++r) turn[c * 4 + r] = m[r * 4 + c];
+        turn[c * 4 + 3] = place[c];                     // the scale of the dome counts for both, so it goes out
+    }
+    const bool clouds = m_hasCloudLayer && m_cloudLayerCount && m_cloudTextureTex, two = clouds && m_hasCloudLayer2 && m_cloudLayerCount > 1 && m_cloudTexture2Tex;
+    const float offsets[4] = { m_texOffset.x, m_texOffset.y, m_texOffset2.x, m_texOffset2.y };
+    const float fade[4] = { m_fadeCloudsDistances.x, m_fadeCloudsDistances.y - m_fadeCloudsDistances.x, clouds ? (two ? m_cloudLerpFactors.x : 1.0f) : -1.0f, two ? m_cloudLerpFactors.y : -1.0f };
+    const float blend = two || !(m_lightingBlend > 0.0f) ? 0.0f : m_lightingBlend;      // the technique with two layers has no light of its own
+    const float lit[4] = { m_lightingColor.x * blend, m_lightingColor.y * blend, m_lightingColor.z * blend, 0.0f };
+    parameter("SKYTURN")->setValue(turn, 0);
+    parameter("SKYCLOUDS")->setValue(offsets, 0);
+    parameter("SKYFADE")->setValue(fade, 0);
+    parameter("SKYLIT")->setValue(lit, 0);
+    const Vec3* const fog = raShaderConstantsFogColor();
+    const float fogColour[4] = { fog->x, fog->y, fog->z, 0.0f };
+    parameter("SKYFOG")->setValue(fogColour, 0);
+    parameter("TEXLAYER0")->setValue(m_skyTextureTex, 0);
+    parameter("TEXLAYER1")->setValue(clouds ? m_cloudTextureTex : m_skyTextureTex, 0);
+    parameter("TEXLAYER2")->setValue(two ? m_cloudTexture2Tex : m_skyTextureTex, 0);
+
+    dx9rend::effectBegin(effect);
+    StaticMeshTemplate* const dome = asStaticMesh(m_skyTemplatePtr);
+    dx9rend::vertexDeclarationBind(m_vertexDeclClouds);
+    dx9rend::vertexBufferBindStream(dome->m_vertexStream, 0);
+    dx9rend::vertexBufferBindStream(dome->m_uvStreams[0], 1);
+    dx9rend::indexBufferBind(dome->m_indexBuffer);
+    dx9rend::effectBeginPass(effect, 0);
+    submitIndexedGeometry(dome, m_skyMaterial);
+    dx9rend::effectEnd(effect);
+    parameter("TEXLAYER0")->setValue(0, 0);              // the effect keeps no reference: the level frees these
+    parameter("TEXLAYER1")->setValue(0, 0);
+    parameter("TEXLAYER2")->setValue(0, 0);
+}
+
 void SkyDome::submitFlarePass()
 {
     dx9rend::stateManagerPush();

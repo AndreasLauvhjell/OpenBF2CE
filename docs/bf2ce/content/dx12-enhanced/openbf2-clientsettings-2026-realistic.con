@@ -118,6 +118,8 @@ rem Houses and cars show there too. 0 to 1. Default 0. Needs skyShine.
 openbf2.gfx.enhanced.streetMirror 1
 rem Shiny things in a hangar mirror the hangar, on levels that have a file of mirror pictures. 0 or 1. Default 0. Needs skyShine.
 openbf2.gfx.enhanced.localMirror 1
+rem Glass, metal, water and puddles mirror the sky with its clouds as it is now, not the old picture of the level. 0 or 1. Default 0. Needs realLight.
+openbf2.gfx.enhanced.skyMirror 1
 rem Shiny vehicles, windows and metal show the surroundings. 0 or 1. Default 0.
 openbf2.gfx.enhanced.mirror 1
 rem Less flicker where a window frame or a sign lies on a wall. 0 or 1. Default 0.

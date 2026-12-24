@@ -109,6 +109,8 @@ private:
     void fillFlareFrame(void* out);     // a FlareFrame of SkyDome.cpp
     bool enhancedDisc(bool set);          // dx12-enhanced, switch glare: the sun as a disc in the sky (set = give the shader its values). True when there is one
 public:
+    bool enhancedHasPicture() const { return m_skyTemplatePtr != 0; }       // dx12-enhanced, switch skyMirror
+    void enhancedDrawPicture(dx9rend::Effect* effect);     // ... draws the dome with openbf2_skypicture.fx into the target that is selected. Draw thread
     void flareHandOver();               // game thread, no draw of the world runs
 private:
 

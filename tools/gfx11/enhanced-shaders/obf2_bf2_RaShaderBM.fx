@@ -679,8 +679,10 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		vec3 envmapColor = texCUBE(CubeMapSampler, input.Interpolated[__ENVMAPINTERPIDX].xyz);
 	#if OBF2_REALISM && OBF2_SM5
 		const scalar obf2Older = 1.0 - obf2GlossOn;      // switch realGloss: its mirror is in the light above (obf2More) already, in place of this picture. 1 = as without the switch
-		#if !_POINTLIGHT_ && _HASPERPIXELLIGHTING_
-			envmapColor = OBF2_GlassSees(input.OBF2Clip, input.Interpolated[__ENVMAPINTERPIDX].xyz, obf2Even, envmapColor, outColor.rgb, obf2Open);      // switch localMirror
+		#if _HASPERPIXELLIGHTING_
+			envmapColor = OBF2_GlassSees(input.OBF2Clip, input.Interpolated[__ENVMAPINTERPIDX].xyz, obf2Even, envmapColor, outColor.rgb, obf2Open);      // switches skyMirror, streetMirror, localMirror
+		#else
+			envmapColor = OBF2_GlassSees(input.OBF2Clip, input.Interpolated[__ENVMAPINTERPIDX].xyz, obf2SideOf(input.OBF2Clip), envmapColor, outColor.rgb, obf2Open);
 		#endif
 		diffuseCol.rgb = lerp(diffuseCol, envmapColor, gloss / 4 * obf2Older);
 	#else
@@ -694,7 +696,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 			scalar obf2Gloss = saturate(gloss.x);
 			vec3 obf2Mirror = OBF2_METAL_REFLECTION * sqrt(obf2Gloss) * saturate(fres) * OBF2_MIRROR(CubeMapSampler, obf2Dir, obf2Gloss);
 		#if OBF2_REALISM
-			obf2Mirror *= (1.0 - obf2StreetSeen) * obf2Older;
+			obf2Mirror *= (1.0 - obf2StreetSeen) * obf2Older * (OBF2_SkyIsThere() && OBF2RealLight[0].w > 0.0 ? 0.0 : 1.0);      // skyMirror: the picture above has the real clouds already
 		#endif
 			diffuseCol.rgb = max(diffuseCol.rgb + obf2Mirror, 0.5 * diffuseCol.rgb);
 		}

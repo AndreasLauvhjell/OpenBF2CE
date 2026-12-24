@@ -53,6 +53,7 @@
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_LocalMirror.hlsli"
+#include "shaders/OpenBF2_SkyMirror.hlsli"
 #endif
 #endif
 
@@ -185,14 +186,18 @@ in OPENBF2_VS_OUT VsData
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	#if OBF2_REALISM
 	{
+		float3 way = reflect(normalize(lookup), normalize(obf2Calmer(TN, OBF2_MIRROR_RIPPLE)));
+		way.y = max(way.y, 0.02);
+		way = normalize(way);
+		// Switch skyMirror: the clouds that stand over the water now. Far water has more ripples in one pixel than the normal map shows: a wider part of the sky.
+		float least = OBF2_SkyLeast(way);
+		[branch] if (OBF2_SkyIsThere()) envcol = pow(OBF2_SkySeen(way, lerp(0.1, 0.35, saturate(length(lookup) / 150.0)), least), 1.0 / 2.2);
 		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
 		// stays the one of the sky map: it has the clouds.
 		float3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;      // a white thing in the sun
 		[branch] if (OBF2LocalMirror[0].w > 0.5 && OBF2RealLight[0].w > 0.0 && white.g > 0.0)
 		{
-			float3 way = reflect(normalize(lookup), normalize(obf2Calmer(TN, OBF2_MIRROR_RIPPLE)));
-			way.y = max(way.y, 0.02);
-			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), normalize(way), 0.1);
+			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, 0.1);
 			envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), here.a * obf2LocalThing * OBF2RealLight[0].w);
 		}
 	}

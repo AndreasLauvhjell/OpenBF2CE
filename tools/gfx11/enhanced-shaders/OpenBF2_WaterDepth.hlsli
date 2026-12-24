@@ -124,7 +124,11 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 	float3 left = exp(-way * eats * (1.1 / OBF2_WATER_CLEAR));                                           // 1/10 is left at OBF2_WATER_CLEAR, on the curve of the screen
 
 	// Deep water also shows the sky that shines into it. The original mixed 0.4 of the sky into the water at every angle, and the makers of the maps chose the colour of the water for that.
-	float3 body = lerp(colour, texCUBElod(CubeMapSampler, float4(0, 1, 0, 0)).rgb, saturate((OBF2_WATER_SKY * lerp(0.4, 1.0, shade) - share) / (1.0 - min(share, 0.9))));
+	float3 over = texCUBElod(CubeMapSampler, float4(0, 1, 0, 0)).rgb;
+#if OBF2_REALISM
+	if (OBF2_SkyIsThere()) over = pow(obf2SkyRead(float2(0.5, 0.5), 4.0), 1.0 / 2.2);                    // switch skyMirror
+#endif
+	float3 body = lerp(colour, over, saturate((OBF2_WATER_SKY * lerp(0.4, 1.0, shade) - share) / (1.0 - min(share, 0.9))));
 
 	// Without the picture's own part: `sharp` is what the usual blending keeps of the screen.
 	float edge = saturate(deep * 12.0) * saturate(mask * 20.0);

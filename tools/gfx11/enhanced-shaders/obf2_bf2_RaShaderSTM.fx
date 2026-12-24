@@ -66,6 +66,9 @@ float4 OBF2SwitchState;        // x = 1: the contact shadow draws the corners (G
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #include "shaders/OpenBF2_ObjectLight.hlsli"   // switch objectLight
 #include "shaders/OpenBF2_SkyShine.hlsli"
+#if !(_CRACK_ || _NCRACK_)
+#define OBF2_WALLSKY 1                // switch skyMirror. Walls with cracks have no sampler left for it (16 is the limit)
+#endif
 #include "shaders/OpenBF2_RealGloss.hlsli"
 static float obf2Joint = 1.0;  // how much of the sky and the surroundings this point of the relief sees (OBF2_ParallaxSky), 1 = as much as the flat wall
 #endif

@@ -35,6 +35,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_LampContact.hlsli` | 2026 realistic: short shadows of lamps where things touch the ground (`lampContact`) |
 | `OpenBF2_StreetMirror.hlsli` | 2026 realistic: the street shows in windows, roads and metal (`streetMirror`). It reads the picture that `openbf2_watersource.fx` made one frame before |
 | `OpenBF2_LocalMirror.hlsli` | 2026 realistic: metal and windows mirror the place where they stand, from pictures made beforehand (`localMirror`) |
+| `openbf2_skypicture.fx`, `OpenBF2_SkyMirror.hlsli` | 2026 realistic: the sky with its clouds as a picture for everything that mirrors it (`skyMirror`) |
 | `OpenBF2_WaterMirror.hlsli` | 2020, 2026: calm water mirrors its banks (`waterMirror`) |
 | `OpenBF2_WaterDepth.hlsli` | 2020, 2026: water gets darker with its depth and ends softly on the bank, ripples bend the bottom, lines of sunlight (`waterDepthColor`) |
 | `OpenBF2_WaterFoam.hlsli` | 2020, 2026: waves that break on the shore and leave a net of foam; the depth comes from the height map of the level (`waterFoam`) |

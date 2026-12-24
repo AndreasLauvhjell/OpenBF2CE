@@ -52,6 +52,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.skyShine 0..2` | 0 | The sky shows in roads, sheet iron, windows, vehicles and weapons at a flat angle. 1 = as in nature. Needs `realLight 1`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.streetMirror 0..1` | 0 | Houses and cars show in windows, roads and metal. Needs `skyShine`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.localMirror 0\|1` | 0 | Shiny things mirror the place where they stand, from pictures made beforehand. Needs `skyShine` and a file of the level. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.skyMirror 0\|1` | 0 | Glass, metal, water and puddles mirror the sky with its clouds as it is now, not the old reflection maps. Needs `realLight`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.handShade 0..1` | 0 | The weapon in your hands throws shadows on itself and on the hands. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.closeDetail 0..1` | 0 | Walls, ground, roads, vehicles and weapons close to the eye get fine grains instead of a blur. Tier 2026, both versions. |
 | `openbf2.gfx.enhanced.roundEnds 0\|1` | 0 | The flat ends of sandbag walls get the light of a round sack. Needs the zip with `objects/roundends.csv`. Read when a level loads. |

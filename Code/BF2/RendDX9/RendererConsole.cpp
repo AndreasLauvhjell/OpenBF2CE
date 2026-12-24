@@ -1484,6 +1484,8 @@ float getGfx_streetMirror() { return ::bf2gfx11::enhanced::get().streetMirror.lo
 void setGfx_streetMirror(float v) { ::bf2gfx11::enhanced::get().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_localMirror() { return ::bf2gfx11::enhanced::get().localMirror.load() != 0; }
 void setGfx_localMirror(bool v) { ::bf2gfx11::enhanced::get().localMirror.store(v ? 1 : 0); }
+bool getGfx_skyMirror() { return ::bf2gfx11::enhanced::get().skyMirror.load() != 0; }
+void setGfx_skyMirror(bool v) { ::bf2gfx11::enhanced::get().skyMirror.store(v ? 1 : 0); }
 float getGfx_closeDetail() { return ::bf2gfx11::enhanced::get().closeDetail.load(); }
 float getGfx_waterFoam() { return ::bf2gfx11::enhanced::get().waterFoam.load(); }
 void setGfx_closeDetail(float v) { ::bf2gfx11::enhanced::get().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
@@ -1592,6 +1594,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.exposureStrength", float, true, getG
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyShine", float, true, getGfx_skyShine(), setGfx_skyShine, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.streetMirror", float, true, getGfx_streetMirror(), setGfx_streetMirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.localMirror", bool, true, getGfx_localMirror(), setGfx_localMirror, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyMirror", bool, true, getGfx_skyMirror(), setGfx_skyMirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.closeDetail", float, true, getGfx_closeDetail(), setGfx_closeDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterFoam", float, true, getGfx_waterFoam(), setGfx_waterFoam, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDetail", float, true, getGfx_skyDetail(), setGfx_skyDetail, kRendererConsoleTag)

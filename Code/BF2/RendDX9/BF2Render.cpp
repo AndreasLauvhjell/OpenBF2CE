@@ -123,6 +123,7 @@
 #include "../Geom/ManyLightsFeed.h"         // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedSunMap.h"           // [CHOSEN, not recovered] dx12-enhanced
 #include "../Geom/EnhancedLampShadow.h"       // [CHOSEN, not recovered] dx12-enhanced
+#include "../Geom/EnhancedSkyPicture.h"
 #include "../Geom/EnhancedAirFlow.h"
 #include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedDepthLift.h"
@@ -1348,6 +1349,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced: the reference below must be the device's own depth buffer
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
+    geom::enhancedSkyPictureRelease();
     dx9rend::enhancedTimingRelease();
     self->m_currentRenderPath = path;                                      // +0x544
 
@@ -1368,6 +1370,7 @@ void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
+    geom::enhancedSkyPictureRelease();
     dx9rend::enhancedTimingRelease();
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
@@ -1469,6 +1472,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
+    geom::enhancedSkyPictureRelease();
     dx9rend::enhancedTimingRelease();
     releaseRendererPathResources(renderer);
 }
@@ -2815,6 +2819,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             geom::enhancedAirFlowFrame();                      // dx12-enhanced: openbf2.gfx.enhanced.wind
             geom::enhancedSunMapDraw();                        // dx12-enhanced: openbf2.gfx.enhanced.sunMap
             geom::enhancedLampShadowDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.lampShadow
+            geom::enhancedSkyPictureDraw();                    // dx12-enhanced: openbf2.gfx.enhanced.skyMirror
             ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it

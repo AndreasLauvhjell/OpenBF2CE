@@ -240,6 +240,9 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #include "shaders/OpenBF2_ShoreWet.hlsli"
 #include "shaders/OpenBF2_WetGround.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_SkyMirror.hlsli"
+#endif
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_GroundShadow.hlsli"
 #endif
@@ -1077,13 +1080,27 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 #endif
 
 	vec4 envmapColor = texCUBE(sampler6Cube, indata.EnvMap);
+#if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5
+	float3 obf2Around = FogColor.rgb, obf2ToEye = normalize(vCamerapos.xyz - indata.OBF2WPos);
+	[branch] if (OBF2_SkyIsThere())      // switch skyMirror
+	{
+		// The mask is one number for all directions in the original. Water and wet mud mirror much at a flat angle and little from above (Schlick), and the rough ground sees a wide part of the sky.
+		float3 obf2Up = float3(-obf2ToEye.x, max(obf2ToEye.y, 0.02), -obf2ToEye.z);
+		obf2Around = pow(OBF2_SkySeen(normalize(obf2Up), 0.1, 0.0), 1.0 / 2.2);
+		float obf2Flat = 1.0 - saturate(obf2ToEye.y);
+		envmapColor.rgb = 0.5 * pow(OBF2_SkySeen(normalize(obf2Up), 0.45, 0.0), 1.0 / 2.2);      // 0.5: the shader doubles it below
+		detailmap.w *= 0.02 + 0.6 * obf2Flat * obf2Flat * obf2Flat * obf2Flat * obf2Flat;
+	}
+#else
+	#define obf2Around FogColor.rgb
+#endif
 #if HIGHTERRAIN
 	scalar obf2Mirror = detailmap.w * (1-indata.BlendValueAndFade.w);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	[branch] if (obf2Wet.y > 0.0)
 	{
 		obf2Mirror *= 1.0 - saturate(OBF2GroundLook.w);
-		outColor = 0.5 * obf2WetColour(2.0 * outColor, obf2Wet, indata.OBF2WPos, normalize(vCamerapos.xyz - indata.OBF2WPos), FogColor.rgb, saturate(indata.FogAndFade2.x));
+		outColor = 0.5 * obf2WetColour(2.0 * outColor, obf2Wet, indata.OBF2WPos, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2Around, saturate(indata.FogAndFade2.x));
 	}
 #endif
 	outColor = lerp(outColor, envmapColor, obf2Mirror);
