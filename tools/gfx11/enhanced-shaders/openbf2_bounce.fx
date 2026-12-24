@@ -342,6 +342,10 @@ float hiddenByBox(float2 x, float2 z, float low, float top, float3 look, bool ha
 	return part / (2.0 * OBF2_PI);
 }
 
+// Metres. The lowest slab of a low car lies a hand over the ground, and a flat lid that close throws a shade with a hard straight edge. A real car stands on four wheels with air between them, so the floor counts as
+// this high at least, but not more than half as high as the top of the slab.
+#define VEHICLE_FLOOR 0.3
+
 float vehicleHides(float3 p, float3 n)
 {
 	float hidden = 0.0;
@@ -380,7 +384,7 @@ float vehicleHides(float3 p, float3 n)
 				float front = s == 3 ? size.z : cuts[s];
 				bool over = at.x > slab.x && at.x < slab.y && at.z > back && at.z < front;       // under the body or in it
 				[branch] if (slab.w - at.y > 0.05 && slab.y - slab.x > 0.1)
-					part += filled[s] * (over ? itself : max(itself, other)) * hiddenByBox(slab.xy - at.x, float2(back, front) - at.z, slab.z - at.y, slab.w - at.y, look, s == 0, s == 3);
+					part += filled[s] * (over ? itself : max(itself, other)) * hiddenByBox(slab.xy - at.x, float2(back, front) - at.z, max(slab.z - at.y, min(VEHICLE_FLOOR, 0.5 * (slab.w - at.y))), slab.w - at.y, look, s == 0, s == 3);
 				back = front;
 			}
 			part = saturate(part);
