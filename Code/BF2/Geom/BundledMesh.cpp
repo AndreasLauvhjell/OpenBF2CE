@@ -438,9 +438,9 @@ void BundledMesh::updateLodSelection()
             if(threshold>dx9rend::rendererTailFloat(0x72C+4*i)) { m_shaderLod=i+1; break; }
 }
 
-// PE 0x10106620
 bool g_bundledShadowTracks=false;                              // [CHOSEN, not recovered] lightManagerDrawCasters (XpLightManager.cpp), draw thread only
 
+// PE 0x10106620
 void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
 {
     // The profiling-only bracket follows the existing mesh policy;
