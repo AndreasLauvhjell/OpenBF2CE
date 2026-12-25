@@ -45,6 +45,7 @@ Work in progress. State on 2026-12-23:
 - `grassTufts`: free-standing tufts of grass in place of wide cards, as much and as high as before (not tested yet).
 - `wind`: the air of rotors and low jets bends plants and makes rings on water; maps without a wind are nearly still (not tested yet).
 - `smokeLightFast`: cheaper light on smoke (not built yet; 2 in the Realistic settings file).
+- `fogDetail`, `bounceDetail`, `sunShadowDetail`, `mirrorDetail`: 0 to 3, the same light worked out more or less exactly (not built yet; 2 = as before).
 - `waterWake`, `wheelDust`, `smokeShape`, `barrelSmoke`: foam behind boats, dust and smoke with a light and a dark side, thin smoke from a barrel that is too hot (not tested yet).
 - `realGloss`, `localMirror`: one roughness for each texture, and shiny things mirror the room or the street that they stand in (not tested yet). The roughness table and the pictures are not in this branch.
 - `lampShadowSoft`, `lampShadowQuick`, `lampContact`: shadows of lamps get soft edges, short lights such as explosions throw shadows too, and boots and wheels stand on the ground (not tested yet).

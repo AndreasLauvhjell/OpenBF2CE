@@ -11,7 +11,8 @@
 //                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture      [4] to [7] = the same for the coarse picture
 //                       [8] to [19] = the same for three pictures with soldiers and vehicles, 0.6 cm, 3 cm and 20 cm for each texel (switch thingShadows). The third has vehicles only
 //                       [20] = 1 / width and 1 / height of the texture, texels on a side of the first two pictures and of the others. The others lie below the first two: two side by side, then the third
-//                       [21] = the small pictures of obf2SunMapFree: texel where they begin (x, y), texels on a side of the largest one, 1 when they are there (switch sunMapQuick)
+//                       [21] = the small pictures of obf2SunMapFree: texel where they begin (x, y), texels on a side of the largest one, 1 when they are there (switch sunMapQuick).
+//                              w + 2 or + 4: cheaper search far away or everywhere (switch sunShadowDetail 1 or 0)
 #ifndef OBF2_SUNMAP_HLSLI
 #define OBF2_SUNMAP_HLSLI
 #include "shaders/OpenBF2_HillShade.hlsli"
@@ -93,15 +94,18 @@ float obf2SunMapKnown(float3 world, int m)
 
 // True = no texel up to three texels from the place can stop the light, so the search is not needed. Only for speed: the answer of the search would be the same. One small picture for each of the five holds the
 // shortest way of the light in each block of 8 x 8 texels and 4 texels round it (nearPS in openbf2_sunmap.fx). reach = the longest way in texels from the place to the middle of a texel that the search reads.
+static float obf2SunMapMost = 1.0e6;             // metres: no texel within the reach of the last question has a larger gap
 bool obf2SunMapFree(float3 place, float2 slope, float lift, float reach, int m)
 {
 	float4 corners = OBF2SunMap[21];
-	if (corners.w <= 0.0) return false;
+	obf2SunMapMost = 1.0e6;
+	if (frac(corners.w * 0.5) < 0.25) return false;
 	float number = float(m) * 0.25;                  // of the picture, 0 to 4: four side by side, then the fifth
 	float2 corner = corners.xy + (number > 3.5 ? float2(0.0, corners.z) : float2(number * corners.z, 0.0));
 	float2 block = floor(clamp(floor(place.xy), 0.0, 1.0 / OBF2SunMap[m + 3].x - 1.0) * 0.125);
 	float nearest = tex2Dlod(OBF2SunMapSampler, float4((block + 0.5 + corner) * OBF2SunMap[20].xy, 0, 0)).r * OBF2SunMap[m + 3].z;
-	return place.z + length(slope) * reach - lift + 0.002 <= nearest;      // 2 mm for the rounding of the numbers
+	obf2SunMapMost = place.z + length(slope) * reach - lift + 0.002 - nearest;      // 2 mm for the rounding of the numbers
+	return obf2SunMapMost <= 0.0;
 }
 
 // Metres between the surface and the thing in the light before it, seen through one texel. 0 or less: the light gets there. slope = metres along the light per texel, on the surface itself: a
@@ -163,20 +167,30 @@ float obf2SunMapShare(float3 place, float2 slope, float lift, float3 span, int m
 	}
 	bool search = size < change.y;
 	[branch] if (search) search = !obf2SunMapFree(place, slope, lift, 4.0, m);
-	[branch] if (search)
+	const float cheap = OBF2SunMap[21].w;        // switch sunShadowDetail: 2 and more = the pictures that begin 60 m away, 4 and more = all
+	const bool four = cheap > 3.5 || (cheap > 1.5 && (m == OBF2_SUNMAP_WIDE || m == OBF2_SUNMAP_THINGS + 8));
+	[branch] if (search && four) share = obf2SunMapFour(place, slope, lift, m);
+	else if (search)
 	{
 		const float2 around[17] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(-1, 0), float2(0, -1), float2(1, 1), float2(-1, 1), float2(-1, -1), float2(1, -1),
 			float2(3, 0), float2(2, 2), float2(0, 3), float2(-2, 2), float2(-3, 0), float2(-2, -2), float2(0, -3), float2(2, -2) };
 		float2 middle = floor(place.xy);
 		float gap = 0.0, found = 0.0;
 		uint dark = 0u, thin = 0u;                   // one bit for each of the first 9 texels
+		// The ring only tells how far away a thing at the edge is, for a soft edge wider than the 9 texels. Where nothing near is far enough from the surface for that, the first 9 give the same answer. The picture
+		// of soldiers and vehicles close by also tells OBF2_ThingPictures from which width on the sharpest one does not count: nothing changes there below 2 cm.
+		const float widest = obf2SunMapMost * OBF2_SUNMAP_DISC;
+		const bool ring = widest > OBF2SunMap[m + 3].y || (m == OBF2_SUNMAP_THINGS + 4 && widest > 0.02);
+		float seen = 0.0;
 		[loop] for (int s = 0; s < 17; ++s)          // the 9 texels round the place, then a ring round them
 		{
+			if (s == 9 && !ring && thin == 0u) break;
+			seen += 1.0;
 			float g = obf2SunMapGap(middle + around[s], place, slope, lift, 1.0, m);
 			if (g > 0.0) { gap += g; found += 1.0; if (s < 9) { dark |= 1u << uint(s); if (obf2SunMapThin) thin |= 1u << uint(s); } }
 		}
 		if (found > 0.5) obf2SunMapWants = gap / found * OBF2_SUNMAP_DISC;      // in the middle of the shadow too: the soft edge must not end at a line there
-		if (found > 16.5) share = 0.0;
+		if (found > seen - 0.5) share = 0.0;
 		else if (found > 0.5)
 		{
 			// The mean over a square, by the part of each texel that lies in it. No pattern of dots, and no steps between the texels.

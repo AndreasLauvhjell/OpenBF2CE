@@ -31,11 +31,12 @@
 //               w = 1: the pictures of the sun (sunMap, thingShadows) have the shadow of every solid thing, so draw 4 looks for grass only
 //   VEHICLESHADE, VEHICLECOUNT  the vehicles and soldiers near the camera (vehicleShade): ground, floors and walls beside them see less sky. The light maps know that for houses, but not for things that move
 //   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke and dust as soft clouds (smokeShade): they take sun from the last draw, at any distance
+//   BOUNCEDETAIL  x = places to each side in draw 2, y = 1: two directions at once also with temporal anti-aliasing (switch bounceDetail)
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
-#define OBF2_BOUNCE_SLICES (BounceTime.z > 0.5 ? 1 : 2)
-#define OBF2_BOUNCE_STEPS 8              // to each side: 2 x 2 x 8 = 32 places
+#define OBF2_BOUNCE_SLICES (BounceTime.z > 0.5 && BounceDetail.y < 0.5 ? 1 : 2)
+#define OBF2_BOUNCE_STEPS BounceDetail.x // 8 to each side: 2 x 2 x 8 = 32 places
 #define OBF2_BOUNCE_SUNSTEPS 20          // not fewer with several frames: a ray then misses blades of grass, and the mean of such rays is too bright
 #define OBF2_BOUNCE_LIFT 0.04            // a thing must stand this far above the surface (sine of the angle), so that flat ground gets no shade from itself
 #define OBF2_BOUNCE_FADE float2(55.0, 85.0)     // metres
@@ -53,6 +54,7 @@ float4 FogvSize     : FOGVSIZE;
 float4 BounceSky    : BOUNCESKY = { 0.2, 0.22, 0.28, 0.0 };
 float4 BounceKnown  : BOUNCEKNOWN;
 float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
+float4 BounceDetail : BOUNCEDETAIL = { 8.0, 0.0, 0.0, 0.0 };
 float4 VehicleShade[96] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle and soldier
 float4 VehicleParts[72] : VEHICLEPARTS;                       // ... six for each vehicle: left, right, bottom, top of four slabs / the cuts between them, under a roof / the filled share of each
 float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
@@ -189,7 +191,8 @@ float4 lightPS(VS_OUT i) : COLOR
 		float angleN = (dot(ortho, flat) < 0.0 ? -1.0 : 1.0) * acos(cosN);
 		open += len * (cosN + angleN * sin(angleN));                                       // what an empty half circle gives
 		uint covered = 0u;
-		for (int k = 0; k < OBF2_BOUNCE_STEPS * 2; ++k)
+		const int places = int(OBF2_BOUNCE_STEPS * 2.0 + 0.5);
+		[loop] for (int k = 0; k < places; ++k)
 		{
 			float side = (k & 1) ? 1.0 : -1.0;
 			float t = (float(k / 2) + shift) / OBF2_BOUNCE_STEPS;

@@ -102,6 +102,11 @@ struct Switches {
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
     std::atomic<float> smokeAir{0.0f};             // 0..1: dark rays in the fog and dust behind smoke, away from the sun. Part of volumetricFog, 2026 realistic (Geom/EnhancedSmokeShade.h)
+    // How exactly four costly effects are worked out, only with the zip "2026 realistic" (sunShadowDetail: both of 2026). 0 = cheapest, 1 = cheaper, 2 = as before these switches, 3 = finer, for cards to come.
+    std::atomic<int> fogDetail{2};                 // volumetricFog and godRays: steps along the way of the light
+    std::atomic<int> bounceDetail{2};              // bounceLight: places that are looked at. 0 also leaves out the shade of grass on the ground close by
+    std::atomic<int> sunShadowDetail{2};           // sunMap and thingShadows: 1 = four reads and no wider edge from about 60 m on, 0 = everywhere. 3 = 2
+    std::atomic<int> mirrorDetail{2};              // streetMirror and localMirror: steps of the ray and corrections. 0 = also no street in dull surfaces
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
     std::atomic<int> grassTufts{0};        // grass: free-standing tufts in place of the wide cards. The same area of grass, the same height and places (tier 2020 and up, Geom/EnhancedGrassTufts.h)
@@ -250,6 +255,10 @@ inline Switches::Switches() {
     barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
     smokeShade = envFloat("BF2_GFX_ENHANCED_SMOKESHADE", 0.0f);
     smokeAir = envFloat("BF2_GFX_ENHANCED_SMOKEAIR", 0.0f);
+    fogDetail = envInt("BF2_GFX_ENHANCED_FOGDETAIL", 2);
+    bounceDetail = envInt("BF2_GFX_ENHANCED_BOUNCEDETAIL", 2);
+    sunShadowDetail = envInt("BF2_GFX_ENHANCED_SUNSHADOWDETAIL", 2);
+    mirrorDetail = envInt("BF2_GFX_ENHANCED_MIRRORDETAIL", 2);
     vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");
     grassTufts = envFlag("BF2_GFX_ENHANCED_GRASSTUFTS");

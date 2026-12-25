@@ -915,6 +915,8 @@ const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats])
     for (unsigned int i = 0; i < kRanges; ++i)
         if (g_picture.ready[i]) fillValues(g_picture.place[i], kRange[i].half, g_picture.size, values + 16 * i);
     thingPlaces(values);
+    // sunShadowDetail 1: four reads and no wide edge where the coarser pictures count, 0: everywhere
+    values[87] += 2.0f * static_cast<float>(2 - (std::min)((std::max)(::bf2gfx11::enhanced::get().sunShadowDetail.load(std::memory_order_relaxed), 0), 2));
     g_answers.store((g_picture.ready[0] && g_picture.ready[1] ? kHousesAnswer : 0u) | (g_picture.things && g_picture.thingsDrawn ? kThingsAnswer : 0u), std::memory_order_relaxed);
     return g_picture.map;
 }

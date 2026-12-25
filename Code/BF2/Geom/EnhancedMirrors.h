@@ -6,7 +6,7 @@
 
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
-constexpr int kMirrorFloats = 16;           // OBF2LocalMirror in OpenBF2_LocalMirror.hlsli
+constexpr int kMirrorFloats = 20;           // OBF2LocalMirror in OpenBF2_LocalMirror.hlsli
 // Draw thread. light = the values of enhancedRealSurfaces for this view. 0 and all zero = off, or the level has no file. The texture belongs to this module and changes only in here.
 const dx9rend::EngineTexture* enhancedMirrors(const float* light, float (&values)[kMirrorFloats]);
 

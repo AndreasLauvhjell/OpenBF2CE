@@ -475,6 +475,9 @@ void framePattern(float values[4])
     values[3] = 0.0f;
 }
 
+// fogDetail, bounceDetail, mirrorDetail: 0 (cheapest) to 3
+unsigned int detailOf(const std::atomic<int>& value) { return static_cast<unsigned int>((std::min)((std::max)(value.load(std::memory_order_relaxed), 0), 3)); }
+
 // "2026 realistic" with the real light of sun and sky: the shader needs their values.
 bool bounceWanted(float (&light)[geom::kRealSurfaceFloats])
 {
@@ -1084,6 +1087,10 @@ bool enhancedDrawBounceLight()
     framePattern(pattern);
     pattern[3] = geom::enhancedSunMapWhole() ? 1.0f : 0.0f;       // sunMap and thingShadows draw the shadows of all solid things
     setValue(effect, "BOUNCETIME", pattern);
+    const unsigned int detail = detailOf(::bf2gfx11::enhanced::get().bounceDetail);
+    static const float kPlaces[4] = { 3.0f, 5.0f, 8.0f, 12.0f };                // to each side of the pixel
+    const float places[4] = { kPlaces[detail], detail > 2u ? 1.0f : 0.0f, 0.0f, 0.0f };
+    setValue(effect, "BOUNCEDETAIL", places);
     EngineTexture* const ground = depthWithoutGrass();
     EngineTexture* const forSun = ::bf2gfx11::enhanced::get().grassShade.load(std::memory_order_relaxed) > 0 ? g_texture : ground;
     setValue(effect, "TEXLAYER0", ground);
@@ -1100,7 +1107,8 @@ bool enhancedDrawBounceLight()
     setValue(effect, "TEXLAYER0", forSun);
     setValue(effect, "TEXLAYER6", ground);
     // With the pictures of the sun this draw looks for grass only: what one depth has and the other one has not. The same depth twice = the sun is free everywhere (streets without grass, or grassShade 0).
-    const bool sunDrawn = pattern[3] < 0.5f || forSun != ground || !effectHasTechnique(effect, "OpenBF2BounceApplyOpen");      // no such technique: the zip is older than the program
+    // bounceDetail 0: grass has no shade here either.
+    const bool sunDrawn = pattern[3] < 0.5f || (forSun != ground && detail > 0u) || !effectHasTechnique(effect, "OpenBF2BounceApplyOpen");      // no such technique: the zip is older than the program
     if (sunDrawn)
     {
         const EnhancedTimed part(PassBounceSun);
@@ -1199,6 +1207,9 @@ void enhancedDrawVolumetricFog()
     setValue(effect, "FOGVREST5", light + 8);
     setValue(effect, "FOGVREST20", light + 12);
     setValue(effect, "FOGVGROUND", ground);
+    static const float kSteps[4] = { 0.4f, 0.65f, 1.0f, 2.0f };                  // share of the usual steps
+    const float steps[4] = { kSteps[detailOf(::bf2gfx11::enhanced::get().fogDetail)], 0.0f, 0.0f, 0.0f };
+    setValue(effect, "FOGVDETAIL", steps);
     // Under clouds there is no sun to stop, as for the shadow on the ground.
     float real[geom::kRealSurfaceFloats];
     const float clearSky = geom::enhancedRealSurfaces(real) && real[15] > 0.5f ? real[27] : 1.0f;
@@ -1299,7 +1310,7 @@ IDirect3DBaseTexture9* enhancedWaterSource(float values[16])
     return map->baseTexture;
 }
 
-IDirect3DBaseTexture9* enhancedStreetSource(float values[24])
+IDirect3DBaseTexture9* enhancedStreetSource(float (&values)[28])
 {
     const MirrorPicture& picture = g_mirror[g_mirrorNow ^ 1u];
     ViewValues view;
@@ -1314,6 +1325,7 @@ IDirect3DBaseTexture9* enhancedStreetSource(float values[24])
     values[12] = thingsMirror() ? (std::min)(::bf2gfx11::enhanced::get().streetMirror.load(std::memory_order_relaxed), 1.0f) : 0.0f;
     values[13] = static_cast<float>(picture.texture->width);
     values[14] = static_cast<float>(picture.texture->height);
+    values[24] = 2.0f - static_cast<float>(detailOf(::bf2gfx11::enhanced::get().mirrorDetail));      // below 0 = finer
     values[15] = contactWanted() ? (std::min)(::bf2gfx11::enhanced::get().lampContact.load(std::memory_order_relaxed), 1.0f) : 0.0f;
     return picture.texture->baseTexture;
 }

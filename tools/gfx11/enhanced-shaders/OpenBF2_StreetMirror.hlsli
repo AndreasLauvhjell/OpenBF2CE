@@ -25,6 +25,9 @@ float3 obf2StreetLight(float3 colour, float white)
 // rgb = light that comes from the street, a = share of it, 0 = nothing known, the sky counts.
 float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 noise, float white)
 {
+	// Switch mirrorDetail: half the steps, each longer, and no spot of four texels. At the cheapest level dull surfaces do not look at the street at all: they keep the sky and the pictures of the level
+	const float cheaper = OBF2StreetMirror[6].x;
+	[branch] if (cheaper > 1.5 && rough > OBF2_STREET_CLEAN) return float4(0, 0, 0, 0);
 	// Another small mirror for each pixel, spread as the roughness asks (GGX lobe)
 	float a = rough * rough, turn = 6.2832 * noise.x, tilt = a * sqrt(noise.y / max(1.0 + (a * a - 1.0) * noise.y, 1e-3)) * 0.7;
 	float3 side = normalize(abs(n.y) > 0.9 ? cross(n, float3(1, 0, 0)) : cross(n, float3(0, 1, 0))), other = cross(n, side);
@@ -46,9 +49,11 @@ float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 nois
 	float pixels = max(length((to - from) * size), 1.0);
 	// On the line in the picture 1 / distance grows evenly. s = 0..1 along that line
 	float2 turns = float2(1.0 / start.z, 1.0 / last.z);
-	float step1 = OBF2_STREET_FIRST / pixels * (0.7 + 0.6 * frac(noise.x * 7.0 + noise.y)), s = step1, before = 0.0, hit = 0.0, zBefore = start.z, z = start.z, widest = OBF2_STREET_WIDEST * size.x / pixels;
+	float step1 = OBF2_STREET_FIRST / pixels * (0.7 + 0.6 * frac(noise.x * 7.0 + noise.y)), s = step1, before = 0.0, hit = 0.0, zBefore = start.z, z = start.z, widest = OBF2_STREET_WIDEST * size.x / pixels * exp2(sign(cheaper));
 	float2 at = from;
-	[loop] for (int i = 0; i < OBF2_STREET_STEPS; ++i)
+	const int steps = cheaper > 0.5 ? OBF2_STREET_STEPS / 2 : cheaper < -0.5 ? OBF2_STREET_STEPS * 2 : OBF2_STREET_STEPS;
+	const float grow = cheaper > 0.5 ? OBF2_STREET_GROW * OBF2_STREET_GROW : cheaper < -0.5 ? sqrt(OBF2_STREET_GROW) : OBF2_STREET_GROW;
+	[loop] for (int i = 0; i < steps; ++i)
 	{
 		s = min(s, 1.0);
 		at = lerp(from, to, s);
@@ -60,7 +65,7 @@ float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 nois
 		if (s >= 1.0) break;
 		zBefore = z;
 		before = s;
-		step1 = min(step1 * OBF2_STREET_GROW, widest);
+		step1 = min(step1 * grow, widest);
 		s += step1;
 	}
 	if (hit < 0.5) return float4(0, 0, 0, 0);
@@ -81,7 +86,7 @@ float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 nois
 
 	// A rough surface sees a round spot of the thing, not one point. Four more texels of the spot, only those that lie at the same distance: that is most of the grain gone without a frame more.
 	float spot = min(a * metres * length(OBF2StreetMirror[0].xyz) * size.x * 0.5 * 0.5 / max(z, 0.1), 12.0);
-	[branch] if (spot > 0.7)
+	[branch] if (spot > 0.7 && cheaper < 0.5)
 	{
 		float weight = 1.0;
 		float2 way = float2(cos(turn * 3.0), sin(turn * 3.0)) * spot;

@@ -157,6 +157,7 @@ const dx9rend::EngineTexture* enhancedMirrors(const float* light, float (&values
     values[8] = static_cast<float>(g_head.size); values[9] = static_cast<float>(g_head.perRow); values[10] = static_cast<float>(g_head.blockX); values[11] = static_cast<float>(g_head.blockY);
     for (int i = 0; i < 3; ++i) values[12 + i] = light[i] / g_head.sun[i];      // the white balance: the file was made with the numbers of the study
     values[15] = g_head.lowY;
+    values[16] = 2.0f - static_cast<float>((std::min)((std::max)(::bf2gfx11::enhanced::get().mirrorDetail.load(std::memory_order_relaxed), 0), 3));
     return g_texture;
 }
 

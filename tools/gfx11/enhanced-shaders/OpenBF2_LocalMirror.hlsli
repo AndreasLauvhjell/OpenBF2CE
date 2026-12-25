@@ -10,14 +10,15 @@
 //                        A block holds one place: the sharp picture (SIZE), and right of it four more, each half as wide and blurred by the GGX lobe of roughness 0.1 + 0.225 * level
 //                        then one texel for each cell: which of the eight cells round it, and itself, have the same picture in their lists, one bit each, one value for each of the four pictures
 //                        (the program writes these when it loads the file, Geom/EnhancedMirrors.cpp)
-//   OBF2LocalMirror[4]   0: lowest x, lowest z, 1 / metres of a cell, first row of the last part, 0 = the level has no pictures          1: cells in x and z, 1 / texels of the texture in x and y
+//   OBF2LocalMirror[5]   0: lowest x, lowest z, 1 / metres of a cell, first row of the last part, 0 = the level has no pictures          1: cells in x and z, 1 / texels of the texture in x and y
+//                        4: x = 1, 2: fewer corrections (switch mirrorDetail)
 //                        2: SIZE, blocks side by side, texels of a block in x and y                         3: white balance (rgb), height that counts as 0
 #ifndef OBF2_LOCALMIRROR_HLSLI
 #define OBF2_LOCALMIRROR_HLSLI
 
 texture OBF2MirrorAtlas;
 sampler OBF2MirrorAtlasSampler = sampler_state { Texture = (OBF2MirrorAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
-float4 OBF2LocalMirror[4];
+float4 OBF2LocalMirror[5];
 static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky, and what is far away and lies on the horizon
 static float obf2LocalTrust = 0.0;        // after OBF2_LocalMirror: 1 = the thing that the ray meets is really there, 0 = it is only drawn long by a picture that stands far away
 static float obf2LocalKnown = 0.0;        // after OBF2_LocalMirror: how well the pictures know this place, also where no picture is sure of the point that the ray meets
@@ -70,7 +71,7 @@ float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out fl
 	float coarse = clamp(floor(1.0 + 3.0 * level), 1.0, 4.0);
 	// Such a dull surface corrects only once. Beside a thing that stands close to the picture the corrections jump to and fro between this thing and what lies behind it, and end at another place from one pixel to
 	// the next: a patch with straight edges stood on the red container beside the pipes (Daqing Oilfields). Against traced light one correction is as good for them as three.
-	int last = coarse > 3.5 ? 1 : 3;
+	int last = coarse > 3.5 || OBF2LocalMirror[4].x > 0.5 ? 1 : 3;
 	float2 block = obf2MirrorBlock(number);
 	float3 to = dir, dull = obf2MirrorPart(block, coarse);
 	float4 end = float4(0.0, 0.0, 0.0, 0.0);

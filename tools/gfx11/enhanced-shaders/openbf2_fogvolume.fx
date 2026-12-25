@@ -32,6 +32,7 @@
 //   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there,
 //              w = 1 or 3: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame. w = 2 or 3: switch godRays
 //   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke that throws dark rays (switch smokeAir), see OpenBF2_SmokeShade.hlsli
+//   FOGVDETAIL x = steps along the ray, as a share of the usual ones (switch fogDetail)
 //   FOGVSIZE   1/width, 1/height of the scene, 1/width, 1/height of the half-size targets      FOGVCAMERA  world position of the camera, w = seconds
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -59,6 +60,7 @@ float4 FogvRest0    : FOGVREST0;
 float4 FogvRest5    : FOGVREST5;
 float4 FogvRest20   : FOGVREST20;
 float4 FogvGround   : FOGVGROUND;
+float4 FogvDetail   : FOGVDETAIL = { 1.0, 0.0, 0.0, 0.0 };
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture FarTex   : TEXLAYER2;
@@ -276,7 +278,10 @@ float4 applyPS(VS_OUT i) : COLOR
 #else   // ---------------------------------------------------------------- realistic ----------------------------------------------------------------
 #define OBF2_FOGR_FRAMES (fmod(FogvGround.w, 2.0) > 0.5)         // temporal anti-aliasing puts several frames together
 #define OBF2_FOGR_RAYS (FogvGround.w > 1.5)                      // switch godRays
-#define OBF2_FOGR_STEPS (OBF2_FOGR_FRAMES ? 8 : 16)              // along the view ray
+#define OBF2_FOGR_STEPS (OBF2_FOGR_FRAMES ? 8.0 : 16.0)          // along the view ray
+#define OBF2_FOGR_SHAFTSTEPS (OBF2_FOGR_FRAMES ? 10.0 : 16.0)    // through the dust close to the camera
+// Switch fogDetail. Each of the 16 pixels of the pattern begins at another place, so also with half the steps the filter sees many places of the ray. The amount of fog does not depend on the steps
+int obf2FogSteps(float usual) { return int(max(usual * FogvDetail.x + 0.5, 3.0)); }
 #include "shaders/OpenBF2_FogLight.hlsli"
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #include "shaders/OpenBF2_SunShade.hlsli"
@@ -326,7 +331,7 @@ float airSun(float3 place, float down, float height, bool things)
 // steps follow the dust itself, so most of them lie close to the camera, and each one counts the same. Returns the dust in the sun as a part of all the dust, for OBF2_DustOnScreen.
 float shaftsAt(float3 ray, float metres, float z, float jitter)
 {
-	const int steps = OBF2_FOGR_FRAMES ? 10 : 16;
+	const int steps = obf2FogSteps(OBF2_FOGR_SHAFTSTEPS);
 	float all = 1.0 - exp(-z * metres / OBF2_DUST_REACH);                                  // the dust before the thing that the pixel shows
 	float open = 0.0, openNear = 0.0, thickness = 1e-4;
 	[loop] for (int k = 0; k < steps; ++k)
@@ -403,7 +408,7 @@ float4 lightPS(VS_OUT i) : COLOR
 	float2 cell = fmod(own, 4.0);                                                          // 16 offsets, each used once in the filter of the last draw
 	float jitter = (fmod(cell.x + cell.y, 4.0) * 4.0 + cell.x + 0.5) / 16.0;
 	if (OBF2_FOGR_FRAMES) jitter = frac(jitter + FogvGround.z);
-	const int steps = OBF2_FOGR_STEPS;
+	const int steps = obf2FogSteps(OBF2_FOGR_STEPS);
 	float full = (1.0 - HazeFog.z) / max(HazeFog.x, 1e-6);                                 // distance where the fog of the map is complete
 	fogWayAt(uv);
 	float end = min(z, full);

@@ -209,6 +209,16 @@ openbf2.gfx.enhanced.barrelGlow 1
 rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
 
+rem ---- Detail: the same light, worked out more or less exactly ----
+rem How exactly light in fog, dust and sun rays is worked out. 0 cheapest, 2 as before, 3 finer. Default 2.
+openbf2.gfx.enhanced.fogDetail 2
+rem How exactly light and shade between things near each other is worked out. 0 cheapest (and no short shade of grass), 2 as before, 3 finer. Default 2.
+openbf2.gfx.enhanced.bounceDetail 2
+rem Edges of sun shadows. 1 cheaper far away, 0 cheaper everywhere, 2 as before. Default 2.
+openbf2.gfx.enhanced.sunShadowDetail 2
+rem How exactly surfaces mirror the street and rooms. 0 cheapest (dull surfaces mirror only sky and rooms), 2 as before, 3 finer. Default 2.
+openbf2.gfx.enhanced.mirrorDetail 2
+
 rem ---- Edges and speed ----
 rem Smooth edges over time, less flicker. 0 or 1. Default 0. MSAA must be off in the video settings.
 openbf2.gfx.enhanced.temporalAA 1

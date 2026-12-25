@@ -1502,6 +1502,14 @@ float getGfx_smokeShade() { return ::bf2gfx11::enhanced::settings().smokeShade.l
 void setGfx_smokeShade(float v) { ::bf2gfx11::enhanced::settings().smokeShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_smokeAir() { return ::bf2gfx11::enhanced::settings().smokeAir.load(); }
 void setGfx_smokeAir(float v) { ::bf2gfx11::enhanced::settings().smokeAir.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+int getGfx_fogDetail() { return ::bf2gfx11::enhanced::settings().fogDetail.load(); }
+void setGfx_fogDetail(int v) { ::bf2gfx11::enhanced::settings().fogDetail.store(v < 0 ? 0 : v > 3 ? 3 : v); }
+int getGfx_bounceDetail() { return ::bf2gfx11::enhanced::settings().bounceDetail.load(); }
+void setGfx_bounceDetail(int v) { ::bf2gfx11::enhanced::settings().bounceDetail.store(v < 0 ? 0 : v > 3 ? 3 : v); }
+int getGfx_sunShadowDetail() { return ::bf2gfx11::enhanced::settings().sunShadowDetail.load(); }
+void setGfx_sunShadowDetail(int v) { ::bf2gfx11::enhanced::settings().sunShadowDetail.store(v < 0 ? 0 : v > 3 ? 3 : v); }
+int getGfx_mirrorDetail() { return ::bf2gfx11::enhanced::settings().mirrorDetail.load(); }
+void setGfx_mirrorDetail(int v) { ::bf2gfx11::enhanced::settings().mirrorDetail.store(v < 0 ? 0 : v > 3 ? 3 : v); }
 float getGfx_vehicleShade() { return ::bf2gfx11::enhanced::settings().vehicleShade.load(); }
 void setGfx_vehicleShade(float v) { ::bf2gfx11::enhanced::settings().vehicleShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_grassShape() { return ::bf2gfx11::enhanced::settings().grassShape.load() != 0; }
@@ -1669,6 +1677,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelGlow", float, true, getGfx_bar
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelSmoke", float, true, getGfx_barrelSmoke(), setGfx_barrelSmoke, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShade", float, true, getGfx_smokeShade(), setGfx_smokeShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeAir", float, true, getGfx_smokeAir(), setGfx_smokeAir, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fogDetail", int, true, getGfx_fogDetail(), setGfx_fogDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceDetail", int, true, getGfx_bounceDetail(), setGfx_bounceDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunShadowDetail", int, true, getGfx_sunShadowDetail(), setGfx_sunShadowDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.mirrorDetail", int, true, getGfx_mirrorDetail(), setGfx_mirrorDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vehicleShade", float, true, getGfx_vehicleShade(), setGfx_vehicleShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShape", bool, true, getGfx_grassShape(), setGfx_grassShape, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassTufts", bool, true, getGfx_grassTufts(), setGfx_grassTufts, kRendererConsoleTag)

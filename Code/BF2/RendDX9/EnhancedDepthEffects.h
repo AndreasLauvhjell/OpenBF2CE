@@ -75,7 +75,7 @@ void enhancedDrawWaterSource();
 /// values: rows x, y, w of the view-projection for column vectors, then strength of the mirror, width, height of the texture, 1 = colour by depth.
 IDirect3DBaseTexture9* enhancedWaterSource(float values[16]);
 /// The picture of the frame before, for windows, roads and metal (openbf2.gfx.enhanced.streetMirror, "2026 realistic"), for puddles (wetGround) and for the short shadows of lamps (lampContact), and the rows of the camera that it was drawn with; the rest as above.
-IDirect3DBaseTexture9* enhancedStreetSource(float values[24]);
+IDirect3DBaseTexture9* enhancedStreetSource(float (&values)[28]);
 /// Smooth edges over time (openbf2.gfx.enhanced.temporalAA, openbf2_taa.fx, tier 2026). Begin: just after the clear of the scene; from there on each draw of the world and of the first
 /// person weapon is shifted by a part of a pixel, another part in each frame. Pause and Resume: round passes in between. End: after the weapon, before nametags and HUD.
 /// Call them always: they do nothing when Begin did nothing.
