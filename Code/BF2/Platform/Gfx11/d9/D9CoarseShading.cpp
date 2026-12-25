@@ -59,6 +59,8 @@ void say(const char* text) { std::fprintf(stderr, "[coarse shading] %s\n", text)
 
 std::atomic<int>& coarseShading() { static std::atomic<int> level{ 0 }; return level; }
 
+std::atomic<int>& coarseSmoke() { static std::atomic<int> level{ 0 }; return level; }
+
 bool CoarseShading::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height)
 {
     if (width == width_ && height == height_) return !failed_;
@@ -101,7 +103,10 @@ bool CoarseShading::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height
 bool CoarseShading::look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const bf2rhi::TextureRef& picture)
 {
     static const float limits[3] = { 3.0f / 255.0f, 5.0f / 255.0f, 8.0f / 255.0f };
-    const int level = (std::min)(coarseShading().load(std::memory_order_relaxed), 3);
+    const int forSolid = coarseShading().load(std::memory_order_relaxed), forSmoke = coarseSmoke().load(std::memory_order_relaxed);
+    solid_ = forSolid > 0;
+    smoke_ = forSmoke > 0;
+    const int level = (std::min)(solid_ ? forSolid : forSmoke, 3);
     rates_.reset();
     if (level <= 0 || !picture || picture->samples > 1 || !prepare(gpu, picture->width, picture->height)) return false;
     // half a step more: a stored colour is a whole number of steps

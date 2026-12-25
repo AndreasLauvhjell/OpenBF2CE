@@ -1296,6 +1296,8 @@ bool getDx9SkipPs1x() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches()
 void setDx9SkipPs1x(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().skipPs1x = v ? 1 : 0; }
 int getCoarseShading() { return ::bf2d9::coarseShading().load(); }
 void setCoarseShading(int v) { ::bf2d9::coarseShading().store(v < 0 ? 0 : v > 3 ? 3 : v); }
+int getCoarseSmoke() { return ::bf2d9::coarseSmoke().load(); }
+void setCoarseSmoke(int v) { ::bf2d9::coarseSmoke().store(v < 0 ? 0 : v > 3 ? 3 : v); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
@@ -1660,6 +1662,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.useModShaders", bool, true, ::dice::hfe::dx9r
 
 // [CHOSEN, not recovered] DX12: one colour for two or four pixels where the picture is even (D9CoarseShading.h). 0 = off, 1 to 3 = more and more. Live.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseShading", int, true, getCoarseShading(), setCoarseShading, kRendererConsoleTag)
+// The same for smoke and dust. Both on: the level of coarseShading counts for both.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseSmoke", int, true, getCoarseSmoke(), setCoarseSmoke, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
