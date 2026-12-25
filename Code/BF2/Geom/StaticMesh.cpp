@@ -42,6 +42,7 @@
 #include "LightmapGeneration/MeshLightSampling.h" // the sampler createLightSampler makes
 #include "BoxCorners.h"                       // the eight-corner material box test
 #include "MeshDetail.h"                       // openbf2.gfx.autoLod [CHOSEN, not recovered]
+#include "LodSteady.h"                        // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
@@ -2200,6 +2201,8 @@ void StaticMesh::updateDistanceAndLod()
                 if (--i < 0)
                     break;
             }
+            selected = static_cast<int>(steadyLod(static_cast<unsigned int>(selected), static_cast<unsigned int>(m_dword318), switchDistances,
+                static_cast<unsigned int>(m_geomLodDistanceCounts.data()[m_dword314]), scale, lodDistance, lodDistance + radius));     // openbf2.gfx.lodSteady
         }
 
         m_dword320 = 0;
@@ -3075,6 +3078,8 @@ void staticMeshDrawExpansion(void* self)
                 if (--i < 0)
                     break;
             }
+            selected = static_cast<int>(steadyLod(static_cast<unsigned int>(selected), static_cast<unsigned int>(mesh.m_dword318), switchDistances,
+                static_cast<unsigned int>(mesh.m_geomLodDistanceCounts.data()[mesh.m_dword314]), scale, lodDistance, lodDistance + radius));     // openbf2.gfx.lodSteady
         }
 
         mesh.m_dword320 = 0;

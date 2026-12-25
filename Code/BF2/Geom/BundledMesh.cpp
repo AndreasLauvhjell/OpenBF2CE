@@ -12,6 +12,7 @@
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
 #include "MeshDetail.h"               // openbf2.gfx.autoLod [CHOSEN, not recovered]
+#include "LodSteady.h"                // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "StaticMesh.h"
 #include "StaticMeshRenderer.h"
 #include "XpLightManager.h"
@@ -432,6 +433,7 @@ void BundledMesh::updateLodSelection()
         if(distances[i]*dx9rend::rendererTailFloat(0x84C)*dx9rend::rendererTailFloat(0x8B4)<threshold)selected=i+1;
 #endif
     }
+    if(count)selected=steadyLod(selected,m_lodIndex,distances,count,dx9rend::rendererTailFloat(0x84C)*dx9rend::rendererTailFloat(0x8B4),threshold,threshold+radius);   // openbf2.gfx.lodSteady
     if(selected!=m_lodIndex) { m_lodIndex=selected; dispatch<void>(this,0x6C,static_cast<int>(m_geomIndex)); }
     m_shaderLod=0;
     if(dx9rend::rendererTailByte(0x708))
