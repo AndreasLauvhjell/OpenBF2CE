@@ -332,6 +332,7 @@ calculateParallaxCoordinatesFromAlpha(vec2 inHeightTexCoords, sampler2D inHeight
 static float obf2Raised = 1.0;     // how much of the height map this place gets: 0 on the short ends of sandbag walls, and where its coordinates are squeezed (meshes of far houses)
 static float2 obf2Dx, obf2Dy;      // size of the pixel in these coordinates before the move. Read with them: at the edge of a brick the move jumps, and the picture there would get blurred
 static float2 obf2BaseDx, obf2BaseDy, obf2DirtDx, obf2DirtDy, obf2CrackDx, obf2CrackDy, obf2OwnDx, obf2OwnDy;      // the same for the other coordinates that move with the relief
+static float2 obf2BaseMove = float2(0.0, 0.0);      // how far the relief moved the base picture
 #define OBF2_TEX(s, uv) tex2Dgrad(s, uv, obf2Dx, obf2Dy)
 #define OBF2_TEXBASE(s, uv) tex2Dgrad(s, uv, obf2BaseDx, obf2BaseDy)
 #define OBF2_TEXDIRT(s, uv) tex2Dgrad(s, uv, obf2DirtDx, obf2DirtDy)
@@ -376,7 +377,8 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 	{
 	indata.Interpolated[OBF2_HEIGHT_INTER].xy = uv + shift;
 #if _BASE_ && (_NDETAIL_ || _PARALLAXDETAIL_)
-	indata.Interpolated[__TEXBASE_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2BaseDx, obf2BaseDy);
+	obf2BaseMove = OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2BaseDx, obf2BaseDy);
+	indata.Interpolated[__TEXBASE_INTER].xy += obf2BaseMove;
 #endif
 #if _DIRT_
 	indata.Interpolated[__TEXDIRT_INTER].xy += OBF2_ParallaxFollow(shift, obf2Dx, obf2Dy, obf2DirtDx, obf2DirtDy);
@@ -433,6 +435,16 @@ getCompositeDiffuse(VS_OUT indata, vec3 normTanEyeVec, out scalar gloss)
 	
 #if _BASE_
 	totalDiffuse = OBF2_TEXBASE(DiffuseMapSampler, indata.Interpolated[__TEXBASE_INTER].xy);
+#if OBF2_PARALLAX && (_NDETAIL_ || _PARALLAXDETAIL_)
+	// The base picture holds many parts side by side. At the edge of a wall the move goes over into the part beside it: a thin orange line down the corner of the sandbags on Fushe Pass. Where the colour is
+	// another one than at the place of the original game, that place counts. So paint with a clear edge lies still, and only soft colours go with the relief.
+	[branch] if (dot(obf2BaseMove, obf2BaseMove) > 0.0)
+	{
+		vec4 still = OBF2_TEXBASE(DiffuseMapSampler, indata.Interpolated[__TEXBASE_INTER].xy - obf2BaseMove);
+		vec3 apart = abs(totalDiffuse.rgb - still.rgb) / max(totalDiffuse.rgb + still.rgb, 0.08);
+		totalDiffuse = lerp(totalDiffuse, still, smoothstep(0.25, 0.5, max(apart.r, max(apart.g, apart.b))));
+	}
+#endif
 #endif
 
 #if _PARALLAXDETAIL_

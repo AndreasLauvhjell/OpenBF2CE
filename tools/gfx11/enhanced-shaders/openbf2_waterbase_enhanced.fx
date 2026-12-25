@@ -246,7 +246,12 @@ in OPENBF2_VS_OUT VsData
 
 	scalar shadFac = lightmap.g;
 #if OBF2_SHARP_SUN
-	shadFac = OBF2_SunMapThing(shadFac, VsData.Position, VsData.Position, smoothstep(0.04, 0.35, lightmap.g));       // switch sunMap: no sun glints under a bridge, and a clear edge of its shadow
+	{
+		// The light map holds sun x slope, so flat water in the sun has the height of the sun there (Clean Sweep 0.30, Daqing 0.87). The picture must not lift the smear of a shadow above that: it lifted it to 1,
+		// and a bright, flat rim with steps lay round each shadow on the sea of Clean Sweep.
+		scalar open = max(saturate(-Lights[0].dir.y), 0.05);
+		shadFac = OBF2_SunMapThing(shadFac, VsData.Position, VsData.Position, open * smoothstep(0.04, 0.35, lightmap.g / open));       // switch sunMap: no sun glints under a bridge, and a clear edge of its shadow
+	}
 #endif
 	scalar moving = 1;
 #ifdef USE_SHADOWS
