@@ -44,7 +44,7 @@ inline void applyDx12SpeedSet()
     const auto choose = [](const char* name, const char* value) { if (!std::getenv(name)) _putenv_s(name, value); };
     for (const auto& s : always)
         choose(s[0], s[1]);
-    // BF2_DX12_SPEEDCORES=<n>: from how many processor cores the drawing contexts are part of the set. 8 unless set; 6 is not measured yet.
+    // BF2_DX12_SPEEDCORES=<n>: from how many processor cores the drawing contexts are part of the set. 8 unless set; With 6 (i5-8400, one map) the game was slower: 314 against 372 FPS.
     const char* const cores = std::getenv("BF2_DX12_SPEEDCORES");
     const int needed = cores && std::atoi(cores) > 0 ? std::atoi(cores) : 8;
     const bool contexts = static_cast<int>(mt::JobPool::physicalCores()) >= needed;

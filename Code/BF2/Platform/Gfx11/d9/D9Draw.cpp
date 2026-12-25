@@ -2623,8 +2623,8 @@ const bf2rhi::BufferRef& Device::convertedCopy(uint32_t i, BufferData& data, uin
     // [CHOSEN, not recovered] What this thread found for a buffer and an element plan stays right until the buffer is written (generation): the entries of `converted` keep their place, and an
     // entry is only made again for a new generation. So the normal case takes no lock and builds no key; several contexts draw the same few large buffers all the time.
     struct Known { uint64_t buffer, plan; uint32_t generation, stream; const bf2rhi::BufferRef* copy; };
-    static thread_local Known known[64] = {};
-    Known& last = known[(static_cast<uint32_t>(data.serial) * 2654435761u ^ static_cast<uint32_t>(capturedPlan_) * 0x9E3779B1u ^ i) >> 26];
+    static thread_local Known known[1024] = {};   // a level draws some hundred pairs of buffer and layout; with 64 places most of them pushed each other out
+    Known& last = known[(static_cast<uint32_t>(data.serial) * 2654435761u ^ static_cast<uint32_t>(capturedPlan_) * 0x9E3779B1u ^ i * 0x85EBCA6Bu) >> 22];
     if (capturedPlan_ && last.buffer == data.serial && last.plan == capturedPlan_ && last.generation == data.generation && last.stream == i && !noConvCache) return *last.copy;
     // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
     static thread_local std::string key;
