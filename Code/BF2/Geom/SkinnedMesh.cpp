@@ -33,6 +33,7 @@
 #include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedVehicleShade.h"             // [CHOSEN, not recovered] the shade of the sky round a soldier
 #include "MeshDetail.h"                       // openbf2.gfx.autoLod [CHOSEN, not recovered]
+#include "LodSteady.h"                        // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
@@ -1166,6 +1167,8 @@ void SkinnedMesh::updateLodSelection()
             chosen = i + 1;
     }
 
+    if (count)      // openbf2.gfx.lodSteady
+        chosen = steadyLod(chosen, m_lodIndex, values, count, rendererLodScaleAt(0x84C) * rendererLodScaleAt(0x8B8), threshold, threshold + radius);
     if (chosen != m_lodIndex)
     {
         m_lodIndex     = chosen;
