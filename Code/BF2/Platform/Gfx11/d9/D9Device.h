@@ -652,6 +652,11 @@ private:
     uint64_t presentsSent_ = 0;
     uint64_t presentTicket_[kPaceFrames] = {};
     long long handedAt_[kPaceFrames] = {};
+    // The rule of BF2_DX_PACEMS (framePace), draw thread only: means over about 32 frames, in ticks of the performance counter.
+    long long paceSpan_ = 0, paceWork_ = 0;       // from one hand-over to the next; the part of it in which the draw thread was not in framePace
+    long long paceLeft_ = 0;                      // when framePace returned last
+    bool paceDeep_ = true;                        // one frame more than the ring may stay unfinished
+    bool paceMayStayOpen(long long now, long long span, long long budget);
     uint64_t framesDone_ = 0;                   // queueMutex_
     std::atomic<uint64_t> frameOpen_{ 1 };
     bool placeOn_ = false;

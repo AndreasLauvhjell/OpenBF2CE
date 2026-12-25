@@ -2116,8 +2116,33 @@ void Device::depthWindow(bool open)
     openWindow_ = windowSerial_;
 }
 
+// [CHOSEN, not recovered] May the frame before the one just handed over stay unfinished (BF2_DX_PACEMS)? The first rule asked the length of the last frame alone. With frames near the limit it
+// changed its answer from frame to frame, and each change back to the ring waits for one whole frame more: a frame of 7.5 ms among frames of 3.7 ms (Fushe Pass, Faithful, 25.12.2026).
+// BF2_DX_PACESTEADY: 1 (default) = the mean of about 32 frames decides, and within an eighth of the limit the answer stays as it is. 0 = the first rule.
+// 2 = the ring holds as soon as the draw thread works for much less than a frame: then the card is the slow part, a longer queue brings no more frames, only one frame more of input delay.
+bool Device::paceMayStayOpen(long long now, long long span, long long budget)
+{
+    static const int mode = [] { const char* e = std::getenv("BF2_DX_PACESTEADY"); return e ? std::atoi(e) : 1; }();
+    if (mode <= 0) return span < budget;
+    span = std::min(span, budget * 2);            // a loading stop is not a slow scene
+    const long long work = std::min(paceLeft_ ? now - paceLeft_ : span, span);
+    if (!paceSpan_) { paceSpan_ = span; paceWork_ = work; }
+    paceSpan_ += (span - paceSpan_) / 32;
+    paceWork_ += (work - paceWork_) / 32;
+    long long shorter = budget - budget / 8, longer = budget + budget / 8;
+    if (mode >= 2) {
+        const long long little = budget / 8;      // what the threads behind the draw thread still have to do
+        shorter = std::min(shorter, paceWork_ + paceWork_ / 2 + little);
+        longer = std::min(longer, paceWork_ * 2 + little * 2);
+    }
+    if (paceSpan_ < shorter) paceDeep_ = true;
+    else if (paceSpan_ > longer) paceDeep_ = false;
+    return paceDeep_;
+}
+
 bool Device::framePace(unsigned ring)
 {
+    struct Left { long long& at; ~Left() { at = bf2inputlat::qpcNow(); } } left{ paceLeft_ };
     static const bool on = [] { const char* e = std::getenv("BF2_DX_FRAMEFENCE"); return e && e[0] == '1'; }();
     static const long long budget = [] { const char* e = std::getenv("BF2_DX_PACEMS"); return e ? static_cast<long long>(std::atof(e) * 1.0e6) / bf2inputlat::tickNs() : 0ll; }();
     if (!on || !async_ || owner_ || !ring || ring + 1 >= kPaceFrames || !gpuRef_->ticketWait(0, 0)) return false;
@@ -2128,7 +2153,7 @@ bool Device::framePace(unsigned ring)
     handedAt_[frame % kPaceFrames] = now;
     if (frame < ring) return true;
     uint64_t target = frame - (ring - 1);
-    if (budget && now - handedAt_[target % kPaceFrames] < budget && !--target) return true;
+    if (budget && paceMayStayOpen(now, now - handedAt_[target % kPaceFrames], budget) && !--target) return true;
     uint64_t ticket;
     {
         std::unique_lock<std::mutex> lock(queueMutex_);
@@ -2136,6 +2161,7 @@ bool Device::framePace(unsigned ring)
         ticket = presentTicket_[target % kPaceFrames];
     }
     const long long spinUntil = now + static_cast<long long>(std::max(handOffUs_, 100u)) * 1000 / bf2inputlat::tickNs();
+    const bf2rhi::slowframe::Zone zone("draw thread (frame pace) waits for the graphics card");
     while (!gpuRef_->ticketDone(ticket)) {
         if (bf2inputlat::qpcNow() < spinUntil) { for (int i = 0; i < 16; ++i) _mm_pause(); continue; }
         gpuRef_->ticketWait(ticket, 1);

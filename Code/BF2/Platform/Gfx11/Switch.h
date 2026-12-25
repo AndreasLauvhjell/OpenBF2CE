@@ -69,7 +69,8 @@ void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepMask, bool waitCarrie
 // [CHOSEN, not recovered] BF2_DX_FRAMEFENCE=1 (D3D12). Draw thread, right after Present: does the work of the engine's fence ring of length `ring` (waits until the graphics card has finished
 // the frame ring-1 before the one just presented) with the numbers the submit thread keeps anyway. The ring's own event query costs one more command list, one more ExecuteCommandLists and one
 // more signal in every frame. BF2_DX_PACEMS=<ms>: a frame that was handed over less than this long ago may stay unfinished (one frame more than `ring`), so a short frame does not wait for the
-// submit thread and the card in turn; long frames, where a waiting frame is felt as delay, keep the ring. False: off or not possible, the caller uses its ring.
+// submit thread and the card in turn; long frames, where a waiting frame is felt as delay, keep the ring. The mean of many frames decides
+// (BF2_DX_PACESTEADY, on), so frames near the limit do not change the rule from one to the next. False: off or not possible, the caller uses its ring.
 bool framePace(IDirect3DDevice9* owner, unsigned ring);
 // [CHOSEN, not recovered] BF2_DX_DEPTHFIRST=1 (off by default). Draw thread: `open` before the first solid thing of the world pass, and once more with false behind the last one. What is recorded
 // between the two calls (the lists of the contexts that get their place there too) goes to the graphics card together, and the depth of its solid things goes in front of it, so the card does not

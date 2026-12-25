@@ -1153,7 +1153,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         emitSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(state.sampler[s.first]));
     }
     for (uint32_t i = 0; i < 4; ++i)
-        if (state.textures[kVertexStage0 + i]) bind(bf2rhi::Stage::Vertex, i, kVertexStage0 + i);
+        if ((vs->shader->bindings.textures >> i & 1u) && state.textures[kVertexStage0 + i]) bind(bf2rhi::Stage::Vertex, i, kVertexStage0 + i);
     if (diagEnabled()) {   // [TEMP] what this draw binds: shaders, textures (null = black), constant blocks, vertex buffer cache state
         std::string line;
         char b[160];
@@ -1578,7 +1578,9 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         lastTexSerial_ = refSerial_;
         textureSeen_ = textureVersion_;
     }
-    for (uint32_t i = 0; i < 4; ++i) k.vertexStageBound[i] = state.textures[kVertexStage0 + i] != nullptr;
+    // A texture of a vertex shader stays set until another one takes its place. Only a shader that reads the place gets it, so later draws neither bind it nor wait for it as a target.
+    const uint32_t vertexReads = vs->shader ? vs->shader->bindings.textures : 0;
+    for (uint32_t i = 0; i < 4; ++i) k.vertexStageBound[i] = (vertexReads >> i & 1u) && state.textures[kVertexStage0 + i] != nullptr;
     k.x8Mask = 0;
     for (uint32_t i = 0; i < 4; ++i)
         if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) k.x8Mask |= static_cast<uint8_t>(1u << i);
