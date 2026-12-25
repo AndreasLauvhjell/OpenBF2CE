@@ -36,13 +36,14 @@ float step3(float3 a, float3 b) { const float3 d = abs(a - b); return max(d.r, m
 
 // D3D12_SHADING_RATE: 1 = one colour for two pixels above each other, 4 = beside each other, 5 = 2 x 2.
 const char kChoose[] = R"(
-cbuffer Values : register(b0) { uint2 size; uint tile; uint frame; float limit; };
+cbuffer Values : register(b0) { uint2 size; uint tile; uint frame; float limit; uint2 wanted; };   // wanted: the squares of the target that is drawn into
 Texture2D<float2> differences : register(t0);
 RWTexture2D<uint> rates : register(u0);
 [numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID)
 {
-    const int2 count = int2((size + tile - 1) / tile), here = int2(id.xy);
-    if (any(here >= count)) return;
+    if (any(id.xy >= wanted)) return;
+    const uint2 squares = (size + tile - 1) / tile;
+    const int2 count = int2(squares), here = int2((id.xy * 2 + 1) * squares / (wanted * 2));   // the same square when the sizes are the same
     float2 most = 0;
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
@@ -51,7 +52,10 @@ RWTexture2D<uint> rates : register(u0);
     rates[id.xy] = turn ? 0 : (most.x <= limit ? 4 : 0) | (most.y <= limit ? 1 : 0);
 })";
 
-struct Values { uint32_t width, height, tile, frame; float limit, none[3]; };
+struct Values { uint32_t width, height, tile, frame; float limit; uint32_t across, down, none; };
+
+std::atomic<uint64_t> g_target{ 0 }, g_screen{ 0 };   // width in the high half, height in the low half
+bool near8(uint32_t a, uint32_t b) { return a && a >= b - b / 8 && a <= b + b / 8; }
 
 void say(const char* text) { std::fprintf(stderr, "[coarse shading] %s\n", text); std::fflush(stderr); }
 
@@ -62,11 +66,30 @@ std::atomic<int>& coarseShading() { static std::atomic<int> level{ 0 }; return l
 std::atomic<int>& coarseSmoke() { static std::atomic<int> level{ 0 }; return level; }
 std::atomic<int>& coarseWater() { static std::atomic<int> level{ 0 }; return level; }
 
-bool CoarseShading::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height)
+void coarseTargetSeen(uint32_t width, uint32_t height)
 {
-    if (width == width_ && height == height_) return !failed_;
+    if (!(coarseShading().load(std::memory_order_relaxed) | coarseSmoke().load(std::memory_order_relaxed) | coarseWater().load(std::memory_order_relaxed))) return;
+    const uint64_t screen = g_screen.load(std::memory_order_relaxed);
+    if (!near8(width, static_cast<uint32_t>(screen >> 32)) || !near8(height, static_cast<uint32_t>(screen))) return;
+    const uint64_t size = static_cast<uint64_t>(width) << 32 | height;
+    uint64_t before = g_target.load(std::memory_order_relaxed);
+    while (static_cast<uint64_t>(width) * height > (before >> 32) * (before & 0xffffffffu) && !g_target.compare_exchange_weak(before, size, std::memory_order_relaxed)) {}
+}
+
+void CoarseShading::forget()
+{
+    *this = CoarseShading();
+    g_target.store(0, std::memory_order_relaxed);
+    g_screen.store(0, std::memory_order_relaxed);
+}
+
+bool CoarseShading::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height, uint32_t targetWidth, uint32_t targetHeight)
+{
+    if (width == width_ && height == height_ && targetWidth == targetWidth_ && targetHeight == targetHeight_) return !failed_;
     width_ = width;
     height_ = height;
+    targetWidth_ = targetWidth;
+    targetHeight_ = targetHeight;
     failed_ = true;
     differences_.reset();
     made_.reset();
@@ -91,12 +114,14 @@ bool CoarseShading::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height
     d.format = bf2rhi::Format::RG32F;
     d.usage = bf2rhi::UsageSampled | bf2rhi::UsageStorage;
     differences_ = gpu.createTexture(d);
+    d.width = (targetWidth + tile_ - 1) / tile_;
+    d.height = (targetHeight + tile_ - 1) / tile_;
     d.format = bf2rhi::Format::R8Uint;
     d.usage |= bf2rhi::UsageShadingRate;
     made_ = gpu.createTexture(d);
     failed_ = !differences_ || !made_;
     char text[160];
-    std::snprintf(text, sizeof text, "%s for %ux%u, squares of %u pixels", failed_ ? "the textures could not be made: off" : "ready", width, height, tile_);
+    std::snprintf(text, sizeof text, "%s for a world of %ux%u on a screen of %ux%u, squares of %u pixels", failed_ ? "the textures could not be made: off" : "ready", targetWidth, targetHeight, width, height, tile_);
     say(text);
     return !failed_;
 }
@@ -108,19 +133,24 @@ bool CoarseShading::look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const b
     kinds_ = static_cast<uint8_t>((forSolid > 0 ? bf2rhi::CoarseSolid : 0) | (forSmoke > 0 ? bf2rhi::CoarseSmoke : 0) | (forWater > 0 ? bf2rhi::CoarseWater : 0));
     const int level = (std::min)(forSolid > 0 ? forSolid : forSmoke > 0 ? forSmoke : forWater, 3);
     rates_.reset();
-    if (level <= 0 || !picture || picture->samples > 1 || !prepare(gpu, picture->width, picture->height)) return false;
+    if (level <= 0 || !picture || picture->samples > 1) return false;
+    const uint64_t screen = static_cast<uint64_t>(picture->width) << 32 | picture->height;
+    if (g_screen.exchange(screen, std::memory_order_relaxed) != screen) g_target.store(0, std::memory_order_relaxed);
+    const uint64_t seen = g_target.load(std::memory_order_relaxed);
+    uint32_t width = static_cast<uint32_t>(seen >> 32), height = static_cast<uint32_t>(seen);
+    if (!seen) { width = picture->width; height = picture->height; }
+    if (!prepare(gpu, picture->width, picture->height, width, height)) return false;
     // half a step more: a stored colour is a whole number of steps
-    const Values values = { width_, height_, tile_, frame_++, limits[level - 1] + 0.5f / 255.0f, { 0, 0, 0 } };
-    const uint32_t across = (made_->width + 7) / 8, down = (made_->height + 7) / 8;
+    const Values values = { width_, height_, tile_, frame_++, limits[level - 1] + 0.5f / 255.0f, made_->width, made_->height, 0 };
     bf2rhi::ComputeTextureBindings b;
     b.constants[0] = &values;
     b.constantSize[0] = sizeof values;
     b.read[0] = picture;
     b.write[0] = differences_;
-    list.dispatchTextures(measure_, b, across, down, 1);
+    list.dispatchTextures(measure_, b, (differences_->width + 7) / 8, (differences_->height + 7) / 8, 1);
     b.read[0] = differences_;
     b.write[0] = made_;
-    list.dispatchTextures(choose_, b, across, down, 1);
+    list.dispatchTextures(choose_, b, (made_->width + 7) / 8, (made_->height + 7) / 8, 1);
     rates_ = made_;
     return true;
 }

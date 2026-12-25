@@ -31,6 +31,7 @@ void BF2Window::toggleFullscreenStyle() {}
 #include "../IEventListener.h"                      // EventCategory
 #include "../Utility/Vars.h"                        // opt-window-x / opt-window-y
 #include "../../Platform/Windows/WinInputScript.h"  // [TEMP] BF2_INPUT_SCRIPT focus
+#include <cstdlib>
 #include <cstring>
 
 namespace dice {
@@ -194,6 +195,18 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
 {
     if (!hwnd)
         return 0;
+
+    // [CHOSEN, not recovered] BF2_WINDOW_EXACT=1 (off by default; for picture and FPS tests): the window may be larger than the desktop. Windows else limits it to a little more than the desktop,
+    // so a window of 3840x2160 on a 4K screen gets a picture of 3840x2141, and the finished frame loses 19 lines on its way there. With the switch the lower edge lies outside the screen.
+    static const bool exact = [] { const char* const e = std::getenv("BF2_WINDOW_EXACT"); return e && std::atoi(e) > 0; }();
+    if (exact && message == WM_GETMINMAXINFO && lParam)     // 0x24
+    {
+        const LRESULT answer = DefWindowProcA(hwnd, message, wParam, lParam);
+        MINMAXINFO* const limits = reinterpret_cast<MINMAXINFO*>(lParam);
+        limits->ptMaxTrackSize.x = 16384;
+        limits->ptMaxTrackSize.y = 16384;
+        return answer;
+    }
 
     Window* w = mainWindow;                         // dword_9EB078 - never GWL_USERDATA
     bool handled = true;
