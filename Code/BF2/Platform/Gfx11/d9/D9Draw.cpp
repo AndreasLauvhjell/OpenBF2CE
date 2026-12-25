@@ -1701,6 +1701,7 @@ struct Device::RunCheck {
 bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2])
 {
     static const uint32_t kMost = [] { const char* e = std::getenv("BF2_DX_DRAWRUNMAX"); return static_cast<uint32_t>(std::max(1, e ? std::atoi(e) : 64)); }();   // draws per packet: a longer run would hold back the piece for the translate thread (BF2_DX_CHUNK)
+    D9_DEVICE_LOCK();   // another thread may record an upload or send the list
     run_.open = false;
     run_.check = false;
     if (!deferred_ || !frameMem_ || !arena_ || pending_ || !draws || !packetCount_ || items_.empty()) return false;
@@ -1753,8 +1754,8 @@ bool Device::runOpen(unsigned draws, bool check, const void* const shader[2], co
 
 bool Device::runDraw(const bf2drawrun::Draw& draw)
 {
+    D9_DEVICE_LOCK();   // the textures and buffers are read as captureDraw reads them; another thread may record an upload or send the list, which ends the run
     if (!run_.open || (!run_.check && run_.count == run_.most) || draw.type != static_cast<unsigned>(run_.type) || draw.indexed != run_.indexed || !draw.primitives) return false;
-    D9_DEVICE_LOCK();   // the textures and buffers are read as captureDraw reads them
     if (!run_.check && items_.back().offset != list_.data().size()) { run_.open = false; return false; }   // an upload since the first draw (a buffer locked with DISCARD): it would come after the records
     const uint64_t generation = openGen_;
     DrawPacket* const k = run_.check ? nullptr : &packets_[run_.packet];
