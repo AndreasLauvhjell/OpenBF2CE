@@ -56,7 +56,7 @@ std::wstring widen(const std::string& s) { return std::wstring(s.begin(), s.end(
 
 bool sm6Available()
 {
-    if (!enhanced::get().sm6.load(std::memory_order_relaxed)) return false;
+    if (!enhanced::settings().sm6.load(std::memory_order_relaxed)) return false;
     return dxc().ok;
 }
 

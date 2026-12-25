@@ -266,10 +266,15 @@ inline Switches& settings() {
 }
 
 // The switches as they count now. With Direct3D 9 none of them does anything: a settings file of the 2026 shaders sets many of them, and the picture must stay the one of the original game. (shadowOvergrowth emptied
-// the distant trees there, 2026-12-25.) The settings themselves are kept, so the console still shows them.
+// the distant trees there, 2026-12-25.) The same holds for Direct3D 11 and 12 with the original shaders (the 2005 zip or none, stockShaders): the switches cost time there and showed little or nothing.
+// The settings themselves are kept, so the console still shows them. `timing` and `sm6` are tools and no effects: they ask settings() and work with every zip.
+inline std::atomic<bool>& stockShaders() {          // Geom/EnhancedShaderRedirect.cpp sets it, once, when it has looked for the zip
+    static std::atomic<bool> stock{false};
+    return stock;
+}
 inline const Switches& get() {
     static const Switches none{Switches::Defaults()};
-    return active() ? settings() : none;
+    return active() && !stockShaders().load(std::memory_order_relaxed) ? settings() : none;
 }
 
 } // namespace enhanced

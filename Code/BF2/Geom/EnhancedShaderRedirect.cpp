@@ -8,6 +8,7 @@
 #include "EnhancedShaderRedirect.h"
 #include "EnhancedWaterDefines.h"
 #include "WaterShader.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"  // stockShaders
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendMisc/IRenderer.h"              // isExpansionPack
 #include <atomic>
@@ -167,8 +168,9 @@ void ensureLoaded()
     {
         if (!::dice::hfe::fileManager) return;      // too early, ask again
         g_info.loaded = true;
+        ::bf2gfx11::enhanced::stockShaders().store(true, std::memory_order_relaxed);
         g_raOverrides.store(0, std::memory_order_release);
-        ::renddx9abi::logf("[enhanced shaders] no tier zip mounted (shaders/OpenBF2_Tier.fxh not found): stock shaders");
+        ::renddx9abi::logf("[enhanced shaders] no tier zip mounted (shaders/OpenBF2_Tier.fxh not found): stock shaders, all openbf2.gfx.enhanced switches count as off");
         return;
     }
     g_info.loaded = true;
@@ -198,9 +200,12 @@ void ensureLoaded()
         }
     }
     g_year.store(g_info.tier, std::memory_order_relaxed);
+    ::bf2gfx11::enhanced::stockShaders().store(!ra, std::memory_order_relaxed);
     g_raOverrides.store(ra ? 1 : 0, std::memory_order_release);
     ::renddx9abi::logf("[enhanced shaders] tier zip: tier %d, %u override file(s), content %s, client hash %016llx", g_info.tier,
                        static_cast<unsigned int>(g_info.overrides.size()), stamp.empty() ? "(no stamp)" : stamp.c_str(), g_info.hash);
+    if (!ra)
+        ::renddx9abi::logf("[enhanced shaders] this zip has the original shaders: all openbf2.gfx.enhanced switches count as off");
     if (stamp.empty())
         ::renddx9abi::logf("[enhanced shaders] WARNING: this tier zip has no content stamp. Pack it again (pack-enhanced-shaders.ps1), or old compiled effects may be used");
 }
@@ -244,6 +249,7 @@ std::string enhancedEffectCacheTag()
         std::snprintf(name, sizeof(name), "_water_%08x", static_cast<unsigned int>(key ^ (key >> 32)));
         return name;
     }
+    enhancedRaOverridesMounted();                           // first: it knows whether the water switches count
     // enhancedWaterDefines always holds OBF2_SM5 here; the look defines only when a water switch is on.
     const std::string waterFiles = waterShaderCacheKey();   // empty = shipped water files
     const std::string defines = enhancedWaterDefines() + waterShaderDefines() + waterFiles;

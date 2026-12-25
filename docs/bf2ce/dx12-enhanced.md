@@ -11,7 +11,7 @@ This branch adds changed shaders and some new passes on top of the DX11/DX12 ren
 
 ## Two parts
 
-1. **The tier zip** changes the shaders of the ground, roads, houses, vehicles, soldiers, trees and sky. It works as soon as the zip is mounted. It has no console switch. To turn it off, mount the 2005 zip or none.
+1. **The tier zip** changes the shaders of the ground, roads, houses, vehicles, soldiers, trees and sky. It works as soon as the zip is mounted. It has no console switch. To turn it off, mount the 2005 zip or none: then all console switches of this list count as off too (the log says it once), so a settings file of the 2026 shaders costs nothing. Only `timing` and `sm6` still work.
 2. **The console switches** `openbf2.gfx.enhanced.*` turn on new things: more lights, bloom, haze and so on. All but `radialFog` are off by default, and that one does something only with the zips of 2026. With all of them off and the 2005 zip, the renderer takes the original path.
 
 ## Tiers

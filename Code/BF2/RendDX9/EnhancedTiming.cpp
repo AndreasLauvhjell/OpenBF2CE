@@ -183,7 +183,7 @@ void enhancedTimingRelease()
 void enhancedTimingBeginFrame()
 {
     static bool was = false;
-    const bool on = ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().timing.load(std::memory_order_relaxed) != 0;
+    const bool on = ::bf2gfx11::active() && ::bf2gfx11::enhanced::settings().timing.load(std::memory_order_relaxed) != 0;
     if (!on)
     {
         if (was) enhancedTimingRelease();
