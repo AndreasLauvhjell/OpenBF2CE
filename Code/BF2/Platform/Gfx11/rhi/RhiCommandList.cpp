@@ -222,5 +222,13 @@ void CommandList::endQuery(const QueryRef& query)
     if (query) { query->issuedAt.store(Query::now(), std::memory_order_relaxed); query->issued.fetch_add(1, std::memory_order_release); }   // see Query::unplayed
     put(OpEndQuery, Bind{ keep(query) });
 }
+void CommandList::readTexture(const QueryRef& query, const TextureRef& texture)
+{
+    if (!query || !texture) return;
+    endPass();
+    query->issuedAt.store(Query::now(), std::memory_order_relaxed);
+    query->issued.fetch_add(1, std::memory_order_release);   // see Query::unplayed
+    put(OpReadTexture, ReadTexture{ keep(query), keep(texture) });
+}
 
 } // namespace bf2rhi

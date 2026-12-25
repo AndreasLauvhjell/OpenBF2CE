@@ -167,6 +167,7 @@ template<class Sink> bool replayInto(const CommandList& list, Sink& sink)
         }
         case OpDrawIndexedInstanced: { DrawInstanced a; read(a); sink.drawIndexedInstanced(a.count, a.instances, a.first, a.baseVertex); break; }
         case OpDrawIndexedIndirect: { DrawIndirect a; read(a); sink.drawIndexedIndirect(buffer(a.object), a.offset, a.maxCount); break; }
+        case OpReadTexture: { ReadTexture a; read(a); sink.readTexture(static_cast<Query*>(object(a.query)), texture(a.texture)); break; }
         case OpBeginQuery:
         case OpEndQuery: {
             Bind a;

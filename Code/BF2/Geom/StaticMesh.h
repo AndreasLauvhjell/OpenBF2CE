@@ -372,6 +372,8 @@ void staticMeshPassDone();
 // instances. Reads only, so the workers ask. The same enum serves bundledMeshJobDraw and skinnedMeshJobDraw.
 enum JobDraw : int { JobDrawNotMine, JobDrawNo, JobDrawYes };
 JobDraw staticMeshJobDraw(const void* geometry);
+// openbf2.gfx.hideCovered: the box round all levels of detail, in the space of the object. False: no static mesh, or a level was never used.
+bool staticMeshBoundsOfAllLods(const void* geometry, Vec3& low, Vec3& high);
 // Game thread, in front of the jobs: the first-use values of the views and the wind manager.
 void staticMeshPrepareJobPass();
 

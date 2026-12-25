@@ -2412,6 +2412,28 @@ JobDraw staticMeshJobDraw(const void* geometry)
     return JobDrawYes;
 }
 
+// openbf2.gfx.hideCovered [CHOSEN, not recovered]. See StaticMesh.h.
+bool staticMeshBoundsOfAllLods(const void* geometry, Vec3& low, Vec3& high)
+{
+    if (staticMeshJobDraw(geometry) != JobDrawYes)
+        return false;
+    const StaticMesh* const mesh =
+        static_cast<const StaticMesh*>(static_cast<const GeometryInstanceData*>(geometry));
+    const std::vector<StaticMeshLod>& lods =
+        static_cast<const StaticMeshTemplate*>(mesh->m_template)->m_geoms[mesh->m_dword314].lods;
+    for (std::size_t lod = 0; lod < lods.size(); ++lod)
+    {
+        const MeshBounds& box = lods[lod].bounds;
+        low.x = lod ? (std::min)(low.x, box.min.x) : box.min.x;
+        low.y = lod ? (std::min)(low.y, box.min.y) : box.min.y;
+        low.z = lod ? (std::min)(low.z, box.min.z) : box.min.z;
+        high.x = lod ? (std::max)(high.x, box.max.x) : box.max.x;
+        high.y = lod ? (std::max)(high.y, box.max.y) : box.max.y;
+        high.z = lod ? (std::max)(high.z, box.max.z) : box.max.z;
+    }
+    return !lods.empty();
+}
+
 void staticMeshPrepareJobPass()
 {
     // Values that are built on first use: build them here, so the jobs only read them.

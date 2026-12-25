@@ -116,7 +116,8 @@ struct D3D11Pipeline : Pipeline {
     D3D11_PRIMITIVE_TOPOLOGY topology;
 };
 struct D3D11Sampler : Sampler { ComPtr<ID3D11SamplerState> state; };
-struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; std::atomic<uint64_t> fence{ 0 }; /* BF2_DX_FASTQUERY: Event queries, the fence value signalled at End (0: not signalled yet) */ };
+struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; std::atomic<uint64_t> fence{ 0 }; /* BF2_DX_FASTQUERY: Event queries, the fence value signalled at End (0: not signalled yet) */
+    ComPtr<ID3D11Texture2D> staging; uint32_t width = 0, height = 0, row = 0; Format format = Format::Unknown; /* QueryKind::Picture */ };
 
 class D3D11Device final : public Device {
 public:
@@ -131,6 +132,7 @@ public:
     SamplerRef createSampler(const SamplerState& state) override;
     void submit(const CommandList& list) override;
     QueryRef createQuery(QueryKind kind) override;
+    QueryRef createPictureQuery(uint32_t width, uint32_t height, Format format) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
     void queryWait(const QueryRef& query, uint32_t milliseconds) override;
@@ -551,10 +553,39 @@ QueryRef D3D11Device::createQuery(QueryKind kind)
     return out;
 }
 
+QueryRef D3D11Device::createPictureQuery(uint32_t width, uint32_t height, Format format)
+{
+    const FormatInfo f = formatInfo(format);
+    if (!width || !height || f.block || f.resource == DXGI_FORMAT_UNKNOWN || f.depth != DXGI_FORMAT_UNKNOWN) return nullptr;
+    auto out = std::make_shared<D3D11Query>();
+    out->kind = QueryKind::Picture;
+    out->width = width;
+    out->height = height;
+    out->format = format;
+    out->row = width * f.bytes;
+    D3D11_TEXTURE2D_DESC d = {};
+    d.Width = width;
+    d.Height = height;
+    d.MipLevels = d.ArraySize = 1;
+    d.Format = f.resource;
+    d.SampleDesc.Count = 1;
+    d.Usage = D3D11_USAGE_STAGING;
+    d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    if (!check(device_->CreateTexture2D(&d, nullptr, &out->staging), "CreateTexture2D (picture for the processor)")) return nullptr;
+    return out;
+}
+
 bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, bool flush)
 {
     auto q = std::static_pointer_cast<D3D11Query>(query);
     if (!q || !q->ended || q->unplayed()) return false;
+    if (q->kind == QueryKind::Picture) {
+        D3D11_MAPPED_SUBRESOURCE map = {};
+        if (!out || size != q->row * q->height || context_->Map(q->staging.Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &map) != S_OK) return false;
+        for (uint32_t y = 0; y < q->height; ++y) std::memcpy(static_cast<uint8_t*>(out) + static_cast<size_t>(y) * q->row, static_cast<const uint8_t*>(map.pData) + static_cast<size_t>(y) * map.RowPitch, q->row);
+        context_->Unmap(q->staging.Get(), 0);
+        return true;
+    }
     const UINT flags = flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH;
     uint64_t data[2] = {};
     UINT expected = sizeof(uint64_t);
@@ -890,6 +921,16 @@ struct Replayer final : CommandSink {
             c->Flush();   // the signal must reach the GPU even when nothing else is submitted soon
             q->fence.store(number, std::memory_order_release);
         }
+    }
+    void readTexture(Query* query, Texture* texture) override
+    {
+        auto* const q = static_cast<D3D11Query*>(query);
+        if (!q || q->kind != QueryKind::Picture) return;
+        auto* const t = static_cast<D3D11Texture*>(texture);
+        if (t && t->samples == 1 && t->width == q->width && t->height == q->height && t->format == q->format)
+            c->CopySubresourceRegion(q->staging.Get(), 0, 0, 0, 0, t->resource.Get(), 0, nullptr);
+        q->played.fetch_add(1, std::memory_order_release);   // see Query::unplayed
+        q->ended = true;
     }
 };
 

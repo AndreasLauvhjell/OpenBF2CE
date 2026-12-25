@@ -24,6 +24,7 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // render 4: locked reference counts
 #include "../Core/Mt/JobPool.h"     // onGameThread
+#include "../Geom/HiddenObjects.h" // openbf2.gfx.hideCovered
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.shadowList
 #include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
@@ -3351,6 +3352,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             stageMark("08 fog pass, decals, water");   // [TEMP] BF2_STAGETIMES
             waitList(kListsDone);
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
+            if (sw(1693))
+                geom::hidden::takePicture();                 // [CHOSEN, not recovered] openbf2.gfx.hideCovered: all solid things are drawn
 
             // dx12-enhanced: contact shadow and the colour of the haze, on the solid world and the sky only. Everything drawn below stays untouched.
             if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
