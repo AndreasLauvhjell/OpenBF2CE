@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#if defined(_M_X64) || defined(_M_IX86) || defined(__SSE2__)
 #include <emmintrin.h>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -148,6 +150,7 @@ void Cover::take(const std::vector<Sphere>& moving)
     }
 }
 
+#if defined(_M_X64) || defined(_M_IX86) || defined(__SSE2__)
 bool Cover::see(const std::shared_ptr<const bf2gfx11::DepthPicture>& picture, const std::vector<Sphere>& moving, const float worldToClip[16])
 {
     m_valid = false;
@@ -310,6 +313,9 @@ bool Cover::see(const std::shared_ptr<const bf2gfx11::DepthPicture>& picture, co
     m_valid = true;
     return true;
 }
+#else
+bool Cover::see(const std::shared_ptr<const bf2gfx11::DepthPicture>&, const std::vector<Sphere>&, const float[16]) { return false; }     // not written for this processor: nothing is left out
+#endif
 
 bool Cover::covers(const float (*corners)[3], unsigned int count) const
 {

@@ -27,6 +27,7 @@
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Geom/HiddenObjects.h"                     // openbf2.gfx.hideCovered [CHOSEN, not recovered]
 #include "TextureFit.h"
+#include "../Geom/ParticleSystem/ParticleSwitches.h"     // openbf2.gfx.particleRoom, particleFast [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1308,6 +1309,10 @@ int getAutoLodTriangles() { return ::dice::hfe::geom::meshdetail::minTriangles()
 void setAutoLodTriangles(int v) { ::dice::hfe::geom::meshdetail::minTriangles().store(v < 400 ? 400 : v); }
 int getTextureFit() { return ::dice::hfe::dx9rend::texturefit::setting().load(); }
 void setTextureFit(int v) { ::dice::hfe::dx9rend::texturefit::setting().store(v <= 0 ? 0 : v < 64 ? 1 : v); }
+int getParticleRoom() { return ::dice::hfe::geom::particles::room().load(); }
+void setParticleRoom(int v) { ::dice::hfe::geom::particles::room().store(v < 1 ? 1 : v > 16 ? 16 : v); }
+int getParticleFast() { return ::dice::hfe::geom::particles::fast().load(); }
+void setParticleFast(int v) { ::dice::hfe::geom::particles::fast().store(v > 0 ? 1 : 0); }
 int getHideCovered() { return ::dice::hfe::geom::hidden::setting().load(); }
 void setHideCovered(int v) { ::dice::hfe::geom::hidden::setting().store(v > 0 ? 1 : 0); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
@@ -1341,6 +1346,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLodTriangles", int, true, getAutoLodTrian
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.textureFit", int, true, getTextureFit(), setTextureFit, kRendererConsoleTag)
 // [CHOSEN, not recovered] Static objects that stand behind other things are not drawn (Geom/HiddenObjects.h). DX11 and DX12. 0 = off, 1 = on. Live.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hideCovered", int, true, getHideCovered(), setHideCovered, kRendererConsoleTag)
+// [CHOSEN, not recovered] Room for more smoke, dust and fire (Geom/ParticleSystem/ParticleSwitches.h). All renderers.
+// particleRoom: 1 to 16 times the particles of the original game in a level, set it before the map loads. particleFast: 0 = off, 1 = the same picture with less work of the processor. Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleRoom", int, true, getParticleRoom(), setParticleRoom, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleFast", int, true, getParticleFast(), setParticleFast, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
