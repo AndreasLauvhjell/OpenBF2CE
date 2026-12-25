@@ -305,6 +305,23 @@ void shiftIndices(const MeshDetail* detail, unsigned int indexStart, unsigned sh
 
 namespace {
 thread_local const Scope* t_scope = 0;
+
+// The coarsest list of a material whose error is not above `allowed` (object units).
+bool choose(const MeshDetail& detail, float allowed, unsigned int& indexStart, unsigned int& primitiveCount)
+{
+    const MeshDetail::Material* const material = detail.find(indexStart);
+    if (!material || material->primitiveCount != primitiveCount)
+        return false;
+    const MeshDetail::Level* const levels = &detail.levels[material->firstLevel];
+    unsigned int use = 0;
+    while (use < material->levelCount && levels[use].error <= allowed)
+        ++use;
+    if (!use)
+        return false;
+    indexStart = levels[use - 1u].indexStart;
+    primitiveCount = levels[use - 1u].primitiveCount;
+    return true;
+}
 } // namespace
 
 Scope::Scope(const MeshDetail* detail, const Mat4* const* places, unsigned int count, bool ownView)
@@ -348,18 +365,12 @@ Scope::~Scope()
 
 bool Scope::range(unsigned int& indexStart, unsigned int& primitiveCount) const
 {
-    const MeshDetail::Material* const material = m_detail ? m_detail->find(indexStart) : 0;
-    if (!material || material->primitiveCount != primitiveCount)
-        return false;
-    const MeshDetail::Level* const levels = &m_detail->levels[material->firstLevel];
-    unsigned int use = 0;
-    while (use < material->levelCount && levels[use].error <= m_allowed)
-        ++use;
-    if (!use)
-        return false;
-    indexStart = levels[use - 1u].indexStart;
-    primitiveCount = levels[use - 1u].primitiveCount;
-    return true;
+    return m_detail && choose(*m_detail, m_allowed, indexStart, primitiveCount);
+}
+
+bool rangeForError(const MeshDetail* detail, float allowed, unsigned int& indexStart, unsigned int& primitiveCount)
+{
+    return detail && allowedPixels().load(std::memory_order_relaxed) > 0.0f && choose(*detail, allowed, indexStart, primitiveCount);
 }
 
 void apply(dx9rend::RenderQueueEntry* entry)

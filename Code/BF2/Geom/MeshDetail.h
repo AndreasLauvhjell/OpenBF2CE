@@ -62,6 +62,11 @@ private:
     const Scope* m_before;
 };
 
+// The choice for a picture that is not taken from the camera (a map of the sun or of a lamp): the coarsest list whose error stays
+// below `allowed`, in units of the object. It knows no camera, so the same numbers always give the same list. True = replaced.
+// For a map with pixels of p metres at the place of the object, and an object scaled by s: allowed = 0.5 * p / s.
+bool rangeForError(const MeshDetail* detail, float allowed, unsigned int& indexStart, unsigned int& primitiveCount);
+
 // Called for every entry that goes to a queue: fills detailStart and detailPrimitives.
 void apply(dx9rend::RenderQueueEntry* entry);
 
