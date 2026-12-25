@@ -507,14 +507,21 @@ struct EffectLive {
     std::uint64_t applied = 0;
     std::shared_ptr<void> plans;                // the pass plans of this instance (Effect::planStore)
     bool plansStale = false;                    // the plans stay right, but what they remember about values does not (startFrom)
+    // bf2fastparams::Api::valueMark: the newest number whose values are all here. A copy starts with the number of its source, because it starts with the values of its source.
+    std::atomic<unsigned> mark{ 0 };
+    std::uint64_t markChanges = 0;              // how often `mark` was set. In a copy: the count of its source when the copy was made
+    unsigned markStart = 0;                     // of a copy: its number at the start
+    void markFrom(const EffectLive& base) { markStart = base.mark.load(std::memory_order_relaxed); mark.store(markStart, std::memory_order_relaxed); markChanges = base.markChanges; }
+    void setMark(unsigned value) { mark.store(value, std::memory_order_relaxed); ++markChanges; }
     // BF2_DX_CTXLIVE: an instance that was used before starts again with the values of `base`. Its resolved names, copy plans and pass plans belong to the shared description and stay.
     void startFrom(const EffectLive& base, bool borrow) {
         runtime.copyValuesFrom(base.runtime, borrow);
         generation = base.generation; poolSeen = 0; lastParameter = UINT32_MAX; contextManager = nullptr;
         current = base.current; techniqueWrites = techniqueStart = base.techniqueWrites; begun = false; active = -1; applied = 0; plansStale = true;
+        markFrom(base);
     }
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
-    EffectLive(const EffectLive& base, bool, bool borrow) : runtime(base.runtime, true, borrow), generation(base.generation), current(base.current), techniqueWrites(base.techniqueWrites), techniqueStart(base.techniqueWrites) {}
+    EffectLive(const EffectLive& base, bool, bool borrow) : runtime(base.runtime, true, borrow), generation(base.generation), current(base.current), techniqueWrites(base.techniqueWrites), techniqueStart(base.techniqueWrites) { markFrom(base); }
 };
 // A switch that is asked several times per draw: one plain load. (The check of a function's `static const` reads the thread's initialization count each time.) Two threads that ask first both read
 // the environment and store the same answer.
@@ -659,12 +666,22 @@ public:
         bf2fx::Runtime::Writes writes;
         int technique = -1;                 // -1: the recording chose none
         std::uint64_t techniqueBase = 0;
+        unsigned mark = 0;                  // EffectLive::mark at the end of the recording, 0: the recording did not change it
+        std::uint64_t markChanges = 0;      // of the owner when the recording began
+        // The values of the recording are the owner's now. Did nobody else set them meanwhile, then the owner has all values of `mark`. Else each value is of one of the two numbers, and all are right
+        // for the smaller one: a value that changed after it is set again.
+        void takeMark(Live& o) const {
+            const unsigned now = o.mark.load(std::memory_order_relaxed);
+            if (!mark || mark == now) return;
+            o.setMark(o.markChanges == markChanges ? mark : std::min(mark, now));
+        }
         void apply() override {
             EffectBase* const e = home->load(std::memory_order_acquire);
             if (!e) return;
             e->ownerWillWrite();            // a recording that is still open keeps the values as they were
             Live& o = e->ownerLive;
             if (o.runtime.adoptWrites(writes)) ++o.generation;
+            takeMark(o);
             if (technique >= 0 && !o.begun && o.techniqueWrites == techniqueBase) { o.current = technique; ++o.techniqueWrites; }
         }
         void recycle() override {
@@ -695,6 +712,9 @@ public:
         const bool chosen = l.techniqueWrites != l.techniqueStart;
         r->technique = chosen ? l.current : -1;
         r->techniqueBase = l.techniqueStart;
+        const unsigned mark = l.mark.load(std::memory_order_relaxed);
+        r->mark = mark != l.markStart ? mark : 0;
+        r->markChanges = l.markChanges;
         if (r->writes.empty() && !chosen) {
             SnapGuard guard(e->returnLock);
             e->returnsWaiting.push_back(std::move(r));
@@ -1231,6 +1251,17 @@ public:
     bool runParameter(const void*, bf2fastparams::RunParameter&) override { return false; }
     int runWords(const void*, bool, bf2fastparams::RunWord*, unsigned) override { return -1; }
     bool ownValues() const override { return contextEffectsOn() && !pool && shadersReady() && (!bf2d9::contextBound() || contextLive()); }
+    unsigned valueMark() const override {
+        static const bool on = [] { const char* const e = std::getenv("BF2_DX_VALUEMARK"); return !(e && e[0] == '0'); }();     // 0: never known, so every copy gets every value, as before
+        return on && ownValues() ? live().mark.load(std::memory_order_relaxed) : 0;
+    }
+    void setValueMark(unsigned mark) override {
+        if (!ownValues()) return;
+        Live& l = live();
+        if (l.mark.load(std::memory_order_relaxed) == mark) return;
+        if (bf2d9::contextBound()) l.mark.store(mark, std::memory_order_relaxed);       // markChanges stays that of the source
+        else l.setMark(mark);
+    }
 #endif
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
