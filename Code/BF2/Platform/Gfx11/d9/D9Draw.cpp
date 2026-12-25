@@ -7,6 +7,7 @@
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
 #include "LinkAhead.h"
+#include "../rhi/SlowStep.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -624,6 +625,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     std::string error;
     if (!bf2gfx11::takeLinked(pixel.source, vertex.layout, post, code)) {
         const ULONGLONG started = GetTickCount64();
+        const bf2rhi::SlowStep step("linking " + pixel.source->job.profile + " " + pixel.source->job.function + " in a draw");
         if (!bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error, false, true)) {
             log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
             return nullptr;

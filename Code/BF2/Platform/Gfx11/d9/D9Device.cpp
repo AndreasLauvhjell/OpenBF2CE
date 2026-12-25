@@ -9,6 +9,7 @@
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "LinkAhead.h"
+#include "../rhi/SlowStep.h"
 #include "../fx/ShaderLater.h"
 #include <algorithm>
 #include <chrono>
@@ -1578,10 +1579,14 @@ void watchedWait(SpinSignal& signal, unsigned spinUs, std::unique_lock<std::mute
 {
     if (signal.waitFor(lock, spinUs, std::chrono::seconds(2), pred)) return;
     static std::atomic<int> reported{0};
-    if (reported.fetch_add(1) < 16)
-        log("[queue wait] %s has waited more than 2 s for %s; %s; thread %lu", stage, waitsFor, state().c_str(),
-            static_cast<unsigned long>(GetCurrentThreadId()));
+    const bool report = reported.fetch_add(1) < 16;
+    const ULONGLONG since = GetTickCount64() - 2000;
+    if (report)
+        log("[queue wait] %s has waited more than 2 s for %s; %s; %s; thread %lu", stage, waitsFor, state().c_str(),
+            bf2rhi::SlowStep::running().c_str(), static_cast<unsigned long>(GetCurrentThreadId()));
     signal.wait(lock, 0, pred);
+    if (report)
+        log("[queue wait] %s goes on after %llu ms", stage, static_cast<unsigned long long>(GetTickCount64() - since));
 }
 // [CHOSEN, not recovered] BF2_DX_SPIN: poll the queue for up to `us` microseconds before the caller sleeps on the condition variable (a sleep and wake costs 20-60 us,
 // more than a piece takes to translate). Returns true when the predicate held. The caller still takes the normal wait afterwards.

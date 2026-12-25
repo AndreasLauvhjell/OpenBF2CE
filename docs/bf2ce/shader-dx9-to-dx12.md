@@ -192,7 +192,7 @@ switches makes many shaders), and start the game once before you measure or film
 
 ## Find the fault
 
-1. Set `BF2_RENDDX9_LOG=<file>` before you start the game. Search the file for `FAILED`, `SHADERFAIL`, `shader set`. For a freeze of the engine, search both logs for `[mt]`, `[queue wait]` and `[ctx]`.
+1. Set `BF2_RENDDX9_LOG=<file>` before you start the game. Search the file for `FAILED`, `SHADERFAIL`, `shader set`. For a freeze of the engine, search both logs for `[mt]`, `[queue wait]` and `[ctx]`. A `[queue wait]` line also names the shader or pipeline that is being made at that moment.
 2. Lines with `bf2dx11:` go to the error output (stderr). Start with `BF2.exe ... 2> log.txt`. Search for `error X`, `shader link`, `unsupported`. `error X` lines are from the HLSL compiler and name the line.
 3. Make the pixel shader return one plain colour. Is the thing there? Then the fault is in the pixel shader. Add half of it again, then the next half.
 4. To find a NaN: `if (any(color != color)) return float4(1, 0, 1, 1);` at the end. The places turn pink. (`isnan` can be left out by the compiler.) Remove it afterwards.
