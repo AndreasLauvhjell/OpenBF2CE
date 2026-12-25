@@ -80,12 +80,13 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.lodFade 0\|1` | 0 | Houses and vehicles change softly to their simpler shape at a distance, with the same shading. Zip "2026 realistic". |
 | `openbf2.gfx.enhanced.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
-| `openbf2.gfx.enhanced.smokeShade 0..1` | 0 | Smoke and dust throw a soft shadow of the sun. 2026 realistic. Needs `bounceLight 1`. |
+| `openbf2.gfx.enhanced.smokeShade 0..1` | 0 | Smoke and dust throw a soft shadow of the sun. 0.6 = half as dark as the shadow of a vehicle. 2026 realistic. Needs `bounceLight 1`. |
+| `openbf2.gfx.enhanced.smokeAir 0..1` | 0 | Dark rays in fog and dust behind smoke. 2026 realistic. Needs `volumetricFog 1`. |
 | `openbf2.gfx.enhanced.vehicleShade 0..1` | 0 | Soft dark shade on the ground under and beside vehicles. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.wheelDust 0..1` | 0 | Dust from wheels and tracks rolls and has a light and a dark side. |
 | `openbf2.gfx.enhanced.smokeShape 0..1` | 0 | The same for smoke grenades, smoke launchers and other large smoke. |
-| `openbf2.gfx.enhanced.smokeLightFast 0\|1` | 0 | Only for speed: lamps and fires light smoke at a few places of each picture and not in each pixel. Nearly the same picture. Needs effects on High. |
+| `openbf2.gfx.enhanced.smokeLightFast 0\|1\|2` | 0 | Only for speed: 1 = lamps and fires light smoke at a few places of each picture and not in each pixel. 2 = shade of houses and light of the sky too (2026 realistic). Needs effects on High. |
 | `openbf2.gfx.enhanced.sixWaySmoke 0\|1` | 0 | Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. It hides as much as before. Set it before the map loads. |
 | `openbf2.gfx.enhanced.barrelSmoke 0..1` | 0 | A thin line of smoke from the barrel of an overheated weapon. The original game has none. MSAA off. |
 | `openbf2.gfx.enhanced.sightBlur 0..2` | 0 | While you aim the front sight is sharp and the weapon gets softer towards the eye. 1 = as a real eye, 0 = off. Tier 2020+, MSAA off. |

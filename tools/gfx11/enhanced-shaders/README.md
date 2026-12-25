@@ -44,7 +44,8 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_WaterAir.hlsli` | 2020, 2026: water under a rotor and behind a low jet: rings of short waves, streaks, spray (`wind`) |
 | `OpenBF2_WaterWake.hlsli` | 2026 realistic: foam and waves behind boats (`waterWake`) |
 | `OpenBF2_WheelDust.hlsli` | 2026 realistic: billows in dust of wheels and tracks and in large smoke (`wheelDust`, `smokeShape`) |
-| `OpenBF2_SmokeLamps.hlsli` | lamps and fires on smoke, worked out in the vertex shader (`smokeLightFast`) |
+| `OpenBF2_SmokeLamps.hlsli` | light on smoke, worked out in the vertex shader (`smokeLightFast`) |
+| `OpenBF2_SmokeShade.hlsli` | 2026 realistic: smoke as soft clouds that stop the sun, on things (`smokeShade`) and in the air (`smokeAir`) |
 | `OpenBF2_SixWaySmoke.hlsli` | smoke with light pictures from six sides (`sixWaySmoke`) |
 | `openbf2_barrelsmoke.fx` | 2026 realistic: smoke of an overheated barrel, a pass over the scene before the first person weapon (`barrelSmoke`) |
 | `openbf2_barrelglow.fx` | 2026 realistic: the metal of an overheated barrel glows, one pass for the weapons of others and one for the weapon in the hands (`barrelGlow`) |

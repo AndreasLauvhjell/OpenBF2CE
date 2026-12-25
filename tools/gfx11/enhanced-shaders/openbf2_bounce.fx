@@ -56,9 +56,7 @@ float4 BounceTime   : BOUNCETIME = { 0.5, 0.5, 0.0, 0.0 };
 float4 VehicleShade[96] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle and soldier
 float4 VehicleParts[72] : VEHICLEPARTS;                       // ... six for each vehicle: left, right, bottom, top of four slabs / the cuts between them, under a roof / the filled share of each
 float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
-float4 SmokeBalls[64] : SMOKEBALLS;                           // Geom/EnhancedSmokeShade.h: middle relative to the camera, 1 / (2 * square of its size)
-float4 SmokeThick[16] : SMOKETHICK;                           // thickness through the middle, four clouds in each
-float4 SmokeCount : SMOKECOUNT = { 0.0, 0.0, 0.0, 0.0 };      // x = how many, y = strength
+#include "shaders/OpenBF2_SmokeShade.hlsli"
 texture DepthTex : TEXLAYER0;
 texture SceneTex : TEXLAYER1;
 texture NormalTex : TEXLAYER2;
@@ -398,8 +396,7 @@ float vehicleHides(float3 p, float3 n)
 	return hidden * OBF2_VEHICLE_SHADE;
 }
 
-// Part of the sun that comes through smoke and dust. A cloud gets thinner from its middle outwards like a normal distribution, so its thickness along any straight way is one exp of the distance between
-// that way and its middle. A place inside a cloud, or on the far side of it, has only a part of the cloud before it, or none.
+// Part of the sun that comes through smoke and dust. A place inside a cloud, or on the far side of it, has only a part of the cloud before it, or none.
 float throughSmoke(float3 p)
 {
 	float thick = 0.0;
@@ -409,11 +406,11 @@ float throughSmoke(float3 p)
 		float4 ball = SmokeBalls[k];
 		float3 to = ball.xyz - p;
 		float along = dot(to, HazeSun.xyz), power = (dot(to, to) - along * along) * ball.w;
-		[branch] if (power > 6.0) continue;                                                // a four hundredth part of the middle
-		float before = smoothstep(-1.6, 1.6, along * sqrt(ball.w));                        // close to the error function
-		thick += (exp(-power) - 0.0025) * before * SmokeThick[k >> 2][k & 3];
+		[branch] if (power > OBF2_SMOKE_REACH) continue;
+		float size = sqrt(ball.w);
+		thick += obf2SmokeCover((HazeSun.xyz * along - to) * size, power) * smoothstep(-1.6, 1.6, along * size) * SmokeThick[k >> 2][k & 3];
 	}
-	return lerp(1.0, exp(-max(thick, 0.0)), OBF2_SMOKE_SHADE * SmokeCount.y);
+	return lerp(1.0, exp(-thick), OBF2_SMOKE_SHADE * SmokeCount.y);
 }
 
 float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left out, the sun is free everywhere

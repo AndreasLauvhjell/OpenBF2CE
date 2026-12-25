@@ -20,8 +20,10 @@ rem Light from one surface to the next, and dark corners. 0 or 1. Default 0. Tak
 openbf2.gfx.enhanced.bounceLight 1
 rem Soft dark shade on the ground under and beside vehicles. 0 to 1. Default 0. Needs bounceLight.
 openbf2.gfx.enhanced.vehicleShade 1
-rem Smoke and dust throw a soft shadow of the sun. 0 to 1. Default 0. Needs bounceLight.
-openbf2.gfx.enhanced.smokeShade 1
+rem Smoke and dust throw a soft shadow of the sun. 0 to 1. 0.6 = half as dark as the shadow of a vehicle. Default 0. Needs bounceLight.
+openbf2.gfx.enhanced.smokeShade 0.6
+rem Dark rays in fog and dust behind smoke, away from the sun. 0 to 1. Default 0. Needs volumetricFog.
+openbf2.gfx.enhanced.smokeAir 0
 rem Soft dark shade where things touch, on maps where bounceLight does not run (night maps, expansion maps). 0 or 1. Default 0.
 openbf2.gfx.enhanced.ssao 1
 rem Leaves inside a tree are darker. 0 to 1. Default 1.
@@ -188,8 +190,8 @@ rem Dust from wheels and tracks rolls and has a light and a dark side. It hides 
 openbf2.gfx.enhanced.wheelDust 1
 rem Large smoke (smoke grenades, smoke launchers, fires) rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.
 openbf2.gfx.enhanced.smokeShape 1
-rem Only for speed: lamps and fires light smoke at a few places of each picture and not in each pixel. Nearly the same picture. 0 or 1. Default 0.
-openbf2.gfx.enhanced.smokeLightFast 0
+rem Cheaper light on smoke, worked out at a few places of each picture and not in each pixel. 0 = off, 1 = lamps and fires, 2 = shade of houses and light of the sky too (Realistic). Default 0.
+openbf2.gfx.enhanced.smokeLightFast 2
 rem Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. 2026 Realistic only. 0 or 1. Default 0.
 openbf2.gfx.enhanced.sixWaySmoke 0
 rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.

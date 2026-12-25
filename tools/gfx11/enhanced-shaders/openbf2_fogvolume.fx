@@ -31,6 +31,7 @@
 //   TEXLAYER5, SUNSHADEPLACE, SUNSHADESIZE  ray traced sun shadow map of the level, see OpenBF2_SunShade.hlsli
 //   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there,
 //              w = 1 or 3: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame. w = 2 or 3: switch godRays
+//   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke that throws dark rays (switch smokeAir), see OpenBF2_SmokeShade.hlsli
 //   FOGVSIZE   1/width, 1/height of the scene, 1/width, 1/height of the half-size targets      FOGVCAMERA  world position of the camera, w = seconds
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -281,6 +282,7 @@ float4 applyPS(VS_OUT i) : COLOR
 #include "shaders/OpenBF2_SunShade.hlsli"
 #include "shaders/OpenBF2_SunMap.hlsli"
 #include "shaders/OpenBF2_LampAir.hlsli"
+#include "shaders/OpenBF2_SmokeShade.hlsli"
 #include "shaders/OpenBF2_SkyMirror.hlsli"
 #define OBF2_FOGR_NOTHING 0.0004      // a step of the way with less fog or dust than this part of the picture asks for no sun
 #define OBF2_FOGR_LIT_MOST 1.25       // largest part of the sun that the target holds: a light place between two clouds has more than 1
@@ -358,6 +360,39 @@ float shaftsAt(float3 ray, float metres, float z, float jitter)
 	return shown * thickness / float(steps) * all;
 }
 
+// Switch smokeAir: dark rays in the air behind smoke. The part of the lit fog (x) and of the lit dust (y) on this way that lies outside the shadow of all smoke. A cloud throws a shaft of shade away from
+// the sun, and a view ray crosses it on one piece of its way. How long that piece is follows from the shape of the cloud, so each cloud costs one answer for the whole way and not one for each step.
+float2 airPastSmoke(float3 ray, float metres, float z, float end)
+{
+	float3 direction = ray / metres;
+	float facing = dot(direction, HazeSun.xyz), reach = z * metres;
+	float3 across = direction - HazeSun.xyz * facing;
+	float slant = max(dot(across, across), 0.002);
+	float fogAll = clearAt(0.0) - clearAt(end), dustAll = 1.0 - exp(-reach / OBF2_DUST_REACH);
+	float2 open = float2(1.0, 1.0);
+	const int count = min(int(SmokeCount.x + 0.5), 64);
+	[loop] for (int k = 0; k < count; ++k)
+	{
+		float4 ball = SmokeBalls[k];
+		float along = dot(ball.xyz, HazeSun.xyz);
+		float3 middle = ball.xyz - HazeSun.xyz * along;
+		float nearest = dot(across, middle) / slant;                                       // metres to the place where the ray is closest to the middle of the shaft
+		float3 at = across * nearest - middle;
+		float power = dot(at, at) * ball.w;
+		[branch] if (power > OBF2_SMOKE_REACH) continue;
+		float thick = obf2SmokeCover(at * sqrt(ball.w), power) * SmokeThick[k >> 2][k & 3];
+		float half_ = 1.5 * rsqrt(2.0 * ball.w * slant) * thick / (1.0 + 0.45 * thick);   // half of the dark metres: the integral of 1 - exp(-thickness) along the ray, near enough
+		float from = nearest - half_, to = nearest + half_;
+		float level = along / (abs(facing) < 0.001 ? 0.001 : facing);                      // here the ray passes the middle of the cloud: only the side away from the sun is dark
+		if (facing < 0.0) from = max(from, level); else to = min(to, level);
+		from = clamp(from, 0.0, reach);
+		to = clamp(to, from, reach);
+		float2 dark = float2((clearAt(from / metres) - clearAt(min(to / metres, end))) / max(fogAll, 1e-4), (exp(-from / OBF2_DUST_REACH) - exp(-to / OBF2_DUST_REACH)) / max(dustAll, 1e-4));
+		open *= 1.0 - saturate(dark);
+	}
+	return lerp(float2(1.0, 1.0), open, OBF2_SMOKE_SHADE * SmokeCount.y);
+}
+
 float4 lightPS(VS_OUT i) : COLOR
 {
 	float2 own = floor(i.Tex / FogvSize.zw);
@@ -418,6 +453,12 @@ float4 lightPS(VS_OUT i) : COLOR
 	}
 	[branch] if (shafts && dusty) dust = shaftsAt(ray, metres, z, jitter);
 	else dust *= obf2OpenAir(FogvRest5.w);
+	[branch] if (SmokeCount.x > 0.5)
+	{
+		float2 open = airPastSmoke(ray, metres, z, end);
+		lit *= open.x;
+		dust *= open.y;
+	}
 	// 8 bits are enough for the first two: the last draw takes the mean of 16 places. The square root keeps thin dust.
 	return float4(lit / weights / OBF2_FOGR_LIT_MOST, sqrt(saturate(dust / OBF2_FOGR_LIT_MOST)), pack16(through));
 }

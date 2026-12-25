@@ -35,14 +35,9 @@ static float3 obf2AirStep  = float3(0.0, 0.0, 0.0);          // ... to the back 
 static float  obf2AirRoom  = 1.0e6;                          // ... where a solid thing ends the line, in the same steps
 static float  obf2AirNoise = 0.5;
 
-// clip = the interpolated clip position, phase = 0..1, another number for each picture. radius = metres from the middle of the ball to its edge, behind = metres of depth from the picture to the
-// solid world behind it. Call it before OBF2_SmokeBall or OBF2_SmokePlace.
-void OBF2_SmokeLine(float4 clip, float phase, float radius, float behind)
+// ray = from the camera to the place, world = the place, radius = metres from the middle of the ball to its edge
+void obf2SmokeWay(float3 ray, float3 world, float radius)
 {
-	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-	float3 world = ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
-	obf2SmokeHill = min(OBF2_HillSun(world), OBF2_FarSun(world, 0.0));      // far away the shade of houses and trees too (switch farShade)
-	if (!OBF2_SunMapOn()) return;
 	float sharp = obf2SunMapKnown(world, 0);
 	obf2AirPicture = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
 	obf2AirKnown = sharp > 0.5 ? 1.0 : obf2SunMapKnown(world, OBF2_SUNMAP_WIDE);
@@ -51,7 +46,17 @@ void OBF2_SmokeLine(float4 clip, float phase, float radius, float behind)
 	ray *= radius / metres;
 	obf2AirPlace = obf2SunMapPlace(world, m);
 	obf2AirStep = float3(float2(dot(OBF2SunMap[m].xyz, ray), dot(OBF2SunMap[m + 1].xyz, ray)) / OBF2SunMap[m + 3].x, dot(OBF2SunMap[m + 2].xyz, ray));
-	obf2AirRoom = behind * metres / max(clip.w * radius, 1e-3);
+}
+// clip = the interpolated clip position, phase = 0..1, another number for each picture. radius = metres from the middle of the ball to its edge, behind = metres of depth from the picture to the
+// solid world behind it. Call it before OBF2_SmokeBall or OBF2_SmokePlace.
+void OBF2_SmokeLine(float4 clip, float phase, float radius, float behind)
+{
+	float3 ray = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
+	float3 world = ray + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
+	obf2SmokeHill = min(OBF2_HillSun(world), OBF2_FarSun(world, 0.0));      // far away the shade of houses and trees too (switch farShade)
+	if (!OBF2_SunMapOn()) return;
+	obf2SmokeWay(ray, world, radius);
+	obf2AirRoom = behind * max(length(ray), 1e-3) / max(clip.w * radius, 1e-3);
 	float2 pixel = floor(float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5) * OBF2AirPattern.zw + 0.5);
 	obf2AirNoise = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715)) + phase) + OBF2AirPattern.x);
 }
@@ -142,6 +147,27 @@ void OBF2_SmokeBall(float2 ball, float3 toSun, float up)
 	obf2SmokeShare = (5.28 * phase * once + 0.633 * often) / (dot(float2(5.28 * phase, 0.633), whole) * thick);
 	float side = ball.y * sqrt(saturate(1.0 - up * up)) - z * up;                // height of the side of the ball that is seen, -1..1
 	obf2SmokeSky = 0.5 + 0.5 * side;
+}
+
+// The same ball where the vertices know how much of the way has the sun (switch smokeLightFast 2). sun = that share, x and y as obf2SmokeSeen.
+void OBF2_SmokeBallKnown(float2 ball, float3 toSun, float up, float2 sun)
+{
+	float r2 = dot(ball, ball);
+	ball *= r2 > 0.81 ? 0.9 * rsqrt(r2) : 1.0;
+	r2 = min(r2, 0.81);
+	float z = sqrt(1.0 - r2);
+	float2 whole = float2(0.0, 0.0);
+	[unroll] for (int j = 0; j < 3; ++j)
+	{
+		float deep = z * (2.0 * float(j) - 2.0) / 3.0, b = dot(ball, toSun.xy) + deep * toSun.z;
+		float way = deep + z - b + sqrt(max(b * b + 1.0 - r2 - deep * deep, 0.0));
+		whole += float2(exp(-2.25 * way), exp(-0.25 * way));
+	}
+	float phase = 0.75 * pow(max(1.25 - toSun.z, 0.05), -1.5);
+	float shape = dot(float2(5.28 * phase, 0.633), whole) * (2.0 * z / 3.0);
+	obf2SmokeSeen = obf2SmokeShare = sun;
+	obf2SmokeLit = lerp(0.68 + 0.36 * phase, shape, OBF2_SMOKE_BALL) * sun;
+	obf2SmokeSky = 0.5 + 0.5 * (ball.y * sqrt(saturate(1.0 - up * up)) - z * up);
 }
 
 // Vertex shader: the axes that OBF2_SmokeBall wants, for a picture whose middle lies at `centre` (view space). xyz = to the sun, w = up. The line of sight counts, not the middle of the screen.

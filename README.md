@@ -44,13 +44,13 @@ Work in progress. State on 2026-12-23:
 - `roundEnds`: the flat ends of sandbag walls look round (not tested yet).
 - `grassTufts`: free-standing tufts of grass in place of wide cards, as much and as high as before (not tested yet).
 - `wind`: the air of rotors and low jets bends plants and makes rings on water; maps without a wind are nearly still (not tested yet).
-- `smokeLightFast`: cheaper light of lamps and fires on smoke (not built yet, off).
+- `smokeLightFast`: cheaper light on smoke (not built yet; 2 in the Realistic settings file).
 - `waterWake`, `wheelDust`, `smokeShape`, `barrelSmoke`: foam behind boats, dust and smoke with a light and a dark side, thin smoke from a barrel that is too hot (not tested yet).
 - `realGloss`, `localMirror`: one roughness for each texture, and shiny things mirror the room or the street that they stand in (not tested yet). The roughness table and the pictures are not in this branch.
 - `lampShadowSoft`, `lampShadowQuick`, `lampContact`: shadows of lamps get soft edges, short lights such as explosions throw shadows too, and boots and wheels stand on the ground (not tested yet).
 - `farShade`, `farRelief`: hills and houses far away keep their shade, and slopes far away show their gullies (not tested yet). The shade needs a file for each map that is not in this branch.
 - `skyMirror`, `specularAA`: shiny things and water mirror the sky as it is now, and far metal does not glitter (not tested yet).
-- `godRays`, `smokeShade`: rays of the sun in dusty air, and smoke throws a soft shadow (not tested yet).
+- `godRays`, `smokeShade`, `smokeAir`: rays of the sun in dusty air, smoke throws a soft shadow, and dark rays behind smoke (not tested yet).
 - `lodFade`: houses and vehicles change softly to their simpler shape (not tested yet).
 - `heatHazeBarrel`, `heatHazeExhaust`, `barrelGlow`, `sightBlur`: hot air over barrels and behind engines, a dull red glow of a barrel that is too hot, and a sharp front sight while you aim (not tested yet).
 - `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).

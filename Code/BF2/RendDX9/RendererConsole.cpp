@@ -1488,8 +1488,8 @@ float getGfx_wheelDust() { return ::bf2gfx11::enhanced::settings().wheelDust.loa
 void setGfx_wheelDust(float v) { ::bf2gfx11::enhanced::settings().wheelDust.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_smokeShape() { return ::bf2gfx11::enhanced::settings().smokeShape.load(); }
 void setGfx_smokeShape(float v) { ::bf2gfx11::enhanced::settings().smokeShape.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_smokeLightFast() { return ::bf2gfx11::enhanced::settings().smokeLightFast.load() != 0; }
-void setGfx_smokeLightFast(bool v) { ::bf2gfx11::enhanced::settings().smokeLightFast.store(v ? 1 : 0); }
+int getGfx_smokeLightFast() { return ::bf2gfx11::enhanced::settings().smokeLightFast.load(); }
+void setGfx_smokeLightFast(int v) { ::bf2gfx11::enhanced::settings().smokeLightFast.store(v < 0 ? 0 : v > 2 ? 2 : v); }
 bool getGfx_sixWaySmoke() { return ::bf2gfx11::enhanced::settings().sixWaySmoke.load() != 0; }
 void setGfx_sixWaySmoke(bool v) { ::bf2gfx11::enhanced::settings().sixWaySmoke.store(v ? 1 : 0); }
 float getGfx_barrelGlow() { return ::bf2gfx11::enhanced::settings().barrelGlow.load(); }
@@ -1498,6 +1498,8 @@ float getGfx_barrelSmoke() { return ::bf2gfx11::enhanced::settings().barrelSmoke
 void setGfx_barrelSmoke(float v) { ::bf2gfx11::enhanced::settings().barrelSmoke.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_smokeShade() { return ::bf2gfx11::enhanced::settings().smokeShade.load(); }
 void setGfx_smokeShade(float v) { ::bf2gfx11::enhanced::settings().smokeShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_smokeAir() { return ::bf2gfx11::enhanced::settings().smokeAir.load(); }
+void setGfx_smokeAir(float v) { ::bf2gfx11::enhanced::settings().smokeAir.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_vehicleShade() { return ::bf2gfx11::enhanced::settings().vehicleShade.load(); }
 void setGfx_vehicleShade(float v) { ::bf2gfx11::enhanced::settings().vehicleShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_grassShape() { return ::bf2gfx11::enhanced::settings().grassShape.load() != 0; }
@@ -1655,11 +1657,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShade", int, true, getGfx_grass
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterWake", float, true, getGfx_waterWake(), setGfx_waterWake, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wheelDust", float, true, getGfx_wheelDust(), setGfx_wheelDust, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShape", float, true, getGfx_smokeShape(), setGfx_smokeShape, kRendererConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeLightFast", bool, true, getGfx_smokeLightFast(), setGfx_smokeLightFast, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeLightFast", int, true, getGfx_smokeLightFast(), setGfx_smokeLightFast, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sixWaySmoke", bool, true, getGfx_sixWaySmoke(), setGfx_sixWaySmoke, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelGlow", float, true, getGfx_barrelGlow(), setGfx_barrelGlow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelSmoke", float, true, getGfx_barrelSmoke(), setGfx_barrelSmoke, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShade", float, true, getGfx_smokeShade(), setGfx_smokeShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeAir", float, true, getGfx_smokeAir(), setGfx_smokeAir, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vehicleShade", float, true, getGfx_vehicleShade(), setGfx_vehicleShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShape", bool, true, getGfx_grassShape(), setGfx_grassShape, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassTufts", bool, true, getGfx_grassTufts(), setGfx_grassTufts, kRendererConsoleTag)

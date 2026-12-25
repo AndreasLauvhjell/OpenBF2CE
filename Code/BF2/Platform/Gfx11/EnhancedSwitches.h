@@ -94,12 +94,14 @@ struct Switches {
     std::atomic<float> waterWake{0.0f};            // 0..1: boats leave foam and bow waves on the water (needs water 1; Geom/EnhancedWake.h, OpenBF2_WaterWake.hlsli)
     std::atomic<float> wheelDust{0.0f};            // 0..1: dust of wheels and tracks looks like a cloud and not like round pictures, 2026 realistic (OpenBF2_WheelDust.hlsli)
     std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
-    std::atomic<int> smokeLightFast{0};           // 0/1: only for speed. The light of lamps, fires and explosions on smoke and dust is worked out at five places of each picture (one in "2026 faithful"), not in each pixel. Needs effects on High
+    std::atomic<int> smokeLightFast{0};           // 0..2: only for speed. 1 = the light of lamps, fires and explosions on smoke and dust is worked out at five places of each picture (one in "2026 faithful"), not in each pixel. 2 = the
+                                                  // shade of houses in the smoke and the light of sky and walls too, "2026 realistic" (else as 1). Needs effects on High
     std::atomic<int> sixWaySmoke{0};              // 0/1: smoke with the light pictures X_6a.dds and X_6b.dds gets light and shade on its lumps from the real direction of the light, 2026 realistic
                                                   // (Geom/ParticleSystem/SixWayPictures.h, tools/gfx11/six-way-smoke). It hides as much as before. Read when a level loads
     std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
+    std::atomic<float> smokeAir{0.0f};             // 0..1: dark rays in the fog and dust behind smoke, away from the sun. Part of volumetricFog, 2026 realistic (Geom/EnhancedSmokeShade.h)
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
     std::atomic<int> grassTufts{0};        // grass: free-standing tufts in place of the wide cards. The same area of grass, the same height and places (tier 2020 and up, Geom/EnhancedGrassTufts.h)
@@ -245,6 +247,7 @@ inline Switches::Switches() {
     barrelGlow = envFloat("BF2_GFX_ENHANCED_BARRELGLOW", 0.0f);
     barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
     smokeShade = envFloat("BF2_GFX_ENHANCED_SMOKESHADE", 0.0f);
+    smokeAir = envFloat("BF2_GFX_ENHANCED_SMOKEAIR", 0.0f);
     vehicleShade = envFloat("BF2_GFX_ENHANCED_VEHICLESHADE", 0.0f);
     grassShape = envFlag("BF2_GFX_ENHANCED_GRASSSHAPE");
     grassTufts = envFlag("BF2_GFX_ENHANCED_GRASSTUFTS");

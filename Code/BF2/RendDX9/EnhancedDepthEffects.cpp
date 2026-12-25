@@ -289,6 +289,20 @@ void setFog(Effect* effect, const FogValues& fog)
     setValue(effect, "HAZEFOGCOLOR", fog.color);
 }
 
+// Smoke and dust as soft clouds (Geom/EnhancedSmokeShade.h) for OpenBF2_SmokeShade.hlsli. The dark rays in the air take only the clouds that matter most: each costs an answer in every pixel of the fog.
+const unsigned int kSmokeRays = 32;
+void setSmoke(Effect* effect, const float* camera, float strength, unsigned int most)
+{
+    float balls[geom::kSmokeShades * 4], through[geom::kSmokeShades];
+    const unsigned int clouds = strength > 0.0f ? geom::enhancedSmokeShades({ camera[0], camera[1], camera[2] }, balls, through, most) : 0;
+    const float smoke[4] = { static_cast<float>(clouds), (std::min)(strength, 1.0f), 0.0f, 0.0f };
+    setValue(effect, "SMOKECOUNT", smoke);
+    if (!clouds)
+        return;
+    setValue(effect, "SMOKEBALLS", balls);
+    setValue(effect, "SMOKETHICK", through);
+}
+
 void releaseFogTargets()
 {
     for (EngineTexture*& target : g_fog)
@@ -1061,16 +1075,7 @@ bool enhancedDrawBounceLight()
     setValue(effect, "VEHICLESHADE", vehicles);
     setValue(effect, "VEHICLEPARTS", parts);
     setValue(effect, "VEHICLECOUNT", count);
-    // Smoke and dust between the ground and the sun.
-    float balls[geom::kSmokeShades * 4], through[geom::kSmokeShades];
-    const unsigned int clouds = geom::enhancedSmokeShades({ camera[0], camera[1], camera[2] }, balls, through);
-    const float smoke[4] = { static_cast<float>(clouds), (std::min)((std::max)(::bf2gfx11::enhanced::get().smokeShade.load(std::memory_order_relaxed), 0.0f), 1.0f), 0.0f, 0.0f };
-    setValue(effect, "SMOKECOUNT", smoke);
-    if (clouds)
-    {
-        setValue(effect, "SMOKEBALLS", balls);
-        setValue(effect, "SMOKETHICK", through);
-    }
+    setSmoke(effect, camera, ::bf2gfx11::enhanced::get().smokeShade.load(std::memory_order_relaxed), geom::kSmokeShades);      // smoke and dust between the ground and the sun
     float pattern[4];
     framePattern(pattern);
     pattern[3] = geom::enhancedSunMapWhole() ? 1.0f : 0.0f;       // sunMap and thingShadows draw the shadows of all solid things
@@ -1190,6 +1195,10 @@ void enhancedDrawVolumetricFog()
     setValue(effect, "FOGVREST5", light + 8);
     setValue(effect, "FOGVREST20", light + 12);
     setValue(effect, "FOGVGROUND", ground);
+    // Under clouds there is no sun to stop, as for the shadow on the ground.
+    float real[geom::kRealSurfaceFloats];
+    const float clearSky = geom::enhancedRealSurfaces(real) && real[15] > 0.5f ? real[27] : 1.0f;
+    setSmoke(effect, camera, ::bf2gfx11::enhanced::get().smokeAir.load(std::memory_order_relaxed) * clearSky, kSmokeRays);
     setValue(effect, "TEXLAYER4", shade);
     float map[8];
     EngineTexture* const sunShade = geom::enhancedSunShade(map);                // ray traced shade of this level, when there is a file

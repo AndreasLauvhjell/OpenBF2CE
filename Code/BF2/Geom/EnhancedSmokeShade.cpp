@@ -25,7 +25,9 @@ struct Choice { SmokeCloud cloud; float through, weight; };      // through = th
 bool enhancedSmokeShadeWanted()
 {
     const auto& on = ::bf2gfx11::enhanced::get();
-    return on.smokeShade.load(std::memory_order_relaxed) > 0.0f && on.bounceLight.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0;
+    const bool ground = on.smokeShade.load(std::memory_order_relaxed) > 0.0f && on.bounceLight.load(std::memory_order_relaxed) != 0;
+    const bool air = on.smokeAir.load(std::memory_order_relaxed) > 0.0f && on.volumetricFog.load(std::memory_order_relaxed) != 0;
+    return (ground || air) && enhancedTierRealism() != 0;
 }
 
 void enhancedSmokeShadeUpdate(const std::vector<SmokeCloud>& clouds)
@@ -34,7 +36,7 @@ void enhancedSmokeShadeUpdate(const std::vector<SmokeCloud>& clouds)
     g_clouds = clouds;
 }
 
-unsigned int enhancedSmokeShades(const float (&camera)[3], float (&balls)[kSmokeShades * 4], float (&thick)[kSmokeShades])
+unsigned int enhancedSmokeShades(const float (&camera)[3], float (&balls)[kSmokeShades * 4], float (&thick)[kSmokeShades], unsigned int most)
 {
     std::memset(balls, 0, sizeof(balls));
     std::memset(thick, 0, sizeof(thick));
@@ -59,11 +61,12 @@ unsigned int enhancedSmokeShades(const float (&camera)[3], float (&balls)[kSmoke
         best.push_back(o);
     }
     float limit = 0.0f;
-    if (best.size() > kSmokeShades)
+    most = (std::min)(most, kSmokeShades);
+    if (best.size() > most)
     {
-        std::partial_sort(best.begin(), best.begin() + kSmokeShades + 1, best.end(), [](const Choice& a, const Choice& b) { return a.weight > b.weight; });
-        limit = best[kSmokeShades].weight;  // the first one that has no place
-        best.resize(kSmokeShades);
+        std::partial_sort(best.begin(), best.begin() + most + 1, best.end(), [](const Choice& a, const Choice& b) { return a.weight > b.weight; });
+        limit = best[most].weight;  // the first one that has no place
+        best.resize(most);
     }
     for (std::size_t i = 0; i < best.size(); ++i)
     {
