@@ -52,6 +52,8 @@ struct Sums
     unsigned long long firstTick = 0, lastTick = 0;        // start of the first and of the last frame of this second, for the length of a tick
     Clock::time_point  firstTime, lastTime;
     std::vector<std::pair<std::string, unsigned long long>> parts;
+    unsigned long long slowest = 0, slowPass[PassCount] = {};                      // the frame of this second that took the card longest
+    std::vector<std::pair<std::string, unsigned long long>> slowParts;
 } g_sums;
 Clock::time_point g_told;
 
@@ -101,11 +103,16 @@ void collect()
         s.lastTick = begin; s.lastTime = f.begin;
         s.gpu += end - begin;
         s.cpuDraw += std::chrono::duration<double, std::milli>(f.end - f.begin).count();
+        const bool slowest = end - begin > s.slowest;
+        if (slowest) { s.slowest = end - begin; std::fill(s.slowPass, s.slowPass + PassCount, 0ull); s.slowParts.clear(); }
         for (int p = 0; p < PassCount; ++p)
         {
             unsigned long long a = 0, b = 0;
             if (answer(f, 2 + 2 * p, a) && answer(f, 3 + 2 * p, b) && b > a)
+            {
                 s.pass[p] += b - a;
+                if (slowest) s.slowPass[p] = b - a;
+            }
         }
         unsigned long long from = 0, next = 0;
         bool known = f.parts && answer(f, kFirstPart, from);
@@ -119,6 +126,7 @@ void collect()
                 while (i < s.parts.size() && s.parts[i].first != f.part[p]) ++i;
                 if (i == s.parts.size()) s.parts.push_back(std::make_pair(std::string(f.part[p]), 0ull));
                 s.parts[i].second += next - from;
+                if (slowest) s.slowParts.push_back(std::make_pair(std::string(f.part[p]), next - from));
             }
             known = good;
         }
@@ -151,6 +159,30 @@ void tell()
     if (s.lost)
         line += " (frames without an answer: " + std::to_string(s.lost) + ")";
     ::renddx9abi::logf("[enhanced timing] %s", line.c_str());
+    if (s.slowest * static_cast<unsigned long long>(s.frames) > s.gpu + s.gpu / 2)   // one frame took the card more than 1.5 times the mean: which part of it did?
+    {
+        std::snprintf(text, sizeof(text), "the slowest frame: gpu %.2f ms | longer than the mean:", static_cast<double>(s.slowest) * ms);
+        line = text;
+        for (int p = 0; p < PassCount; ++p)
+        {
+            const double more = (static_cast<double>(s.slowPass[p]) - static_cast<double>(s.pass[p]) / s.frames) * ms;
+            if (more < 0.05) continue;
+            std::snprintf(text, sizeof(text), " %s +%.3f", kNames[p], more);
+            line += text;
+        }
+        line += " | parts:";
+        for (std::size_t p = 0; p < s.slowParts.size(); ++p)
+        {
+            double usual = 0.0;
+            for (std::size_t i = 0; i < s.parts.size(); ++i)
+                if (s.parts[i].first == s.slowParts[p].first) usual = static_cast<double>(s.parts[i].second) / s.frames;
+            const double more = (static_cast<double>(s.slowParts[p].second) - usual) * ms;
+            if (more < 0.1) continue;
+            std::snprintf(text, sizeof(text), " %.60s +%.3f", s.slowParts[p].first.c_str(), more);
+            line += text;
+        }
+        ::renddx9abi::logf("[enhanced timing] %s", line.c_str());
+    }
     if (s.parts.empty()) return;
     std::vector<std::pair<std::string, unsigned long long>> parts(s.parts);
     std::sort(parts.begin(), parts.end(), [](const std::pair<std::string, unsigned long long>& a, const std::pair<std::string, unsigned long long>& b) { return a.second > b.second; });
