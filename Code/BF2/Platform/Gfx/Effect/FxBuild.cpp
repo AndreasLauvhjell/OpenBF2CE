@@ -68,6 +68,38 @@ bool isClampedSemantic(const std::string& semantic) {
 void setVertexColorClamp(bool on) { g_vertexColorClamp=on; }
 void setVertexFogClamp(bool on) { g_vertexFogClamp=on; }
 
+// [CHOSEN, not recovered] BF2_DX_PS1CLAMP: a ps_1_x shader reads its constant registers clamped to -1..1 (Direct3D 9 rule). The same source, compiled for a newer model, sees the
+// full value. Returns a copy of the function in which every numeric effect parameter is read clamped, under the name `as`; empty when it reads none. Arrays and matrices stay as they
+// are. A product of two parameters alone (a preshader in D3DX) is clamped per parameter here and after the product there; no pixel function of the grass has one.
+namespace {
+bool g_pixelConstantClamp=false;
+std::string clampedCopy(const Effect& fx,const std::string& text,const Function& fn,const std::string& as) {
+    std::vector<std::string> names;
+    for(const auto& g:fx.globals) {
+        const bool real=g.type.base==Base::Float || g.type.base==Base::Half || g.type.base==Base::Double;
+        if(!real || g.type.matrix || g.arraySize || g.unsizedArray || g.has("static") || g.has("const")) continue;
+        bool hidden=false;for(const auto& p:fn.params) if(p.name==g.name) hidden=true;
+        if(!hidden) names.push_back(g.name);
+    }
+    std::string head=slice(text,fn.begin,fn.nameBegin)+as+slice(text,fn.nameBegin+fn.name.size(),fn.bodyBegin);
+    std::string body=slice(text,fn.bodyBegin,fn.end),out;
+    const auto word=[](char c){return std::isalnum(static_cast<unsigned char>(c))||c=='_';};
+    bool any=false;
+    for(size_t i=0;i<body.size();) {
+        if(!word(body[i])) {out+=body[i++];continue;}
+        size_t e=i;while(e<body.size()&&word(body[e])) ++e;
+        const std::string w=body.substr(i,e-i);
+        size_t before=i;while(before>0&&std::isspace(static_cast<unsigned char>(body[before-1]))) --before;
+        const bool member=before>0&&body[before-1]=='.';
+        if(!member && std::find(names.begin(),names.end(),w)!=names.end()) {out+="(clamp("+w+",-1.0,1.0))";any=true;}
+        else out+=w;
+        i=e;
+    }
+    return any?"\n"+head+out+"\n":std::string();
+}
+}
+void setPixelConstantClamp(bool on) { g_pixelConstantClamp=on; }
+
 bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32_t stage,ShaderJob& job,std::string& error) {
     job=ShaderJob();job.stage=stage;
     if(value.kind==Expr::Asm) {job.asmText=value.text;job.key="asm|"+value.text;return true;}
@@ -93,7 +125,12 @@ bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32
         for(const auto& p:fn->params) if(p.output() && isClampedSemantic(p.semantic) && p.type.numeric() && !p.arraySize) clampAfter+="    "+p.name+" = saturate("+p.name+");\n";
         if(!clampAfter.empty()||!clampReturn.empty()) job.key+=std::string("|vsclamp")+(g_vertexColorClamp?"c":"")+(g_vertexFogClamp?"f":"");
     }
-    if(args.empty() && !uniforms && clampAfter.empty() && clampReturn.empty()) {job.entry=callee;return true;}
+    std::string copy;
+    if(g_pixelConstantClamp && stage==PixelShader && job.profile.compare(0,5,"ps_1_")==0) {
+        copy=clampedCopy(fx,text,*fn,"bf2fx_ps1");
+        if(!copy.empty()) {callee="bf2fx_ps1";job.key+="|psclamp";}
+    }
+    if(args.empty() && !uniforms && clampAfter.empty() && clampReturn.empty()) {job.entry=callee;job.wrapper=copy;return true;}
     if(args.size()>uniforms) {error="Too many compile arguments for "+job.function;return false;}
     // Uniform parameters take the compile arguments in order (then their defaults); the
     // varying parameters and return semantic are forwarded through a generated entry point.
@@ -124,7 +161,7 @@ bool shaderJob(const Effect& fx,const std::string& text,const Expr& value,uint32
         job.wrapper="\n"+retType+" "+job.entry+"("+params+")"+(fn->semantic.empty()?"":" : "+fn->semantic)+"\n{\n"+body+"}\n";
         return true;
     }
-    job.wrapper="\n"+retType+" "+job.entry+"("+params+")"+(fn->semantic.empty()?"":" : "+fn->semantic)+
+    job.wrapper=copy+"\n"+retType+" "+job.entry+"("+params+")"+(fn->semantic.empty()?"":" : "+fn->semantic)+
         "\n{\n    "+(isVoid?"":"return ")+callee+"("+call+");\n}\n";
     return true;
 }

@@ -794,6 +794,8 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     // leaves too bright). BF2_DX_NOCOLORCLAMP=1 turns it off; the old BF2_DX_VSCOLORCLAMP=1 still forces it on.
     bf2fx::setVertexColorClamp(std::getenv("BF2_DX_NOCOLORCLAMP") == nullptr || std::getenv("BF2_DX_VSCOLORCLAMP") != nullptr);
     bf2fx::setVertexFogClamp(std::getenv("BF2_DX_NOFOGCLAMP") == nullptr);   // D3D9 clamps oFog to 0..1 before interpolation
+    // [CHOSEN, not recovered] BF2_DX_PS1CLAMP=1: found 2026-12-25 on Dragon Valley, where only the grass is bluer than in D3D9 (its ps_1_3 reads the sky colour of the map from a constant).
+    { const char* const ps1 = std::getenv("BF2_DX_PS1CLAMP"); bf2fx::setPixelConstantClamp(ps1 && ps1[0] == '1'); }
     elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(4, std::max(1, std::atoi(ahead))));
     // [CHOSEN, not recovered] BF2_DX_CTXOWNERCHUNK=1: with ordered contexts (drawContexts 3) the place of every open context is fixed in the queue, so what the owner records after the open can be handed over
