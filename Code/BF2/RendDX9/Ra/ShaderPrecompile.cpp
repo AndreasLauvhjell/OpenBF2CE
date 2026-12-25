@@ -5,6 +5,7 @@
 #define NOMINMAX
 #endif
 #include "ShaderPrecompile.h"
+#include "../../../RendDX9Abi/Frontier.h"
 #include "../../Core/Mt/MtThread.h"
 #include "../../Platform/Gfx11/Switch.h"
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
@@ -303,7 +304,8 @@ struct ShaderPrecompile::Pool
 {
     Pool(ID3DXInclude* engine, const Writer& write)
         : include(engine), writer(write), queuedBytes(0), open(0), closing(false), fpuControl(mt::currentFpuControl()), built(0),
-          dropped(0), linked(0), putBack(0), known(0), lastPump(::GetTickCount())
+          dropped(0), linked(0), putBack(0), known(0), lastPump(::GetTickCount()), started(lastPump), lastReport(lastPump),
+          compiledBefore(static_cast<unsigned int>(bf2gfx11::compileCounts().compiled))
     {
     }
 
@@ -441,6 +443,17 @@ struct ShaderPrecompile::Pool
         MSG message;
         ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
         lastPump = now;
+        // The first start with new shader files takes minutes and shows nothing. Without this line it cannot be told from a game that hangs.
+        if (now - lastReport < 10000u)
+            return;
+        lastReport = now;
+        unsigned int waiting;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            waiting = open;
+        }
+        ::renddx9abi::logf("[WARMUP] compiling: %u effect(s) ready, %u waiting, %u shaders compiled, %lu s", built + known, waiting,
+                           bf2gfx11::compileCounts().compiled - compiledBefore, (now - started) / 1000u);
     }
 
     IncludeStore include;
@@ -456,7 +469,8 @@ struct ShaderPrecompile::Pool
     unsigned int fpuControl;
     std::atomic<unsigned int> built, dropped, linked, putBack, known;
     std::vector<HANDLE> threads;          // calling thread only
-    DWORD lastPump;
+    DWORD lastPump, started, lastReport;
+    unsigned int compiledBefore;
 };
 
 unsigned int ShaderPrecompile::threadCount()
