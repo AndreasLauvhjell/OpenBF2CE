@@ -1,0 +1,36 @@
+// [CHOSEN, not recovered] DX12 renderer: one colour for two or four pixels where the picture is even (openbf2.gfx.coarseShading, variable rate shading of D3D12, tier 2).
+//
+// The heavy pixel shaders of the enhanced shaders work out light, shadow and mirrors for each pixel, also in a dark corner or on a plain wall where the neighbours get the same colour.
+// - After a frame two small compute draws look at the finished picture, as the player sees it: how much do neighbours differ in each square of 8 x 8 pixels, beside each other and above
+//   each other. The next frame uses one colour for two pixels beside each other, above each other, or for 2 x 2, where that is below the limit in the square and in the eight round it.
+// - Dark places need no rule of their own: there the differences on the screen are small. The finished picture has the exposure in it, so a dark hangar with an open eye counts as bright.
+// - Only solid things count (rhi: DrawFacts::coarse). Leaves, grass, fences, glass, smoke, the HUD and every draw over the whole screen stay fine, and so do the edges of all triangles.
+// - One square of sixteen is drawn fine in each frame, in turn: detail that a coarse square cannot show is found again.
+// Cards: Radeon RX 6000, GeForce RTX 20, GTX 16, Arc and newer. The others, DX11 and a multisampled picture: nothing happens, and the log says so once.
+#pragma once
+#include "../rhi/Rhi.h"
+#include <atomic>
+
+namespace bf2d9 {
+
+// 0 = off (the default), 1 to 3 = neighbours may differ by at most 3, 5 or 8 steps of the 255 of the screen. Live, any thread.
+std::atomic<int>& coarseShading();
+
+// Of the device that presents. Its thread only.
+class CoarseShading {
+public:
+    // At the end of a frame, outside a pass: records the two draws that look at `picture`. False: off, or not possible.
+    bool look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const bf2rhi::TextureRef& picture);
+    // The rates for the next frame, for a target of the size of the picture. Empty: all fine.
+    const bf2rhi::TextureRef& rates() const { return rates_; }
+    void forget() { *this = CoarseShading(); }
+
+private:
+    bool prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height);
+    bf2rhi::PipelineRef measure_, choose_;
+    bf2rhi::TextureRef differences_, made_, rates_;
+    uint32_t width_ = 0, height_ = 0, tile_ = 0, frame_ = 0;
+    bool failed_ = false;
+};
+
+} // namespace bf2d9

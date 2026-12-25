@@ -18,7 +18,7 @@ enum : uint8_t {
 struct Pass {
     int32_t color[MaxTargets];
     uint32_t face[MaxTargets], level[MaxTargets], colorCount;
-    int32_t depth;
+    int32_t depth, shadingRate;
     float clear[MaxTargets][4], clearDepth;
     uint8_t load[MaxTargets], store[MaxTargets], depthLoad, depthStore, clearStencil, depthReadOnly;
 };
@@ -58,6 +58,7 @@ struct PassTargets {
     float clearDepth;
     uint8_t clearStencil;
     bool depthReadOnly;
+    Texture* shadingRate;
 };
 
 // The objects are those of the list and stay alive as long as it does.

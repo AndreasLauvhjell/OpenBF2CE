@@ -29,7 +29,8 @@ enum class Format : uint8_t {
     // vertex attribute formats
     Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N,
     // textures a compute shader writes (UsageStorage) or a table it reads
-    R32Uint, R16Snorm
+    R32Uint, R16Snorm,
+    R8Uint    // the rates of coarse shading (UsageShadingRate)
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -96,6 +97,7 @@ struct HostMemory : Object { uint8_t* cpu = nullptr; uint64_t gpu = 0; uint32_t 
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8,
+                 UsageShadingRate = 32, // PassDesc::shadingRate; only when Device::shadingRateTile() is not 0
                  UsageStorage = 16 };   // a compute shader writes it (Device::supportsTextureCompute); single-sample 2D textures only
 
 inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::D32FS8; }
@@ -185,6 +187,7 @@ struct PipelineSource {
 // BF2_DX_DEPTHFIRST: what a pipeline does with the depth, and with which constant its pixel shader starts to drop pixels.
 struct DrawFacts {
     bool known = false, depthTest = false, depthWrite = false, stencil = false, gated = false;
+    bool coarse = false;   // a solid thing that drops no pixel while its gate is off: PassDesc::shadingRate may count for it
     bool writesAlpha = false, keepsAlpha = false;   // some target gets alpha / the solid pixel leaves the alpha that is there (a target without alpha, or alpha masked)
     Compare compare = Compare::Always;
     uint32_t gateSlot = 0, gateOffset = 0;
@@ -305,6 +308,9 @@ struct PassDesc {
     // read-only view), so the same texture may be read by a shader in this pass (soft particles). No depth/stencil writes, no depth clear. Only for a
     // single-sample depth texture created with both UsageDepthStencil and UsageSampled; a backend that cannot ignores it (the texture then reads as zero).
     bool depthReadOnly = false;
+    // [CHOSEN, not recovered] Coarse shading: one R8Uint value for each square of Device::shadingRateTile() pixels, 0 = each pixel has its own colour, 1 = one colour for two pixels above each
+    // other, 4 = for two beside each other, 5 = for 2 x 2 (D3D12_SHADING_RATE). It counts only for pipelines with DrawFacts::coarse; the edges of a triangle stay exact. Empty: all fine.
+    TextureRef shadingRate;
 };
 
 class CommandList {
@@ -419,6 +425,10 @@ public:
     virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
     // Compute with textures. False also when the card cannot read back every format it can write (typed UAV load), which image filters such as an upscaler need.
     virtual bool supportsTextureCompute() const { return false; }
+    // Side of the square of pixels that one value of PassDesc::shadingRate stands for. 0: the card or the backend has no such picture (GeForce GTX 10, Radeon RX 5000, D3D11).
+    virtual uint32_t shadingRateTile() const { return 0; }
+    // Draws with a rate picture since the last call: all of them, and those for which it counted.
+    virtual void takeCoarseDraws(unsigned long long& all, unsigned long long& coarse) { all = coarse = 0; }
     virtual bool supportsForeignWork() const { return false; }   // CommandList::foreign
     // The native device (ID3D12Device*), for code that makes its own objects before it records with ForeignWork. Null where that is not supported.
     virtual void* nativeDevice() { return nullptr; }

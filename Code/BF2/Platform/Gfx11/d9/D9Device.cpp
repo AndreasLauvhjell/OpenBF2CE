@@ -1187,6 +1187,7 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
 {
     D9_DEVICE_LOCK();   // the owner thread: the owner's lock
     Device& o = *owner_;
+    if (rates_ != o.rates_) { rates_ = o.rates_; passCacheValid_ = false; }
     if (!o.deferred_) o.resetEmitted();   // deferred: the translate thread owns the owner's emitted_ state and starts every job with resetEmitted() itself; resetting its shared_ptrs here raced with it (found 2026-12-23). [CHOSEN, not recovered] the context changes what the GPU holds between two owner jobs: the owner must not elide against what it emitted before
     const bool light = openOnWorker();   // startRecording does what is skipped here
     if (!light) {
@@ -2689,7 +2690,7 @@ const bf2rhi::PassDesc& Device::drawPassRef()
     if (!off && !depends && passCacheValid_ && k == passKey_) {
         if (check) {
             const bf2rhi::PassDesc fresh = drawPass();
-            bool same = fresh.colorCount == passCache_.colorCount && fresh.depth == passCache_.depth && fresh.depthReadOnly == passCache_.depthReadOnly;
+            bool same = fresh.colorCount == passCache_.colorCount && fresh.depth == passCache_.depth && fresh.depthReadOnly == passCache_.depthReadOnly && fresh.shadingRate == passCache_.shadingRate;
             for (uint32_t i = 0; same && i < fresh.colorCount; ++i)
                 same = fresh.color[i].texture == passCache_.color[i].texture && fresh.color[i].face == passCache_.color[i].face && fresh.color[i].level == passCache_.color[i].level;
             static bf2selfcheck::Counter& chk = bf2selfcheck::get("PASSCACHE");
@@ -2716,6 +2717,11 @@ bf2rhi::PassDesc Device::targetPass() const
         pass.colorCount = i + 1;
     }
     if (depth_.image) pass.depth = depth_.image->texture;
+    if (rates_ && pass.depth && pass.colorCount == 1 && pass.color[0].texture && !pass.color[0].level) {   // openbf2.gfx.coarseShading: the picture of the world, by its size
+        const uint32_t tile = gpuRef_->shadingRateTile();
+        const bf2rhi::Texture& t = *pass.color[0].texture;
+        if (tile && t.samples == 1 && !t.cube && (t.width + tile - 1) / tile == rates_->width && (t.height + tile - 1) / tile == rates_->height) pass.shadingRate = rates_;
+    }
     return pass;
 }
 
@@ -2946,6 +2952,9 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (autoDepth_) autoDepth_->Release();
     backBuffer_ = autoDepth_ = nullptr;
     swapTexture_.reset();
+    coarse_.forget();
+    rates_.reset();
+    passCacheValid_ = false;
 
     RECT client = {};
     if (window_) GetClientRect(window_, &client);
@@ -3208,6 +3217,8 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
     }
     dumpFrameIfAsked();
+    coarse_.look(*gpuRef_, list_, backBuffer_->image->texture);
+    if (rates_ != coarse_.rates()) { rates_ = coarse_.rates(); passCacheValid_ = false; }
     const UINT interval = parameters_.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1;
     const unsigned long long started = perfNow();
     bool presented = true;
@@ -3271,6 +3282,11 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         perf.effectPlanApplies = perf.effectOldApplies = perf.effectPlanPacks = perf.effectPlanFast = perf.effectPlanDynamic = 0;
         perf.effectPack = perf.effectPacks = perf.effectPackBytes = perf.effectPackSkips = 0;
         perf.effectDirect = perf.effectDirects = perf.effectMap = perf.effectMaps = 0;
+        if (rates_) {
+            unsigned long long all, coarse;
+            gpuRef_->takeCoarseDraws(all, coarse);
+            log("perf: coarse shading (openbf2.gfx.coarseShading %d): it counts for %llu of %llu draws/frame into the world picture", coarseShading().load(), coarse / perf.frames, all / perf.frames);
+        }
         if (perf.lastWall && (perf.dropTarget || perf.dropShader || perf.dropLink || perf.dropPipeline || perf.dropIndices ||
                               perf.effectFailed))
             log("perf: dropped draws per frame: no target/declaration %llu, no shader %llu, link failed %llu, "

@@ -43,6 +43,7 @@ template<class Sink> bool replayInto(const CommandList& list, Sink& sink)
             p.clearDepth = a.clearDepth;
             p.clearStencil = a.clearStencil;
             p.depthReadOnly = a.depthReadOnly != 0;
+            p.shadingRate = texture(a.shadingRate);
             inPass = true;
             sink.beginPass(p);
             break;

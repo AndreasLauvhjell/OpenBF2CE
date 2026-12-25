@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: IDirect3D9 and IDirect3DDevice9 of the D3D9 shaped layer.
 #pragma once
 #include "D9Internal.h"
+#include "D9CoarseShading.h"
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/RhiDepthFirst.h"
@@ -985,6 +986,8 @@ private:
     Target targets_[4];
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
+    CoarseShading coarse_;                    // the device that presents
+    bf2rhi::TextureRef rates_;                // coarse_.rates() for this frame; a context has its own copy
     std::unique_ptr<bf2rhi::PipelineAhead> pipelineAhead_;   // BF2_DX12_PIPEAHEAD, else empty; pipelines_ asks it
     bf2rhi::PipelineCache pipelines_;         // used by every translating thread and by blit()
     // Opens a pass for these targets unless the open pass already has them.

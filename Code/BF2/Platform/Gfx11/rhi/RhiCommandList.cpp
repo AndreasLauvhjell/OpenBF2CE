@@ -71,6 +71,7 @@ void CommandList::beginPass(const PassDesc& pass)
     a.clearDepth = pass.clearDepth;
     a.clearStencil = pass.clearStencil;
     a.depthReadOnly = pass.depthReadOnly ? 1 : 0;
+    a.shadingRate = keep(pass.shadingRate);
     put(OpBeginPass, a);
     inPass_ = true;
 }
