@@ -14,6 +14,13 @@
 #include <windows.h>
 #include <shlobj.h>      // SHGetFolderPathW(CSIDL_PERSONAL), crash-directory setup
 #include <shellapi.h>   // SHFileOperationW directory deletion
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <mutex>
+#include <utility>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -703,8 +710,36 @@ IStream* Win32FileSystem::open(const std::string& name, FileMode mode, FileAcces
 // The next call overwrites the record; this helper is not thread-safe.
 namespace {
 
+// [TEMP] [RETIRE-WHEN: no thread looks for files in play] BF2_FILE_LOOKUPLOG=1: which files are looked for on the disk, by which thread. Every 5 s
+// the ten names with the most lookups go to stderr. A lookup is a call into the operating system of 10 to 40 us, too slow for once per frame.
+void logLookup(const std::string& name)
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_FILE_LOOKUPLOG"); return e && std::atoi(e) > 0; }();
+    if (!on)
+        return;
+    struct Seen { unsigned count = 0; unsigned long thread = 0; };
+    static std::mutex lock;
+    static std::map<std::string, Seen> seen;
+    static ULONGLONG begin = GetTickCount64();
+    std::lock_guard<std::mutex> guard(lock);
+    Seen& entry = seen[name];
+    ++entry.count;
+    entry.thread = GetCurrentThreadId();
+    const ULONGLONG now = GetTickCount64();
+    if (now - begin < 5000)
+        return;
+    std::vector<std::pair<std::string, Seen> > most(seen.begin(), seen.end());
+    std::sort(most.begin(), most.end(), [](const std::pair<std::string, Seen>& a, const std::pair<std::string, Seen>& b) { return a.second.count > b.second.count; });
+    std::fprintf(stderr, "[file lookup] %zu names in %llu ms\n", most.size(), static_cast<unsigned long long>(now - begin));
+    for (std::size_t i = 0; i < most.size() && i < 10; ++i)
+        std::fprintf(stderr, "[file lookup]   %6u  thread %lu  %s\n", most[i].second.count, most[i].second.thread, most[i].first.c_str());
+    seen.clear();
+    begin = now;
+}
+
 const FileInfo* findOneEntry(const std::string& name)
 {
+    logLookup(name);
     if (name.empty())
         return 0;                                    // the size test, before any syscall
 
