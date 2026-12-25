@@ -1,0 +1,419 @@
+diff --git a/Code/BF2/Game/Main/BF2Render.cpp b/Code/BF2/Game/Main/BF2Render.cpp
+index c2e4252b..642f59ff 100644
+--- a/Code/BF2/Game/Main/BF2Render.cpp
++++ b/Code/BF2/Game/Main/BF2Render.cpp
+@@ -395,6 +395,66 @@ Mat4 g_demoTraceCameraMatrix;
+ bool g_demoTraceCameraValid = false;
+ 
+ // BF2.exe 0x00453270.
++// [TEMP] Test only: BF2_CENSUS_PATH="x,y,z,tx,ty,tz;x,y,z,tx,ty,tz;..." moves the test camera (BF2_SELFTEST_CAM) from point to point. It counts frames,
++// not time, so every renderer gets exactly the same cameras. BF2_CENSUS_LEG = frames of a leg (2400); each BF2_CENSUS_STEP frames (60) the camera stops
++// for 14 frames, and 3400 frames at each point. Platform/Gfx11/DrawCensus.h writes down what is on the picture at each stop.
++static void censusCamera(float* out)
++{
++    static std::vector<std::vector<float> > points;
++    static int leg = 0, frame = 0, hold = 0, legFrames = 2400, step = 60;
++    static bool ready = false, done = false;
++    if (!ready)
++    {
++        ready = true;
++        const char* at = std::getenv("BF2_CENSUS_PATH");
++        while (at && *at)
++        {
++            std::vector<float> v(6, 0.0f);
++            if (std::sscanf(at, "%f,%f,%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) points.push_back(v);
++            at = std::strchr(at, ';');
++            if (at) ++at;
++        }
++        if (const char* const n = std::getenv("BF2_CENSUS_LEG")) legFrames = std::atoi(n) > 0 ? std::atoi(n) : legFrames;
++        if (const char* const n = std::getenv("BF2_CENSUS_STEP")) step = std::atoi(n) > 0 ? std::atoi(n) : step;
++        std::fprintf(stderr, "[census] camera path with %u point(s), %d frames a leg, a stop each %d frames\n", static_cast<unsigned>(points.size()), legFrames, step);
++    }
++    if (points.empty())
++        return;
++    const std::size_t last = points.size() - 1;
++    const std::vector<float>& a = points[static_cast<std::size_t>(leg)];
++    const std::vector<float>& b = points[(std::min)(static_cast<std::size_t>(leg) + 1, last)];
++    const int stop = frame == 0 ? 3400 : (frame % step == 0 ? 14 : 0);
++    const float part = static_cast<float>(frame) / static_cast<float>(legFrames);
++    if (frame == 0 && hold == 0)
++    {
++        std::fprintf(stderr, "[census] at point %d\n", leg);
++        std::fflush(stderr);
++    }
++    if (hold < stop)
++        ++hold;
++    else if (static_cast<std::size_t>(leg) < last)
++    {
++        hold = 0;
++        if (++frame >= legFrames) { frame = 0; ++leg; }
++    }
++    else if (!done)
++    {
++        done = true;
++        std::fprintf(stderr, "[census] path done\n");
++        std::fflush(stderr);
++    }
++    float v[6];
++    for (int i = 0; i < 6; ++i)
++        v[i] = a[i] + (b[i] - a[i]) * part;
++    float fx = v[3] - v[0], fy = v[4] - v[1], fz = v[5] - v[2];
++    const float fl = std::sqrt(fx * fx + fy * fy + fz * fz);
++    fx /= fl; fy /= fl; fz /= fl;
++    const float rl = std::sqrt(fx * fx + fz * fz);
++    const float rx = fz / rl, rz = -fx / rl;
++    const float all[16] = { rx, 0, rz, 0, fy * rz, fz * rx - fx * rz, -fy * rx, 0, fx, fy, fz, 0, v[0], v[1], v[2], 1 };
++    std::memcpy(out, all, sizeof(all));
++}
++
+ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
+ {
+     // : the module handle decides, not the renderer pointer.
+@@ -463,6 +523,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
+                     std::fprintf(stderr, "[selftest] camera at %.1f %.1f %.1f\n", px, py, pz);
+                 }
+                 std::memcpy(reinterpret_cast<float*>(&transform), fixed, sizeof(fixed));
++                censusCamera(reinterpret_cast<float*>(&transform));
+             }
+             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
+         }
+diff --git a/Code/BF2/Geom/BundledMeshDraw.cpp b/Code/BF2/Geom/BundledMeshDraw.cpp
+index 52cacd28..4d6c8828 100644
+--- a/Code/BF2/Geom/BundledMeshDraw.cpp
++++ b/Code/BF2/Geom/BundledMeshDraw.cpp
+@@ -6,6 +6,7 @@
+ // [INFERRED] source split keeps its main draw beside the recovered instance owner.
+ // RendDX9.dll 1.50: 10104F70..101063A9, all instructions read. No dedicated ELF body.
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../Platform/Gfx11/DrawCensus.h"   // [TEMP]
+ #include "BundledMesh.h"
+ #include "../RendDX9/AtomicRef.h"      // render 4: locked reference counts
+ #include "../RendDX9/ObjectPassJobs.h"   // openbf2.mt.objectJobs
+@@ -379,6 +380,9 @@ void BundledMesh::draw(void*,void*,void*)
+             }
+         }
+     }
++    if(::bf2census::on())   // [TEMP] BF2_CENSUS
++        ::bf2census::note("BM",m_template->getName(),static_cast<int>(m_geomIndex),static_cast<int>(m_lodIndex),
++            m_partTransforms[0]->m[12],m_partTransforms[0]->m[13],m_partTransforms[0]->m[14],m_distanceToCamera);
+     // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade: while a change between two lods runs, a second pass draws the lod that goes away. Not for the vehicle or weapon of the player.
+     const bool softLod=EnhancedLodFade::on() && !firstPerson && !(m_parameters.transparency.value<1.0f);
+     const unsigned int shownLod=m_lodIndex;
+diff --git a/Code/BF2/Geom/Overgrowth/OverGrowthCellRender.cpp b/Code/BF2/Geom/Overgrowth/OverGrowthCellRender.cpp
+index 40fcbf0d..c645571a 100644
+--- a/Code/BF2/Geom/Overgrowth/OverGrowthCellRender.cpp
++++ b/Code/BF2/Geom/Overgrowth/OverGrowthCellRender.cpp
+@@ -5,6 +5,7 @@
+ // Packs cell LOD vertices and submits batched vegetation streams.
+ // Rebuild cells before drawing so both leaf and trunk shader pointers are valid.
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../../Platform/Gfx11/DrawCensus.h"   // [TEMP]
+ #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
+ #include "../../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
+ #include "OverGrowth.h"
+@@ -410,6 +411,9 @@ void OverGrowthCell::draw(IRenderView* view, const Vec3* position, float fade)
+     }
+     world::LightSource* const sky = g_LightManager->getSkyLight();              // +0x28
+ 
++    if (::bf2census::on())   // [TEMP] BF2_CENSUS: the number of far trees stands in the place of the geom
++        ::bf2census::note("OG", "far trees", static_cast<int>(farList.size()), 0, corner.x, corner.y, corner.z,
++                          std::sqrt(cameraLocal.x * cameraLocal.x + cameraLocal.y * cameraLocal.y + cameraLocal.z * cameraLocal.z));
+     submitCellStream(leaf, s_world, cameraLocal, sky, false);
+     submitCellStream(trunk, s_world, cameraLocal, sky, true);
+ }
+diff --git a/Code/BF2/Geom/SkinnedMesh.cpp b/Code/BF2/Geom/SkinnedMesh.cpp
+index d591af13..40d59dcf 100644
+--- a/Code/BF2/Geom/SkinnedMesh.cpp
++++ b/Code/BF2/Geom/SkinnedMesh.cpp
+@@ -8,6 +8,7 @@
+ 
+ 
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../Platform/Gfx11/DrawCensus.h"   // [TEMP]
+ 
+ #include "../../RendDX9Abi/ThunkAbi.h"
+ #include "../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
+@@ -1685,6 +1686,8 @@ void SkinnedMesh::draw(void*, void*, void*)
+     const float dz = camera->m[14] - m_transform->m[14];
+     const float distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+     m_distanceToCamera = distance;                                    // +0x344
++    if (::bf2census::on())   // [TEMP] BF2_CENSUS: the level of detail of the frame before (it is chosen further down); the camera stands still
++        ::bf2census::note("SK", m_template->getName(), static_cast<int>(m_geomIndex), static_cast<int>(m_lodIndex), m_transform->m[12], m_transform->m[13], m_transform->m[14], distance);
+     // The same value is also written into the Ra block at +0x580, where the shader reads it.
+     *reinterpret_cast<float*>(&m_objectParameters.tail220) = distance;
+ 
+diff --git a/Code/BF2/Geom/StaticMesh.cpp b/Code/BF2/Geom/StaticMesh.cpp
+index 879c6f4e..bb139397 100644
+--- a/Code/BF2/Geom/StaticMesh.cpp
++++ b/Code/BF2/Geom/StaticMesh.cpp
+@@ -10,6 +10,7 @@
+ #include "../Core/StringUtil.h"         // formatString (sub_10074AB0)
+ 
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../Platform/Gfx11/DrawCensus.h"   // [TEMP]
+ #if !defined(_MSC_VER)
+ // [CHOSEN, not recovered] Compiler-typed native table entries.
+ #include "../../RendDX9Abi/NativeVtable.h"
+@@ -2538,6 +2539,14 @@ void StaticMesh::drawVanilla()
+         }
+     }
+ 
++    if (::bf2census::on() && m_transform)   // [TEMP] BF2_CENSUS
++    {
++        const float* const at = m_transform->m;
++        if (::bf2census::cheated(at[12], at[13], at[14])) return;
++        const float* const eye = dx9rend::rendererGetRenderViewDup()->getViewMatrixPtr()->m;
++        const float ex = at[12] - eye[12], ey = at[13] - eye[13], ez = at[14] - eye[14];
++        ::bf2census::note("SM", t->getName(), static_cast<int>(m_dword314), static_cast<int>(m_dword318), at[12], at[13], at[14], std::sqrt(ex * ex + ey * ey + ez * ez));
++    }
+     // [CHOSEN, not recovered] openbf2.gfx.enhanced.lodFade: while a change between two lods runs, a second pass draws the lod that goes away. Not for a lod that somebody has set by hand.
+     const bool softLod = EnhancedLodFade::on() && !transparent && !t->m_isRoad && !t->m_isWater && !t->m_isVegetation;
+     const int shownLod = static_cast<int>(m_dword318);
+diff --git a/Code/BF2/Geom/UndergrowthSystemRender.cpp b/Code/BF2/Geom/UndergrowthSystemRender.cpp
+index cdb3e6e1..106dab54 100644
+--- a/Code/BF2/Geom/UndergrowthSystemRender.cpp
++++ b/Code/BF2/Geom/UndergrowthSystemRender.cpp
+@@ -8,6 +8,7 @@
+ // Rendering culls patches, sorts near-to-far and groups draws by lighting/shadow technique.
+ // Preserve float evaluation order and unordered-comparison behavior.
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../Platform/Gfx11/DrawCensus.h"   // [TEMP]
+ 
+ #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
+ #include "../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
+@@ -1497,6 +1498,8 @@ void UndergrowthSystem::render(float time)
+                                            *reinterpret_cast<const Vec3*>(&camera->m[12]));
+         entry.cell = patch.cell;
+         m_drawOrder.push_back(entry);
++        if (::bf2census::on())   // [TEMP] BF2_CENSUS: the number of triangles stands in the place of the geom
++            ::bf2census::note("GR", "grass", static_cast<int>(patch.primitiveCount), 0, bounds.center.x, bounds.center.y, bounds.center.z, std::sqrt(static_cast<float>(entry.key)));
+     }
+ 
+     const unsigned int drawCount = static_cast<unsigned int>(m_drawOrder.size());
+diff --git a/Code/BF2/Platform/Gfx11/DrawCensus.h b/Code/BF2/Platform/Gfx11/DrawCensus.h
+new file mode 100644
+index 00000000..5ddb2579
+--- /dev/null
++++ b/Code/BF2/Platform/Gfx11/DrawCensus.h
+@@ -0,0 +1,93 @@
++// [TEMP] [CHOSEN, not recovered] Test only, never merged into a release: a count of what is on the picture, the same for every renderer.
++//
++// BF2_CENSUS=<file>. The camera of the test (BF2_CENSUS_PATH, Game/Main/BF2Render.cpp) stops for some frames at each step. While it stands still
++// three frames are written down (a line that comes again is the same thing: lists of other threads may be a frame late):
++//   "O|kind|name|geom|lod|x|y|z|distance"    each thing that passed the culling, with the level of detail that was chosen, noted by the engine before any
++//                                            renderer code runs (SM static mesh and near tree, BM vehicle and weapon, SK soldier, GR grass cell, OG far tree cell)
++//   "T|frame|draws|triangles"                all draws up to here. D3D9: counted at the calls to the D3D9 device. DX11/DX12: counted at the last call, the one
++//                                            to the command list of the graphics card, after merging, contexts and threads. A draw that the layer loses is not in it.
++// BF2_CENSUS_CHEAT=1 leaves out one of about 50 static meshes, =2 makes their level of detail distances 30 % shorter: proof that the test sees it.
++#pragma once
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <vector>
++
++namespace bf2census {
++
++struct State {
++    std::FILE* file = nullptr;
++    int cheat = 0;
++    std::atomic<bool> open{false};
++    std::mutex lock;
++    std::vector<std::string> lines;
++    std::atomic<unsigned long long> draws{0}, triangles{0};
++    float at[16] = {};
++    unsigned still = 0, frame = 0, opened = 0;
++    State()
++    {
++        if (const char* const name = std::getenv("BF2_CENSUS")) if (*name) file = std::fopen(name, "wb");
++        if (const char* const c = std::getenv("BF2_CENSUS_CHEAT")) cheat = std::atoi(c);
++    }
++};
++inline State& state() { static State s; return s; }
++inline bool on() { static const bool yes = state().file != nullptr; return yes; }
++
++// Engine side, any thread.
++inline void note(const char* kind, const std::string& name, int geom, int lod, float x, float y, float z, float distance)
++{
++    State& s = state();
++    if (!s.open.load(std::memory_order_acquire)) return;
++    char text[360];
++    std::snprintf(text, sizeof(text), "O|%s|%s|%d|%d|%.2f|%.2f|%.2f|%.2f\n", kind, name.c_str(), geom, lod, x, y, z, distance);
++    std::lock_guard<std::mutex> hold(s.lock);
++    if (s.open.load(std::memory_order_relaxed)) s.lines.push_back(text);
++}
++// True: this static mesh is left out (the test of the test).
++inline bool cheated(float x, float y, float z)
++{
++    if (state().cheat != 1) return false;
++    const unsigned key = static_cast<unsigned>(static_cast<int>(x * 10.0f)) * 73856093u ^ static_cast<unsigned>(static_cast<int>(y * 10.0f)) * 19349663u
++                       ^ static_cast<unsigned>(static_cast<int>(z * 10.0f)) * 83492791u;
++    return (key >> 7) % 50u == 0;
++}
++// Last call before the graphics card. D3DPRIMITIVETYPE numbers: 4 list, 5 strip, 6 fan; lines and points count as draws only.
++inline void drawn(unsigned long long triangles)
++{
++    State& s = state();
++    s.draws.fetch_add(1, std::memory_order_relaxed);
++    s.triangles.fetch_add(triangles, std::memory_order_relaxed);
++}
++inline void drawnPrimitives(unsigned type, unsigned count) { if (on()) drawn(type >= 4 && type <= 6 ? count : 0u); }
++
++// Start of a frame, game thread. `view` = the camera matrix of this frame.
++inline void frame(const float* view)
++{
++    if (!on()) return;
++    State& s = state();
++    ++s.frame;
++    const auto totals = [&s] { std::fprintf(s.file, "T|%u|%llu|%llu\n", s.frame, s.draws.load(), s.triangles.load()); };
++    const bool same = std::memcmp(s.at, view, sizeof(s.at)) == 0;
++    if (s.open.load(std::memory_order_relaxed) && (!same || ++s.opened == 3)) {
++        std::vector<std::string> lines;
++        {
++            std::lock_guard<std::mutex> hold(s.lock);
++            s.open.store(false, std::memory_order_release);
++            lines.swap(s.lines);
++        }
++        std::fprintf(s.file, "F|%u|%u|%.3f|%.3f|%.3f|%.4f|%.4f|%.4f|%u\n", s.frame - 1, s.still, s.at[12], s.at[13], s.at[14], s.at[8], s.at[9], s.at[10],
++                     static_cast<unsigned>(lines.size()));
++        for (const std::string& line : lines) std::fwrite(line.data(), 1, line.size(), s.file);
++        totals();
++        std::fflush(s.file);
++    }
++    if (!same) { std::memcpy(s.at, view, sizeof(s.at)); s.still = 0; }
++    else ++s.still;
++    // 4: a short stop on the way. The others are only reached at the end of a leg: two marks far apart give the exact number of triangles of one frame.
++    if (s.still == 4 || s.still == 1000 || s.still == 3000) { s.opened = 0; s.open.store(true, std::memory_order_release); }
++}
++
++} // namespace bf2census
+diff --git a/Code/BF2/Platform/Gfx11/rhi/d3d12/RhiD3D12.cpp b/Code/BF2/Platform/Gfx11/rhi/d3d12/RhiD3D12.cpp
+index 3587021d..7d96d274 100644
+--- a/Code/BF2/Platform/Gfx11/rhi/d3d12/RhiD3D12.cpp
++++ b/Code/BF2/Platform/Gfx11/rhi/d3d12/RhiD3D12.cpp
+@@ -7,6 +7,7 @@
+ #ifndef NOMINMAX
+ #define NOMINMAX
+ #endif
++#include "../../DrawCensus.h"   // [TEMP]
+ #include "../FlatStates.h"
+ #include "../RhiReplay.h"
+ #include "../RhiPipelineAhead.h"
+@@ -3256,18 +3257,25 @@ struct Replayer final : CommandSink {
+         return true;
+     }
+ 
++    // [TEMP] BF2_CENSUS
++    void census(uint32_t count, uint32_t instances) const
++    {
++        if (!bf2census::on()) return;
++        const auto t = bound->topology;
++        bf2census::drawn((t == D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST ? count / 3 : t == D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP && count > 2 ? count - 2 : 0ull) * instances);
++    }
+     void draw(uint32_t vertices, uint32_t firstVertex) override
+     {
+-        if (prepare() && !skipDraws()) { flushBarriers(); c->DrawInstanced(vertices, 1, firstVertex, 0); }
++        if (prepare() && !skipDraws()) { census(vertices, 1); flushBarriers(); c->DrawInstanced(vertices, 1, firstVertex, 0); }
+     }
+     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex) override
+     {
+-        if (indices && prepare() && !skipDraws()) { flushBarriers(); c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0); }
++        if (indices && prepare() && !skipDraws()) { census(count, 1); flushBarriers(); c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0); }
+     }
+ 
+     void drawIndexedInstanced(uint32_t count, uint32_t instances, uint32_t firstIndex, int32_t baseVertex) override
+     {
+-        if (indices && instances && prepare() && !skipDraws()) { flushBarriers(); c->DrawIndexedInstanced(count, instances, firstIndex, baseVertex, 0); }
++        if (indices && instances && prepare() && !skipDraws()) { census(count, instances); flushBarriers(); c->DrawIndexedInstanced(count, instances, firstIndex, baseVertex, 0); }
+     }
+ 
+     // Moves a Storage buffer into `state` (the state map knows where it is; a new buffer is in COMMON).
+diff --git a/Code/BF2/RendDX9/BF2Render.cpp b/Code/BF2/RendDX9/BF2Render.cpp
+index ba0c8ffa..7576fc4f 100644
+--- a/Code/BF2/RendDX9/BF2Render.cpp
++++ b/Code/BF2/RendDX9/BF2Render.cpp
+@@ -10,6 +10,7 @@
+ // [RETIRE-WHEN: RW-50] Remove the guard once build.cmd has a RendDX9 image manifest.
+ 
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../Platform/Gfx11/DrawCensus.h"   // [TEMP]
+ #if !defined(_MSC_VER)
+ // [CHOSEN, not recovered] Compiler-typed native table entries.
+ #include "../../RendDX9Abi/NativeVtable.h"
+@@ -4203,9 +4204,16 @@ void Renderer::presentTail(bool doPresent)
+ }
+ 
+ 
++void rendererSetGlobalLodDistanceScale(int which, float value);   // [TEMP] BF2_CENSUS_CHEAT, below
++
+ bool Renderer::renderFrame(double time, float deltaTime)
+ {
+     const ::dice::hfe::mt::WaitScope wholeFrame("renderFrame, waits included");   // [TEMP] BF2_STAGETIMES
++    if (::bf2census::on())   // [TEMP] BF2_CENSUS
++    {
++        ::bf2census::frame(getRenderView()->getViewMatrixPtr()->m);
++        if (::bf2census::state().cheat == 2) rendererSetGlobalLodDistanceScale(0, 0.7f);
++    }
+     if (!restoreLostDevice(this))                      // openbf2.mt.deviceRestore
+         hostCalls::systemSleep(10);                    // still lost: the frame runs, its present fails
+     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
+diff --git a/Code/BF2/RendDX9/Ra/RaShader.cpp b/Code/BF2/RendDX9/Ra/RaShader.cpp
+index 124c0875..0f44d638 100644
+--- a/Code/BF2/RendDX9/Ra/RaShader.cpp
++++ b/Code/BF2/RendDX9/Ra/RaShader.cpp
+@@ -4,6 +4,8 @@
+ // Lookup preserves the default fallback and repeated find-or-create call.
+ 
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../../Platform/Gfx11/DrawCensus.h"   // [TEMP]
++#include "../../Platform/Gfx11/Switch.h"
+ 
+ #include "../../../RendDX9Abi/ThunkAbi.h"
+ #include "RaShader.h"
+@@ -1473,6 +1475,7 @@ void RaShader::draw(RenderQueueEntry* entry)
+     const int baseVertex  = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
+     const int type        = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
+     {
++    if (!::bf2gfx11::active()) ::bf2census::drawnPrimitives(static_cast<unsigned>(type), static_cast<unsigned>(primitiveCount));   // [TEMP] BF2_CENSUS
+     shaderDevice(m_device)->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
+                                    static_cast<UINT>(minIndex), static_cast<UINT>(numVertices),
+                                    static_cast<UINT>(startIndex),
+diff --git a/Code/BF2/RendDX9/StateManager.cpp b/Code/BF2/RendDX9/StateManager.cpp
+index 1252a279..fc74e913 100644
+--- a/Code/BF2/RendDX9/StateManager.cpp
++++ b/Code/BF2/RendDX9/StateManager.cpp
+@@ -5,6 +5,8 @@
+ 
+ // See Code/BF2/RendDX9/BF2Render.cpp for the BF2_IMAGE_RENDDX9 guard and why it is here.
+ #ifdef BF2_IMAGE_RENDDX9
++#include "../Platform/Gfx11/DrawCensus.h"   // [TEMP]
++#include "../Platform/Gfx11/Switch.h"
+ 
+ #if defined(_MSC_VER)
+ #include <intrin.h>         // _ReturnAddress
+@@ -1811,6 +1813,7 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
+         return;
+     }
+     preDrawApply(sm());
++    if (!::bf2gfx11::active()) ::bf2census::drawnPrimitives(type, primCount);   // [TEMP] BF2_CENSUS
+     rendererDevice()->DrawPrimitive(static_cast<D3DPRIMITIVETYPE>(type), startVertex, primCount);
+     rendererCountDraw(primCount);
+ }
+@@ -1852,6 +1855,7 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
+         return;
+     }
+     preDrawApply(sm());
++    if (!::bf2gfx11::active()) ::bf2census::drawnPrimitives(type, primCount);   // [TEMP] BF2_CENSUS
+     rendererDevice()->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
+                                            minIndex, numVertices, startIndex, primCount);
+     rendererCountIndexedDraw(primCount);
+@@ -1869,6 +1873,7 @@ void rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
+         return;
+     stateManagerSetStreamSource(0, 0, 0, 0);
+     preDrawApply(sm());
++    if (!::bf2gfx11::active()) ::bf2census::drawnPrimitives(type, primCount);   // [TEMP] BF2_CENSUS
+     rendererDevice()->DrawPrimitiveUP(static_cast<D3DPRIMITIVETYPE>(type), primCount, data,
+                                       stride);
+     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
