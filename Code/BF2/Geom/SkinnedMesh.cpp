@@ -1256,6 +1256,8 @@ void* SkinnedMesh::refreshSelection()
 }
 
 
+extern bool g_bundledShadowTracks;       // BundledMesh.cpp. [CHOSEN, not recovered] true while lightManagerDrawCasters draws soldiers and vehicles for the sun and the lamps (dx12-enhanced)
+
 // Draws matching alpha-pass materials with the caster's shadow transform.
 // Temporarily applies the shadow LOD, then restores it and invalidates the palette stamp.
 // Both shadow parameters receive the same matrix; only the caster-specific arm commits it.
@@ -1368,8 +1370,8 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
         reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, -1);
         --m_paletteFrameStamp;   // forces the next updateBonePalettes to rebuild. Shipped.
     }
-    else if (dx9rend::drawListRecording())
-        --m_paletteFrameStamp;   // [CHOSEN] openbf2.mt.shadowList: the next object pass has the same frame number but moves the bones
+    else if (dx9rend::drawListRecording() || g_bundledShadowTracks)
+        --m_paletteFrameStamp;   // [CHOSEN] openbf2.mt.shadowList: the next object pass has the same frame number but moves the bones. The same after the pictures of lightManagerDrawCasters
 }
 
 
