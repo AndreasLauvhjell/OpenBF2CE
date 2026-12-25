@@ -5,6 +5,7 @@
 #endif
 #include "../BestAdapter.h"
 #include "../RhiReplay.h"
+#include "../RhiDepthFirst.h"
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
@@ -422,6 +423,7 @@ ShaderRef D3D11Device::createShader(Stage stage, const void* bytecode, size_t si
                                               : device_->CreatePixelShader(bytecode, size, nullptr, &out->pixel);
     if (!check(hr, "CreateShader")) return nullptr;
     out->bindings = reflectBindings(bytecode, size);
+    if (stage == Stage::Pixel && depthFirstMode()) reflectCuts(bytecode, size, *out);
     return out;
 }
 

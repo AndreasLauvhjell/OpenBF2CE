@@ -6,5 +6,7 @@ namespace bf2rhi {
 
 // DXBC (shader model 4 and 5) through d3dcompiler. DXIL (shader model 6) needs DXC's reflection here.
 ShaderBindings reflectBindings(const void* bytecode, size_t size);
+// Fills cuts, gateSlot and gateOffset of a pixel shader. What it cannot read stays ShaderCuts::Always.
+void reflectCuts(const void* bytecode, size_t size, Shader& shader);
 
 } // namespace bf2rhi
