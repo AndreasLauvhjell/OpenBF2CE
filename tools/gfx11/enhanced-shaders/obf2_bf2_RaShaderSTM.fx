@@ -329,6 +329,7 @@ calculateParallaxCoordinatesFromAlpha(vec2 inHeightTexCoords, sampler2D inHeight
 #else
 #define OBF2_HEIGHT_INTER __TEXBASE_INTER
 #endif
+static float obf2Relief = 1.0;     // how much of the relief this place gets: 0 where the axes of the vertices do not fit the triangle, and on the flat ends of sandbag walls
 static float2 obf2Dx, obf2Dy;      // size of the pixel in these coordinates before the move. Read with them: at the edge of a brick the move jumps, and the picture there would get blurred
 static float2 obf2BaseDx, obf2BaseDy, obf2DirtDx, obf2DirtDy, obf2CrackDx, obf2CrackDy, obf2OwnDx, obf2OwnDy;      // the same for the other coordinates that move with the relief
 #define OBF2_TEX(s, uv) tex2Dgrad(s, uv, obf2Dx, obf2Dy)
@@ -353,19 +354,28 @@ void obf2ApplyParallax(inout VS_OUT indata, float3 eye)
 	obf2OwnDx = ddx(indata.Interpolated[__TEXDETAIL_INTER].xy); obf2OwnDy = ddy(indata.Interpolated[__TEXDETAIL_INTER].xy);
 #endif
 	if (OBF2ParallaxParams.x <= 0.0 && OBF2CloseDetail.x <= 0.0) return;
-	float2 shift = float2(0.0, 0.0);
-#if _NDETAIL_ || _PARALLAXDETAIL_
-	bool obf2AtEnd = OBF2_RoundEndHere(uv.x) > 0.5;      // the flat end of a sandbag wall (switch roundEnds)
+#if _POINTLIGHT_
+	obf2Relief = OBF2_ParallaxFits(indata.OBF2Clip, eye, float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
 #else
-	const bool obf2AtEnd = false;
+	obf2Relief = OBF2_ParallaxFits(indata.OBF2Clip, eye, normalize(indata.Interpolated[__LVEC_INTER].rgb), -OBF2SunDirection.xyz);
 #endif
-	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5 && !obf2AtEnd) shift = OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, -1.0, eye);
-#if _PARALLAXDETAIL_
-	else if (OBF2ParallaxParams.x > 0.0) shift = OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
-#endif
+	float2 shift = float2(0.0, 0.0);
 	float3 obf2Place = float3(dot(OBF2ClipToWorld[0].xyz, indata.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, indata.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, indata.OBF2Clip.xyw));
+	float3 obf2PlaceDx = ddx(obf2Place), obf2PlaceDy = ddy(obf2Place);
+	float2 obf2Full = OBF2HeightParams.xy;
+#if _PARALLAXDETAIL_
+	if (OBF2HeightParams.z <= 0.5) obf2Full = ParallaxScaleBias.xy;
+#endif
+	obf2Relief *= OBF2_ParallaxSane(obf2PlaceDx, obf2PlaceDy, obf2Dx, obf2Dy, obf2Full);
+#if _NDETAIL_ || _PARALLAXDETAIL_
+	if (OBF2_RoundEndHere(uv.x) > 0.5) obf2Relief = 0.0;      // the flat end of a sandbag wall (switch roundEnds)
+#endif
+	[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5 && obf2Relief > 0.0) shift = obf2Relief * OBF2_ParallaxShift(OBF2HeightMapSampler, uv, obf2Dx, obf2Dy, OBF2HeightParams.xy, -1.0, eye);
+#if _PARALLAXDETAIL_
+	else if (OBF2ParallaxParams.x > 0.0 && obf2Relief > 0.0) shift = obf2Relief * OBF2_ParallaxShift(NormalMapSampler, uv, obf2Dx, obf2Dy, ParallaxScaleBias.xy, 0.5, eye);      // the height of the original game, with the depth its authors set
+#endif
 	[branch] if (OBF2CloseDetail.x > 0.0)      // switch closeDetail: a pulled picture gets grains that are as long as wide on the wall
-		OBF2_CloseStretch(ddx(obf2Place), ddy(obf2Place), obf2Dx, obf2Dy, OBF2SurfaceRow.w);
+		OBF2_CloseStretch(obf2PlaceDx, obf2PlaceDy, obf2Dx, obf2Dy, OBF2SurfaceRow.w);
 	shift += OBF2_CloseMove(uv + shift, obf2Dx, obf2Dy, OBF2SurfaceRow.w, OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, 1.0, 0.6));      // switch closeDetail
 	[branch] if (dot(shift, shift) > 0.0)
 	{
@@ -802,8 +812,8 @@ obf2WallColour(VS_OUT indata)
 		[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5)
 		{
 			obf2Deeper = max(OBF2HeightParams.z, 1.0);
-			obf2Joint = OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy);
-			[branch] if (lightmap.g > 0.004) lightmap.g *= OBF2_ParallaxSunFrom(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec), obf2HeightHere);      // OBF2_ParallaxSky has read the height here
+			obf2Joint = lerp(1.0, OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy), obf2Relief);
+			[branch] if (lightmap.g * obf2Relief > 0.004) lightmap.g *= lerp(1.0, OBF2_ParallaxSunFrom(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec), obf2HeightHere), obf2Relief);      // OBF2_ParallaxSky has read the height here
 		}
 #endif
 		
@@ -891,7 +901,14 @@ obf2WallColour(VS_OUT indata)
 		FinalColor.rgb *= OBF2_CloseTone(obf2Rough);
 	#endif
 	#if (_NDETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
-		scalar obf2Round = OBF2_RoundEnd(indata.Interpolated[__TEXDETAIL_INTER].x, normLightVec, obf2Bump);      // switch roundEnds
+	#if OBF2_PARALLAX
+		float2 obf2EndDx = obf2Dx, obf2EndDy = obf2Dy;
+	#else
+		float2 obf2EndDx = ddx(indata.Interpolated[__TEXDETAIL_INTER].xy), obf2EndDy = ddy(indata.Interpolated[__TEXDETAIL_INTER].xy);
+	#endif
+		float obf2EndDet = obf2EndDx.x * obf2EndDy.y - obf2EndDx.y * obf2EndDy.x;
+		float3 obf2SunPerU = abs(obf2EndDet) > 1e-14 ? (ddx(indata.Interpolated[__LVEC_INTER].rgb) * obf2EndDy.y - ddy(indata.Interpolated[__LVEC_INTER].rgb) * obf2EndDx.y) / obf2EndDet : float3(0.0, 0.0, 0.0);
+		scalar obf2Round = OBF2_RoundEnd(indata.Interpolated[__TEXDETAIL_INTER].x, normLightVec, obf2SunPerU, obf2Bump);      // switch roundEnds
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata) * obf2Round;
 	#else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);

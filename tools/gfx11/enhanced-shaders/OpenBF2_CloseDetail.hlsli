@@ -20,6 +20,7 @@ static float3 obf2Grain = float3(0.0, 0.0, 0.0);       // of this pixel: height,
 // Where the picture is pulled wider on the surface in one direction than in the other: texels of the grains for one texel of the picture (1 = no pull), above 1 in the pulled direction, below 1 in the
 // other one. So the grains are as long as wide on the surface, and not longer than two of the short texels. Set by OBF2_CloseStretch.
 static float2 obf2Stretch = float2(1.0, 1.0);
+static float obf2CloseFits = 1.0;                      // 0 = one texel is half a metre or more on the surface, see OBF2_CloseStretch
 
 // Four numbers -1..1 for the corners of a cell: (0,0) (1,0) (0,1) (1,1)
 float4 obf2GrainCorners(float2 cell)
@@ -64,14 +65,18 @@ float2 obf2SizeOf(float sizes)
 }
 
 // px, py = way in the world from this pixel to the next one, dx, dy and sizes as in OBF2_CloseMove. Pulls under 1.5 times are left alone.
+// The meshes of far houses often have the coordinates of the detail picture squeezed to a point: one texel is some metres long there. That is no surface close to the eye. Its grains moved the base picture by up to
+// ten metres, and the white and blue parts that lie beside the roof in the same picture came onto it (the farm house on Wake Island and Fushe Pass). So such a surface gets no grains.
 void OBF2_CloseStretch(float3 px, float3 py, float2 dx, float2 dy, float sizes)
 {
 	float2 size = obf2SizeOf(sizes);
 	float det = dx.x * dy.y - dx.y * dy.x;
 	obf2Stretch = float2(1.0, 1.0);
+	obf2CloseFits = 1.0;
 	if (sizes <= 0.5 || abs(det) < 1e-14) return;
 	float2 texel = float2(length(px * dy.y - py * dx.y), length(py * dx.x - px * dy.x)) / (abs(det) * size);      // world length of one texel along u and v
 	float longest = max(texel.x, texel.y);
+	obf2CloseFits = 1.0 - smoothstep(0.25, 0.50, longest);
 	if (longest <= 0.0 || longest > 1e6 || min(texel.x, texel.y) >= longest / 1.5) return;
 	obf2Stretch = exp2(round(log2(texel / min(longest, 2.0 * min(texel.x, texel.y)))));      // in steps of two: the place of a grain is far from the zero point, a tiny change of this factor moves it a lot
 }
@@ -83,7 +88,7 @@ float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount
 	float2 size = obf2SizeOf(sizes);
 	float2 virtualSize = size * obf2Stretch;
 	float texels = max(length(dx * virtualSize), length(dy * virtualSize));            // that one pixel covers
-	float close = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.x : 0.0;
+	float close = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.x * obf2CloseFits : 0.0;
 	[branch] if (close > 0.0)
 	{
 		float2 at = uv * size - 0.5;
