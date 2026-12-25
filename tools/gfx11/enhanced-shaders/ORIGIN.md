@@ -30,6 +30,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `openbf2_gtao.fx` | own code after a published method (F3); uses F1 |
 | `openbf2_exposure.fx` | own code; mean of the logarithm of the brightness, common method. Glare: own code after the published glare formula of Stiles and Holladay (also in CIE 146) |
 | `openbf2_taa.fx` | own code; shift per frame, reprojection, variance clipping, Catmull-Rom fetch and upscaling over time are common methods |
+| `openbf2_fsrinput.fx`, `OpenBF2_Temporal.hlsli` | own code; the second was cut out of `openbf2_taa.fx`. No code of FSR |
 | `openbf2_bounce.fx` | own code after a published paper (Therrien, Levesque, Gilet 2023: "Screen Space Indirect Lighting with Visibility Bitmask"); no code copied |
 | `openbf2_cull.hlsl` | own code; boxes and balls against six planes, the common method |
 | `openbf2_sprites.hlsl` | own code after our `psmWriteParticleVertices` |

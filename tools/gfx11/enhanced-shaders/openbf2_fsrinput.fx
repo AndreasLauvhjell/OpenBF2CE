@@ -1,0 +1,82 @@
+// bf2ce-enhanced: what FSR needs to know about each pixel of the scene (openbf2.gfx.enhanced.fsr, off by default). Own code.
+// One full-screen draw into two targets of the size of the scene, after OpenBF2TaaMotion (openbf2_taa.fx), which finds the movement of things:
+//   COLOR0  G16R16F  the way from the place of this pixel now to its place one frame ago, in parts of the screen, right and down, without the shift of the frame
+//   COLOR1  R32F     depth of the world AND the first person weapon, as if both were drawn with the projection of the world (0 near, 1 far)
+// A second draw (OpenBF2FsrCopy) puts the finished picture back into the scene. FSR sharpens by itself, so it only copies.
+// Inputs by SEMANTIC: as in openbf2_taa.fx, and
+//   FSRWEAPON  projection m22 and m32 of the weapon: it has a field of view and a near plane of its own. A cockpit has those of the world
+#include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
+#include "shaders/OpenBF2_Tier.fxh"
+
+float4 TaaX        : TAAX;
+float4 TaaY        : TAAY;
+float4 TaaZ        : TAAZ;
+float4 TaaView     : TAAVIEW;
+float4 TaaSize     : TAASIZE;
+float4 TaaUse      : TAAUSE;
+float4 TaaTiles    : TAATILES;
+float4 TaaFog      : HAZEFOG;
+float4 TaaFogColor : HAZEFOGCOLOR;
+float4 FsrWeapon   : FSRWEAPON;
+texture DepthTex : TEXLAYER0;
+texture SceneTex : TEXLAYER1;
+texture OldTex   : TEXLAYER2;
+texture MotionTex : TEXLAYER3;
+texture WorldTex : TEXLAYER4;
+sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler WorldSampler = sampler_state { Texture = (WorldTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler SoftSampler  = sampler_state { Texture = (SceneTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler OldSampler   = sampler_state { Texture = (OldTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler MotionSampler = sampler_state { Texture = (MotionTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler PictureSampler = sampler_state { Texture = (OldTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+
+#include "shaders/OpenBF2_Temporal.hlsli"
+
+struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
+VS_OUT fsrVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
+
+struct FSR_OUT { float4 Step : COLOR0; float4 Depth : COLOR1; };
+FSR_OUT inputPS(VS_OUT i)
+{
+	float2 pixel = floor(i.Tex * TaaSize.zw);
+	float2 uv = (pixel + 0.5) * TaaSize.xy;
+	float raw = rawDepth(uv);
+	float2 stride = 0.0;
+	if (TaaUse.x > 0.5)
+	{
+		stride = stepOfStill(pixel, raw);
+		stride += ownMovement(pixel + 0.5, uv, uv + stride) * TaaSize.xy;
+	}
+	if (raw < 0.0)
+	{
+		float z = FsrWeapon.y / (tex2Dlod(DepthSampler, float4(uv, 0, 0)).r - FsrWeapon.x);      // metres along the view
+		raw = saturate(TaaView.x + TaaView.y / max(z, 1e-4));                                  // nearer than the near plane of the world: 0
+	}
+	FSR_OUT o;
+	o.Step = float4(stride, 0.0, 0.0);
+	o.Depth = raw;
+	return o;
+}
+
+float4 copyPS(VS_OUT i) : COLOR { return float4(tex2Dlod(PictureSampler, float4(i.Tex, 0, 0)).rgb, 1.0); }
+
+technique OpenBF2FsrInput
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 fsrVS();
+		PixelShader  = compile ps_3_0 inputPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA; ColorWriteEnable1 = RED|GREEN|BLUE|ALPHA;
+	}
+}
+technique OpenBF2FsrCopy
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 fsrVS();
+		PixelShader  = compile ps_3_0 copyPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE;
+	}
+}

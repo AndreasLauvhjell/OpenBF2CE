@@ -16,6 +16,8 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_gtao.fx`, `openbf2_sunhaze.fx`, `openbf2_fogvolume.fx` | contact shadow, warm haze and volumetric fog: passes over the scene before smoke and water |
 | `openbf2_exposure.fx` | 2026 realistic: the eye gets used to dark and bright places, each part of the picture for itself (`localExposure`), and the glare of very bright light |
 | `openbf2_taa.fx` | 2026: smooth edges over time (leaves, wires, roofs), then the lost sharpness back. Also makes a full-size picture from a smaller world picture (`temporalScale`) |
+| `openbf2_fsrinput.fx` | 2026, DX12: motion and depth of each pixel for FSR (`fsr`, not finished) |
+| `OpenBF2_Temporal.hlsli` | where each pixel was one frame ago; shared by `openbf2_taa.fx` and `openbf2_fsrinput.fx` |
 | `openbf2_bounce.fx` | 2026 realistic: light between surfaces, corners, short sun shadows; in place of `openbf2_gtao.fx` |
 | `openbf2_cull.hlsl` | compute shader: which things are in the picture, for draws whose arguments lie on the graphics card. NOT RUN YET: no code calls it |
 | `openbf2_sprites.hlsl` | compute shader: the four corners of each smoke and fire sprite, so the processor writes a sixth of the bytes. NOT RUN YET: no code calls it |
