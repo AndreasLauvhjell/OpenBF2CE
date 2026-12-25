@@ -244,7 +244,10 @@ unsigned shaderThreads()
     static const unsigned wanted = [] {
         const char* const value = std::getenv("BF2_SHADER_THREADS");
         if (value && *value) return static_cast<unsigned>((std::min)((std::max)(std::atoi(value), 0), static_cast<int>(kMostThreads)));
-        return (std::min)((std::max)(std::thread::hardware_concurrency() / 4, 1u), kMaxThreads);
+        // All processors but one, up to the limit: they have the lowest priority, and a level load waits for them. A quarter of the processors, as it was, is one thread
+        // on a computer with six of them (seen 2026-12-25: a first start of far more than ten minutes on an i5-8400).
+        const unsigned processors = std::thread::hardware_concurrency();
+        return (std::min)(processors > 2 ? processors - 1 : 1u, kMaxThreads);
     }();
     return hasShaderCache() ? wanted : 0u;
 }
