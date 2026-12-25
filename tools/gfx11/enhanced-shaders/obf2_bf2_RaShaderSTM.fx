@@ -888,6 +888,8 @@ obf2WallColour(VS_OUT indata)
 		scalar obf2Across = saturate(dot(compNormals, normEyeVec)), obf2Turned = obf2Slope;
 	#endif
 		OBF2_WallMirrors(indata.OBF2Clip, obf2Across, obf2Turned, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, 2.0 * FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
+	#else
+		OBF2_SurfaceRust(obf2Surf, FinalColor.rgb);
 	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 	#if OBF2_PARALLAX
