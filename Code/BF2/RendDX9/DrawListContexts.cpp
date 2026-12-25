@@ -520,6 +520,7 @@ void playListsJoinShadows()
 
 void playListsReleaseDraw()
 {
+    ::dice::hfe::mt::setDrawPhase(3);       // this thread has left them; contexts may still record
     if (lateMask() && g_frame)
     {
         std::lock_guard<std::mutex> lock(g_releaseLock);

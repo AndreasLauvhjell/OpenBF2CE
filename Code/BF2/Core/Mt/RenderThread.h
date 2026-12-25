@@ -101,14 +101,15 @@ public:
     /// True when the posted job has ended, or nothing is posted. Owner thread.
     bool finished() const { return !pending() || m_state.load(std::memory_order_acquire) == Done; }
 
-    /// Owner thread: waits until the running draw has left the game objects (setDrawInFlight(false)). Its present and fence
-    /// may still run. Returns as well when the job has ended, also by an exception.
+    /// Owner thread: waits until the draw thread has left the game objects (draw phase 3, or setDrawInFlight(false)). Its present and fence
+    /// may still run, and so may drawing contexts (BF2_DX_CTXFRAMELATE), as they may after waitIdle: what frees something asks drawInFlight.
+    /// Returns as well when the job has ended, also by an exception.
     void waitDrawLeft()
     {
         if (!pending())
             return;
         openDrawGate();                             // as waitIdle
-        for (unsigned spin = 0; drawInFlight() && !finished(); ++spin)
+        for (unsigned spin = 0; !drawHasPassed(3) && !finished(); ++spin)
         {
             if (spin < 20000)
                 cpuRelax();
