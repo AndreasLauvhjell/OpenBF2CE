@@ -31,6 +31,8 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
@@ -57,6 +59,7 @@ EngineTexture*     g_noGrass = 0;              // contact shadow and bounce ligh
 bool               g_noGrassNow = false;       // ... it belongs to the world that is drawn now
 bool               g_noGrassUsable = false;    // ... our shader files can fill it
 EngineTexture*     g_fog[3] = { 0, 0, 0 };     // volumetric fog, half size: distance of the background, light of the fog, the same smoothed
+EngineTexture*     g_fogNumbers = 0;           // 64 x 64 numbers for the clouds and the mist in the fog, see makeFogNumbers
 EngineTexture*     g_bounce[4] = { 0, 0, 0, 0 };  // bounce light: directions of the surfaces and light (half size), sun (full size), smoothed light (half size)
 // What calm water, windows and roads mirror, half size: colour, distance along the view. Two pictures that change places: water is drawn after the world, so it reads the one of this frame. A window is a
 // part of the world, so it reads the one of the frame before, with the camera of that frame.
@@ -291,6 +294,32 @@ void releaseFogTargets()
     for (EngineTexture*& target : g_fog)
         if (target)
             textureReleaseRef(target);
+    if (g_fogNumbers)
+        textureReleaseRef(g_fogNumbers);
+}
+
+// The numbers of the grid points of the noise in OpenBF2_CloudShade.hlsli, x = 0..1, y = 1. openbf2_fogvolume.fx reads them up to 80 times for each pixel; working them out there cost more than all the rest.
+bool makeFogNumbers()
+{
+    const unsigned int size = 64;                                              // the noise repeats after 64 cells
+    g_fogNumbers = createTarget(size, size, D3DFMT_G16R16, D3DUSAGE_DYNAMIC);
+    IDirect3DTexture9* const target = g_fogNumbers ? static_cast<IDirect3DTexture9*>(g_fogNumbers->baseTexture) : 0;
+    D3DLOCKED_RECT rect;
+    if (!target || FAILED(target->LockRect(0, &rect, 0, D3DLOCK_DISCARD)))
+        return false;
+    for (unsigned int y = 0; y < size; ++y)
+    {
+        std::uint16_t* out = reinterpret_cast<std::uint16_t*>(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(y) * rect.Pitch);
+        for (unsigned int x = 0; x < size; ++x)
+        {
+            std::uint32_t h = x * 374761393u + y * 668265263u;                 // obf2CloudPoints
+            h = (h ^ (h >> 13)) * 1274126177u;
+            *out++ = static_cast<std::uint16_t>((h ^ (h >> 16)) & 0xFFFFu);
+            *out++ = 0xFFFFu;
+        }
+    }
+    target->UnlockRect(0);
+    return true;
 }
 
 void releaseBounceTargets()
@@ -1126,7 +1155,7 @@ void enhancedDrawVolumetricFog()
         g_fog[0] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_fog[1] = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
         g_fog[2] = createTarget(width, height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
-        const bool made = g_fog[0] && g_fog[1] && g_fog[2];
+        const bool made = g_fog[0] && g_fog[1] && g_fog[2] && makeFogNumbers();
         failedWidth.set(made ? 0u : width);
         ::renddx9abi::logf("[enhanced depth] volumetric fog targets %ux%u %s", width, height, made ? "created" : "FAILED");
         if (!made)
@@ -1166,6 +1195,7 @@ void enhancedDrawVolumetricFog()
     setValue(effect, "SUNSHADEPLACE", map);
     setValue(effect, "SUNSHADESIZE", map + 4);
     setValue(effect, "TEXLAYER5", sunShade);
+    setValue(effect, "TEXLAYER6", g_fogNumbers);
     setValue(effect, "TEXLAYER0", g_texture);
     stateManagerSetDepthStencilSurface(0);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[0]);
@@ -1185,7 +1215,7 @@ void enhancedDrawVolumetricFog()
         { const EnhancedTimed part(PassFogApply); drawPass(effect, "OpenBF2FogApply"); }
         postProductionPassDone();
     }
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 }
 

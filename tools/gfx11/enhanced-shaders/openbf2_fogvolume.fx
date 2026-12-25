@@ -27,6 +27,7 @@
 //   TEXLAYER0 scene depth (INTZ, not linear)   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2, for the last draw that of draw 3
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_sunhaze.fx
 //   TEXLAYER4 ground of the level: x = 1 in the sun and 0 in shade, y = height in metres (Geom/EnhancedRealLight.cpp), only for "2026 realistic"
+//   TEXLAYER6 numbers for clouds and mist, see fogNoise
 //   TEXLAYER5, SUNSHADEPLACE, SUNSHADESIZE  ray traced sun shadow map of the level, see OpenBF2_SunShade.hlsli
 //   FOGVSUN, FOGVREST0, FOGVREST5, FOGVREST20  light of the fog and amount of dust, see OpenBF2_FogLight.hlsli      FOGVGROUND  x = metres to a part of TEXLAYER4, y = 1 when it is there,
 //              w = 1 or 3: temporal anti-aliasing puts several frames together, so half the steps are enough, and z (0..1) moves them in each frame. w = 2 or 3: switch godRays
@@ -62,11 +63,13 @@ texture SceneTex : TEXLAYER1;
 texture FarTex   : TEXLAYER2;
 texture LightTex : TEXLAYER3;
 texture GroundTex : TEXLAYER4;
+texture NoiseTex  : TEXLAYER6;
 sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler FarSampler   = sampler_state { Texture = (FarTex);   MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler GroundSampler = sampler_state { Texture = (GroundTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler LightSampler = sampler_state { Texture = (LightTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler NoiseSampler = sampler_state { Texture = (NoiseTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT fogVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
@@ -146,22 +149,16 @@ float4 smoothAt(float2 pixel, float back)      // w = distance to which these va
 	return sum.w > 0.002 ? float4(sum.rgb, far) / sum.w : float4(loose.rgb, farLoose) / loose.w;
 }
 
-// Value noise from a small integer hash, -1..1, average 0 (the same as in OpenBF2_CloudShade.hlsli, without its constants).
-float fogPoint(int2 cell)
-{
-	uint2 c = uint2(cell & 63);
-	uint h = c.x * 374761393u + c.y * 668265263u;
-	h = (h ^ (h >> 13)) * 1274126177u;
-	h = h ^ (h >> 16);
-	return float(h & 0xffffu) * (2.0 / 65535.0) - 1.0;
-}
+// Value noise, -1..1, average 0: the same numbers as in OpenBF2_CloudShade.hlsli, but read from a picture of 64 x 64 (TEXLAYER6, made by RendDX9/EnhancedDepthEffects.cpp). A pixel asks up to
+// 80 times, and working the numbers out each time was more than half of the work of draw 2. Without the picture the answer is 0: even mist, no clouds.
 float fogNoise(float2 p)
 {
 	float2 base = floor(p), f = p - base;
-	int2 c = int2(base);
 	f = f * f * (3.0 - 2.0 * f);
-	return lerp(lerp(fogPoint(c), fogPoint(c + int2(1, 0)), f.x), lerp(fogPoint(c + int2(0, 1)), fogPoint(c + int2(1, 1)), f.x), f.y);
+	float2 read = tex2Dlod(NoiseSampler, float4((base + f + 0.5) / 64.0, 0, 0)).xy;       // y = 1 when the picture is there
+	return (read.x * 2.0 - 1.0) * read.y;
 }
+#define OBF2_CLOUD_NOISE(p) fogNoise(p)
 
 #if !OBF2_REALISM
 // 1 = the sun reaches this place, 0 = a tree or a house in the picture stands in the way. `q` = place relative to the camera. Things outside the picture cannot be known: they count as open.
@@ -222,7 +219,8 @@ float4 lightPS(VS_OUT i) : COLOR
 		float3 q = ray * lerp(za, zb, jitter);
 		float3 place = q + FogvCamera.xyz;
 		float2 p = (place.xz - slope * place.y) / OBF2_FOG_BEAM_SIZE + wind;              // the same number along a ray of the sun: a beam
-		float beams = 0.6 * fogNoise(p) + 0.4 * fogNoise(float2(p.x + p.y, p.y - p.x) * 1.5 + 7.3);
+		float beams = 0.0;
+		if (OBF2_FOG_BEAMS > 0.0) beams = 0.6 * fogNoise(p) + 0.4 * fogNoise(float2(p.x + p.y, p.y - p.x) * 1.5 + 7.3);
 		float light = towards + OBF2_FOG_BEAMS * beams + OBF2_FOG_SHADE * (sunReaches(q, jitter2) - 1.0 + OBF2_FOG_SHADE_USUAL);
 		sum += light * amount;
 	}

@@ -36,13 +36,18 @@ float obf2CloudNoise(float2 p, int period)
 	return lerp(four.x, four.y, f.y);
 }
 
+// A shader that asks many times (openbf2_fogvolume.fx) can read the same numbers from a picture instead: it defines this before the include.
+#ifndef OBF2_CLOUD_NOISE
+	#define OBF2_CLOUD_NOISE(p) obf2CloudNoise(p, 64)
+#endif
+
 // Factor for the sun light at a world position.
 float OBF2_CloudShade(float3 worldPos)
 {
 	if (OBF2CloudParams.x < 0.5) return 1.0;
 	float2 p = (worldPos.xz - OBF2CloudParams.zw * worldPos.y) / OBF2_CLOUD_SIZE + OBF2CloudParams.xy;
 	// The second layer is turned by 45 degrees (and 1.4 times finer), so the pattern shows no straight rows. Whole numbers in the turn: it repeats after 64 cells too.
-	float cover = 0.5 * obf2CloudNoise(p, 64) + 0.5 * obf2CloudNoise(float2(p.x + p.y, p.y - p.x), 64);
+	float cover = 0.5 * OBF2_CLOUD_NOISE(p) + 0.5 * OBF2_CLOUD_NOISE(float2(p.x + p.y, p.y - p.x));
 	return 1.0 + OBF2_CLOUD_SHADE * (1.0 - 2.0 * smoothstep(-OBF2_CLOUD_EDGE, OBF2_CLOUD_EDGE, cover));
 }
 
