@@ -437,7 +437,18 @@ float4 smoothPS(VS_OUT i) : COLOR
 	return float4(sum.xyz / sum.w, back);                                                  // the sum has this place itself, so it is never 0
 }
 
-float4 applyPS(VS_OUT i) : COLOR
+struct APPLY_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; float Bright : TEXCOORD1; };      // Bright: the same at all corners, so it is worked out three times and not in each pixel
+APPLY_OUT applyVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
+{
+	APPLY_OUT o;
+	o.Pos = float4(pos.xy, 0, 1);
+	o.Tex = tex;
+	float4 fog[4] = { FogvSun, FogvRest0, FogvRest5, FogvRest20 };
+	o.Bright = OBF2_DustBright(fog);
+	return o;
+}
+
+float4 applyPS(APPLY_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
 	float2 uv = (pixel + 0.5) * FogvSize.xy;
@@ -474,7 +485,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	// The dust in front of this pixel: for things close to the camera only the part of the way that lies before them.
 	float metres = length(viewRay(uv));
 	float part = lerp(saturate((1.0 - exp(-z * metres / OBF2_DUST_REACH)) / max(1.0 - exp(-summed * metres / OBF2_DUST_REACH), 1e-3)), 1.0, hidden);
-	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part, sky ? 1.0 : hazy);
+	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part, sky ? 1.0 : hazy, i.Bright);
 	// Lamps, flashes and explosions in the air before this pixel. A small thing that the fog hides gets the light of the way to the background, as above.
 	[branch] if (OBF2_LampAirOn())
 		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, uv * OBF2ManyLightsParams.yz, HazeFog, HazeFogColor.w, lerp(1.0, obf2FogWay, OBF2_RADIAL_PART) / metres, fog[3].w));
@@ -519,7 +530,11 @@ technique OpenBF2FogApply
 {
 	pass P0
 	{
+#if OBF2_REALISM
+		VertexShader = compile vs_2_0 applyVS();
+#else
 		VertexShader = compile vs_2_0 fogVS();
+#endif
 		PixelShader  = compile ps_3_0 applyPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;

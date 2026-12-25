@@ -345,7 +345,7 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 #endif
 	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
-	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f), 1.0 - f);       // the same dust in the air as over the land
+	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f), 1.0 - f, OBF2_DustBright(OBF2FogLight));       // the same dust in the air as over the land
 	[branch] if (OBF2_LampAirOn())                         // and the same lamps
 	{
 		scalar metres = length(toWater);

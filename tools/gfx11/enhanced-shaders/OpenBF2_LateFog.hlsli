@@ -36,7 +36,7 @@ float3 OBF2_LateFog(float3 colour, float4 fog, float dust)
 		[branch] if (dust > 0.0005)            // as OBF2_DustOnScreen
 		{
 			float3 before = obf2FogCurveBack(colour);
-			colour += obf2DustLimit(obf2FogCurve(before + OBF2FogLight[0].rgb * dust) - obf2FogCurve(before), 1.0 - fog.w);
+			colour += obf2DustLimit(obf2FogCurve(before + OBF2FogLight[0].rgb * dust) - clamp(colour, 1e-3, 0.99), 1.0 - fog.w);
 		}
 	}
 	return colour;

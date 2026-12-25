@@ -93,7 +93,7 @@ float3 OBF2_LampAirOnScreen(float3 picture, float3 light)
 {
 	if (max(light.r, max(light.g, light.b)) < 1e-5) return picture;
 	float3 before = obf2FogCurveBack(picture);
-	float3 more = max(obf2FogCurve(before + light) - obf2FogCurve(before), 0.0);
+	float3 more = max(obf2FogCurve(before + light) - clamp(picture, 1e-3, 0.99), 0.0);
 	return picture + OBF2_LAMP_AIR_MOST * (1.0 - exp(-more / OBF2_LAMP_AIR_MOST));
 }
 #endif

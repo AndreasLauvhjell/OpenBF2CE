@@ -20,17 +20,18 @@ float obf2FogDroplets(float c, float k, float size)
 	return (1.0 - s.w) * obf2FogHG(c, gh) + s.w * obf2FogHG(c, gd) * (1.0 + s.z * c * c) / (1.0 + s.z * (1.0 + 2.0 * gd * gd) / 3.0);
 }
 
-// Light to picture and back. The curve is one of film, with a soft shoulder for as long as the picture has no float target and no exposure control.
+// Light to picture and back. The curve is one of film, with a soft shoulder for as long as the picture has no float target and no exposure control: (0.18 * (light / 0.18) ^ 1.75) ^ (1 / 2.2), written
+// with one power, because a pixel asks for it several times.
 float3 obf2FogCurve(float3 light)
 {
-	float3 v = pow(0.18 * pow(max(light, 1e-5) / 0.18, 1.75), 1.0 / 2.2);
+	float3 v = 1.7942559 * pow(max(light, 1e-5), 1.75 / 2.2);
 	return v < 0.75 ? v : 0.75 + 0.25 * (1.0 - exp(-(v - 0.75) / 0.25));
 }
 float3 obf2FogCurveBack(float3 v)
 {
 	v = clamp(v, 1e-3, 0.99);
 	v = v < 0.75 ? v : 0.75 - 0.25 * log(1.0 - (v - 0.75) / 0.25);
-	return 0.18 * pow(pow(v, 2.2) / 0.18, 1.0 / 1.75);
+	return 0.4795469 * pow(v, 2.2 / 1.75);
 }
 
 // Colour of complete fog in the picture. up = height of the view direction (sine), lit = part of the fog on the way that the sun reaches.
@@ -68,14 +69,16 @@ float3 obf2DustLimit(float3 more, float hazy)
 }
 // Thin dust that the sun shines on. `picture` = the finished colour behind it, c = cosine between the view and the direction to the sun, dust = 0..1, part of the reach of the dust that is in the sun.
 // Dust throws less light straight on than droplets do, so one wide lobe is enough. Only light is added, on the scale of light: a dark doorway shows the rays well, a white wall hardly at all.
-float3 OBF2_DustOnScreen(float4 fog[4], float3 picture, float c, float dust, float hazy)
+// bright = OBF2_DustBright, the same number for the whole picture.
+float OBF2_DustBright(float4 fog[4]) { return obf2FogBright(OBF2_FogOnScreen(fog, 0.0, 0.0, 1.0)); }      // at right angles to the sun this is the fog colour of the map: a dark one gets less dust, as with the glow
+float3 OBF2_DustOnScreen(float4 fog[4], float3 picture, float c, float dust, float hazy, float bright)
 {
 	float depth = fog[3].w * OBF2_DUST_REACH * dust;
 	if (depth <= 0.0) return picture;
-	depth *= obf2FogBright(OBF2_FogOnScreen(fog, 0.0, 0.0, 1.0));                            // at right angles to the sun this is the fog colour of the map: a dark one gets less dust, as with the glow
+	depth *= bright;
 	float3 light = fog[0].rgb * (exp(-fog[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD) * depth);
 	float3 before = obf2FogCurveBack(picture);
-	return picture + obf2DustLimit(obf2FogCurve(before + light) - obf2FogCurve(before), hazy);
+	return picture + obf2DustLimit(obf2FogCurve(before + light) - clamp(picture, 1e-3, 0.99), hazy);      // the second one is obf2FogCurve(before)
 }
 // The same for a pixel that knows only its own distance (water): everything in the sun, over flat ground. metres = distance to the camera, clear = calcFog.
 float OBF2_DustAlong(float metres, float clear) { return (1.0 - exp(-metres / OBF2_DUST_REACH)) * (0.5 + 0.5 * clear); }
