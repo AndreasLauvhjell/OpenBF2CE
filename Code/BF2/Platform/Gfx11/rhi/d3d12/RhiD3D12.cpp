@@ -1178,6 +1178,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
 // b0..b3 of each stage as root descriptors, t0..t15 and s0..s15 of each stage as tables.
 bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
 {
+    static_assert(RootCount == 2 * MaxConstantSlots + 4, "the constant slots, then the four tables");
     D3D12_ROOT_PARAMETER p[RootCount] = {};
     D3D12_DESCRIPTOR_RANGE ranges[4] = {};
     for (uint32_t i = 0; i < 2 * MaxConstantSlots; ++i) {
@@ -1199,7 +1200,42 @@ bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
     d.pParameters = p;
     d.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
     ComPtr<ID3DBlob> blob, log;
-    if (!check(serialize(&d, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &log), "D3D12SerializeRootSignature")) return false;
+    // [CHOSEN, not recovered] BF2_DX12_ROOT11=1 (off by default): root signature 1.1. Version 1.0 tells the driver that descriptors and constants may still change after they were set, so it
+    // must read them late and through the heap. This layer never does that: a table is written before it is set and its place is used again only when the GPU is done with the frame, and constants
+    // are complete before the list is executed. The promise is made for descriptors and constants only. Textures stay volatile: a table can stay set while a pass draws into one of its textures.
+    if (const char* v = std::getenv("BF2_DX12_ROOT11")) {
+        const HMODULE d3d12 = v[0] == '1' ? GetModuleHandleW(L"d3d12.dll") : nullptr;
+        const auto versioned = d3d12 ? reinterpret_cast<PFN_D3D12_SERIALIZE_VERSIONED_ROOT_SIGNATURE>(GetProcAddress(d3d12, "D3D12SerializeVersionedRootSignature")) : nullptr;
+        D3D12_FEATURE_DATA_ROOT_SIGNATURE feature = { D3D_ROOT_SIGNATURE_VERSION_1_1 };
+        if (versioned && SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_ROOT_SIGNATURE, &feature, sizeof feature)) && feature.HighestVersion >= D3D_ROOT_SIGNATURE_VERSION_1_1) {
+            D3D12_ROOT_PARAMETER1 q[RootCount] = {};
+            D3D12_DESCRIPTOR_RANGE1 stable[4] = {};
+            for (uint32_t i = 0; i < 2 * MaxConstantSlots; ++i) {
+                q[i].ParameterType = p[i].ParameterType;
+                q[i].ShaderVisibility = p[i].ShaderVisibility;
+                q[i].Descriptor.ShaderRegister = p[i].Descriptor.ShaderRegister;
+                q[i].Descriptor.Flags = D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE;
+            }
+            for (uint32_t i = 0; i < 4; ++i) {
+                stable[i].RangeType = ranges[i].RangeType;
+                stable[i].NumDescriptors = ranges[i].NumDescriptors;
+                stable[i].Flags = i < 2 ? D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE : D3D12_DESCRIPTOR_RANGE_FLAG_NONE;   // samplers have no data flags
+                D3D12_ROOT_PARAMETER1& out = q[RootVertexViews + i];
+                out.ParameterType = p[RootVertexViews + i].ParameterType;
+                out.ShaderVisibility = p[RootVertexViews + i].ShaderVisibility;
+                out.DescriptorTable.NumDescriptorRanges = 1;
+                out.DescriptorTable.pDescriptorRanges = &stable[i];
+            }
+            D3D12_VERSIONED_ROOT_SIGNATURE_DESC newer = {};
+            newer.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
+            newer.Desc_1_1.NumParameters = RootCount;
+            newer.Desc_1_1.pParameters = q;
+            newer.Desc_1_1.Flags = d.Flags;
+            if (FAILED(versioned(&newer, &blob, &log))) blob.Reset();
+        }
+        std::fprintf(stderr, "bf2rhi: BF2_DX12_ROOT11: root signature %s\n", blob ? "1.1" : "1.0");
+    }
+    if (!blob && !check(serialize(&d, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &log), "D3D12SerializeRootSignature")) return false;
     if (!check(device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)),
                "CreateRootSignature")) return false;
     // [CHOSEN, not recovered] BF2_DX12_COMPUTE: compute root signature and the indirect draw command signature. A failure here is not fatal: supportsCompute() is then false and the switch refuses.
