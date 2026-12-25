@@ -6,9 +6,14 @@
 #include "../Platform/Gfx11/Switch.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"                  // logf
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace dice { namespace hfe { namespace dx9rend {
 
@@ -19,18 +24,24 @@ namespace {
 typedef std::chrono::steady_clock Clock;
 const char* const kNames[PassCount] = { "contact shadow", "depth without grass", "bounce light", "warm haze", "fog", "copy", "water source", "temporal", "depth of field", "heat haze", "shockwave", "exposure", "bloom", "polish", "sun map", "weapon depth", "ground for grass" };
 constexpr int kFrames = 8;                      // the answers come one to three frames later
-constexpr int kStamps = 2 + 2 * PassCount;      // 0 = start of the frame, 1 = its end, then start and end of each pass
+constexpr int kParts = 192;                     // most parts of one frame: sections of Renderer::drawStage and render queues
+constexpr int kFirstPart = 2 + 2 * PassCount;
+constexpr int kStamps = kFirstPart + kParts;    // 0 = start of the frame, 1 = its end, then start and end of each pass, then the start of each part. A part ends where the next one begins
 
 struct Frame
 {
     IDirect3DQuery9* query[kStamps] = {};
     bool             set[kStamps] = {};
+    char             part[kParts][32] = {};     // names. Copies: a profiler of the game can be gone when the answers come
+    int              parts = 0;
     bool             waits = false;             // all stamps are sent, the answers are not read yet
     Clock::time_point begin, end;
 };
 Frame g_frames[kFrames];                        // all of this: draw thread only
 int   g_now = 0;
 bool  g_running = false;                        // between begin and end of a measured frame
+std::atomic<unsigned long> g_partThread{0};     // the thread of that frame, 0 = none. Queues on other threads are not timed
+const char* g_section = 0;                      // the section of the draw stage that is open
 
 struct Sums
 {
@@ -39,6 +50,7 @@ struct Sums
     unsigned long long gpu = 0, pass[PassCount] = {};      // ticks of the card
     unsigned long long firstTick = 0, lastTick = 0;        // start of the first and of the last frame of this second, for the length of a tick
     Clock::time_point  firstTime, lastTime;
+    std::vector<std::pair<std::string, unsigned long long>> parts;
 } g_sums;
 Clock::time_point g_told;
 
@@ -94,6 +106,21 @@ void collect()
             if (answer(f, 2 + 2 * p, a) && answer(f, 3 + 2 * p, b) && b > a)
                 s.pass[p] += b - a;
         }
+        unsigned long long from = 0, next = 0;
+        bool known = f.parts && answer(f, kFirstPart, from);
+        for (int p = 0; p < f.parts; ++p, from = next)
+        {
+            const bool more = p + 1 < f.parts && p + 1 < kParts;
+            const bool good = more ? answer(f, kFirstPart + p + 1, next) : answer(f, 1, next);
+            if (known && good && next > from)
+            {
+                std::size_t i = 0;
+                while (i < s.parts.size() && s.parts[i].first != f.part[p]) ++i;
+                if (i == s.parts.size()) s.parts.push_back(std::make_pair(std::string(f.part[p]), 0ull));
+                s.parts[i].second += next - from;
+            }
+            known = good;
+        }
     }
 }
 
@@ -123,6 +150,18 @@ void tell()
     if (s.lost)
         line += " (frames without an answer: " + std::to_string(s.lost) + ")";
     ::renddx9abi::logf("[enhanced timing] %s", line.c_str());
+    if (s.parts.empty()) return;
+    std::vector<std::pair<std::string, unsigned long long>> parts(s.parts);
+    std::sort(parts.begin(), parts.end(), [](const std::pair<std::string, unsigned long long>& a, const std::pair<std::string, unsigned long long>& b) { return a.second > b.second; });
+    line.clear();
+    for (std::size_t p = 0; p < parts.size() && p < 24; ++p)
+    {
+        const double time = static_cast<double>(parts[p].second) * ms / s.frames;
+        if (time < 0.005) break;
+        std::snprintf(text, sizeof(text), "%s%s %.3f", p ? ", " : "", parts[p].first.c_str(), time);
+        line += text;
+    }
+    ::renddx9abi::logf("[enhanced timing] parts of the frame, our passes included: %s", line.c_str());
 }
 
 } // namespace
@@ -137,6 +176,7 @@ void enhancedTimingRelease()
     }
     g_sums = Sums();
     g_running = false;
+    g_partThread.store(0, std::memory_order_relaxed);
 }
 
 void enhancedTimingBeginFrame()
@@ -159,6 +199,9 @@ void enhancedTimingBeginFrame()
     Frame& f = g_frames[g_now];
     if (f.waits) { ++g_sums.lost; f.waits = false; }
     for (bool& set : f.set) set = false;
+    f.parts = 0;
+    g_section = 0;
+    g_partThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     f.begin = Clock::now();
     g_running = true;
     stamp(0);
@@ -169,10 +212,24 @@ void enhancedTimingEndFrame()
     if (!g_running || drawsIntoTexture())
         return;
     stamp(1);
+    g_partThread.store(0, std::memory_order_relaxed);
     Frame& f = g_frames[g_now];
     f.end = Clock::now();
     f.waits = f.set[0] && f.set[1];
     g_running = false;
+}
+
+void enhancedTimingPart(const char* name, bool section)
+{
+    if (g_partThread.load(std::memory_order_relaxed) != GetCurrentThreadId() || !g_running)
+        return;
+    if (section) g_section = name;
+    if (!name) name = g_section ? g_section : "rest";
+    Frame& f = g_frames[g_now];
+    if (f.parts >= kParts || (f.parts && !std::strncmp(f.part[f.parts - 1], name, sizeof(f.part[0]) - 1)))         // the last one then has the rest of the frame
+        return;
+    std::snprintf(f.part[f.parts], sizeof(f.part[0]), "%s", name);
+    stamp(kFirstPart + f.parts++);
 }
 
 EnhancedTimed::EnhancedTimed(EnhancedPass pass) : m_stamp(0)

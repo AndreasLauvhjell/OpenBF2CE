@@ -19,6 +19,7 @@
 #include "Texture.h"
 #include "QueueProfiler.h"
 #if defined(BF2_GFX_DX11)
+#include "EnhancedTiming.h"
 #include "../Platform/Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
 #include "../Platform/Gfx11/Switch.h"   // setDrawLabel ([TEMP] BF2_DX_DRAWSTATS)
 #endif
@@ -1286,6 +1287,7 @@ void stageTimeEnter(const void* key, const char* name)
 }
 void stageMark(const char* name)
 {
+    enhancedTimingPart(name, true);      // openbf2.gfx.enhanced.timing
     if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
     const long long now = stageNow();
     if (g_markCur != static_cast<size_t>(-1)) {
@@ -1341,12 +1343,14 @@ void stageTailLeave() { if (stageOn() && GetCurrentThreadId() == g_stageThread) 
 // PE 0x10046EE0 / 0x10046EF0.
 void QueueProfiler::begin() { if (t_drawWorker) return; g_currentQueueProfiler = this;
     stageTimeEnter(this, name.c_str());   // [TEMP] BF2_STAGETIMES
+    enhancedTimingPart(name.c_str(), false);      // openbf2.gfx.enhanced.timing
 #if defined(BF2_GFX_DX11)
     ::bf2gfx11::setDrawLabel(name.c_str());   // [TEMP] BF2_DX_DRAWSTATS: the layer counts draws per kind
 #endif
 }
 void QueueProfiler::end() { if (t_drawWorker) return; g_currentQueueProfiler = g_defaultQueueProfiler;
     stageTimeLeave();   // [TEMP] BF2_STAGETIMES
+    enhancedTimingPart(0, false);
 #if defined(BF2_GFX_DX11)
     ::bf2gfx11::setDrawLabel(0);
 #endif

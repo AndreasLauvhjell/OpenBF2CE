@@ -14,6 +14,10 @@ void enhancedTimingEndFrame();
 /// Frees the queries (lost device, change of the render path).
 void enhancedTimingRelease();
 
+/// A part of the frame of the game begins here and the one before it ends: a section of Renderer::drawStage (section = true) or a render queue. Null = the queue is done, the section goes on. `name`:
+/// the one of a section must live as long as the game. Second line in the log: "parts of the frame". Any thread, but only the draw thread counts.
+void enhancedTimingPart(const char* name, bool section);
+
 /// Put one at the top of a pass: sets a stamp now and one at the end of the block.
 class EnhancedTimed
 {
