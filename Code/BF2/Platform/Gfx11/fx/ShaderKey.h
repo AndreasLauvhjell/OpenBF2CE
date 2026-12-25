@@ -16,6 +16,8 @@ namespace bf2gfx11 {
 // White space and comments count as one blank. A name counts as a reference wherever it stands, so the result can hold
 // more than needed, never less. It compiles to the same byte code as `source` (checked for all shaders of the game and the
 // enhanced set), only its messages name other lines.
-std::string shaderKeyText(const std::string& source, const std::string& entry);
+// `shared`: so many characters at the start of `source` are the same for several shaders. The thread remembers what it found there, so the second one
+// is much faster. The result is the same.
+std::string shaderKeyText(const std::string& source, const std::string& entry, size_t shared = 0);
 
 } // namespace bf2gfx11

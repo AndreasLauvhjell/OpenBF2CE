@@ -46,7 +46,7 @@ enum CompileHow : unsigned {
     CompileOrLeave = 4,     // CompileQuick: without it or not at all
 };
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error, unsigned how = CompileFull);
+                bf2fx::Bytes& bytecode, std::string& error, unsigned how = CompileFull, size_t shared = 0);   // shared: ShaderKey.h
 
 // BF2_DX12_COMPUTE: a cs_5_0 compute shader (no compatibility mode, no cache). Returns false with the compiler log.
 bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error);
