@@ -1943,7 +1943,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
     foreach(rel
             RendDX9/BF2Render.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/EnhancedDepthEffects.cpp RendDX9/EnhancedTiming.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
-            RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
+            RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureFit.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/ShaderSet.cpp RendDX9/StateManager.cpp RendDX9/DrawListContexts.cpp RendDX9/DrawRun.cpp RendDX9/DrawSampler.cpp

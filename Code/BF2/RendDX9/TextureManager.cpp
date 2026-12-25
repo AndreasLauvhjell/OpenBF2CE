@@ -18,6 +18,7 @@
 #include "RendDX9Base.h"
 #include "Texture.h"
 #include "TextureAtlas/TextureAtlas.h"
+#include "TextureFit.h"
 #include "../GeomMisc/Debug.h"
 #if defined(_WIN32)
 #include <dxerr9.h>
@@ -36,6 +37,7 @@
 #include "../Core/Mt/MtSwitches.h"
 #include <vector>
 #include <cstdio>
+#include <algorithm>
 
 
 // D3DXGetImageInfoFromFileInMemory (the call at 0x10018842) and D3DXSaveTextureToFileA
@@ -270,6 +272,13 @@ public:
             }
         }
     }
+
+    // [CHOSEN, not recovered] openbf2.gfx.textureFit (TextureFit.h).
+    void planTextureFit();                          // before pass 2: which files start with a smaller mip
+    unsigned long long loadedTextureBytes() const;
+    bool takesPartInMipClasses(const EngineTexture* tex) const { return m_mipClasses[tex ? tex->mipClassIndex : m_defaultMipClass].enabled != 0; }
+    int mipClassSkip(const EngineTexture* tex) const;
+    int textureFitSkip(::renddx9abi::EngineStream& stream, const std::string& path, const EngineTexture* tex, int mipSkip) const;
 
     unsigned cacheSize() const { return static_cast<unsigned>(m_textures.size()); }
 
@@ -587,10 +596,20 @@ void TextureManager::findTexturePath(std::string& out, const std::string& name)
 }
 
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "Large textures load whole": the bytes of one mip, worked out in 64 bits.
+static unsigned int textureBytes(int bitsPerTexel, unsigned int width, unsigned int height, unsigned int depth)
+{
+    if (bitsPerTexel <= 0)
+        return 0;
+    return static_cast<unsigned int>(static_cast<unsigned long long>(bitsPerTexel) * width * height * depth / 8);
+}
+
+
 // Seeks past TGA/DDS headers and skipped top mips, updating info dimensions and mip count.
 // Minimum side and remaining-mip limits stop skipping. Unsupported formats return false
 // without moving the current stream position.
-// PE 0x10018380. The byte counts are unsigned products shifted right logically (`shr`), as shipped.
+// PE 0x10018380. Retail works out the byte counts in 32 bits; textureBytes takes 64 (docs/retail-fixes.md, "Large textures
+// load whole").
 bool TextureManager::seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& stream,
                                                   D3DXIMAGE_INFO& info, int mipSkip)
 {
@@ -608,7 +627,7 @@ bool TextureManager::seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& st
                     break;
                 if (info.MipLevels <= 1)
                     break;
-                offset += static_cast<int>((bpp * info.Width * info.Height) >> 3);
+                offset += static_cast<int>(textureBytes(bpp, info.Width, info.Height, 1));
                 const unsigned int w = info.Width >> 1;
                 info.Height >>= 1;
                 info.Width = w;
@@ -674,7 +693,7 @@ bool TextureManager::seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& st
                         break;
                     if ((h >> 1) < smallest)
                         break;
-                    offset += static_cast<int>((bpp * w * h) >> 3);
+                    offset += static_cast<int>(textureBytes(bpp, w, h, 1));
                     info.Width  = w >> 1;
                     info.Height = h >> 1;
                     --info.MipLevels;
@@ -927,6 +946,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
         else if (cls = m_defaultMipClass, m_mipClasses[cls].enabled)
             mipSkip = m_mipClasses[cls].value;
     }
+    mipSkip += textureFitSkip(stream, path, tex, mipSkip);
     seekPastHeaderAndSkippedMips(stream, info, mipSkip);   // return value ignored, as shipped
 
     int savedManaged = 0;
@@ -950,7 +970,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             if (w >= m_smallestMipSide && h >= m_smallestMipSide)
             {
                 TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);
-                stream.read(rec->pBits, static_cast<unsigned int>(bpp * w * h / 8));
+                stream.read(rec->pBits, textureBytes(bpp, w, h, 1));
                 textureUnlock(result, rec);
             }
         }
@@ -967,7 +987,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             int h = static_cast<int>(info.Height >> mip); if (h < 1) h = 1;
             int d = static_cast<int>(info.Depth >> mip);  if (d < 1) d = 1;
             TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);
-            stream.read(rec->pBits, static_cast<unsigned int>(bpp * w * h * d / 8));
+            stream.read(rec->pBits, textureBytes(bpp, w, h, d));
             textureUnlock(result, rec);
         }
     }
@@ -986,7 +1006,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
                 unsigned int edge = info.Width >> mip;
                 if (static_cast<int>(edge) < 4)
                     edge = 4;
-                const int bytes = static_cast<int>(bpp * edge * edge) / 8;
+                const int bytes = static_cast<int>(textureBytes(bpp, edge, edge, 1));
                 if (mip < info.MipLevels)
                 {
                     TextureLockRecord* rec = textureLock(result, mip, static_cast<unsigned int>(face));
@@ -1127,6 +1147,7 @@ unsigned TextureManager::sweepPass1()
 // by the node's own cache key (the shipped call passes node+12).
 void TextureManager::sweepPass2()
 {
+    planTextureFit();
     // [CHOSEN, not recovered] openbf2.mt.loadAhead: the files that the loop below opens, in its order. Finding a name costs
     // several searches, so the answers are kept for the loop.
     const ::dice::hfe::mt::LoadAheadList ahead;
@@ -1148,6 +1169,109 @@ void TextureManager::sweepPass2()
             reupload(node->first, tex);
     }
     s_foundPaths.clear();
+    texturefit::forget();
+}
+
+// [CHOSEN, not recovered] openbf2.gfx.textureFit, see TextureFit.h.
+unsigned long long TextureManager::loadedTextureBytes() const
+{
+    unsigned long long bytes = 0;
+    for (TextureCache::const_iterator node = m_textures.begin(); node != m_textures.end(); ++node)
+        if (node->second->baseTexture)
+            bytes += node->second->totalBytes;
+    return bytes;
+}
+
+// The mips that the texture quality of the video options leaves out, by the rule of loadTextureFromFile.
+int TextureManager::mipClassSkip(const EngineTexture* tex) const
+{
+    if (tex && m_mipClasses[tex->mipClassIndex].enabled)
+        return m_mipClasses[tex->mipClassIndex].value;
+    return m_mipClasses[m_defaultMipClass].enabled ? m_mipClasses[m_defaultMipClass].value : 0;
+}
+
+namespace {
+
+// Reads the header of an open texture file. `mipSkip`: mips that are left out anyway; the answer describes what stays.
+void describeTextureFile(::renddx9abi::EngineStream& stream, const std::string& path, bool takesPart, int mipSkip, texturefit::File& file)
+{
+    file.path = path;
+    file.bytes = static_cast<unsigned int>(stream.getSize());
+    file.width = file.height = file.mips = 0;
+    file.canSkip = false;
+    file.skip = 0;
+    if (file.bytes < texturefit::SmallFile)
+        return;                                         // too small to matter for the choice
+    unsigned char header[texturefit::HeaderBytes] = {};
+    if (stream.read(header, sizeof(header)) != sizeof(header) || !texturefit::readHeader(header, sizeof(header), file))
+        return;
+    const int skip = (std::min)(mipSkip, static_cast<int>(file.mips) - 1);
+    if (skip > 0 && skip < 16)
+    {
+        file.bytes >>= 2 * skip;
+        file.width >>= skip;
+        file.height >>= skip;
+        file.mips -= skip;
+    }
+    file.canSkip = takesPart;
+}
+
+} // anonymous namespace
+
+void TextureManager::planTextureFit()
+{
+    const unsigned long long room = texturefit::limit(true);
+    if (!room)
+        return;
+    std::vector<texturefit::File> files;
+    for (TextureCache::iterator node = m_textures.begin(); node != m_textures.end(); ++node)
+    {
+        const EngineTexture* const tex = node->second;
+        if (tex->baseTexture)
+            continue;
+        std::string path;
+        findTexturePath(path, reuploadFileName(node->first, tex));
+        if (path.empty())
+            continue;                                   // the loader looks in the folder of the level then, or takes the replacement
+        ::renddx9abi::EngineStream stream;
+        if (!stream.open(path, 2, 0, 0))
+            continue;
+        texturefit::File file;
+        describeTextureFile(stream, path, takesPartInMipClasses(tex), mipClassSkip(tex), file);
+        files.push_back(file);
+    }
+    const unsigned long long used = loadedTextureBytes();
+    unsigned long long all = used;
+    for (size_t i = 0; i < files.size(); ++i)
+        all += files[i].bytes;
+    const unsigned long long then = texturefit::plan(files, used, room);
+    texturefit::remember(files);
+    unsigned int smaller = 0;
+    for (size_t i = 0; i < files.size(); ++i)
+        smaller += files[i].skip > 0;
+    std::fprintf(stderr, "[textureFit] %u texture files, %llu MB with the %llu MB that are loaded; room for %llu MB; %u start with a smaller mip, %llu MB then%s\n",
+                 static_cast<unsigned int>(files.size()), all >> 20, used >> 20, room >> 20, smaller, then >> 20,
+                 then > room ? " (they still do not fit)" : "");
+}
+
+// The mips to leave out of a file that is open, besides those of the texture quality. The stream stands behind the probe of the loader again.
+int TextureManager::textureFitSkip(::renddx9abi::EngineStream& stream, const std::string& path, const EngineTexture* tex, int mipSkip) const
+{
+    const unsigned long long room = texturefit::limit(false);
+    if (!room)
+        return 0;
+    const int planned = texturefit::planned(path);
+    if (planned >= 0)
+        return takesPartInMipClasses(tex) ? planned : 0;
+    // A texture that the game asks for later.
+    if (static_cast<unsigned int>(stream.getSize()) < texturefit::SmallFile || !takesPartInMipClasses(tex))
+        return 0;
+    std::vector<texturefit::File> one(1);
+    stream.seek(0, 0);
+    describeTextureFile(stream, path, true, mipSkip, one[0]);
+    stream.seek(0, 0x7C);
+    texturefit::plan(one, loadedTextureBytes(), room);
+    return one[0].skip;
 }
 
 // The file a reload opens: the one with the custom suffix when the texture came from such a file.

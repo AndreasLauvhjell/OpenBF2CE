@@ -2024,3 +2024,20 @@ Each entry is a heading that names the fix, followed by these fields:
   against a retail client.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
   `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
+
+### Large textures load whole
+
+- **Retail:** the texture loader works out the bytes of a mip as `bits per texel * width * height`
+  in 32 bits and divides by 8 after that (`TextureManager::loadTextureFromFile`, PE 0x10018580;
+  the offset of skipped mips in PE 0x10018380). For an 8192 x 8192 texture with 32 bits per texel,
+  and for a 16384 x 16384 DXT3 or DXT5 texture, the product is 2^31 or more. The size passed to the
+  stream is then wrong: 4026531840 bytes in place of 268435456 for the first one, so the rest of the
+  file is written past the end of the first mip.
+- **OpenBF2:** The product is worked out in 64 bits, for flat, cube and volume textures, for
+  skipped mips and for the size that the texture reports. A format of unknown size reads nothing.
+  All smaller textures give the same numbers as before. The numbers were calculated; no retail
+  game reproduction was run.
+- **Applies to:** Client on all platforms.
+- **Retail clients:** Only the local loading of texture files changes.
+- **Source:** `textureBytes` in `Code/BF2/RendDX9/TextureManager.cpp`, `textureAttach` in
+  `Code/BF2/RendDX9/Texture.cpp`.
