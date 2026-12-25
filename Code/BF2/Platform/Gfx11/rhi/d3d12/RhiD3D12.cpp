@@ -344,7 +344,33 @@ struct Graveyard {
 };
 using GraveyardRef = std::shared_ptr<Graveyard>;
 
-struct Upload { ComPtr<ID3D12Resource> resource; uint8_t* map = nullptr; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; uint64_t fence = 0; uint64_t frame = 0; /* presented frames when it was retired (BF2_DX12_KEEPALIVE) */ };
+struct Upload { ComPtr<ID3D12Resource> resource; uint8_t* map = nullptr; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; uint64_t fence = 0; uint64_t frame = 0; /* presented frames when it was retired (BF2_DX12_KEEPALIVE) */ uint32_t bytes = 0; /* allocate(): size of a large one */ };
+
+// [CHOSEN, not recovered] Spare memory of a dynamic buffer. A buffer that is discarded N times a frame needs about N times the frames in flight of them. Before, all above four were given
+// back at the next discard, so a buffer with more than four discards made and freed committed memory in EVERY frame: an expensive call into the graphics kernel, and on some drivers very expensive.
+// Now the newest free one is taken again, so one that is really too many gets old, and only those that nobody took for 240 presented frames are given back.
+const uint64_t SpareFrames = 240;
+
+inline bool takeSpare(std::vector<Upload>& retired, uint64_t done, Upload& out)
+{
+    for (size_t i = retired.size(); i-- > 0;) {
+        if (retired[i].fence > done || keepAlive().holds(retired[i].frame)) continue;
+        out = std::move(retired[i]);
+        retired.erase(retired.begin() + static_cast<std::ptrdiff_t>(i));
+        return true;
+    }
+    return false;
+}
+
+inline void trimSpares(std::vector<Upload>& retired, uint64_t done, Graveyard& graveyard)
+{
+    // the oldest are in front
+    const uint64_t now = keepAlive().frame.load(std::memory_order_relaxed);
+    while (retired.size() > 4 && retired.front().fence <= done && retired.front().frame + SpareFrames < now) {
+        graveyard.bury(retired.front().resource.Get());   // through the graveyard: BF2_DX12_KEEPALIVE holds it, counts it and the ring log sees the release
+        retired.erase(retired.begin());
+    }
+}
 
 struct D3D12Buffer : Buffer {
     ComPtr<ID3D12Resource> resource; // static
@@ -603,6 +629,7 @@ public:
     void flushRecorded() override { if (!sendFew()) flushCollected(); }   // SENDFEW: the caller's end of a batch is no reason to send
     void flushCollected();
     void sendCollected();       // without the signal: owesSignal_
+    bool endedEvents(const CommandList& list);
     void presentSignal() { if (owesSignal_) flushCollected(); else signal(); }
     bool owesSignal_ = false;   // lists are sent and no signal follows them yet
     uint32_t groups_ = 0;       // SENDFEW: groups sent in this frame
@@ -635,6 +662,10 @@ public:
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     std::string memoryText() override;
+    std::mutex largeLock_;                   // of largeSpare_: a list recorded ahead allocates for the next frame slot at the same time
+    std::vector<Upload> largeSpare_;         // allocate(): upload memory above a page that a finished frame gave back 
+    std::atomic<uint32_t> uploadsMade_{ 0 };  // upload buffers made since the start; BF2_DX_GPUTIME tells how many a frame made
+    uint32_t uploadsTold_ = 0;               // at the last line of BF2_DX_GPUTIME
     std::atomic<uint32_t> pagesKept_{ 0 };   // BF2_DX_MEMLOG: upload pages of all frame slots
     ComPtr<IDXGIAdapter3> adapter3_;         // BF2_DX_MEMLOG
     std::string lastError() const override;
@@ -1254,6 +1285,7 @@ Upload D3D12Device::uploadBuffer(uint32_t size)
     d.SampleDesc.Count = 1;
     d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     Upload out;
+    uploadsMade_.fetch_add(1, std::memory_order_relaxed);
     out.resource = committed(D3D12_HEAP_TYPE_UPLOAD, d, D3D12_RESOURCE_STATE_GENERIC_READ, "upload buffer");
     if (out.resource) {
         const D3D12_RANGE none = { 0, 0 };
@@ -1319,7 +1351,23 @@ Allocation D3D12Device::allocate(uint32_t size, uint32_t alignment)
     Upload* from = nullptr;
     uint32_t offset = 0;
     if (size > UploadPageSize) {
-        f.large.push_back(uploadBuffer(size));
+        // The large ones of finished frames are used again: a buffer or texture of this size that changes in every frame made and freed committed memory in every frame.
+        Upload large;
+        {
+            std::lock_guard<std::mutex> guard(largeLock_);
+            size_t best = largeSpare_.size();
+            for (size_t i = 0; i < largeSpare_.size(); ++i)
+                if (largeSpare_[i].bytes >= size && largeSpare_[i].bytes / 2 <= size && (best == largeSpare_.size() || largeSpare_[i].bytes < largeSpare_[best].bytes)) best = i;
+            if (best < largeSpare_.size()) {
+                large = std::move(largeSpare_[best]);
+                largeSpare_.erase(largeSpare_.begin() + static_cast<std::ptrdiff_t>(best));
+            }
+        }
+        if (!large.map) {
+            large = uploadBuffer(size);
+            large.bytes = size;
+        }
+        f.large.push_back(std::move(large));
         from = &f.large.back();
     } else {
         offset = align(f.pageUsed, alignment);
@@ -1506,8 +1554,8 @@ std::string D3D12Device::memoryText()
         adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local);
         adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &shared);
     }
-    std::snprintf(text, sizeof text, "graphics memory %llu of %llu MB, shared %llu MB, upload pages %u MB", static_cast<unsigned long long>(local.CurrentUsage >> 20),
-                  static_cast<unsigned long long>(local.Budget >> 20), static_cast<unsigned long long>(shared.CurrentUsage >> 20), (pagesKept_.load() * (UploadPageSize >> 10)) >> 10);
+    std::snprintf(text, sizeof text, "graphics memory %llu of %llu MB, shared %llu MB, upload pages %u MB, %u upload buffers made since the start", static_cast<unsigned long long>(local.CurrentUsage >> 20),
+                  static_cast<unsigned long long>(local.Budget >> 20), static_cast<unsigned long long>(shared.CurrentUsage >> 20), (pagesKept_.load() * (UploadPageSize >> 10)) >> 10, uploadsMade_.load());
     return text;
 }
 
@@ -1529,8 +1577,22 @@ void D3D12Device::reclaim(Frame& f)
     }
     f.page = 0;
     f.pageUsed = 0;
-    for (const Upload& u : f.large) graveyard_->bury(u.resource.Get());   // BF2_DX12_KEEPALIVE: not a plain release
-    f.large.clear();
+    {   // kept for the next frames, at most 64 MB (a level load uses far more) and 240 presented frames; the oldest are in front
+        std::lock_guard<std::mutex> guard(largeLock_);
+        const uint64_t now = keepAlive().frame.load(std::memory_order_relaxed);
+        for (Upload& u : f.large) {
+            u.frame = now;
+            if (u.map) largeSpare_.push_back(std::move(u));
+        }
+        f.large.clear();
+        uint64_t total = 0;
+        for (const Upload& u : largeSpare_) total += u.bytes;
+        while (!largeSpare_.empty() && (total > (64ull << 20) || largeSpare_.front().frame + SpareFrames < now)) {
+            total -= largeSpare_.front().bytes;
+            graveyard_->bury(largeSpare_.front().resource.Get());   // BF2_DX12_KEEPALIVE: not a plain release
+            largeSpare_.erase(largeSpare_.begin());
+        }
+    }
     f.uploaded = 0;
     f.viewHeap = 0;
     f.viewUsed = 0;
@@ -1569,6 +1631,9 @@ void D3D12Device::reclaim(Frame& f)
                              gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0, gpuLists_ ? gpuDelay_ / double(gpuLists_) : 0.0, gpuDelayMax_);
                 std::fprintf(stderr, "[TEMP gputime] asked of the GPU per frame: %.1f barriers, %.1f passes, %.1f texture uploads, %.1f copies/resolves, %.0f KB of constant buffers\n",
                              statBarriers_.exchange(0) / 120.0, statPasses_.exchange(0) / 120.0, statUploads_.exchange(0) / 120.0, statCopies_.exchange(0) / 120.0, statCbBytes_.exchange(0) / 120.0 / 1024.0);
+                const uint32_t made = uploadsMade_.load();
+                std::fprintf(stderr, "[TEMP gputime] upload buffers made per frame: %.2f (%u since the start); it must be 0 in play\n", (made - uploadsTold_) / 120.0, made);
+                uploadsTold_ = made;
                 std::fflush(stderr);
                 gpuBusy_ = gpuLongest_ = gpuGap_ = gpuDelay_ = gpuDelayMax_ = 0; gpuLists_ = 0;
             }
@@ -2208,21 +2273,13 @@ bool D3D12Device::updateDynamic(D3D12Buffer& b, uint32_t offset, const void* dat
     if (discard) {
         const uint64_t done = fence_->GetCompletedValue();
         Upload next;
-        for (size_t i = 0; i < b.retired.size(); ++i) {
-            if (b.retired[i].fence > done || keepAlive().holds(b.retired[i].frame)) continue;
-            next = b.retired[i];
-            b.retired.erase(b.retired.begin() + i);
-            break;
-        }
-        if (!next.map) {
+        if (!takeSpare(b.retired, done, next)) {
             next = uploadBuffer(b.size);
             // fresh upload memory counts like an allocation, so submit() waits and recycles in time
             frames_[frameNumber_ % frameSlots()].uploaded += b.size;
         }
         if (!next.map) return false;
-        // [CHOSEN, not recovered] keep a few spare buffers; finished surplus ones are released
-        for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
-            if (b.retired[i].fence <= done) { graveyard_->bury(b.retired[i].resource.Get()); b.retired.erase(b.retired.begin() + i); } else ++i;   // through the graveyard: BF2_DX12_KEEPALIVE holds it, counts it and the ring log sees the release
+        trimSpares(b.retired, done, *graveyard_);
         b.current.fence = signalled_ + 1; // the open list may still read it
         b.current.frame = keepAlive().frame.load(); b.retired.push_back(b.current);
         b.current = next;
@@ -2275,12 +2332,8 @@ Upload D3D12Device::takeDynamicUpload(D3D12Buffer& b)
     {
         std::lock_guard<std::mutex> shared(resourceLock_);
         const uint64_t done = fence_->GetCompletedValue();
-        for (size_t i = 0; i < b.retired.size(); ++i) {
-            if (b.retired[i].fence > done || keepAlive().holds(b.retired[i].frame)) continue;
-            Upload taken = b.retired[i];
-            b.retired.erase(b.retired.begin() + i);
-            return taken;
-        }
+        Upload taken;
+        if (takeSpare(b.retired, done, taken)) return taken;
     }
     Upload fresh = uploadBuffer(b.size);   // created outside the lock
     if (fresh.map) {
@@ -2415,6 +2468,39 @@ struct AheadScan final : CommandSink {
     // BF2_DX12_COMPUTE: a list with compute is sent the usual way (it reads buffers other lists wrote)
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { fail(WhyCompute); }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { fail(WhyCompute); }
+};
+
+// True if a list holds ends of Event queries and nothing else (D3D12Device::endedEvents).
+struct EventScan final : CommandSink {
+    std::vector<D3D12Query*> events;
+    bool other = false;
+    void beginPass(const PassTargets&) override { other = true; }
+    void endPass() override { other = true; }
+    void viewport(const Viewport&) override { other = true; }
+    void scissor(const Rect&) override { other = true; }
+    void clear(uint32_t, const float[4], float, uint8_t) override { other = true; }
+    void pipeline(Pipeline*) override { other = true; }
+    void stencilReference(uint8_t) override { other = true; }
+    void blendFactor(const float[4]) override { other = true; }
+    void vertexBuffer(uint32_t, Buffer*, uint32_t, uint32_t) override { other = true; }
+    void indexBuffer(Buffer*, bool, uint32_t) override { other = true; }
+    void constants(Stage, uint32_t, const void*, uint32_t) override { other = true; }
+    void texture(Stage, uint32_t, Texture*) override { other = true; }
+    void sampler(Stage, uint32_t, Sampler*) override { other = true; }
+    void draw(uint32_t, uint32_t) override { other = true; }
+    void drawIndexed(uint32_t, uint32_t, int32_t) override { other = true; }
+    void updateBuffer(Buffer*, uint32_t, const void*, uint32_t, bool) override { other = true; }
+    void updateTexture(Texture*, const Region&, const void*, uint32_t, uint32_t) override { other = true; }
+    void copyTexture(Texture*, const Region&, Texture*, const Region&) override { other = true; }
+    void beginQuery(Query*) override { other = true; }
+    void endQuery(Query* query) override
+    {
+        D3D12Query* const q = static_cast<D3D12Query*>(query);
+        if (q && q->kind == QueryKind::Event) events.push_back(q);
+        else other = true;
+    }
+    void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { other = true; }
+    void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { other = true; }
 };
 
 // The serial pre-pass: runs the commands that change shared state (buffer renames, upload memory) in list order and
@@ -3503,9 +3589,26 @@ struct Replayer final : CommandSink {
     }
 };
 
+// [CHOSEN, not recovered] The engine ends an Event query right after each present and waits for the one of the frame before. In the open list that query would go to
+// the card together with the whole next frame, so the engine waited for the frame it had just handed over: processor and card took turns (seen 2026-12-25 on a
+// laptop: 8 ms of waiting in every frame, and the card stayed at its lowest clock). When all work before the End is sent and signalled, its number is that signal.
+bool D3D12Device::endedEvents(const CommandList& list)
+{
+    if (open_ || !signalled_ || owesSignal_ || !mergePending_.empty() || list.data().empty() || list.data().size() > 256) return false;
+    EventScan scan;
+    if (!replayInto(list, scan) || scan.other || scan.events.empty()) return false;
+    for (D3D12Query* q : scan.events) {
+        q->fence.store(signalled_, std::memory_order_release);
+        q->ended = true;
+        q->played.fetch_add(1, std::memory_order_release);   // see Query::unplayed
+    }
+    return true;
+}
+
 void D3D12Device::submitList(const CommandList& list, CommandList* owned)
 {
     if (validate_) validate(list, invalid_);
+    if (endedEvents(list)) return;
     Frame* frame = &frames_[frameNumber_ % frameSlots()];
     // without a present (loading, tools) transient data would grow without limit; not while a list is recorded ahead (BF2_DX12_CTXRECORD): its allocator and pages must stay
     {
@@ -3879,8 +3982,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
         const uint64_t done = fence_->GetCompletedValue();
         for (AheadUpload& u : a.uploads.list) {
             D3D12Buffer& b = *u.buffer;
-            for (size_t i = 0; i < b.retired.size() && b.retired.size() > 4;)
-                if (b.retired[i].fence <= done) { graveyard_->bury(b.retired[i].resource.Get()); b.retired.erase(b.retired.begin() + i); } else ++i;   // through the graveyard: BF2_DX12_KEEPALIVE holds it, counts it and the ring log sees the release
+            trimSpares(b.retired, done, *graveyard_);
             b.current.fence = signalled_ + 1;   // this list (and the ones sent before it) may still read it: it is free after the signal that follows this list
             b.current.frame = keepAlive().frame.load(); b.retired.push_back(b.current);
             b.current = u.next;

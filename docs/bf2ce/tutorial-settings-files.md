@@ -84,5 +84,5 @@ Commands typed in the console are not saved; put them in the file.
 | `OPENBF2_DIRECT_CHANNELS=0` | client | Turns direct channels off for the audio DLL. The console command sets it for you. |
 | `BF2_MT=name=value,...` | client, server | Start values of `openbf2.mt.*`. See the [multithreading tutorial](tutorial-multithreading.md). |
 | `ALSOFT_CONF=<path>` | client | OpenAL Soft settings file. See the [HRTF tutorial](tutorial-hrtf.md). |
-| `BF2_PLUGIN_OPT=/O2` | build | Optimizes the plugin DLLs. |
+| `BF2_PLUGIN_OPT=/Od` | build | Builds the x64 plugin DLLs without optimization, for debugging. The default is `/O2`. |
 | `+rawMouse 1` | client start option | Raw Input mouse. The console command `openbf2.rawMouse 1` and the line in `openbf2-clientsettings.con` do the same (applied at the next focus change or level load). |

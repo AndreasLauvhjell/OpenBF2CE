@@ -40,7 +40,7 @@ thread_local bool t_drawThread = false;
 }
 LockStats& lockStats() { static LockStats s = {}; return s; }
 bool lockStatsOn() { static const bool on = std::getenv("BF2_DX_LOCKSTATS") != nullptr; return on; }
-bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_FASTQUERY") != nullptr; return on; }
+bool fastQueryOn() { static const bool on = [] { const char* const e = std::getenv("BF2_DX_FASTQUERY"); return !e || e[0] != '0'; }(); return on; }   // on by default; 0 = off
 void markDrawThread() { t_drawThread = true; }
 bool stateLockSkipped(bool isContext)
 {

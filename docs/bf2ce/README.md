@@ -62,8 +62,8 @@ Run the commands from the repository root in a Visual Studio x64 environment. Th
 4. The client needs D3DX (April 2005 DirectX SDK files). `Code\Build\dxsdk.cmd` and `docs/ci-releases.md` describe the sources.
 5. For HRTF, build OpenAL Soft: `python Code\Build\build_openal_soft.py --arch x64 ...` (see the workflow).
 
-Local builds compile the plugin DLLs (`RendDX9.dll`, `BF2Audio.dll`, `SwiffPlayer.dll`) without `/O2`.
-Set the environment variable `BF2_PLUGIN_OPT=/O2` to optimize them. The release workflow does that.
+The x64 plugin DLLs (`RendDX9.dll`, `BF2Audio.dll`, `SwiffPlayer.dll`) are built with `/O2`. Set `BF2_PLUGIN_OPT=/Od` for a build to debug.
+Older checkouts built them without optimization unless `BF2_PLUGIN_OPT=/O2` was set: the game is then much slower, most of all with D3D11 and D3D12.
 The workflow `release-bf2cebase.yml` ran on GitHub on 2026-12-21 and made the program ZIP (reported by the owner; the ZIP itself was not tested here).
 
 ## Run (with the GitHub release)
