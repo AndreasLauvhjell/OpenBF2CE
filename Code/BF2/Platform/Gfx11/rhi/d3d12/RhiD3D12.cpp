@@ -11,6 +11,7 @@
 #include "../FlatStates.h"
 #include "../RhiReplay.h"
 #include "../RhiPipelineAhead.h"
+#include "../RhiDepthFirst.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include "../../SelfCheck.h"
@@ -1807,6 +1808,7 @@ ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t si
     const uint8_t* bytes = static_cast<const uint8_t*>(bytecode);
     out->code.assign(bytes, bytes + size);
     out->bindings = reflectBindings(bytecode, size);
+    if (stage == Stage::Pixel && depthFirstMode()) reflectCuts(bytecode, size, *out);
     out->content[0] = key[0];
     out->content[1] = key[1];
     if (share) {

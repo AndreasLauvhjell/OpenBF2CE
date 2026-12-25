@@ -3,6 +3,7 @@
 #include "D9Internal.h"
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
+#include "../rhi/RhiDepthFirst.h"
 #include "../rhi/RhiPipelineAhead.h"
 #include "../rhi/RhiPipelineCache.h"
 #include "../../../Core/Mt/SpinSignal.h"
@@ -494,6 +495,7 @@ public:
     void handOverUploads();
     void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
     void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
+    void depthWindow(bool open);     // bf2gfx11::depthWindow
     bool framePace(unsigned ring);   // bf2gfx11::framePace
     // BF2_DX_LOCKPLACE, any thread. frameOpen: the number of the frame being recorded (the first is 1). framesDone: the last frame the GPU has finished, its present included.
     uint64_t frameOpen() const { return (owner_ ? owner_->frameOpen_ : frameOpen_).load(std::memory_order_acquire); }
@@ -748,6 +750,8 @@ private:
     void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
     struct Job {
         bool pending = false;                 // ordered contexts: the place of a context recording that has not ended; nothing behind it is taken until it is filled (queueMutex_)
+        uint32_t window = 0;                  // BF2_DX_DEPTHFIRST: jobs with one number belong together (depthWindow), 0 = none; queueMutex_ once the job is in queue_
+        bf2rhi::TextureRef windowDepth;
         bool expandedDone = false;            // Q9: the recording thread of a context translated the job already (job.expanded is final); expand() leaves it alone
         bf2rhi::CommandList list;             // what the draw thread recorded
         bool present = false;
@@ -896,6 +900,15 @@ private:
     void dumpFrameIfAsked();
     std::string queueState() const;
     void submitMain();
+    // Submit thread: the depth list of a complete window (rhi/RhiDepthFirst.h). `before`: the number, among the lists of these jobs that are not empty, of the one it goes in front of.
+    bool depthOfWindow(const std::vector<std::unique_ptr<Job>>& jobs, bf2rhi::CommandList& out, size_t& before);
+    void giveWindow(Job& job) { job.window = openWindow_; job.windowDepth = openWindowDepth_; }
+    uint32_t openWindow_ = 0, windowSerial_ = 0;         // owner thread: the window that is open, 0 = none
+    bf2rhi::TextureRef openWindowDepth_;
+    unsigned syncWaiters_ = 0;                           // queueMutex_: the submit thread keeps no window back while somebody waits for all jobs
+    std::unique_ptr<bf2rhi::DepthFirst> depthFirst_;     // submit thread, like the next two
+    unsigned windowsLate_ = 0;
+    bf2rhi::CommandList depthList_;
     std::mutex gpuMutex_;                 // held by whoever uses the device context
     std::mutex queueMutex_;
     // Who may wait on queueMutex_: the draw thread (room, a frame slot, a drained queue), the translate thread (a filled job in queue_, room in ready_), the submit thread (a job for it).

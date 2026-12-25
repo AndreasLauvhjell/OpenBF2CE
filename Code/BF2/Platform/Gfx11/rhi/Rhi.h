@@ -138,9 +138,13 @@ struct ShaderBindings {
     uint32_t constants = 0, textures = 0, samplers = 0;
     uint32_t constantSize[4] = { 0, 0, 0, 0 }; // bytes each constant buffer declares
 };
+// BF2_DX_DEPTHFIRST (RhiDepthFirst.h): can a pixel shader drop pixels or write a depth of its own? Gated: only when the float at byte `gateOffset` of constant buffer `gateSlot` is above 1.5.
+enum class ShaderCuts : uint8_t { Never, Always, Gated };
 struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
+    ShaderCuts cuts = ShaderCuts::Always;
+    uint32_t gateSlot = 0, gateOffset = 0;
     uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
 };
 using BufferRef = std::shared_ptr<Buffer>;
@@ -164,12 +168,21 @@ struct PipelineDesc {
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;             // sample count of the pass the pipeline draws into
 };
+// BF2_DX_DEPTHFIRST: what a pipeline does with the depth, and with which constant its pixel shader starts to drop pixels.
+struct DrawFacts {
+    bool known = false, depthTest = false, depthWrite = false, stencil = false, gated = false;
+    bool writesAlpha = false, keepsAlpha = false;   // some target gets alpha / the solid pixel leaves the alpha that is there (a target without alpha, or alpha masked)
+    Compare compare = Compare::Always;
+    uint32_t gateSlot = 0, gateOffset = 0;
+};
 struct Pipeline : Object {
     bool compute = false;   // made by createComputePipeline: only CommandList::dispatch takes it
     Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;
     ShaderBindings vertexBindings, pixelBindings;
+    DrawFacts facts;
+    std::shared_ptr<Pipeline> depthOnly;   // draws only the depth; empty when this pipeline does not draw a solid thing, or the switch is off
 };
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
 // [CHOSEN, not recovered] issued/played: an Event query is reused (the engine's fence ring). Its End is only played on the submit thread, later than the draw thread records it,

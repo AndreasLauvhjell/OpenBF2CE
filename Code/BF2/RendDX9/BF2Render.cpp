@@ -3070,6 +3070,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 renderPacketExtractQueues();                 // packet copy of the queued objects (openbf2.mt.packet)
             objectsExtractedEarly() = false;
             stageMark("05 MZ queue, terrain");   // [TEMP] BF2_STAGETIMES
+            ::bf2gfx11::depthWindow(static_cast<RendDX9Base*>(g_rendererBase)->device, true);      // BF2_DX_DEPTHFIRST: from here to the grass
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
 
             // Terrain is available after the level's terrain.create command.
@@ -3194,6 +3195,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 
+                ::bf2gfx11::depthWindow(static_cast<RendDX9Base*>(g_rendererBase)->device, false);
                 // Draw grass inside the transparency-AA bracket.
                 waitList(4);
                 if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
@@ -3207,6 +3209,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrain = geom::g_Terrain;
             }
 
+            ::bf2gfx11::depthWindow(static_cast<RendDX9Base*>(g_rendererBase)->device, false);     // without the world pass above
             stageMark("07 pre-detail terrain, roads");   // [TEMP] BF2_STAGETIMES
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (terrainAhead)

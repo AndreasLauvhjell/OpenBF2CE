@@ -1031,6 +1031,8 @@ void Device::recycleJob(Job& job)
         }
     }
     job.pending = false;
+    job.window = 0;
+    job.windowDepth.reset();
     job.gpuTicket = 0;
     job.expandedDone = false;
     job.recorded.reset();
@@ -1212,6 +1214,7 @@ void Device::beginChildFrame(bool ordered, bool placeLater)
             o.unplaced_[slot_].waiting = true;
             o.unplaced_[slot_].jobs.push_back(std::move(reserved));
         } else {
+            o.giveWindow(*reserved);
             o.queue_.push_back(std::move(reserved));
             ++o.pendingJobs_;
         }
@@ -1231,6 +1234,7 @@ void Device::placeContext(uint32_t slot)
         Unplaced& u = unplaced_[slot];
         for (auto& job : u.jobs) {
             if (job->pending) ++pendingJobs_;
+            giveWindow(*job);
             queue_.push_back(std::move(job));
         }
         u.jobs.clear();
@@ -1382,6 +1386,8 @@ void Device::contextPiece()
             return;
         }
         if (counted) {
+            next->window = placeholder_->window;
+            next->windowDepth = placeholder_->windowDepth;
             o.queue_.insert(at + 1, std::move(next));
             ++o.pendingJobs_;   // the new place; the filled one leaves the count below
         } else
@@ -1652,6 +1658,36 @@ void Device::claimRecord(Job& job)
     job.recPhase = 0;
 }
 
+bool Device::depthOfWindow(const std::vector<std::unique_ptr<Job>>& jobs, bf2rhi::CommandList& out, size_t& before)
+{
+    std::vector<const bf2rhi::CommandList*> lists;   // as submitMain sends them
+    const bf2rhi::Texture* depth = nullptr;
+    for (const auto& j : jobs) {
+        if (j->windowDepth) depth = j->windowDepth.get();
+        if (!deferred_) { if (!j->list.empty()) lists.push_back(&j->list); continue; }
+        if (!j->expanded.empty()) lists.push_back(&j->expanded);
+        for (const auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
+    }
+    if (!depth || lists.empty()) return false;
+    if (!depthFirst_) depthFirst_.reset(new bf2rhi::DepthFirst);
+    bf2rhi::DepthFirst::Counts counts;
+    const char* why = nullptr;
+    const long long started = bf2inputlat::qpcNow();
+    const bool good = depthFirst_->build(lists.data(), lists.size(), depth, out, before, counts, why);
+    // One line for the first windows, for each new reason, and with BF2_DX_DEPTHFIRST=2 for every 300th window.
+    static unsigned windows = 0, shown = 0;
+    static std::vector<const char*> reasons;
+    const bool isNew = why && std::find(reasons.begin(), reasons.end(), why) == reasons.end();
+    if (isNew) reasons.push_back(why);
+    ++windows;
+    if (isNew || shown < 3 || (bf2rhi::depthFirstMode() > 1 && windows % 300 == 0)) {
+        ++shown;
+        log("[depth first] window %u: %zu lists, %u draws, %u solid, %u in a lod change, %u with a changed buffer, %.2f ms, %u windows cut in two by the time limit; %s %s", windows, lists.size(), counts.draws, counts.solid, counts.cut,
+            counts.changed, bf2inputlat::toMs(bf2inputlat::qpcNow() - started), windowsLate_, good ? "sent" : "not used", why ? why : good ? "" : "nothing solid");
+    }
+    return good;
+}
+
 void Device::submitMain()
 {
     // A backend that records lists in parallel (D3D12 with BF2_DX12_PARALLEL) takes every list that is waiting as one batch.
@@ -1662,30 +1698,48 @@ void Device::submitMain()
     const uint32_t batchMax = gpuRef_->parallelWorkers() ? (std::getenv("BF2_DX12_PARALLEL_MIN") ? 32u : 8u) : (execMerge ? 8u : 1u);
     ::dice::hfe::mt::setThreadName("bf2-dx-submit");
     const bool holds = gpuRef_->holdsLists();
+    std::vector<std::unique_ptr<Job>> kept;   // BF2_DX_DEPTHFIRST: the jobs of a window that is not complete yet. submitBusy_ stays true while there are any.
     for (;;) {
         ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleSubmit);
         std::vector<std::unique_ptr<Job>> batch;
+        bool window = false;
         {
             const long long waitStart = bf2inputlat::qpcNow();
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
-            auto ready = [this, &source] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)); };
+            auto ready = [this, &source, &kept] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)) || (!kept.empty() && syncWaiters_); };
             if (spinUs_) spinFor(queueMutex_, spinUs_, ready);
             std::unique_lock<std::mutex> lock(queueMutex_);
             if (!ready()) ++submitSleeps_;
+            // A window that gets no job for this long goes out as it is: the draw thread may wait for something that only the graphics card can answer.
+            if (!kept.empty()) { if (!submitSignal_.waitFor(lock, handOffUs_, std::chrono::milliseconds(8), ready)) ++windowsLate_; }
+            else
             watchedWait(submitSignal_, handOffUs_, lock, "submit thread", "a job from the draw thread", ready, [this] { return queueState(); });
             submitWaitTicks_ += static_cast<unsigned long long>(bf2inputlat::qpcNow() - waitStart);
-            if (source.empty() || source.front()->pending) return;
+            const bool more = !source.empty() && !source.front()->pending;
+            if (!kept.empty() && (!more || source.front()->window != kept.front()->window)) {
+                batch.swap(kept);
+                window = true;
+            }
+            else if (!more) return;
+            else if (source.front()->window) {
+                kept.push_back(std::move(source.front()));
+                source.pop_front();
+            }
             // a job with a present ends the batch: the present runs after the lists before it and itself
-            do {
+            else do {
                 batch.push_back(std::move(source.front()));
                 source.pop_front();
-            } while (batch.size() < batchMax && !batch.back()->present && !source.empty() && !source.front()->pending
+            } while (batch.size() < batchMax && !batch.back()->present && !source.empty() && !source.front()->pending && !source.front()->window
                      && !(execMerge && (source.front()->recPhase == 1 || source.front()->recPhase == 2)));   // a piece that waits for a recorder (the claim below would record it serially before anything is sent) or is being recorded (the claim would wait): only as the first job of a batch
             submitBusy_ = true;
         }
         wake(split_ ? WakeTranslate : WakeDraw);   // room in ready_ for the translate thread (one stage: room in queue_ for the draw thread)
+        if (batch.empty()) {   // a job of a window: it waits for the rest
+            if (deferred_ && !split_) expand(*kept.back());
+            continue;
+        }
         for (auto& j : batch) claimRecord(*j);   // BF2_DX12_RECWORKERS: a piece nobody started on is recorded here, the serial way; a piece in the middle of recording is waited for
-        if (deferred_ && !split_) {   // the translation of the draw packets runs here, before the context is used
+        if (deferred_ && !split_ && !window) {   // the translation of the draw packets runs here, before the context is used
             const unsigned long long expandStart = perfNow();
             for (auto& j : batch) expand(*j);
             consumerTicks_ += perfNow() - expandStart;
@@ -1694,21 +1748,32 @@ void Device::submitMain()
             std::lock_guard<std::mutex> gpu(gpuMutex_);
             const unsigned long long busyStart = perfNow();
             std::vector<bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
+            size_t depthAt = ~size_t(0), number = 0;   // BF2_DX_DEPTHFIRST: depthList_, the depth of the solid things of this window, goes right before the list with the number depthAt
+            if (window && !depthOfWindow(batch, depthList_, depthAt)) depthAt = ~size_t(0);
             auto sendLists = [this, &lists, execMerge] {
                 if (execMerge && !lists.empty()) gpuRef_->flushRecorded();   // the collected native lists go before these
                 if (lists.size() == 1) gpuRef_->submitOwned(*lists[0]);   // every list of a job is reset below
                 else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
                 lists.clear();
             };
+            auto sendDepth = [&] {                     // called before every list that is not empty
+                if (number++ != depthAt) return;
+                sendLists();
+                if (execMerge) gpuRef_->flushRecorded();
+                gpuRef_->submitOwned(depthList_);
+                depthList_.reset();
+            };
             for (auto& j : batch) {
-                if (!deferred_) { if (!j->list.empty()) lists.push_back(&j->list); continue; }
+                if (window && lists.size() >= std::max(batchMax, 8u)) sendLists();
+                if (!deferred_) { if (!j->list.empty()) { sendDepth(); lists.push_back(&j->list); } continue; }
+                if (!j->expanded.empty()) sendDepth();
                 if (j->recorded && !j->expanded.empty()) {   // BF2_DX12_CTXRECORD: already a native list, in its place in the order
                     sendLists();
                     if (execMerge ? gpuRef_->submitRecordedMerge(*j->recorded, j->recordedFrame) : gpuRef_->submitRecorded(*j->recorded, j->recordedFrame)) continue;
                     // the frame had moved on: the translated list goes the old way
                 }
                 if (!j->expanded.empty()) lists.push_back(&j->expanded);
-                for (auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
+                for (auto& part : j->parts) if (!part->empty()) { sendDepth(); lists.push_back(part.get()); }
             }
             sendLists();
             if (execMerge) gpuRef_->flushRecorded();   // before the present and at the end of the batch
@@ -1735,6 +1800,8 @@ void Device::submitMain()
             j->recPhase = 0;
             if (j->present) ++presents;
             j->present = false;
+            j->window = 0;
+            j->windowDepth.reset();
             j->expandedDone = false;   // a job translated on a context thread is translated again when the owner reuses it
             j->pending = false;
         }
@@ -1809,8 +1876,11 @@ void Device::syncGpu()
     {
         std::unique_lock<std::mutex> lock(queueMutex_);
         const unsigned long long syncStart = perfNow();
+        ++syncWaiters_;
+        submitSignal_.notify();
         watchedWait(drawSignal_, handOffUs_, lock, "syncGpu", "the queues to drain",
                     [this] { return queue_.empty() && ready_.empty() && !submitBusy_ && !translateBusy_; }, [this] { return queueState(); });
+        --syncWaiters_;
         syncTicks_ += perfNow() - syncStart;
         ++syncCount_;
     }
@@ -1877,6 +1947,8 @@ void Device::enqueue(bool present, uint32_t interval)
     job->frameId = presentsEnqueued_;   // the frame of this piece (the present piece belongs to the frame it ends)
     if (present) frameOpen_.store(presentsEnqueued_ + 2, std::memory_order_release);
     if (present) ++presentsEnqueued_;   // BF2_DX12_CTXRECORD: the frame number of what follows
+    if (present) { openWindow_ = 0; openWindowDepth_.reset(); }
+    giveWindow(*job);
     job->interval = interval;
     if (!present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands queued behind a place of an open context (a seal at a second open, a piece with BF2_DX_CTXOWNERCHUNK)
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
@@ -1913,6 +1985,20 @@ uint64_t Device::framesDone()
     uint64_t next = std::max(framesDone_ + 1, presentsSent_ >= kPaceFrames ? presentsSent_ - kPaceFrames + 1 : 1);
     for (; next <= presentsSent_ && gpuRef_->ticketDone(presentTicket_[next % kPaceFrames]); ++next) framesDone_ = next;
     return framesDone_;
+}
+
+void Device::depthWindow(bool open)
+{
+    if (!bf2rhi::depthFirstMode() || !async_ || owner_ || t_context_ || (!open && !openWindow_)) return;
+    D9_DEVICE_LOCK();
+    if (!items_.empty() || !list_.empty()) enqueue(false, 0);   // what stands before the border
+    openWindow_ = 0;
+    openWindowDepth_.reset();
+    if (!open) return;
+    openWindowDepth_ = targetPass().depth;
+    if (!openWindowDepth_) return;
+    if (!++windowSerial_) ++windowSerial_;
+    openWindow_ = windowSerial_;
 }
 
 bool Device::framePace(unsigned ring)
@@ -1960,6 +2046,7 @@ void Device::queueEarly(bf2rhi::CommandList& list)
         // the first place of this frame that a context has not filled yet: places before the last present belong to contexts that were carried over
         const auto present = std::find_if(queue_.rbegin(), queue_.rend(), [](const std::unique_ptr<Job>& j) { return j->present; });
         auto at = std::find_if(present.base(), queue_.end(), [](const std::unique_ptr<Job>& j) { return j->pending; });
+        if (at != queue_.end()) { job->window = (*at)->window; job->windowDepth = (*at)->windowDepth; }   // it must not cut the window in two
         queue_.insert(at, std::move(job));
     }
     wakeConsumers();
@@ -3680,6 +3767,11 @@ void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, 
     if (!c) return nullptr;
     c->beginChildFrame(ordered, ordered && placeLater);
     return c;
+}
+
+void depthWindow(IDirect3DDevice9* ownerDevice, bool open)
+{
+    if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->depthWindow(open);
 }
 
 bool framePace(IDirect3DDevice9* ownerDevice, unsigned ring)
