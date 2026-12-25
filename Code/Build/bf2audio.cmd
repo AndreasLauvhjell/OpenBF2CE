@@ -30,6 +30,9 @@ rem ===========================================================================
 if not "%~2"=="" goto :usage
 set "ARCH=x86"
 if /i "%~1"=="x64" set "ARCH=x64"
+rem [CHOSEN, not recovered] The x64 DLLs are optimised unless BF2_PLUGIN_OPT says otherwise (/Od for debugging). Without it cl builds as /Od,
+rem which made the renderer several times slower on a PC that did not set the variable. x86 stays as it was.
+if "%ARCH%"=="x64" if not defined BF2_PLUGIN_OPT set "BF2_PLUGIN_OPT=/O2"
 if not "%~1"=="" if /i not "%~1"=="native" if /i not "%~1"=="x64" goto :usage
 call "%~dp0vsdevcmd.cmd" %ARCH%
 if errorlevel 1 exit /b 1

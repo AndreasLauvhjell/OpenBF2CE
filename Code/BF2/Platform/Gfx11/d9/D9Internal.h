@@ -34,7 +34,7 @@ void log(const char* format, ...);
 struct LockStats { std::atomic<unsigned long long> waitTicks[2], holdTicks[2], waits[2], takes[2]; };
 LockStats& lockStats();
 bool lockStatsOn();
-bool fastQueryOn();   // BF2_DX_FASTQUERY=1
+bool fastQueryOn();   // BF2_DX_FASTQUERY, on by default
 void markDrawThread();   // the calling thread presents: class 1 from now on
 void lockStatsReport(unsigned frames);
 unsigned long long lockStatsNow();

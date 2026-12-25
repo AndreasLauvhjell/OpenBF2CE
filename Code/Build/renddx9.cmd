@@ -20,6 +20,9 @@ rem ===========================================================================
 if not "%~2"=="" goto :usage
 set "ARCH=x86"
 if /i "%~1"=="x64" set "ARCH=x64"
+rem [CHOSEN, not recovered] The x64 DLLs are optimised unless BF2_PLUGIN_OPT says otherwise (/Od for debugging). Without it cl builds as /Od,
+rem which made the renderer several times slower on a PC that did not set the variable. x86 stays as it was.
+if "%ARCH%"=="x64" if not defined BF2_PLUGIN_OPT set "BF2_PLUGIN_OPT=/O2"
 if not "%~1"=="" if /i not "%~1"=="native" if /i not "%~1"=="x64" goto :usage
 call "%~dp0vsdevcmd.cmd" %ARCH%
 if errorlevel 1 exit /b 1
@@ -89,6 +92,7 @@ rem   instrument-and-compare workflow the handoff describes cannot be run.
 rem /DDEDICATED=0 + /FI Core\BuildConfig.h, 2026-09-02: the IMAGE define. This DLL is part of the CLIENT
 rem configuration of the shared source, so client-only regions under #if !DEDICATED are compiled here and
 rem the header errors if a compile line forgets to say which image it builds.
+echo   RendDX9 optimisation: %BF2_PLUGIN_OPT% (empty = none)
 set FLAGS=/nologo /c %CRT% /std:c++14 /permissive /EHsc /W4 /wd4100 /wd4127 /Zi /FS %BF2_PLUGIN_OPT% ^
  /DBF2_IMAGE_RENDDX9 %PLUGIN_ABI% /DDEDICATED=0 /FI"%BF2%\Core\BuildConfig.h" /DWIN32 /D_WINDOWS /D_CRT_SECURE_NO_WARNINGS /Fd"%OUT%\RendDX9.pdb"
 rem BF2_RENDDX9_EDITOR=1 (set only by Code\Tools\BF2Editor\renddx9_for_editor.cmd): the editor's own

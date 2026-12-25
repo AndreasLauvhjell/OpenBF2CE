@@ -255,7 +255,8 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
         ComPtr<ID3D11Multithread> multi;
         if ((!protect || std::atoi(protect) > 0) && SUCCEEDED(context_.As(&multi))) multi->SetMultithreadProtected(TRUE);
     }
-    if (std::getenv("BF2_DX_FASTQUERY")) {   // optional: without D3D11.4 queryPoll answers -1 and the old path runs
+    const char* const fastQuery = std::getenv("BF2_DX_FASTQUERY");
+    if (!fastQuery || fastQuery[0] != '0') {   // optional: without D3D11.4 queryPoll answers -1 and the old path runs
         ComPtr<ID3D11Device5> device5;
         if (SUCCEEDED(device_.As(&device5)) && SUCCEEDED(context_.As(&context4_)) && SUCCEEDED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)))) {}
         else { context4_.Reset(); fence_.Reset(); }
