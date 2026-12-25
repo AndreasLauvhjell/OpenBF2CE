@@ -675,7 +675,7 @@ const char* readGroundShadow(const std::string& path, const Vec3& toGround, bool
     if (head.width < 64 || head.height < 64 || head.width > 16384 || head.height > 16384) return "bad size";
     if (static_cast<long long>(size) != 48LL + static_cast<long long>(head.width) * head.height) return "cut off";
     for (const float v : { head.lowX, head.lowZ, head.step, head.toSun[0], head.toSun[1], head.toSun[2] }) if (!std::isfinite(v)) return "bad numbers";
-    if (head.step < 0.05f || head.step > 64.0f) return "bad numbers";
+    if (head.step < 0.025f || head.step > 64.0f) return "bad numbers";
     if (-(head.toSun[0] * toGround.x + head.toSun[1] * toGround.y + head.toSun[2] * toGround.z) < 0.995f) return "made for another sun";
     int width = head.width, height = head.height;
     std::vector<unsigned char> texels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));

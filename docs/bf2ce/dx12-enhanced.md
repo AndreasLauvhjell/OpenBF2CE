@@ -212,12 +212,12 @@ from the sun shadow maps above. Built 2026-12-23 (x64), this form not yet seen i
 | --- | --- |
 | 0 to 7 | `SUNGRD01` |
 | 8 to 15 | two int32: texels in x and in z, 64 to 16384 |
-| 16 to 27 | three float: lowest x and lowest z (corner of the first texel), metres per texel |
+| 16 to 27 | three float: lowest x and lowest z (corner of the first texel), metres per texel (0.025 to 64) |
 | 28 to 39 | three float: direction to the sun (x, y, z), at most 6 degrees from the sun of the level |
 | 40 to 47 | not used |
 | from 48 | one byte per texel, x first, the row with the lowest z first: share of the sun that reaches the ground, 255 = all, mean over the texel, without the slope of the ground |
 
-Memory on the graphics card for a level of 2 km: 22 MB with texels of 0.5 m, 89 MB with 0.25 m.
+Memory on the graphics card for a level of 2 km: 22 MB with texels of 0.5 m, 89 MB with 0.25 m, 358 MB with 0.125 m. The ground tiles of a `.objbreak` file count in texels of this map, so make both with the same texel.
 
 ### New light maps of the objects of a level
 
