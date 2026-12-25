@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: pipeline cache. No graphics API here.
 #include "RhiPipelineCache.h"
 #include "RhiPipelineAhead.h"
+#include "SlowStep.h"
 #include <algorithm>
 #include <chrono>
 #include <memory>
@@ -119,6 +120,7 @@ PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc)
     if (ahead_)
         if (PipelineRef ready = ahead_->take(desc)) return ready;
     const auto start = std::chrono::steady_clock::now();
+    const SlowStep step("making a pipeline in a draw");
     PipelineRef out = device.createPipeline(desc);
     if (ahead_ && out) ahead_->made(desc, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     return out;
