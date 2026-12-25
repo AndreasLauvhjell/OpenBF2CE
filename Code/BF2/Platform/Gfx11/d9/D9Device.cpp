@@ -3044,13 +3044,25 @@ void Device::pixelProbe()
     ++shown;
 }
 
+// The device the watchdog asks about; `set` puts another one in.
+static std::weak_ptr<bf2rhi::Device::Health> watchedHealth(const std::shared_ptr<bf2rhi::Device::Health>* set)
+{
+    static std::mutex& lock = *new std::mutex;   // never destroyed: the watchdog runs until the process ends
+    static std::weak_ptr<bf2rhi::Device::Health>& now = *new std::weak_ptr<bf2rhi::Device::Health>;
+    std::lock_guard<std::mutex> guard(lock);
+    if (set) now = *set;
+    return now;
+}
+
 void Device::dumpFrameIfAsked()
 {
     diagDrawIndex() = 0;
     g_presentCount.fetch_add(1);
-    {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock)
+    {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s, then how the graphics card is doing (Device::health; no lock of the game is held)
         g_lastPresentTick.store(GetTickCount64());
-        static const bool started = [] {
+        static const bool started = [this] {
+            const std::shared_ptr<bf2rhi::Device::Health> health = gpuRef_->health();
+            watchedHealth(&health);
             std::thread([] {
                 for (;;) {
                     Sleep(5000);
@@ -3058,6 +3070,10 @@ void Device::dumpFrameIfAsked()
                     const unsigned long long now = GetTickCount64();
                     if (last && now - last > 5000)
                         std::fprintf(stderr, "[watchdog] no Present for %llu s (game thread or draw thread stuck; see dump hints in dx-mt-design.md)\n", (now - last) / 1000);
+                    else continue;
+                    std::fflush(stderr);   // before the driver is asked, which may hang too
+                    if (const std::shared_ptr<bf2rhi::Device::Health> health = watchedHealth(nullptr).lock()) std::fprintf(stderr, "[watchdog] %s\n", health->text().c_str());
+                    std::fflush(stderr);
                 }
             }).detach();
             return true;

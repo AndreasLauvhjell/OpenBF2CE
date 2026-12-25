@@ -450,6 +450,12 @@ public:
     virtual bool present(uint32_t interval) = 0;
 
     virtual const std::string& adapterName() const = 0;
+    // How the graphics card is doing, for the watchdog: any thread may keep it and ask, also when another thread hangs in the driver and while the device ends. Null: the backend has none.
+    struct Health {
+        virtual ~Health() = default;
+        virtual std::string text() = 0;   // may block when the driver hangs
+    };
+    virtual std::shared_ptr<Health> health() { return nullptr; }
     // BF2_DX_MEMLOG: one line about the memory of the backend (graphics memory in use and allowed, upload memory kept). Any thread.
     virtual std::string memoryText() { return std::string(); }
     virtual std::string lastError() const = 0;
