@@ -3568,7 +3568,9 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
     const bool flush = (flags & D3DGETDATA_FLUSH) != 0;
     // [CHOSEN, not recovered] Asked in the frame of its End and without D3DGETDATA_FLUSH: the answer cannot be there yet, and D3D9 sends nothing for such a call. The present will.
     if (!flushed && !flush && type == D3DQUERYTYPE_OCCLUSION && issuedFrame == device->frameCount()) return S_FALSE;
-    if (!flushed) device->flush("query GetData"); // the query must have reached the GPU before it can be answered
+    // The query must have reached the GPU before it can be answered. An occlusion query of an earlier frame went with that frame's present: sending the open list for it would only cut this
+    // frame's list at every query that is read.
+    if (!flushed && (flush || type != D3DQUERYTYPE_OCCLUSION)) device->flush("query GetData");
     flushed = true;
     // [CHOSEN, not recovered] BF2_DX_FASTQUERY=1: an Event query is answered from the backend's atomic numbers, with no device lock and no try_lock; while it is
     // not done the thread spins briefly with a pause, then waits on an OS event, so it does not take cache and power from the submit thread it waits for.
@@ -3576,8 +3578,8 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
         const int answer = device->gpu().queryPoll(query);
         if (answer == 1) { polls = 0; return S_OK; }
         if (answer == 0) {
-            if (++polls < 200) { for (int i = 0; i < 64; ++i) _mm_pause(); return S_FALSE; }
-            device->gpu().queryWait(query, 1);
+            for (int i = 0; i < 64; ++i) _mm_pause();   // always: queryWait comes back at once while the End still waits for the submit thread
+            if (++polls >= 200) device->gpu().queryWait(query, 1);
             return S_FALSE;
         }
     }
