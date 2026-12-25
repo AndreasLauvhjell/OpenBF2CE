@@ -146,11 +146,13 @@ struct ShaderBindings {
 };
 // BF2_DX_DEPTHFIRST (RhiDepthFirst.h): can a pixel shader drop pixels or write a depth of its own? Gated: only when the float at byte `gateOffset` of constant buffer `gateSlot` is above 1.5.
 enum class ShaderCuts : uint8_t { Never, Always, Gated };
+// Coarse shading (PassDesc::shadingRate): what a draw is. Each kind has its own switch.
+enum CoarseKind : uint8_t { CoarseSolid = 1, CoarseSmoke = 2, CoarseWater = 4 };
 struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
     ShaderCuts cuts = ShaderCuts::Always;
-    bool smoke = false;               // it works out the light on smoke and dust (OpenBF2_SmokeLight.hlsli)
+    uint8_t soft = 0;                 // CoarseSmoke, CoarseWater: a pixel shader of the 2026 set for smoke and dust, or for water. 0 = something else
     bool colourOnly = false;          // it was read, and its outputs are SV_Target alone: no depth, no coverage
     uint32_t gateSlot = 0, gateOffset = 0;
     uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
@@ -188,8 +190,7 @@ struct PipelineSource {
 // BF2_DX_DEPTHFIRST: what a pipeline does with the depth, and with which constant its pixel shader starts to drop pixels.
 struct DrawFacts {
     bool known = false, depthTest = false, depthWrite = false, stencil = false, gated = false;
-    bool coarse = false;   // a solid thing that drops no pixel while its gate is off: PassDesc::shadingRate may count for it
-    bool coarseSmoke = false;   // smoke and dust of the 2026 shaders: the same
+    uint8_t coarse = 0;    // CoarseKind: PassDesc::shadingRate may count for it. Solid = it drops no pixel while its gate is off
     bool writesAlpha = false, keepsAlpha = false;   // some target gets alpha / the solid pixel leaves the alpha that is there (a target without alpha, or alpha masked)
     Compare compare = Compare::Always;
     uint32_t gateSlot = 0, gateOffset = 0;
@@ -311,9 +312,9 @@ struct PassDesc {
     // single-sample depth texture created with both UsageDepthStencil and UsageSampled; a backend that cannot ignores it (the texture then reads as zero).
     bool depthReadOnly = false;
     // [CHOSEN, not recovered] Coarse shading: one R8Uint value for each square of Device::shadingRateTile() pixels, 0 = each pixel has its own colour, 1 = one colour for two pixels above each
-    // other, 4 = for two beside each other, 5 = for 2 x 2 (D3D12_SHADING_RATE). It counts only for pipelines with DrawFacts::coarse (shadingRateSolid) or coarseSmoke (shadingRateSmoke); the edges of a triangle stay exact. Empty: all fine.
+    // other, 4 = for two beside each other, 5 = for 2 x 2 (D3D12_SHADING_RATE). It counts only for pipelines with a DrawFacts::coarse that is in shadingRateFor; the edges of a triangle stay exact. Empty: all fine.
     TextureRef shadingRate;
-    bool shadingRateSolid = false, shadingRateSmoke = false;
+    uint8_t shadingRateFor = 0;       // CoarseKind, any of them
 };
 
 class CommandList {

@@ -987,7 +987,7 @@ private:
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
     CoarseShading coarse_;                    // the device that presents
-    bool rateSolid_ = false, rateSmoke_ = false;   // what rates_ counts for
+    uint8_t ratesFor_ = 0;                    // what rates_ counts for: bf2rhi::CoarseKind
     bf2rhi::TextureRef rates_;                // coarse_.rates() for this frame; a context has its own copy
     std::unique_ptr<bf2rhi::PipelineAhead> pipelineAhead_;   // BF2_DX12_PIPEAHEAD, else empty; pipelines_ asks it
     bf2rhi::PipelineCache pipelines_;         // used by every translating thread and by blit()

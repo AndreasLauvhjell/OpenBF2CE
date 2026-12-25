@@ -1298,6 +1298,8 @@ int getCoarseShading() { return ::bf2d9::coarseShading().load(); }
 void setCoarseShading(int v) { ::bf2d9::coarseShading().store(v < 0 ? 0 : v > 3 ? 3 : v); }
 int getCoarseSmoke() { return ::bf2d9::coarseSmoke().load(); }
 void setCoarseSmoke(int v) { ::bf2d9::coarseSmoke().store(v < 0 ? 0 : v > 3 ? 3 : v); }
+int getCoarseWater() { return ::bf2d9::coarseWater().load(); }
+void setCoarseWater(int v) { ::bf2d9::coarseWater().store(v < 0 ? 0 : v > 3 ? 3 : v); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
@@ -1664,6 +1666,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.useModShaders", bool, true, ::dice::hfe::dx9r
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseShading", int, true, getCoarseShading(), setCoarseShading, kRendererConsoleTag)
 // The same for smoke and dust. Both on: the level of coarseShading counts for both.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseSmoke", int, true, getCoarseSmoke(), setCoarseSmoke, kRendererConsoleTag)
+// The same for water. Its level counts only when the two others are off.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseWater", int, true, getCoarseWater(), setCoarseWater, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

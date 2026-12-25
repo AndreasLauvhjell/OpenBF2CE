@@ -45,8 +45,10 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
     f.depthWrite = desc.depth.test && desc.depth.write;
     const BlendState& b = desc.blend;
     const bool replaces = !b.enable || (b.src == Blend::One && b.dst == Blend::Zero && b.srcAlpha == Blend::One && b.dstAlpha == Blend::Zero && b.op == BlendOp::Add && b.opAlpha == BlendOp::Add);
-    f.coarse = f.depthWrite && replaces && !b.alphaToCoverage && desc.samples <= 1 && desc.pixel && desc.pixel->cuts != ShaderCuts::Always;
-    f.coarseSmoke = !f.depthWrite && !b.alphaToCoverage && desc.samples <= 1 && desc.pixel && desc.pixel->smoke;
+    if (!b.alphaToCoverage && desc.samples <= 1 && desc.pixel) {
+        if (desc.pixel->soft) f.coarse = desc.pixel->soft;
+        else if (f.depthWrite && replaces && desc.pixel->cuts != ShaderCuts::Always) f.coarse = CoarseSolid;
+    }
     if (!depthFirstMode()) return;
     f.known = true;
     f.depthTest = desc.depth.test;
