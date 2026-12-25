@@ -24,7 +24,7 @@
 //   and a blade of grass gets shade and light of the surface right behind it. OpenBF2KeepDepth makes that copy of the depth, just before the grass is drawn.
 //   TEXLAYER1 scene copy   TEXLAYER2 target of draw 1   TEXLAYER3 target of draw 2, for the last draw that of draw 3   TEXLAYER4 target of draw 4
 //   HAZERIGHT, HAZEUP, HAZEFORWARD, HAZESUN, HAZEFOG, HAZEFOGCOLOR as in openbf2_fogvolume.fx       FOGVSIZE 1/width, 1/height of the scene, 1/width, 1/height of the half-size targets
-//   BOUNCEKNOWN x = 1: the level has bounce light worked out beforehand (OpenBF2_BounceMap.hlsli). It holds everything that comes from farther away than two metres, so this pass adds only what is near.  y = contrast / 2.2 (realLightContrast)
+//   BOUNCEKNOWN x = 1: the level has bounce light worked out beforehand (OpenBF2_BounceMap.hlsli). It holds everything that comes from farther away than two metres, and most of what is near, so this pass adds a fifth of the near light (OBF2_BOUNCE_KNOWN).  y = contrast / 2.2 (realLightContrast)
 //               z = 1: the walls have new light maps (objectLight), which hold the near light and the corners too. So upright surfaces get little of both here
 //               w = 1: TEXLAYER6 in draw 4 is that depth (an older program does not set it)
 //   BOUNCETIME xy = where this frame reads between the places of the pattern (0..1), z = 1: temporal anti-aliasing puts several frames together, so draw 2 needs half the work per frame
@@ -479,9 +479,11 @@ float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left o
 	// Under clouds all the light comes from the sky, and the light maps are too coarse for the shade right in a corner: more of it then.
 	float free = lerp(1.0, sum.x / sum.y, trust * (VehicleCount.w > 0.5 ? lerp(OBF2_BOUNCE_AO_GREY, OBF2_BOUNCE_AO, VehicleCount.z) : OBF2_BOUNCE_AO)), sun = sunDrawn ? lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w) : 1.0;
 	light *= trust * OBF2_BOUNCE_STRENGTH;
-	// Walls whose light maps know it already. A little stays, for vehicles and soldiers near them. Ground and flat roofs keep all: their light is worked out for points two metres apart.
+	// Walls whose light maps know their corners already. A little stays, for vehicles and soldiers near them. Ground and flat roofs keep all of that shade: their light is worked out for points two metres apart.
 	float keep = 1.0 - BounceKnown.z * OBF2_BOUNCE_KNOWN * saturate(1.6 - 2.0 * abs(n.y));
-	light *= keep;
+	// The file of the level holds the light of the sunny ground for everything, also for vehicles, soldiers and the ground itself: with all of it here too it counted twice, and the lower side of a
+	// tyre over a sunny street shone (Mashtuur City, 2026-12-25). What is left is for things that move, which the file does not know.
+	light *= 1.0 - BounceKnown.x * OBF2_BOUNCE_KNOWN;
 	free = lerp(1.0, free, keep);
 	[branch] if (VehicleCount.x > 0.5)                                                     // the darker one of both: near its tracks they have found the same vehicle
 	{
