@@ -98,6 +98,7 @@ Status: **tested** = built and run at `e2e2ccb04`; **not built** = newer.
 | `BF2_DX_OBJSTEP` | tenths of a millimetre | 0 | not built | Pushes each static mesh towards the camera by 0 to 3 fixed steps taken from a hash of its name and place; equal-distance entries are ordered by place. |
 | `BF2_DX_OLDNULLTEX`, `BF2_DX_NOASMVERSION`, `BF2_DX_NOPROFILETABLE` | 1 | off | tested | Go back to the behaviour before the 2026-12-22 fixes (black trunks, bright leaves, half sun on vehicles). |
 | `BF2_DX_NOFOGCLAMP`, `BF2_DX_NOCOLORCLAMP` | set | off | tested | For tests: do not clamp the vertex fog factor or colours. |
+| `BF2_DX_PS1CLAMP=1` | off | A ps_1_x pixel shader written in HLSL reads its constants clamped to -1..1, as Direct3D 9 does. Meant for the grass on maps with a sky colour above 1 (Dragon Valley). Not run in the game |
 
 ### Drawing contexts
 `openbf2.mt.*` values (engine options, set here with `BF2_MT=name=value,name=value`, see [multithreading](multithreading.md)): `drawContexts` 0 = off, 1 = shadow list on a worker, 2 = also the terrain lists, 3 = ordered contexts (every list and part keeps its place in the order of the frame); `workers` = most worker threads that may record at once; `domain=1` = the process uses a CPU set of its own (see the multithreading page). Drawing contexts need `BF2_DX_CTXEFFECT=1` here. All of this part is **faulty on Direct3D 12** (device lost, see above) and **not tested on Direct3D 11**.
