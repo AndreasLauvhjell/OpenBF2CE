@@ -24,6 +24,7 @@
 #include "../Platform/Gfx11/EnhancedJitter.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/d9/D9Upscale.h"
 #include "../RendMisc/IRenderView.h"
 #include <algorithm>
 #include <atomic>
@@ -73,6 +74,8 @@ std::atomic<unsigned int> g_stage{ 1 };        // counts the draw stages
 std::atomic<unsigned int> g_ownViewStage{ 0 }; // the last one in which a mesh had a field of view of its own
 EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
 EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
+EngineTexture*     g_fsrStep = 0;              // ... for FSR: the way of each pixel since the last frame
+EngineTexture*     g_fsrDepth = 0;             // ... and the depth of world and weapon together
 EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 unsigned int       g_deviceGeneration = 0;     // raised by enhancedSceneDepthRelease (device reset, render path change): what failed before may work now
@@ -309,8 +312,19 @@ struct TemporalState
     float              shift[2] = { 0.0f, 0.0f };
     float              axes[16] = {};          // the camera of `last`: rows right, up, forward, position
     float              tangent[2] = { 1.0f, 1.0f };
+    bool               byFsr = false;          // `last` was made by FSR. The two keep different pictures, so a change starts again
+    std::chrono::steady_clock::time_point when;      // of `last`
 };
 TemporalState g_temporalState;
+
+void releaseFsrTargets()
+{
+    if (!g_fsrStep && !g_fsrDepth)
+        return;
+    textureReleaseRef(g_fsrStep);
+    textureReleaseRef(g_fsrDepth);
+    ::bf2gfx11::upscaleRelease(false);
+}
 
 void releaseTemporalTargets()
 {
@@ -319,6 +333,7 @@ void releaseTemporalTargets()
             textureReleaseRef(target);
     if (g_movement)
         textureReleaseRef(g_movement);
+    releaseFsrTargets();
     if (g_worldDepth)
         textureReleaseRef(g_worldDepth);
     g_temporalState.last = 0;
@@ -329,6 +344,25 @@ Effect* temporalEffect()
 {
     static OptionalEffect file;
     return file.get("shaders/openbf2_taa.fx", "shaders/openbf2_taa");
+}
+
+Effect* fsrEffect()
+{
+    static OptionalEffect file;
+    return file.get("shaders/openbf2_fsrinput.fx", "shaders/openbf2_fsrinput");
+}
+
+// Asked in each frame while openbf2.gfx.enhanced.fsr is on. The layer writes its own reasons into the log.
+bool fsrReady()
+{
+    const bool samples = rendererPostMultisampleActive();
+    if (!samples && fsrEffect())
+        return ::bf2gfx11::upscalerAvailable(static_cast<IDirect3DDevice9*>(renderDevice()));
+    static bool told = false;
+    if (!told)
+        ::renddx9abi::logf("[enhanced depth] openbf2.gfx.enhanced.fsr does nothing: %s", samples ? "multisampling is on" : "the shader zip has no openbf2_fsrinput.fx");
+    told = true;
+    return false;
 }
 
 // The two numbers belong to the DX11/DX12 layer. A real Direct3D 9 device never sees them: the readable depth, which Begin asks for, exists only in the layer.
@@ -524,7 +558,7 @@ void enhancedSmallSceneBegin(bool mainPicture)
         return;                                // a capture or the fixed 512 x 512 targets of an old card: drawn as always
     const float scale = (std::max)(::bf2gfx11::enhanced::get().temporalScale.load(std::memory_order_relaxed), 0.5f);
     unsigned int width = 0, height = 0;
-    if (scale < 0.999f && switchedOn(::bf2gfx11::enhanced::get().temporalAA) && !rendererPostMultisampleActive() && g_raShaderConstants
+    if (scale < 0.999f && switchedOn(::bf2gfx11::enhanced::get().temporalAA) && !::bf2gfx11::enhanced::fsrOn() && !rendererPostMultisampleActive() && g_raShaderConstants
         && world.failedWidth != whole->width && temporalEffect())
     {
         width = static_cast<unsigned int>(static_cast<float>(whole->width) * scale + 0.5f) & ~1u;       // even, because some passes work in half size
@@ -583,10 +617,13 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || switchedOn(on.temporalAA) || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
+        ::bf2gfx11::enhanced::upscalerReady().store(switchedOn(on.fsr) && fsrReady(), std::memory_order_relaxed);
+        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
         ++g_temporalState.stage;
-        if (!switchedOn(on.temporalAA))
+        if (!::bf2gfx11::enhanced::temporalOn())
             releaseTemporalTargets();
+        else if (!::bf2gfx11::enhanced::fsrOn())
+            releaseFsrTargets();
         if (!waterPictureWanted() && !streetWanted())
             releaseMirror();
         if (!groundWanted())
@@ -694,6 +731,8 @@ void enhancedSceneDepthBeginFrame()
 void enhancedSceneDepthRelease()
 {
     ++g_deviceGeneration;
+    if (::bf2gfx11::active())
+        ::bf2gfx11::upscaleRelease(true);
     releaseWorldTargets();                     // first: the renderer frees its textures next and must have its own ones
     g_world.failedWidth = 0;
     if (g_oldScene)
@@ -1356,7 +1395,7 @@ void enhancedJitterBegin()
     TemporalState& state = g_temporalState;
     state.shifted = state.kept = state.drawn = false;
     ViewValues view;
-    if (!g_texture || !g_raShaderConstants || !switchedOn(::bf2gfx11::enhanced::get().temporalAA) || !temporalEffect() || !readView(view) || state.failedWidth == view.width)
+    if (!g_texture || !g_raShaderConstants || !::bf2gfx11::enhanced::temporalOn() || !temporalEffect() || !readView(view) || state.failedWidth == view.width)
         return;
     ++state.frame;                                                                      // not before: a camera screen in between is no frame of this picture
     // Eight places inside the pixel, spread evenly. A smaller world needs more, so that each pixel of the screen gets its own: 18 for two thirds of the width.
@@ -1423,6 +1462,78 @@ void enhancedKeepWorldDepth()
 
 namespace {
 
+// The weapon in the hands may have a field of view of its own (as in enhancedKeepHandDepth). 0 = it has that of the world.
+IRenderView* handView()
+{
+    return g_stage.load(std::memory_order_relaxed) - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
+}
+
+// openbf2.gfx.enhanced.fsr: FSR makes `fresh` from the scene and from `old`, which g_movement was found with. The caller has filled the constants of openbf2_taa.fx; `values` are the same ones for our own
+// file. False: nothing was drawn. Inside the SceneBracket of drawTemporal.
+struct FsrValue { const char* semantic; const float* data; };
+bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, EngineTexture* fresh, EngineTexture* whole, const FsrValue* values, unsigned int count, bool usable)
+{
+    Effect* const effect = fsrEffect();
+    if (!effect || fresh->width != scene->width || fresh->height != scene->height)
+        return false;
+    if (g_fsrStep && (g_fsrStep->width != view.width || g_fsrStep->height != view.height))
+        releaseFsrTargets();
+    if (!g_fsrStep)
+    {
+        g_fsrStep = createTarget(view.width, view.height, D3DFMT_G16R16F, D3DUSAGE_RENDERTARGET);
+        g_fsrDepth = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_fsrStep && g_fsrDepth;
+        ::renddx9abi::logf("[enhanced depth] FSR input %ux%u %s", view.width, view.height, made ? "created" : "FAILED");
+        if (!made)
+        {
+            releaseFsrTargets();
+            return false;
+        }
+    }
+    IRenderView* const hand = handView();
+    const float* const p = (hand ? hand : rendererGetRenderView())->getProjectionMatrixPtr()->m;
+    const float weapon[4] = { p[10], p[14], 0.0f, 0.0f };
+    for (unsigned int i = 0; i < count; ++i)
+        setValue(effect, values[i].semantic, values[i].data);
+    setValue(effect, "FSRWEAPON", weapon);
+    setValue(effect, "TEXLAYER0", g_texture);
+    setValue(effect, "TEXLAYER1", scene);
+    setValue(effect, "TEXLAYER2", old);
+    setValue(effect, "TEXLAYER3", g_movement);
+    setValue(effect, "TEXLAYER4", g_worldDepth);
+    geom::lightManagerSetRenderTargetTexture(0, g_fsrStep);
+    geom::lightManagerSetRenderTargetTexture(1, g_fsrDepth);
+    drawPass(effect, "OpenBF2FsrInput");
+    stateManagerSetRenderTarget(1, 0);
+    flushRenderTargetsSeam();
+
+    TemporalState& state = g_temporalState;
+    ::bf2gfx11::UpscaleInput input;
+    input.color = scene->baseTexture;
+    input.depth = g_fsrDepth->baseTexture;
+    input.motion = g_fsrStep->baseTexture;
+    input.output = fresh->baseTexture;
+    input.jitter[0] = state.shift[0];
+    input.jitter[1] = state.shift[1];
+    input.nearPlane = -view.m32 / view.m22;
+    input.farPlane = view.m32 / (1.0f - view.m22);
+    input.tangentY = view.params[3];
+    input.milliseconds = usable ? std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - state.when).count() : 16.0f;
+    input.sharpness = ::bf2gfx11::enhanced::get().fsrSharpness.load(std::memory_order_relaxed);
+    input.reset = !usable;
+    input.hdr = scene->format == D3DFMT_A16B16G16R16F;
+    const bool done = ::bf2gfx11::upscale(static_cast<IDirect3DDevice9*>(renderDevice()), input);
+    if (done)
+    {
+        setValue(effect, "TEXLAYER2", fresh);
+        geom::lightManagerSetRenderTargetTexture(0, whole);
+        drawPass(effect, "OpenBF2FsrCopy");
+    }
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
+        setValue(effect, texture, 0);
+    return done;
+}
+
 // Puts the frames together into `whole`, the scene of full size.
 void drawTemporal(EngineTexture* whole)
 {
@@ -1470,7 +1581,8 @@ void drawTemporal(EngineTexture* whole)
     }
     // A jump of the camera (new life, other vehicle, other seat) starts again.
     // So does a pause (menu, loading): then many stages lie between. A few small pictures between two frames are normal.
-    const bool usable = state.last != 0 && state.last + 1 == state.frame && state.stage - state.lastStage <= 8 && step[0] * step[0] + step[1] * step[1] + step[2] * step[2] < 100.0f;
+    const bool fsr = ::bf2gfx11::enhanced::fsrOn();
+    const bool usable = state.last != 0 && state.byFsr == fsr && state.last + 1 == state.frame && state.stage - state.lastStage <= 8 && step[0] * step[0] + step[1] * step[1] + step[2] * step[2] < 100.0f;
     const float viewValues[4] = { view.m22, view.m32, state.shift[0], state.shift[1] };
     const float size[4] = { view.params[0], view.params[1], static_cast<float>(view.width), static_cast<float>(view.height) };
     const float finished[4] = { 1.0f / static_cast<float>(whole->width), 1.0f / static_cast<float>(whole->height), static_cast<float>(whole->width), static_cast<float>(whole->height) };
@@ -1506,18 +1618,39 @@ void drawTemporal(EngineTexture* whole)
     setValue(effect, "TEXLAYER4", g_worldDepth);
     geom::lightManagerSetRenderTargetTexture(0, g_movement);
     drawPass(effect, "OpenBF2TaaMotion");
-    setValue(effect, "TEXLAYER3", g_movement);
-    geom::lightManagerSetRenderTargetTexture(0, fresh);
-    drawPass(effect, "OpenBF2TaaResolve");
-    setValue(effect, "TEXLAYER2", 0);
-    geom::lightManagerSetRenderTargetTexture(0, whole);
-    setValue(effect, "TEXLAYER2", fresh);
-    drawPass(effect, "OpenBF2TaaApply");
+    const FsrValue same[] = { { "TAAX", place[0] }, { "TAAY", place[1] }, { "TAAZ", place[2] }, { "TAAVIEW", viewValues }, { "TAASIZE", size }, { "TAAUSE", use }, { "TAATILES", tiles },
+                              { "HAZEFOG", fogRange }, { "HAZEFOGCOLOR", fogColor } };
+    const bool byFsr = fsr && drawFsr(view, scene, old, fresh, whole, same, sizeof same / sizeof same[0], usable);
+    const bool byShader = !byFsr && switchedOn(::bf2gfx11::enhanced::get().temporalAA);
+    if (byShader)
+    {
+        setValue(effect, "TEXLAYER3", g_movement);
+        geom::lightManagerSetRenderTargetTexture(0, fresh);
+        drawPass(effect, "OpenBF2TaaResolve");
+        setValue(effect, "TEXLAYER2", 0);
+        if (::bf2gfx11::upscaleCopyTestOn())                                  // [TEMP] BF2_DX12_UPSCALECOPY=1
+        {
+            stateManagerSetRenderTarget(0, bracket.target);                   // `fresh` is read and written
+            flushRenderTargetsSeam();
+            ::bf2gfx11::upscaleCopyTest(static_cast<IDirect3DDevice9*>(renderDevice()), fresh->baseTexture);
+        }
+        geom::lightManagerSetRenderTargetTexture(0, whole);
+        setValue(effect, "TEXLAYER2", fresh);
+        drawPass(effect, "OpenBF2TaaApply");
+    }
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 
+    if (!byFsr && !byShader)                                                  // FSR gave up and temporalAA is off: this frame keeps its shift, the next one has none
+    {
+        ::bf2gfx11::enhanced::upscalerReady().store(false, std::memory_order_relaxed);
+        state.last = 0;
+        return;
+    }
     state.newest ^= 1u;
     state.last = state.frame;
+    state.byFsr = byFsr;
+    state.when = std::chrono::steady_clock::now();
     state.lastStage = state.stage;
     state.drawn = true;
     std::copy(now, now + 16, state.axes);
@@ -1553,11 +1686,6 @@ Effect* hazeEffect()
 {
     Effect* const effect = g_hazeFile.get("shaders/openbf2_heathaze.fx", "shaders/openbf2_heathaze");
     return effect && effectHasTechnique(effect, "OpenBF2HeatHazeDepth") ? effect : 0;                 // else the zip is older than the program
-}
-// The weapon in the hands may have a field of view of its own (as in enhancedKeepHandDepth). 0 = it has that of the world.
-IRenderView* handView()
-{
-    return g_stage.load(std::memory_order_relaxed) - g_ownViewStage.load(std::memory_order_relaxed) <= 4u ? rendererGetRenderView2() : 0;
 }
 }
 

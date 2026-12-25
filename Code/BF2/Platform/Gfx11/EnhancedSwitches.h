@@ -127,6 +127,8 @@ struct Switches {
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
+    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only: 0 off, 1 the world in full size. THE FSR SHADERS ARE NOT IN THE TREE YET: nothing happens but a line in the log
+    std::atomic<float> fsrSharpness{0.5f};      // ... 0..1, how much FSR sharpens afterwards
     std::atomic<int> floatScene{0};        // the scene is drawn into a float target, so light above white is not lost before `exposure`. Read when the render path starts: set it at startup
 };
 
@@ -256,6 +258,8 @@ inline Switches::Switches() {
     timing = envFlag("BF2_GFX_ENHANCED_TIMING");
     temporalAA = envFlag("BF2_GFX_ENHANCED_TEMPORALAA");
     temporalScale = envFloat("BF2_GFX_ENHANCED_TEMPORALSCALE", 1.0f);
+    fsr = envFlag("BF2_GFX_ENHANCED_FSR");
+    fsrSharpness = envFloat("BF2_GFX_ENHANCED_FSRSHARPNESS", 0.5f);
     floatScene = envFlag("BF2_GFX_ENHANCED_FLOATSCENE");
 }
 
@@ -276,6 +280,15 @@ inline const Switches& get() {
     static const Switches none{Switches::Defaults()};
     return active() && !stockShaders().load(std::memory_order_relaxed) ? settings() : none;
 }
+
+// Whether FSR can run on this device and in this build. EnhancedDepthEffects.cpp asks the layer at the start of each frame in which `fsr` is on.
+inline std::atomic<bool>& upscalerReady() {
+    static std::atomic<bool> ready{false};
+    return ready;
+}
+inline bool fsrOn() { return get().fsr.load(std::memory_order_relaxed) != 0 && upscalerReady().load(std::memory_order_relaxed); }
+// The frames are put together over time, by temporalAA or by FSR: the world is drawn with a small shift, and patterns may differ from frame to frame.
+inline bool temporalOn() { return get().temporalAA.load(std::memory_order_relaxed) != 0 || fsrOn(); }
 
 } // namespace enhanced
 } // namespace bf2gfx11
