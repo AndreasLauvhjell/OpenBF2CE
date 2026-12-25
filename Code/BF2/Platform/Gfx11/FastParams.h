@@ -44,6 +44,10 @@ public:
     virtual int runWords(const void* d3dxHandle, bool rows, RunWord* out, unsigned most) = 0;
     // BF2_DX_CTXSPLIT: true when what this thread sets on the effect is seen by no other thread (a drawing context with its own copy of the values, or the draw thread beside such contexts).
     virtual bool ownValues() const = 0;
+    // A number that travels with the values this thread sets: a caller that gives an effect a whole set of values (Geom/EnhancedTextures.cpp) leaves its number here and finds it again in each copy
+    // of the effect that has these values, so it need not give them to every copy in every frame. 0 = not known, the caller has to set everything. Only with ownValues().
+    virtual unsigned valueMark() const = 0;
+    virtual void setValueMark(unsigned mark) = 0;       // after the values. Later sets have larger numbers
 protected:
     ~Api() {}
 };
