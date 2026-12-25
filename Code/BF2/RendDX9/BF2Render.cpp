@@ -598,6 +598,7 @@ int  raLoadAllShaders(RaShaderTable* table, unsigned char flags);
 RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFileCheck);
 void effectManagerResetEffects();
 void effectManagerWarmShaderCache();      // [CHOSEN, not recovered] level-load cache warm-up
+void effectManagerLevelRuns();            // [CHOSEN, not recovered] BF2_SHADER_FIRST: frames of a level are drawn
 }
 extern void* g_renderEntryPool;
 extern void* g_raShaderConstants;
@@ -4579,6 +4580,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
     const bool asyncTail = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 3 && !movie;
     // render 4: the whole draw is posted and this thread goes on with the next tick. Only while a level (terrain) is loaded.
     const bool overlap = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 4 && !movie && geom::g_Terrain != 0;
+    if (geom::g_Terrain)
+        Ra::effectManagerLevelRuns();
     // [CHOSEN, not recovered] openbf2.mt.frameRest. With deviceWorkToDraw the draw thread prepares the post-processing targets itself.
     const bool restOwned = overlap && frameValues && deviceWorkToDraw && ::dice::hfe::mt::value(::dice::hfe::mt::FrameRest);
     static bool s_restWasOwned = false;

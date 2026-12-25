@@ -6,7 +6,7 @@
 // written on the calling thread, so the loop of the warm-up finds an effect finished and goes on.
 //
 // BF2_SHADER_THREADS=N sets the number of threads, 0 to 6. 0 = the warm-up works alone, as before. Without the variable it
-// is a quarter of the logical processors (LinkAhead.h, shaderThreads).
+// is all logical processors but one, at most six (LinkAhead.h, shaderThreads).
 //
 // Division of work:
 // - The calling thread reads the effect files, because the file manager and the MetaFx objects of the engine belong to it.
@@ -84,6 +84,10 @@ public:
     unsigned int restStart();
     /// Drops what waits; the threads end after the effect they work on. Does not wait for them.
     static void restStop();
+    /// The level load needed an effect that nobody had built. After a few of these used.txt does not know this level: all that waits is then
+    /// built at once, on the shader threads, and this returns their number when they are done, else 0. Main thread. After restLevelRuns() it does nothing: a game that runs is not stopped.
+    static unsigned int restMiss();
+    static void restLevelRuns();
 
 private:
     ShaderPrecompile(const ShaderPrecompile&);

@@ -237,7 +237,7 @@ ZipArchive::Entry* ZipArchive::findEntry(const std::string& fixedPath)
 
 ZipAhead& zipAhead()
 {
-    static ZipAhead list;
+    static ZipAhead& list = *new ZipAhead;      // never destroyed: when the window is closed during a level load its threads still run, and ~thread would end the program with an error
     return list;
 }
 

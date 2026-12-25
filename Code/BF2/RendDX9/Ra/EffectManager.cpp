@@ -2053,6 +2053,10 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                                "level-load warm-up (miss %u)", name.c_str(), missState.warmupMisses);
 #if defined(BF2_GFX_DX11)
         ShaderPrecompile::remember(name);      // the next warm-up builds it too
+        const unsigned long begin = ::GetTickCount();
+        if (const unsigned int others = ShaderPrecompile::restMiss())      // BF2_SHADER_FIRST
+            ::renddx9abi::logf("[WARMUP] BF2_SHADER_FIRST: this level uses effects that used.txt does not name; the other %u were built now, %lu ms",
+                               others, ::GetTickCount() - begin);
 #endif
     }
 #endif
@@ -2635,6 +2639,13 @@ void EffectManager::warmShaderCache()
     ::renddx9abi::logf("[WARMUP] done: %u permutation(s): %u compiled, %u already cached, %u dead, "
                        "%u skipped, %lu ms", total, built, cached, failed, skipped,
                        ::GetTickCount() - startTick);
+#endif
+}
+
+void effectManagerLevelRuns()
+{
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    ShaderPrecompile::restLevelRuns();
 #endif
 }
 

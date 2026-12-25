@@ -214,8 +214,10 @@ struct Rest
     bool doneRead;
     unsigned int generation;              // moves with every stop, so that an old thread takes no new job
     unsigned int running, built, failed, fpuControl;
+    unsigned int misses;                  // main thread: effects this level load had to build itself
+    bool levelRuns;                       // main thread
 
-    Rest() : doneRead(false), generation(0), running(0), built(0), failed(0), fpuControl(0) {}
+    Rest() : doneRead(false), generation(0), running(0), built(0), failed(0), fpuControl(0), misses(0), levelRuns(false) {}
     static Rest& get() { static Rest& rest = *new Rest; return rest; }
 
     void readDone()
@@ -227,6 +229,28 @@ struct Rest
     }
 
     static unsigned int __stdcall run(void* argument);
+
+    // `lock` held. The threads take the jobs that wait now.
+    void start(unsigned int count, int priority)
+    {
+        running = 0;
+        HMODULE self = 0;                     // the code of this library stays loaded as long as a thread can run in it
+        ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                             reinterpret_cast<LPCSTR>(&Rest::run), &self);
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            const std::uintptr_t handle = ::_beginthreadex(0, kStackBytes, &Rest::run,
+                                                           reinterpret_cast<void*>(static_cast<std::uintptr_t>(generation)),
+                                                           CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, 0);
+            if (handle == 0)
+                break;
+            const HANDLE thread = reinterpret_cast<HANDLE>(handle);
+            ::SetThreadPriority(thread, priority);
+            ++running;                        // the thread waits for the lock the caller holds
+            ::ResumeThread(thread);
+            ::CloseHandle(thread);
+        }
+    }
 };
 
 // The effects of BF2 that are not generated permutations, so that nothing names them at a level load: "shaders/rashader" +
@@ -590,25 +614,51 @@ unsigned int ShaderPrecompile::restStart()
         rest.jobs.back().id = pool.later[i].rest;
     }
     pool.later.clear();
-    rest.running = rest.built = rest.failed = 0;
+    rest.built = rest.failed = 0;
     rest.fpuControl = pool.fpuControl;
-    HMODULE self = 0;                         // the code of this library stays loaded as long as a thread can run in it
-    ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                         reinterpret_cast<LPCSTR>(&Rest::run), &self);
-    for (unsigned int i = 0; i < restThreads(); ++i)
-    {
-        const std::uintptr_t handle = ::_beginthreadex(0, kStackBytes, &Rest::run,
-                                                       reinterpret_cast<void*>(static_cast<std::uintptr_t>(rest.generation)),
-                                                       CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, 0);
-        if (handle == 0)
-            break;
-        const HANDLE thread = reinterpret_cast<HANDLE>(handle);
-        ::SetThreadPriority(thread, THREAD_PRIORITY_IDLE);
-        ++rest.running;                       // the thread waits for the lock this function holds
-        ::ResumeThread(thread);
-        ::CloseHandle(thread);
-    }
+    rest.misses = 0;
+    rest.levelRuns = false;
+    rest.start(restThreads(), THREAD_PRIORITY_IDLE);
     return static_cast<unsigned int>(rest.jobs.size());
+}
+
+void ShaderPrecompile::restLevelRuns()
+{
+    Rest::get().levelRuns = true;
+}
+
+unsigned int ShaderPrecompile::restMiss()
+{
+    static const unsigned int kEnough = 8;    // a level that used.txt knows has none; each costs the loading screen up to a second or two
+    Rest& rest = Rest::get();
+    if (rest.levelRuns || ++rest.misses != kEnough)
+        return 0;
+    std::size_t left = 0;
+    {
+        std::lock_guard<std::mutex> guard(rest.lock);
+        left = rest.jobs.size();
+        if (left == 0)
+            return 0;
+        ++rest.generation;                    // the idle threads end after the effect they work on
+        rest.start(threadCount(), THREAD_PRIORITY_LOWEST);
+    }
+    DWORD lastPump = ::GetTickCount();
+    for (;;)
+    {
+        {
+            std::lock_guard<std::mutex> guard(rest.lock);
+            if (rest.running == 0)
+                break;
+        }
+        ::Sleep(20);
+        const DWORD now = ::GetTickCount();
+        if (now - lastPump < 500u)
+            continue;
+        MSG message;                          // the window keeps answering, as in Pool::serve
+        ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
+        lastPump = now;
+    }
+    return static_cast<unsigned int>(left);
 }
 
 void ShaderPrecompile::restStop()
