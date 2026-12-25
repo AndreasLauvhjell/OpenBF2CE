@@ -31,6 +31,10 @@ One run of 45 s each, camera still, Ryzen 9 7900X and RX 7900 XTX, pictures look
 `BF2_DX12_SENDFEW=2` joined the set after `bf7bbba2`; Karkand is not measured with 2 yet. One run varies by 5 to 8 %. The processor is the limit in all of them, not the graphics card. A switch that you set yourself keeps your value. With fewer than 8 processor cores the
 parts that need more threads stay off. List of the set: `Code/BF2/Game/Main/Dx12SpeedSet.h`.
 
+`+dx11 2` (or `+dx11 1` with `BF2_DX12_SPEED=1`) turns on the same set for Direct3D 11. Before 25.12.2026 Direct3D 11 had no way to get it, so its numbers (Fushe Pass 420, Dragon Valley 400 frames per second, against 1950 and
+1760 for Direct3D 12 with the set) are those without it. Constants and dynamic buffers written in place, and the frame pace by ticket, need Direct3D 12 and stay off. Cloud test bench: 260 frames, the same picture with and without the set.
+Not built and not run in the game.
+
 Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device can be created, the client falls back to Direct3D 11 and writes a line to its log.
 
 ## Where it stands
