@@ -1682,7 +1682,7 @@ bool Device::depthOfWindow(const std::vector<std::unique_ptr<Job>>& jobs, bf2rhi
     ++windows;
     if (isNew || shown < 3 || (bf2rhi::depthFirstMode() > 1 && windows % 300 == 0)) {
         ++shown;
-        log("[depth first] window %u: %zu lists, %u draws, %u solid, %u in a lod change, %u with a changed buffer, %.2f ms, %u windows cut in two by the time limit; %s %s", windows, lists.size(), counts.draws, counts.solid, counts.cut,
+        log("[depth first] window %u: %zu lists, %u draws, %u solid (%u with holes), %u in a lod change, %u with a changed buffer, %.2f ms, %u windows cut in two by the time limit; %s %s", windows, lists.size(), counts.draws, counts.solid, counts.holes, counts.cut,
             counts.changed, bf2inputlat::toMs(bf2inputlat::qpcNow() - started), windowsLate_, good ? "sent" : "not used", why ? why : good ? "" : "nothing solid");
     }
     return good;

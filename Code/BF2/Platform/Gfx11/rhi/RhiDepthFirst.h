@@ -9,6 +9,9 @@
 //
 // Solid: depth test Less or LessEqual with depth write, no stencil, no blending, all colours, and a pixel shader that neither drops pixels nor writes a depth. A shader whose only `clip`
 // is the one of OpenBF2_LodFade.hlsli counts as solid when its switch (OBF2LodFade.w) is off in the draw.
+//
+// BF2_DX_DEPTHFIRST_CUT=1 (off by default): things with holes too (leaves, fences). They keep their pixel shader in front, without a colour target: the driver of the card throws away what only
+// makes the colour, if it does that work. If it does not, this costs more than it saves. Whether the holes are bit for bit the same as in the real draw is up to the driver as well.
 #pragma once
 #include "RhiCommandStream.h"
 #include <algorithm>
@@ -22,6 +25,12 @@ inline int depthFirstMode()
 {
     static const int mode = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST"); return e ? std::atoi(e) : 0; }();
     return mode;
+}
+
+inline bool depthFirstCut()
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST_CUT"); return e && std::atoi(e) != 0; }();
+    return on;
 }
 
 // Device-independent facts of a pipeline, and its twin that writes only depth. PipelineCache calls it for each pipeline that it makes.
@@ -38,7 +47,9 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
     if (!f.depthWrite || f.stencil || (f.compare != Compare::Less && f.compare != Compare::LessEqual) || !desc.vertex || !desc.pixel || desc.depthFormat == Format::Unknown) return;
     const BlendState& b = desc.blend;
     const bool replaces = !b.enable || (b.src == Blend::One && b.dst == Blend::Zero && b.srcAlpha == Blend::One && b.dstAlpha == Blend::Zero && b.op == BlendOp::Add && b.opAlpha == BlendOp::Add);
-    if (!replaces || b.alphaToCoverage || desc.raster.fill != Fill::Solid || desc.pixel->cuts == ShaderCuts::Always || desc.vertex->bindings.textures) return;
+    if (!replaces || b.alphaToCoverage || desc.raster.fill != Fill::Solid || desc.vertex->bindings.textures) return;
+    const bool holes = desc.pixel->cuts == ShaderCuts::Always;
+    if (holes && !(depthFirstCut() && desc.pixel->colourOnly)) return;
     bool colour = false;
     for (int i = 0; i < 4; ++i) {
         if (desc.colorFormats[i] == Format::Unknown) continue;
@@ -50,7 +61,7 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
     // How far behind the real depth, in steps of the depth buffer. A negative number is wrong on purpose: solid things then go missing, which proves that the depth is really there first.
     static const int steps = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST_STEPS"); return e ? std::atoi(e) : 4; }();
     PipelineDesc twin = desc;
-    twin.pixel.reset();
+    if (!holes) twin.pixel.reset();
     twin.blend = BlendState();
     for (Format& format : twin.colorFormats) format = Format::Unknown;
     twin.raster.depthBias += static_cast<float>(steps) / depthBiasScale(desc.depthFormat == Format::D16, formatIsFloatDepth(desc.depthFormat));
@@ -62,7 +73,7 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
 
 class DepthFirst {
 public:
-    struct Counts { unsigned draws = 0, solid = 0, cut = 0, changed = 0; };     // cut: the lod change is on; changed: a buffer that these lists write
+    struct Counts { unsigned draws = 0, solid = 0, holes = 0, cut = 0, changed = 0; };     // solid: all that went in front, with holes or without; cut: the lod change is on; changed: a buffer or texture that these lists write
 
     // `lists` in the order in which they go out. True: `out` holds the depth of their solid draws into `depth` and goes out right before lists[before]. False: nothing to gain, or not
     // allowed; `why` says it (null = no solid draw).
@@ -113,6 +124,8 @@ private:
         uint32_t indexOffset = 0;
         Stream streams[MaxStreams];
         Constants vertex[MaxConstantSlots], pixel[MaxConstantSlots];
+        const ObjectRef* textures[MaxTextures] = {};      // of the pixel shader
+        const ObjectRef* samplers[MaxTextures] = {};
         Viewport viewport;
         Rect scissor;
         bool hasViewport = false, hasScissor = false;
@@ -146,7 +159,10 @@ private:
         }
         bool changed = isWritten(now_.index);
         for (const Stream& s : now_.streams) changed = changed || isWritten(s.buffer);
+        const uint32_t reads = p->depthOnly->pixelBindings.textures;      // 0 without a pixel shader
+        for (uint32_t i = 0; i < MaxTextures && !changed; ++i) changed = (reads >> i & 1u) && isWritten(now_.textures[i]);
         if (changed) { ++counts.changed; return true; }
+        if (p->depthOnly->pixelBindings.textures || p->depthOnly->pixelBindings.constants) ++counts.holes;
         ++counts.solid;
         keepsAlpha_ = keepsAlpha_ || f.keepsAlpha;
         solid = true;
@@ -185,7 +201,25 @@ private:
             if (c.at) out.setConstantsAt(Stage::Vertex, i, c.data, c.gpu, c.size); else out.setConstants(Stage::Vertex, i, c.data, c.size);
             sent_.vertex[i] = c;
         }
+        const ShaderBindings& pixel = p.depthOnly->pixelBindings;
+        for (uint32_t i = 0; i < MaxConstantSlots; ++i) {
+            const Constants& c = now_.pixel[i];
+            if (!(pixel.constants >> i & 1u) || !c.data || (sent_.pixel[i].data && same(sent_.pixel[i], c))) continue;
+            if (c.at) out.setConstantsAt(Stage::Pixel, i, c.data, c.gpu, c.size); else out.setConstants(Stage::Pixel, i, c.data, c.size);
+            sent_.pixel[i] = c;
+        }
+        for (uint32_t i = 0; i < MaxTextures; ++i) {
+            if ((pixel.textures >> i & 1u) && objectOf(now_.textures[i]) != objectOf(sent_.textures[i])) {
+                out.setTexture(Stage::Pixel, i, now_.textures[i] ? std::static_pointer_cast<Texture>(*now_.textures[i]) : TextureRef());
+                sent_.textures[i] = now_.textures[i];
+            }
+            if ((pixel.samplers >> i & 1u) && now_.samplers[i] && objectOf(now_.samplers[i]) != objectOf(sent_.samplers[i])) {
+                out.setSampler(Stage::Pixel, i, std::static_pointer_cast<Sampler>(*now_.samplers[i]));
+                sent_.samplers[i] = now_.samplers[i];
+            }
+        }
     }
+    void noteWritten(const Object* object) { if (object && std::find(written_.begin(), written_.end(), object) == written_.end()) written_.push_back(object); }
 
     bool scan(const CommandList& list, Counts& counts, const char*& why)
     {
@@ -214,6 +248,11 @@ private:
                 const Object* const depth = objectOf(object(a.depth));
                 const Object* const colour = a.colorCount ? objectOf(object(a.color[0])) : nullptr;
                 inside_ = depth && depth == depth_;
+                std::fill(std::begin(now_.textures), std::end(now_.textures), nullptr);      // as in the backends
+                if (!inside_) {
+                    for (uint32_t i = 0; i < a.colorCount; ++i) noteWritten(objectOf(object(a.color[i])));
+                    noteWritten(depth);
+                }
                 if (!inside_) {
                     if (colour && colour == colour_) { why = "a pass draws into the picture without the depth"; return false; }
                     break;
@@ -253,15 +292,16 @@ private:
                 const Object* const texture = objectOf(object(a.object));
                 if (texture && texture == depth_) read_ = true;
                 if (texture && texture == colour_) { why = "a shader reads the picture"; return false; }
+                if (static_cast<Stage>(a.stage) == Stage::Pixel && a.slot < MaxTextures) now_.textures[a.slot] = object(a.object);
                 break;
             }
-            case OpSampler: { Slot a; read(a); break; }
+            case OpSampler: { Slot a; read(a); if (static_cast<Stage>(a.stage) == Stage::Pixel && a.slot < MaxTextures) now_.samplers[a.slot] = object(a.object); break; }
             case OpDraw: { Draw a; read(a); if (!draw(counts, why, solid)) return false; if (solid) out_->draw(a.count, a.first); break; }
             case OpDrawIndexed: { Draw a; read(a); if (!draw(counts, why, solid)) return false; if (solid) out_->drawIndexed(a.count, a.first, a.baseVertex); break; }
             case OpDrawIndexedInstanced: { DrawInstanced a; read(a); if (!draw(counts, why, solid)) return false; if (solid) out_->drawIndexedInstanced(a.count, a.instances, a.first, a.baseVertex); break; }
             case OpDrawIndexedIndirect: { DrawIndirect a; read(a); if (inside_) { why = "an indirect draw"; return false; } break; }
-            case OpUpdateBuffer: { UpdateBuffer a; read(a); if (const Object* const b = objectOf(object(a.object))) if (std::find(written_.begin(), written_.end(), b) == written_.end()) written_.push_back(b); break; }
-            case OpUpdateTexture: { UpdateTexture a; read(a); break; }
+            case OpUpdateBuffer: { UpdateBuffer a; read(a); noteWritten(objectOf(object(a.object))); break; }
+            case OpUpdateTexture: { UpdateTexture a; read(a); noteWritten(objectOf(object(a.object))); break; }
             case OpCopyTexture: {
                 CopyTexture a;
                 read(a);
@@ -269,6 +309,7 @@ private:
                 const Object* const to = objectOf(object(a.destination));
                 if (from == depth_) read_ = true;
                 if (to == depth_ || (colour_ && (to == colour_ || from == colour_))) { why = "a copy of the picture or into the depth"; return false; }
+                noteWritten(to);
                 break;
             }
             case OpDispatch: { Dispatch a; read(a); why = "a compute shader"; return false; }
