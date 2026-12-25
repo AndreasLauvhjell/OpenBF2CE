@@ -127,21 +127,6 @@ float OBF2_ParallaxSide(float4 clip, float2 uv, float3 eye, float3 light, float3
 	return fits < -0.3 * (eye.y * eye.y + light.y * light.y) ? -1.0 : 1.0;      // only where it is clear. No camera rows: 1
 }
 
-// Does the relief fit this triangle? 1 = yes, 0 = no. The maths above takes the axes of the vertices. Where a mesh is shaded round over a sharp corner (the short end of a wall of sandbags), these axes lean up to
-// 45 degrees away from the flat triangle: the relief was pulled into long smears there, and its small shadows covered half of the end. A flat wall has the same numbers from both ways, so nothing changes on it.
-// clip = the interpolated clip position, eye and light = in tangent space, length 1, toSun = in the world, zero = not known.
-float OBF2_ParallaxFits(float4 clip, float3 eye, float3 light, float3 toSun)
-{
-	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-	float3 n = cross(ddx(fromCam), ddy(fromCam));
-	float size = dot(n, n);
-	if (size < 1e-30) return 1.0;                                           // no camera rows
-	n *= rsqrt(size) * (dot(n, fromCam) > 0.0 ? -1.0 : 1.0);
-	float off = abs(eye.z + dot(n, fromCam) * rsqrt(max(dot(fromCam, fromCam), 1e-30)));
-	if (dot(toSun, toSun) > 0.5) off = max(off, abs(light.z - dot(n, toSun)));
-	return 1.0 - smoothstep(0.25, 0.50, off);                               // 0.25: a turn of about 15 degrees, seen from the side
-}
-
 // 1 = the relief is as high as something on a wall can be, 0 = its coordinates are squeezed so much on this triangle that it would be metres high (the detail picture on the meshes of far houses). The moves
 // of such a relief carried the base picture along, see OBF2_CloseStretch. px, py = way in the world to the next pixel, dx, dy = ddx and ddy of uv, full = height of the relief in texture coordinates.
 float OBF2_ParallaxSane(float3 px, float3 py, float2 dx, float2 dy, float2 full)
