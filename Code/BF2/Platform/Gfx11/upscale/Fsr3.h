@@ -20,9 +20,17 @@ struct Code { bf2fx::Bytes pass[PassCount]; };
 // Compiles all passes, or takes them from the shader store. The first time it takes seconds: any thread but the one that draws.
 bool compile(const Files& files, Code& code, std::string& error);
 
+// The passes on the card. Making one takes the driver a moment, so they are made one by one, a frame each, and the first picture of FSR does not wait for all of them.
+struct Pipelines {
+    bf2rhi::PipelineRef pass[PassCount];
+    unsigned made = 0;
+    std::string error;                          // not empty: it will not work
+    bool step(bf2rhi::Device& gpu, const Code& code);       // makes the next one; true when all are there
+};
+
 struct Input {
     bf2rhi::TextureRef color, depth, motion;    // one size. Depth: 0 near, 1 far. Motion: from now to one frame ago, in parts of the picture, right and down, without jitter
-    bf2rhi::TextureRef mask;                    // see-through things, 0 solid; may be null
+    bf2rhi::TextureRef mask;                    // how little the older frames say about this place: 0 = trust them, 1 = only this frame counts; may be null
     float jitter[2] = { 0.0f, 0.0f };           // pixel q shows the point q - jitter
     float nearPlane = 0.1f, farPlane = 1000.0f, tangentY = 1.0f, milliseconds = 16.0f, sharpness = 0.0f;
     bool reset = false, hdr = false;
@@ -31,7 +39,7 @@ struct Input {
 class Upscaler {
 public:
     // Records the passes. The result (RGBA16F, alpha 1) is in output() for the next command. False with error(): nothing was recorded.
-    bool run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Code& code, const Input& input);
+    bool run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Pipelines& pipelines, const Input& input);
     const bf2rhi::TextureRef& output() const { return output_; }
     const std::string& error() const { return error_; }
 
@@ -47,12 +55,12 @@ private:
         float   velocityFactor, reactivenessScale, shadingChangeScale, accumulationAddedPerFrame;
         float   minDisocclusionAccumulation, unused[3];
     };
-    bool prepare(bf2rhi::Device& gpu, const Code& code, uint32_t width, uint32_t height);
+    bool prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height);
     void clear(bf2rhi::CommandList& list, const bf2rhi::TextureRef& texture, float x, float y, float z, float w);
     void clearWord(bf2rhi::CommandList& list, const bf2rhi::TextureRef& texture, uint32_t value);
 
     std::string error_;
-    bf2rhi::PipelineRef pipeline_[PassCount];
+    const Pipelines* pipelines_ = nullptr;      // during run()
     // Names as in AMD's code. The pairs change places each frame.
     bf2rhi::TextureRef accumulation_[2], luma_[2], lumaHistory_[2], upscaled_[2];
     bf2rhi::TextureRef dilatedDepth_, dilatedMotion_, previousNearestDepth_, farthestDepth_, farthestDepthHalf_, shadingChange_, newLocks_, spdMips_, spdCounter_, reactiveMasks_, frameInfo_, noMask_, whiteExposure_, output_;

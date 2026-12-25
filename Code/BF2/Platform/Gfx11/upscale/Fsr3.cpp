@@ -75,14 +75,18 @@ bool compile(const Files& files, Code& code, std::string& error)
     return true;
 }
 
-bool Upscaler::prepare(bf2rhi::Device& gpu, const Code& code, uint32_t width, uint32_t height)
+bool Pipelines::step(bf2rhi::Device& gpu, const Code& code)
 {
-    if (!pipeline_[PassCount - 1]) {
-        for (unsigned i = 0; i < PassCount; ++i) {
-            pipeline_[i] = gpu.createTextureComputePipeline(code.pass[i].data(), code.pass[i].size());
-            if (!pipeline_[i]) { error_ = "a pipeline failed: " + gpu.lastError(); pipeline_[PassCount - 1] = nullptr; return false; }
-        }
+    if (made < PassCount && error.empty()) {
+        pass[made] = gpu.createTextureComputePipeline(code.pass[made].data(), code.pass[made].size());
+        if (pass[made]) ++made;
+        else error = "a pipeline failed: " + gpu.lastError();
     }
+    return made == PassCount;
+}
+
+bool Upscaler::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height)
+{
     if (width_ == width && height_ == height) return true;
     width_ = height_ = 0;
     if (width < 128 || height < 128) { error_ = "the picture is too small"; return false; }       // the pyramid needs six levels of half the size
@@ -130,7 +134,7 @@ void Upscaler::clear(bf2rhi::CommandList& list, const TextureRef& texture, float
         b.writeLevel[0] = level;
         b.constants[0] = value;
         b.constantSize[0] = sizeof value;
-        list.dispatchTextures(pipeline_[ClearFloat], b, groups((std::max)(texture->width >> level, 1u), 8), groups((std::max)(texture->height >> level, 1u), 8), 1);
+        list.dispatchTextures(pipelines_->pass[ClearFloat], b, groups((std::max)(texture->width >> level, 1u), 8), groups((std::max)(texture->height >> level, 1u), 8), 1);
     }
 }
 
@@ -141,17 +145,19 @@ void Upscaler::clearWord(bf2rhi::CommandList& list, const TextureRef& texture, u
     b.write[0] = texture;
     b.constants[0] = value;
     b.constantSize[0] = sizeof value;
-    list.dispatchTextures(pipeline_[ClearWord], b, groups(texture->width, 8), groups(texture->height, 8), 1);
+    list.dispatchTextures(pipelines_->pass[ClearWord], b, groups(texture->width, 8), groups(texture->height, 8), 1);
 }
 
-bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Code& code, const Input& in)
+bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Pipelines& pipelines, const Input& in)
 {
     static_assert(sizeof(Constants) == 160, "the layout of cbFSR3Upscaler");
     if (!in.color || !in.depth || !in.motion || in.depth->width != in.color->width || in.depth->height != in.color->height || in.motion->width != in.color->width || in.motion->height != in.color->height) {
         error_ = "an input is missing or has another size";
         return false;
     }
-    if (!prepare(gpu, code, in.color->width, in.color->height)) return false;
+    if (pipelines.made != PassCount) { error_ = "the pipelines are not ready"; return false; }
+    pipelines_ = &pipelines;
+    if (!prepare(gpu, in.color->width, in.color->height)) return false;
     const uint32_t width = width_, height = height_;
     const bool reset = in.reset || first_;
     const unsigned odd = frame_ & 1u;                       // read [odd], write [1 - odd]; the luma of now is [odd], the one before [1 - odd]
@@ -194,7 +200,7 @@ bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Code& c
     if (reset) clear(list, frameInfo_, -1, 1, 0, 0);
     clearWord(list, previousNearestDepth_, 0x3f800000u);    // 1.0 as bits: the far plane
     clearWord(list, spdCounter_, 0);
-    clear(list, spdMips_, 0, 0, 0, 0);
+    // AMD's code also clears spdMips_ here. Without it: ShadingChangePyramid writes every texel of all six levels before anything reads them.
 
     struct Pyramid { uint32_t levels, groups, offset[2], size[2], unused[2]; };
     const uint32_t tilesX = (width - 1u) / 64u + 1u, tilesY = (height - 1u) / 64u + 1u;
@@ -214,7 +220,7 @@ bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Code& c
         b.constantSize[0] = sizeof c;
         b.constants[1] = second;
         b.constantSize[1] = secondSize;
-        list.dispatchTextures(pipeline_[pass], b, x, y, 1);
+        list.dispatchTextures(pipelines_->pass[pass], b, x, y, 1);
     };
     // The places are those of the FSR3UPSCALER_BIND_ lines in External/FidelityFX/passes.
     dispatch(PrepareInputs, { in.motion, in.depth, in.color }, { dilatedMotion_, dilatedDepth_, previousNearestDepth_, farthestDepth_, luma_[odd] }, eightX, eightY);

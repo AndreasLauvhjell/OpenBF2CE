@@ -78,6 +78,7 @@ EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the pi
 EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
 EngineTexture*     g_fsrStep = 0;              // ... for FSR: the way of each pixel since the last frame
 EngineTexture*     g_fsrDepth = 0;             // ... and the depth of world and weapon together
+EngineTexture*     g_fsrDoubt = 0;             // ... and how little the older frames say here (R16F, 0..1)
 EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 unsigned int       g_deviceGeneration = 0;     // raised by enhancedSceneDepthRelease (device reset, render path change): what failed before may work now
@@ -321,10 +322,11 @@ TemporalState g_temporalState;
 
 void releaseFsrTargets()
 {
-    if (!g_fsrStep && !g_fsrDepth)
+    if (!g_fsrStep && !g_fsrDepth && !g_fsrDoubt)
         return;
     textureReleaseRef(g_fsrStep);
     textureReleaseRef(g_fsrDepth);
+    textureReleaseRef(g_fsrDoubt);
     ::bf2gfx11::upscaleRelease(false);
 }
 
@@ -351,7 +353,8 @@ Effect* temporalEffect()
 Effect* fsrEffect()
 {
     static OptionalEffect file;
-    return file.get("shaders/openbf2_fsrinput.fx", "shaders/openbf2_fsrinput");
+    Effect* const effect = file.get("shaders/openbf2_fsrinput.fx", "shaders/openbf2_fsrinput");
+    return effect && effectHasTechnique(effect, "OpenBF2FsrInput3") ? effect : 0;                     // else the zip is older than the program
 }
 
 // Reads the shader files of FSR from the zip, once. The layer compiles them on a thread of its own.
@@ -1513,7 +1516,8 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     {
         g_fsrStep = createTarget(view.width, view.height, D3DFMT_G16R16F, D3DUSAGE_RENDERTARGET);
         g_fsrDepth = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
-        const bool made = g_fsrStep && g_fsrDepth;
+        g_fsrDoubt = createTarget(view.width, view.height, D3DFMT_R16F, D3DUSAGE_RENDERTARGET);
+        const bool made = g_fsrStep && g_fsrDepth && g_fsrDoubt;
         ::renddx9abi::logf("[enhanced depth] FSR input %ux%u %s", view.width, view.height, made ? "created" : "FAILED");
         if (!made)
         {
@@ -1533,9 +1537,22 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     setValue(effect, "TEXLAYER3", g_movement);
     setValue(effect, "TEXLAYER4", g_worldDepth);
     geom::lightManagerSetRenderTargetTexture(0, g_fsrStep);
-    geom::lightManagerSetRenderTargetTexture(1, g_fsrDepth);
-    drawPass(effect, "OpenBF2FsrInput");
-    stateManagerSetRenderTarget(1, 0);
+    // The state manager of the game has room for target 0 only: another number would write over its other fields. So the device gets these two itself.
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice());
+    flushRenderTargetsSeam();
+    bool selected = true;
+    EngineTexture* const more[2] = { g_fsrDepth, g_fsrDoubt };
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        IDirect3DSurface9* surface = 0;
+        selected = selected && SUCCEEDED(static_cast<IDirect3DTexture9*>(more[i]->baseTexture)->GetSurfaceLevel(0, &surface)) && SUCCEEDED(device->SetRenderTarget(i + 1, surface));
+        if (surface)
+            surface->Release();
+    }
+    if (selected)
+        drawPass(effect, "OpenBF2FsrInput3");
+    device->SetRenderTarget(1, 0);
+    device->SetRenderTarget(2, 0);
     flushRenderTargetsSeam();
 
     TemporalState& state = g_temporalState;
@@ -1543,6 +1560,7 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     input.color = scene->baseTexture;
     input.depth = g_fsrDepth->baseTexture;
     input.motion = g_fsrStep->baseTexture;
+    input.mask = g_fsrDoubt->baseTexture;
     input.output = fresh->baseTexture;
     input.jitter[0] = state.shift[0];
     input.jitter[1] = state.shift[1];
@@ -1553,7 +1571,7 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     input.sharpness = ::bf2gfx11::enhanced::get().fsrSharpness.load(std::memory_order_relaxed);
     input.reset = !usable;
     input.hdr = scene->format == D3DFMT_A16B16G16R16F;
-    const bool done = ::bf2gfx11::upscale(static_cast<IDirect3DDevice9*>(renderDevice()), input);
+    const bool done = selected && ::bf2gfx11::upscale(device, input);
     if (done)
     {
         setValue(effect, "TEXLAYER2", fresh);

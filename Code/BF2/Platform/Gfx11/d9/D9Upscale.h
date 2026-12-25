@@ -17,7 +17,7 @@ struct UpscaleInput {
     IDirect3DBaseTexture9* color = nullptr;     // the scene before exposure, bloom and HUD
     IDirect3DBaseTexture9* depth = nullptr;     // R32F, 0 near, 1 far, world and weapon in one projection
     IDirect3DBaseTexture9* motion = nullptr;    // G16R16F, from the place now to the place one frame ago, in parts of the screen, right and down, without the shift
-    IDirect3DBaseTexture9* mask = nullptr;      // see-through things, 0 solid; may be null
+    IDirect3DBaseTexture9* mask = nullptr;      // one number: 0 = the older frames are right here, 1 = they are not; may be null. Only FSR 3.1 uses it
     IDirect3DBaseTexture9* output = nullptr;    // A16B16G16R16F render target of the size of the finished picture
     float jitter[2] = { 0.0f, 0.0f };           // shift of this frame in pixels of the scene: pixel q shows the point q - shift
     float nearPlane = 0.1f, farPlane = 1000.0f; // metres

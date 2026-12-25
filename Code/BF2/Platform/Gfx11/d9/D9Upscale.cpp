@@ -9,8 +9,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <process.h>
 #include <string>
-#include <thread>
 
 namespace bf2d9 {
 namespace {
@@ -32,6 +32,7 @@ struct Upscaler {
     bool failed = false;
     bf2rhi::PipelineRef copy;
     bf2rhi::TextureRef target;                  // what the copy shader writes: a D3D9 render target has no storage usage
+    bf2gfx11::fsr3::Pipelines pipelines;
     std::unique_ptr<bf2gfx11::fsr3::Upscaler> fsr;
 };
 Upscaler g_up;
@@ -131,7 +132,7 @@ bool runFsr(IDirect3DDevice9* device, const bf2gfx11::UpscaleInput& input)
     in.reset = input.reset;
     in.hdr = input.hdr;
     D9_DEVICE_LOCK();
-    if (!g_up.fsr->run(d->gpu(), d->commands(), g_shaders->code, in)) return fail(("FSR: " + g_up.fsr->error()).c_str());
+    if (!g_up.fsr->run(d->gpu(), d->commands(), g_up.pipelines, in)) return fail(("FSR: " + g_up.fsr->error()).c_str());
     const bf2rhi::Region all;
     d->commands().copyTexture(output->texture, all, g_up.fsr->output(), all);
     return true;
@@ -145,6 +146,16 @@ bool usable(IDirect3DDevice9* device)
     if (g_up.failed) return false;
     if (gpu->supportsTextureCompute()) return true;
     return fail("this card or this renderer cannot run it: it needs DX12 and a card that reads back every format it writes");
+}
+
+// The compiler goes deep into itself with shaders of this size, so it gets the 8 MB that the other compile threads have, and it gives way to the game. The C runtime keeps this library loaded until it ends.
+struct CompileJob { std::shared_ptr<Shaders> made; std::map<std::string, std::string> files; };
+unsigned __stdcall compileMain(void* given)
+{
+    const std::unique_ptr<CompileJob> job(static_cast<CompileJob*>(given));
+    const bool good = bf2gfx11::fsr3::compile(job->files, job->made->code, job->made->error);
+    job->made->state.store(good ? Shaders::Ready : Shaders::Failed, std::memory_order_release);
+    return 0;
 }
 
 } // namespace
@@ -165,10 +176,18 @@ void upscalerGiveFiles(std::map<std::string, std::string>&& files)
     if (!upscalerWantsFiles()) return;
     const std::shared_ptr<bf2d9::Shaders> made = std::make_shared<bf2d9::Shaders>();
     bf2d9::g_shaders = made;
-    std::thread([made, files = std::move(files)] {
-        const bool good = fsr3::compile(files, made->code, made->error);
-        made->state.store(good ? bf2d9::Shaders::Ready : bf2d9::Shaders::Failed, std::memory_order_release);
-    }).detach();
+    std::unique_ptr<bf2d9::CompileJob> job(new bf2d9::CompileJob{ made, std::move(files) });
+    const uintptr_t handle = _beginthreadex(nullptr, 8u << 20, &bf2d9::compileMain, job.get(), STACK_SIZE_PARAM_IS_A_RESERVATION | CREATE_SUSPENDED, nullptr);
+    if (!handle) {
+        made->error = "no thread to compile them";
+        made->state.store(bf2d9::Shaders::Failed, std::memory_order_release);
+        return;
+    }
+    job.release();                              // compileMain owns it now
+    const HANDLE thread = reinterpret_cast<HANDLE>(handle);
+    SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
+    ResumeThread(thread);
+    CloseHandle(thread);
 }
 
 bool upscalerAvailable(IDirect3DDevice9* device)
@@ -179,6 +198,8 @@ bool upscalerAvailable(IDirect3DDevice9* device)
     const int state = bf2d9::g_shaders->state.load(std::memory_order_acquire);
     if (state == bf2d9::Shaders::Failed) return bf2d9::fail(("the FSR shaders did not compile: " + bf2d9::g_shaders->error).c_str());
     if (state != bf2d9::Shaders::Ready) return false;
+    if (!bf2d9::g_up.pipelines.step(*bf2d9::g_up.gpu, bf2d9::g_shaders->code))
+        return bf2d9::g_up.pipelines.error.empty() ? false : bf2d9::fail(("FSR: " + bf2d9::g_up.pipelines.error).c_str());
     static bool told = false;
     if (!told) bf2d9::say("the FSR shaders are ready");
     told = true;
