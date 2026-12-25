@@ -263,6 +263,7 @@ set SOURCES=^
  "%BF2%\Geom\RaQuadPatchAdapter.cpp" ^
  "%BF2%\Geom\SurroundingPatch.cpp" ^
  "%BF2%\Geom\TerrainDraw.cpp" ^
+ "%BF2%\Geom\TerrainLayerDraw.cpp" ^
  "%BF2%\Geom\TerrainEditable.cpp"
 rem The list is split in two `set` lines (SOURCES, SOURCES2), each with its own loop below: expanded at
 rem a checkout such as C:\rendbuild\src, one line holding all of it passed cmd.exe's 8191-character
