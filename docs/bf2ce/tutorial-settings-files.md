@@ -51,6 +51,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.shadowOvergrowth 0\|1` | 0 | Trees get the moving sun shadow. Tier 2015+. |
 | `openbf2.gfx.enhanced.bloom 0\|1` | 0 | Bright spots glow a little. Tier 2015+. |
 | `openbf2.gfx.enhanced.bumpLight 0\|1` | 0 | Bricks, vehicles and soldiers in the shade are lit from where the light really comes. Needs `realLight 1`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.bounceFine 0\|1` | 0 | Finer light in and near houses, from the file `NAME.bounce2` of the level. Needs `realLight 1`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.skyShine 0..2` | 0 | The sky shows in roads, sheet iron, windows, vehicles and weapons at a flat angle. 1 = as in nature. Needs `realLight 1`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.streetMirror 0..1` | 0 | Houses and cars show in windows, roads and metal. Needs `skyShine`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.localMirror 0\|1` | 0 | Shiny things mirror the place where they stand, from pictures made beforehand. Needs `skyShine` and a file of the level. Tier 2026 realistic. |

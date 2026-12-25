@@ -89,7 +89,7 @@ struct Values
     float water[16] = {};                       // all zero = the water mirrors only the sky map
     IDirect3DBaseTexture9* waterSource = 0;     // borrowed from EnhancedDepthEffects.cpp, like the depth
     float groundSky[4] = { 0, 0, 0, 0 };        // light of the sky on open ground in the original game, for the road objects (obf2_bf2_RaShaderRoad*.fx)
-    float bounce[16] = {};                      // all zero = no light worked out beforehand (OpenBF2_BounceMap.hlsli)
+    float bounce[kBouncePlaceFloats] = {};                      // all zero = no light worked out beforehand (OpenBF2_BounceMap.hlsli)
     IDirect3DBaseTexture9* bounceAtlas = 0;     // borrowed from EnhancedRealLight.cpp, which changes it only here, in fillValues
     float groundShadow[8] = {};                 // all zero = the ground has the baked shadows of the game (OpenBF2_GroundShadow.hlsli)
     IDirect3DBaseTexture9* groundShadowMap = 0; // borrowed like bounceAtlas

@@ -749,7 +749,8 @@ struct BounceMap
 {
     dx9rend::EngineTexture* texture = 0;
     std::string name;                   // level that was looked for, also when it has no file
-    float place[16] = {};
+    float place[kBouncePlaceFloats] = {};
+    bool fine = false;                  // looked for NAME.bounce2 first
 } g_bounceMap;                          // draw thread only
 
 struct BounceHead                       // the first 100 bytes of the file
@@ -857,24 +858,100 @@ const char* readBounceMap(const std::string& path, const std::string& groundPath
     target->UnlockRect(0);
     const float place[16] = { head.lowX, head.lowZ, 1.0f / head.step, fine.empty() ? 1.0f : 3.0f, static_cast<float>(head.nx), static_cast<float>(head.nz), static_cast<float>(head.layers), head.first,
                               head.most[0], head.most[1], head.most[2], head.stretch, head.ground, head.groundStep * 65535.0f, head.growth, 0.0f };
+    std::memset(g_bounceMap.place, 0, sizeof(g_bounceMap.place));
+    std::memcpy(g_bounceMap.place, place, sizeof(place));
+    g_bounceMap.place[16] = 1.0f / static_cast<float>(head.nx * head.layers);
+    g_bounceMap.place[17] = 1.0f / static_cast<float>(head.nz * (fine.empty() ? 4 : 8));
+    return 0;
+}
+
+struct FineHead                         // NAME.bounce2: the head of a bounce file with another magic, this, and then the whole picture, ready to use (A8R8G8B8 as it lies in memory)
+{
+    std::int32_t width, height, ground, blocksAt;   // ground = 1: the picture has the light on the ground itself; blocksAt = row where the picture of the blocks starts
+    float low[3], block;                            // lowest corner of the blocks in the world, metres on a side
+    std::int32_t many[3], across;                   // blocks in x, y (up) and z; layers of blocks that lie side by side in their picture
+};
+static_assert(sizeof(FineHead) == 48, "file format");
+
+// The same as readBounceMap for NAME.bounce2 (OpenBF2_BounceFine.hlsli).
+const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& found)
+{
+    ::renddx9abi::EngineStream stream;
+    found = stream.open(path, 2, 0, 0);
+    if (!found) return "no file";
+    BounceHead head;
+    FineHead more;
+    const int size = stream.getSize();
+    if (size < static_cast<int>(sizeof(head) + sizeof(more)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, "BOUNCE02", 8) != 0 || stream.read(&more, sizeof(more)) != sizeof(more))
+        return "not a fine bounce light file";
+    if (more.width < 64 || more.height < 64 || more.width > 8192 || more.height > 8192 || head.nx < 8 || head.nz < 8 || head.layers < 2 || head.layers > 32) return "bad size";
+    const int rows = more.ground == 1 ? 8 : 4;
+    if (head.nx > more.width / head.layers || head.nz > more.height / rows) return "bad size";
+    if (more.many[0] < 1 || more.many[1] < 1 || more.many[2] < 1 || more.across < 1 || more.many[0] > more.width / more.across || more.many[1] > 1024 || more.many[2] > 8192 ||
+        more.blocksAt < head.nz * rows || more.blocksAt > more.height - more.many[2] * ((more.many[1] + more.across - 1) / more.across)) return "bad size";
+    const std::size_t line = static_cast<std::size_t>(more.width) * 4, bytes = line * more.height;
+    if (static_cast<unsigned long long>(size) != sizeof(head) + sizeof(more) + static_cast<unsigned long long>(bytes)) return "cut off";
+    for (const float v : { head.lowX, head.lowZ, head.step, head.first, head.stretch, head.growth, head.most[0], head.most[1], head.most[2], head.ground, head.groundStep, head.light[0], head.light[1], head.light[2],
+                           more.low[0], more.low[1], more.low[2], more.block })
+        if (!std::isfinite(v)) return "bad numbers";
+    if (head.step < 0.1f || head.stretch <= 0.0f || head.growth <= 0.0f || more.block < 0.1f) return "bad numbers";
+    if (-(head.light[0] * toGround.x + head.light[1] * toGround.y + head.light[2] * toGround.z) < 0.995f) return "made for another sun";
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    g_bounceMap.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(more.width, more.height, D3DFMT_A8R8G8B8, 1, D3DUSAGE_DYNAMIC, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    IDirect3DTexture9* const target = g_bounceMap.texture ? static_cast<IDirect3DTexture9*>(g_bounceMap.texture->baseTexture) : 0;
+    D3DLOCKED_RECT rect;
+    if (!target || FAILED(target->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return "no texture";
+    std::vector<unsigned char> some(line * 64);         // 64 rows at a time: no second copy of the whole picture in memory
+    bool whole = true;
+    for (int row = 0; row < more.height && whole; row += 64)
+    {
+        const int many = (std::min)(64, more.height - row);
+        const unsigned int want = static_cast<unsigned int>(line * many);
+        whole = stream.read(some.data(), want) == want;
+        for (int i = 0; i < many && whole; ++i)
+            std::memcpy(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(row + i) * rect.Pitch, some.data() + line * i, line);
+    }
+    target->UnlockRect(0);
+    if (!whole) return "cut off";
+    const float place[kBouncePlaceFloats] = {
+        head.lowX, head.lowZ, 1.0f / head.step, more.ground == 1 ? 3.0f : 1.0f, static_cast<float>(head.nx), static_cast<float>(head.nz), static_cast<float>(head.layers), head.first,
+        head.most[0], head.most[1], head.most[2], head.stretch, head.ground, head.groundStep * 65535.0f, head.growth, 0.0f,
+        1.0f / static_cast<float>(more.width), 1.0f / static_cast<float>(more.height), 1.0f, static_cast<float>(more.blocksAt), more.low[0], more.low[1], more.low[2], 1.0f / more.block,
+        static_cast<float>(more.many[0]), static_cast<float>(more.many[1]), static_cast<float>(more.many[2]), static_cast<float>(more.across) };
     std::memcpy(g_bounceMap.place, place, sizeof(place));
     return 0;
 }
 
 } // namespace
 
-dx9rend::EngineTexture* enhancedBounceMap(float place[16])
+dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
 {
-    std::memset(place, 0, 16 * sizeof(float));
+    std::memset(place, 0, kBouncePlaceFloats * sizeof(float));
     Vec3 toGround;
     if (enhancedTierRealism() == 0 || !level(toGround)) return 0;
-    if (g_bounceMap.name != g_level.name)
+    const bool wantFine = ::bf2gfx11::enhanced::get().bounceFine.load(std::memory_order_relaxed) != 0;
+    if (g_bounceMap.name != g_level.name || g_bounceMap.fine != wantFine)
     {
         g_bounceMap.name = g_level.name;
+        g_bounceMap.fine = wantFine;
         if (g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
         const char* fault = 0;
         const char* groundFault = 0;
-        for (const std::string where : { "objects/bounce/", "common/bounce/" })
+        bool fineRead = false;
+        if (wantFine)
+        {
+            for (const std::string where : { "objects/bounce/", "common/bounce/" })
+            {
+                bool found = false;
+                fault = readBounceFine(where + g_level.name + ".bounce2", toGround, found);
+                if (!fault || found) break;
+            }
+            if (fault && g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
+            fineRead = !fault;
+            ::renddx9abi::logf("[enhanced light] fine bounce light of %s: %s", g_level.name.c_str(), fault ? fault : "read");
+        }
+        if (!fineRead) for (const std::string where : { "objects/bounce/", "common/bounce/" })
         {
             bool found = false;
             fault = readBounceMap(where + g_level.name + ".bounce", where + g_level.name + ".groundlight", toGround, found, groundFault);

@@ -11,27 +11,30 @@
 //   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map, + 1 = switch bumpLight is on, + 2 = the level has a file of the ground     1: points in x, z and up, height of the first layer
 //                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, light that
 //                      a full blue of a new light map stands for (OpenBF2_ObjectLight.hlsli), 0 = the light maps have none
+//                      4: 1 / width and height of the picture, 1 = the file has fine points too (switch bounceFine), then this and 5, 6 are read by OpenBF2_BounceFine.hlsli
 #ifndef OBF2_BOUNCEMAP_HLSLI
 #define OBF2_BOUNCEMAP_HLSLI
 
 texture OBF2BounceAtlas;
 sampler OBF2BounceSampler = sampler_state { Texture = (OBF2BounceAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
-float4 OBF2BouncePlace[4];
+float4 OBF2BouncePlace[7];
 static float3 obf2FineNormal = float3(0.0, 1.0, 0.0);      // normal with the bumps, in the world. Counts where obf2FineShare is above 0
 
 // x, y = place between the points (whole number = a point), layer = whole number. Between points of one layer the graphics card mixes; a value never comes from the picture beside it, because
 // x and y stay inside 0 .. size - 1.
 #define OBF2_GROUND_FINE 4.0
-float obf2BounceRows() { return OBF2BouncePlace[0].w > 2.5 ? 8.0 : 4.0; }
 float4 obf2BounceTexel(float row, float2 at, float layer)
 {
 	float3 size = OBF2BouncePlace[1].xyz;
-	return tex2Dlod(OBF2BounceSampler, float4((layer * size.x + at.x + 0.5) / (size.x * size.z), (row * size.y + at.y + 0.5) / (obf2BounceRows() * size.y), 0, 0));
+	return tex2Dlod(OBF2BounceSampler, float4((float2(layer, row) * size.xy + at + 0.5) * OBF2BouncePlace[4].xy, 0, 0));
 }
+#include "shaders/OpenBF2_BounceFine.hlsli"
 float4 obf2BounceAt(float row, float3 at)
 {
-	float low = min(floor(at.z), OBF2BouncePlace[1].z - 2.0);
-	return lerp(obf2BounceTexel(row, at.xy, low), obf2BounceTexel(row, at.xy, low + 1.0), at.z - low);
+	float3 size = obf2FineSize > 0.0 ? (float3)obf2FineSize : OBF2BouncePlace[1].xyz;                 // the fine points round this place, or those every 2 m
+	float low = min(floor(at.z), size.z - 2.0);
+	float2 there = obf2FineCorner + float2(low, row) * size.xy + at.xy + 0.5;
+	return lerp(tex2Dlod(OBF2BounceSampler, float4(there * OBF2BouncePlace[4].xy, 0, 0)), tex2Dlod(OBF2BounceSampler, float4((there + float2(size.x, 0.0)) * OBF2BouncePlace[4].xy, 0, 0)), at.z - low);
 }
 float obf2BounceGround(float2 at)
 {
@@ -85,12 +88,20 @@ float3 obf2BounceLight(float3 at, float3 n)
 	return max(skyThere * seen + light, OBF2RealLight[1].rgb * obf2Inside());
 }
 
+// Finds the points round a place and returns where it lies between them, for obf2BounceLight. Fine points where the file has them, else those every 2 m.
+float3 obf2BounceFind(float3 place)
+{
+	float3 at = obf2BounceFine(place);
+	[branch] if (obf2FineSize == 0.0) at = obf2BouncePoint(place);
+	return at;
+}
+
 // The same in the air (smoke): there is no surface that a point can lie behind. w = share.
 float4 OBF2_BounceAir(float3 place, float3 n)
 {
 	float share = OBF2BouncePlace[0].w < 0.5 ? 0.0 : obf2BounceShare(place);
 	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
-	return float4(obf2BounceLight(obf2BouncePoint(place), n), share);
+	return float4(obf2BounceLight(obf2BounceFind(place), n), share);
 }
 
 // The point space of a place in front of a surface, so that no light from behind a wall is mixed in
@@ -134,6 +145,9 @@ float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
 	if (OBF2BouncePlace[0].w < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
 	float share = obf2BounceShare(place);
 	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+
+	// With the fine points nothing has to be known about walls: points inside things hold the light of the open points beside them.
+	[branch] if (OBF2BouncePlace[4].z > 0.5) return float4(obf2BounceLight(obf2BounceFind(place + n * OBF2_FINE_FRONT), n), share);
 
 	// Read a little in front of the surface and towards the camera: that place is surely on the lit side of the wall.
 	float3 at = obf2BouncePoint(place + n * 0.3 + toCam * 0.5);
@@ -210,7 +224,7 @@ void OBF2_UseGroundLight(float4 clip, float3 n)
 		float2 size = OBF2BouncePlace[1].xy, at = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
 		[branch] if (all(at > 0.0) && all(at < size - 1.0) && abs(place.y - obf2BounceGround(at)) < 1.5)          // a road on a bridge is not the ground
 		{
-			float2 there = float2((at.x * OBF2_GROUND_FINE + 0.5) / (size.x * OBF2BouncePlace[1].z), (4.0 * size.y + at.y * OBF2_GROUND_FINE + 0.5) / (8.0 * size.y));
+			float2 there = (float2(0.0, 4.0 * size.y) + at * OBF2_GROUND_FINE + 0.5) * OBF2BouncePlace[4].xy;
 			float2 known = tex2Dlod(OBF2BounceSampler, float4(there, 0, 0)).rg;
 			obf2SkyKnown = known.x;
 			obf2BackKnown = known.y * known.y * obf2Lum(OBF2BouncePlace[2].rgb);
