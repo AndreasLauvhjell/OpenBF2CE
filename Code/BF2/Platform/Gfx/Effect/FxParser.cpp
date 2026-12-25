@@ -54,14 +54,32 @@ struct ParseError : std::runtime_error {
     ParseError(const std::string& m,size_t o,int l):std::runtime_error(m),offset(o),line(l) {}
 };
 
+// ASCII only, without the locale of the C library: the text has up to 200000 characters, and several threads read one each.
+inline bool space(char c) {return c==' ' || (c>='\t' && c<='\r');}
+inline bool digit(char c) {return c>='0' && c<='9';}
+inline bool letter(char c) {return (c>='a' && c<='z') || (c>='A' && c<='Z') || c=='_';}
+
+// True when the "{" that comes next opens the body of a function: behind ")" or behind ") : SEMANTIC", outside all other braces.
+bool opensBody(const std::vector<Token>& t) {
+    size_t n=t.size();
+    if(n>=3 && t[n-1].kind==Token::Ident && t[n-2].kind==Token::Punct && t[n-2].text==":") n-=2;
+    return n && t[n-1].kind==Token::Punct && t[n-1].text==")";
+}
+
 std::vector<Token> lex(const std::string& s) {
     std::vector<Token> out;
+    out.reserve(s.size()/16+16);
     size_t i=0,n=s.size();int line=1;bool lineStart=true;
-    auto push=[&](Token::Kind k,size_t b,size_t e) {Token t;t.kind=k;t.text=s.substr(b,e-b);t.begin=b;t.end=e;t.line=line;out.push_back(t);};
+    int braces=0;       // open ones
+    bool body=false;    // in a function body: no tokens but its last brace. The parser only wants to know where it ends
+    auto push=[&](Token::Kind k,size_t b,size_t e) {
+        if(body) return;
+        out.emplace_back();Token& t=out.back();t.kind=k;t.text.assign(s,b,e-b);t.begin=b;t.end=e;t.line=line;
+    };
     while(i<n) {
         char c=s[i];
         if(c=='\n') {++line;++i;lineStart=true;continue;}
-        if(std::isspace(static_cast<unsigned char>(c))) {++i;continue;}
+        if(space(c)) {++i;continue;}
         if(c=='#' && lineStart) { // #line / #pragma left by the preprocessor.
             while(i<n && s[i]!='\n') ++i;
             continue;
@@ -73,10 +91,10 @@ std::vector<Token> lex(const std::string& s) {
             i=std::min(n,i+2);continue;
         }
         size_t b=i;
-        if(std::isalpha(static_cast<unsigned char>(c)) || c=='_') {
-            while(i<n && (std::isalnum(static_cast<unsigned char>(s[i])) || s[i]=='_')) ++i;
+        if(letter(c)) {
+            while(i<n && (letter(s[i]) || digit(s[i]))) ++i;
             push(Token::Ident,b,i);
-            if(iequals(out.back().text,"asm")) {
+            if(!body && i-b==3 && iequals(out.back().text,"asm")) {
                 size_t j=i;int l=line;
                 while(j<n && std::isspace(static_cast<unsigned char>(s[j]))) {if(s[j]=='\n') ++l;++j;}
                 if(j<n && s[j]=='{') {
@@ -94,15 +112,15 @@ std::vector<Token> lex(const std::string& s) {
             }
             continue;
         }
-        if(std::isdigit(static_cast<unsigned char>(c)) || (c=='.' && i+1<n && std::isdigit(static_cast<unsigned char>(s[i+1])))) {
+        if(digit(c) || (c=='.' && i+1<n && digit(s[i+1]))) {
             if(c=='0' && i+1<n && (s[i+1]=='x' || s[i+1]=='X')) {
                 i+=2;while(i<n && std::isxdigit(static_cast<unsigned char>(s[i]))) ++i;
             } else {
-                while(i<n && std::isdigit(static_cast<unsigned char>(s[i]))) ++i;
-                if(i<n && s[i]=='.') {++i;while(i<n && std::isdigit(static_cast<unsigned char>(s[i]))) ++i;}
+                while(i<n && digit(s[i])) ++i;
+                if(i<n && s[i]=='.') {++i;while(i<n && digit(s[i])) ++i;}
                 if(i<n && (s[i]=='e' || s[i]=='E')) {
                     size_t j=i+1;if(j<n && (s[j]=='+' || s[j]=='-')) ++j;
-                    if(j<n && std::isdigit(static_cast<unsigned char>(s[j]))) {i=j;while(i<n && std::isdigit(static_cast<unsigned char>(s[i]))) ++i;}
+                    if(j<n && digit(s[j])) {i=j;while(i<n && digit(s[i])) ++i;}
                 }
             }
             while(i<n && std::strchr("fFhHlLuU",s[i])) ++i;
@@ -113,11 +131,17 @@ std::vector<Token> lex(const std::string& s) {
             if(i>=n) throw ParseError("Unterminated string",b,line);
             ++i;push(Token::String,b,i);continue;
         }
-        static const char* two[]={"<=",">=","==","!=","&&","||","++","--","+=","-=","*=","/=","::",nullptr};
-        bool done=false;
-        for(int k=0;two[k];++k) if(s.compare(i,2,two[k])==0) {i+=2;push(Token::Punct,b,i);done=true;break;}
-        if(done) continue;
-        ++i;push(Token::Punct,b,i);
+        const char d=i+1<n?s[i+1]:'\0';
+        if((d=='=' && std::strchr("<>=!+-*/",c)) || (d==c && std::strchr("&|+-:",c))) {i+=2;push(Token::Punct,b,i);continue;}
+        ++i;
+        if(c=='{') {
+            const bool opens=!braces && opensBody(out);
+            push(Token::Punct,b,i);++braces;
+            if(opens) body=true;
+            continue;
+        }
+        if(c=='}' && braces && !--braces) body=false;
+        push(Token::Punct,b,i);
     }
     Token e;e.kind=Token::End;e.begin=e.end=n;e.line=line;out.push_back(e);
     return out;

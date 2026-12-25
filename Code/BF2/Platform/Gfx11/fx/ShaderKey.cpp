@@ -2,7 +2,9 @@
 #include "ShaderKey.h"
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace bf2gfx11 {
@@ -38,8 +40,6 @@ bool blank(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c
 struct Piece {
     size_t first = 0, last = 0;   // tokens [first, last)
     View name;                    // empty: always part of the key
-    bool line = false;            // a preprocessor line
-    bool used = false;
 };
 
 // Splits the text into names, numbers, strings, preprocessor lines and single characters.
@@ -143,20 +143,24 @@ View removableName(const std::vector<View>& t, size_t first, size_t end)
     return t[i - 1];
 }
 
-} // namespace
-
-std::string shaderKeyText(const std::string& source, const std::string& entry)
-{
+// A text cut into declarations.
+struct Pieces {
     std::vector<View> tokens;
+    std::vector<Piece> pieces;
+    std::unordered_multimap<View, size_t, ViewHash> byName;
+    bool closed = true;           // the last declaration is complete, so more text can follow
+};
+
+void cut(const std::string& source, Pieces& out)
+{
+    std::vector<View>& tokens = out.tokens;
+    std::vector<Piece>& pieces = out.pieces;
     tokens.reserve(source.size() / 3);
     split(source, tokens);
-
-    std::vector<Piece> pieces;
     for (size_t i = 0; i < tokens.size();) {
         Piece piece;
         piece.first = i;
         if (tokens[i][0] == '#') {
-            piece.line = true;
             piece.last = ++i;
             if (!isLineDirective(tokens[piece.first])) pieces.push_back(piece);
             continue;
@@ -166,6 +170,7 @@ std::string shaderKeyText(const std::string& source, const std::string& entry)
         const bool buffer = first == "cbuffer" || first == "tbuffer", named = first == "struct" || first == "typedef";
         int depth = 0;
         bool body = false, assigned = false;
+        out.closed = false;
         for (; i < tokens.size(); ++i) {
             if (depth == 0 && opensAnnotation(tokens, piece.first, i))
                 while (i + 1 < tokens.size() && tokens[i] != ">") ++i;     // its ";" and "=" do not end or assign anything
@@ -175,36 +180,81 @@ std::string shaderKeyText(const std::string& source, const std::string& entry)
                 ++depth;
             } else if (t == ")" || t == "]" || t == "}") {
                 if (depth) --depth;
-                if (depth == 0 && t == "}" && body) { ++i; break; }
+                if (depth == 0 && t == "}" && body) { ++i; out.closed = true; break; }
             } else if (depth == 0 && t == "=") {
                 assigned = true;
-            } else if (depth == 0 && t == ";") { ++i; break; }
+            } else if (depth == 0 && t == ";") { ++i; out.closed = true; break; }
         }
         piece.last = i;
         piece.name = removableName(tokens, piece.first, piece.last);
         pieces.push_back(piece);
     }
-
-    std::unordered_multimap<View, size_t, ViewHash> byName;
     for (size_t i = 0; i < pieces.size(); ++i)
-        if (!pieces[i].name.empty()) byName.emplace(pieces[i].name, i);
+        if (!pieces[i].name.empty()) out.byName.emplace(pieces[i].name, i);
+}
 
-    std::vector<size_t> open;
-    const auto refer = [&](View name) {
-        const auto range = byName.equal_range(name);
-        for (auto it = range.first; it != range.second; ++it)
-            if (!pieces[it->second].used) { pieces[it->second].used = true; open.push_back(it->second); }
+// The text of an effect stands in front of each of its shaders and takes nearly all of the time. An effect has two, one for each stage.
+struct Kept {
+    std::string text;             // `pieces` points into it
+    Pieces pieces;
+};
+
+const Pieces& cutKept(const char* text, size_t size)
+{
+    static thread_local std::unique_ptr<Kept> kept[2];
+    const auto is = [&](const std::unique_ptr<Kept>& k) { return k && k->text.size() == size && std::memcmp(k->text.data(), text, size) == 0; };
+    if (!is(kept[0])) {
+        std::swap(kept[0], kept[1]);
+        if (!is(kept[0])) {
+            kept[0].reset(new Kept);
+            kept[0]->text.assign(text, size);
+            cut(kept[0]->text, kept[0]->pieces);
+        }
+    }
+    return kept[0]->pieces;
+}
+
+} // namespace
+
+std::string shaderKeyText(const std::string& source, const std::string& entry, size_t shared)
+{
+    // Up to two parts: the text of the effect and what this shader adds to it.
+    const Pieces* part[2] = {};
+    std::string rest;
+    Pieces own;
+    size_t parts = 0;
+    if (shared && shared < source.size() && (source[shared - 1] == '\n' || source[shared] == '\n')) {
+        const Pieces& front = cutKept(source.data(), shared);
+        if (front.closed) {
+            part[parts++] = &front;
+            rest.assign(source, shared, std::string::npos);
+        }
+    }
+    cut(parts ? rest : source, own);
+    part[parts++] = &own;
+
+    std::vector<char> used[2];
+    std::vector<std::pair<size_t, size_t>> open;      // part, piece
+    const auto refer = [&](const View& name) {
+        for (size_t p = 0; p < parts; ++p) {
+            const auto range = part[p]->byName.equal_range(name);
+            for (auto it = range.first; it != range.second; ++it)
+                if (!used[p][it->second]) { used[p][it->second] = 1; open.emplace_back(p, it->second); }
+        }
     };
+    for (size_t p = 0; p < parts; ++p) used[p].assign(part[p]->pieces.size(), 0);
     refer(View(entry));
-    for (size_t i = 0; i < pieces.size(); ++i)
-        if (pieces[i].name.empty()) { pieces[i].used = true; open.push_back(i); }
+    for (size_t p = 0; p < parts; ++p)
+        for (size_t i = 0; i < part[p]->pieces.size(); ++i)
+            if (part[p]->pieces[i].name.empty()) { used[p][i] = 1; open.emplace_back(p, i); }
     while (!open.empty()) {
-        const Piece& piece = pieces[open.back()];
+        const Pieces& of = *part[open.back().first];
+        const Piece& piece = of.pieces[open.back().second];
         open.pop_back();
         for (size_t i = piece.first; i < piece.last; ++i) {
-            if (nameStart(tokens[i][0])) refer(tokens[i]);
-            else if (tokens[i][0] == '#') {                    // names in a macro count as references
-                const View line = tokens[i];
+            if (nameStart(of.tokens[i][0])) refer(of.tokens[i]);
+            else if (of.tokens[i][0] == '#') {                 // names in a macro count as references
+                const View line = of.tokens[i];
                 for (size_t k = 1; k < line.size;) {
                     if (!nameStart(line[k])) { ++k; continue; }
                     size_t e = k + 1;
@@ -218,21 +268,23 @@ std::string shaderKeyText(const std::string& source, const std::string& entry)
 
     std::string out;
     out.reserve(source.size() / 2);
-    for (const Piece& piece : pieces) {
-        if (!piece.used) continue;
-        for (size_t i = piece.first; i < piece.last; ++i) {
-            const View t = tokens[i];
-            if (t[0] == '#') {
-                if (isLineDirective(t)) continue;
-                out += '\n';
+    for (size_t p = 0; p < parts; ++p)
+        for (size_t n = 0; n < part[p]->pieces.size(); ++n) {
+            if (!used[p][n]) continue;
+            const Piece& piece = part[p]->pieces[n];
+            for (size_t i = piece.first; i < piece.last; ++i) {
+                const View t = part[p]->tokens[i];
+                if (t[0] == '#') {
+                    if (isLineDirective(t)) continue;
+                    out += '\n';
+                    out.append(t.text, t.size);
+                    out += '\n';
+                    continue;
+                }
                 out.append(t.text, t.size);
-                out += '\n';
-                continue;
+                out += ' ';
             }
-            out.append(t.text, t.size);
-            out += ' ';
         }
-    }
     return out;
 }
 

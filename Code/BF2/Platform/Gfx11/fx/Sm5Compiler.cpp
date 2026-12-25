@@ -339,7 +339,7 @@ bool compileQuick(const std::string& path, const std::string& full, const std::s
 } // namespace
 
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error, unsigned how)
+                bf2fx::Bytes& bytecode, std::string& error, unsigned how, size_t shared)
 {
     const bool quick = (how & CompileQuick) != 0;
     if (g_cache.empty()) {
@@ -348,7 +348,7 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     }
     bytecode.clear();
     const int share = shareMode();
-    const std::string text = share ? shaderKeyText(source, entry) : std::string();
+    const std::string text = share ? shaderKeyText(source, entry, shared) : std::string();
     const std::string& key = share ? text : source;
     const char* const kind = share ? "share1 " : "";
     const std::string path = cacheName(key, entry, stage, kind);
@@ -574,7 +574,8 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
         return compileSm5(hlsl, "main", job.stage, bytecode, error);
     }
     return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error,
-                      job.stage == bf2fx::PixelShader && quickMode() >= 1 ? CompileQuick : CompileFull);
+                      job.stage == bf2fx::PixelShader && quickMode() >= 1 ? CompileQuick : CompileFull,
+                      kD3d9Math.size() + shaderText.size());
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
@@ -623,7 +624,7 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
         entry = "bf2_post";
     }
-    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error, how);
+    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error, how, kD3d9Math.size() + source.text->size());
 }
 
 bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error)
