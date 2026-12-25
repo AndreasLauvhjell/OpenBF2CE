@@ -109,6 +109,7 @@ public:
         if (!pending())
             return;
         openDrawGate();                             // as waitIdle
+        const WaitScope waitScope("draw thread left the world");      // [TEMP] BF2_STAGETIMES
         for (unsigned spin = 0; !drawHasPassed(3) && !finished(); ++spin)
         {
             if (spin < 20000)
