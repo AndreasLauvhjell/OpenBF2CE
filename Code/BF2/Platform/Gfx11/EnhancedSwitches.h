@@ -137,7 +137,9 @@ struct Switches {
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
-    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only, the world in full size: 0 off, 1 FSR 4.1 when AMD's library lies beside the game and the card can run it, else FSR 3.1; 2 always FSR 3.1. Needs the 2026 zip (it holds the shaders of 3.1)
+    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only: 0 off, 1 FSR 4.1 when AMD's library lies beside the game and the card can run it, else FSR 3.1; 2 always FSR 3.1. Needs the 2026 zip (it holds the shaders of 3.1)
+    std::atomic<int> fsrMode{1};           // ... size of the world picture that FSR makes the full-size picture from: 0 full size, 1 Quality (67 % of the width and height), 2 Balanced (59 %), 3 Performance (50 %). HUD and text keep full size
+    std::atomic<float> fsrTextureDetail{0.0f}; // ... 0..1, for modes 1 to 3: textures sharper by this many steps than at full size. 0 = as at full size; AMD advises 1, which can make leaves and wires flicker
     std::atomic<float> fsrSharpness{0.5f};      // ... 0..1, how much FSR sharpens afterwards
     std::atomic<int> floatScene{0};        // the scene is drawn into a float target, so light above white is not lost before `exposure`. Read when the render path starts: set it at startup
 };
@@ -277,6 +279,8 @@ inline Switches::Switches() {
     temporalAA = envFlag("BF2_GFX_ENHANCED_TEMPORALAA");
     temporalScale = envFloat("BF2_GFX_ENHANCED_TEMPORALSCALE", 1.0f);
     fsr = envInt("BF2_GFX_ENHANCED_FSR", 0);
+    fsrMode = envInt("BF2_GFX_ENHANCED_FSRMODE", 1);
+    fsrTextureDetail = envFloat("BF2_GFX_ENHANCED_FSRTEXTUREDETAIL", 0.0f);
     fsrSharpness = envFloat("BF2_GFX_ENHANCED_FSRSHARPNESS", 0.5f);
     floatScene = envFlag("BF2_GFX_ENHANCED_FLOATSCENE");
 }
@@ -305,6 +309,12 @@ inline std::atomic<bool>& upscalerReady() {
     return ready;
 }
 inline bool fsrOn() { return get().fsr.load(std::memory_order_relaxed) != 0 && upscalerReady().load(std::memory_order_relaxed); }
+// Width of the finished picture / width of the world picture that FSR asks for. The steps are AMD's.
+inline float fsrStretch()
+{
+    const int mode = get().fsrMode.load(std::memory_order_relaxed);
+    return mode == 1 ? 1.5f : mode == 2 ? 1.7f : mode == 3 ? 2.0f : 1.0f;
+}
 // The frames are put together over time, by temporalAA or by FSR: the world is drawn with a small shift, and patterns may differ from frame to frame.
 inline bool temporalOn() { return get().temporalAA.load(std::memory_order_relaxed) != 0 || fsrOn(); }
 

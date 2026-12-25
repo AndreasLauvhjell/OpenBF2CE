@@ -94,7 +94,7 @@ struct FailedWidth                             // a screen width for which a tar
 
 bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_order_relaxed) != 0; }
 
-// A world that is drawn smaller than the screen (openbf2.gfx.enhanced.temporalScale). The renderer gets a smaller scene target, a smaller depth buffer and a smaller texture for the light of
+// A world that is drawn smaller than the screen (openbf2.gfx.enhanced.fsrMode with FSR on, or openbf2.gfx.enhanced.temporalScale). The renderer gets a smaller scene target, a smaller depth buffer and a smaller texture for the light of
 // the ground (its "hemi scratch"). The device sets the viewport to the size of the target that is selected, so the world fits without another change. enhancedDrawTemporal makes the
 // full-size picture; the passes after it, the nametags and the HUD never see the smaller one.
 struct WorldSize
@@ -633,9 +633,10 @@ void enhancedSmallSceneBegin(bool mainPicture)
     const float* const viewport = rendererGetRenderView()->getViewport();
     if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
         return;                                // a capture or the fixed 512 x 512 targets of an old card: drawn as always
-    const float scale = (std::max)(::bf2gfx11::enhanced::get().temporalScale.load(std::memory_order_relaxed), 0.5f);
+    const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
+    const float scale = ::bf2gfx11::enhanced::fsrOn() ? 1.0f / ::bf2gfx11::enhanced::fsrStretch() : switchedOn(on.temporalAA) ? (std::max)(on.temporalScale.load(std::memory_order_relaxed), 0.5f) : 1.0f;
     unsigned int width = 0, height = 0;
-    if (scale < 0.999f && switchedOn(::bf2gfx11::enhanced::get().temporalAA) && !::bf2gfx11::enhanced::fsrOn() && !rendererPostMultisampleActive() && g_raShaderConstants
+    if (scale < 0.999f && !rendererPostMultisampleActive() && g_raShaderConstants
         && world.failedWidth != whole->width && temporalEffect())
     {
         width = static_cast<unsigned int>(static_cast<float>(whole->width) * scale + 0.5f) & ~1u;       // even, because some passes work in half size
@@ -688,7 +689,10 @@ void enhancedSceneDepthBeginFrame()
     g_world.now = g_world.prepared;            // a draw stage without postProductionPrepare is drawn as always
     g_world.prepared = false;
     if (::bf2gfx11::active())
-        stateManagerSetDetailBias(g_world.now ? -std::log2(g_world.stretch) : 0.0f);
+    {
+        const float extra = ::bf2gfx11::enhanced::fsrOn() ? ::bf2gfx11::enhanced::get().fsrTextureDetail.load(std::memory_order_relaxed) : 0.0f;
+        stateManagerSetDetailBias(g_world.now ? -std::log2(g_world.stretch) - extra : 0.0f);     // as fine as at full size, or finer
+    }
     bool want = false;
     g_stage.fetch_add(1u, std::memory_order_relaxed);
     if (::bf2gfx11::active())
@@ -1554,7 +1558,7 @@ struct FsrValue { const char* semantic; const float* data; };
 bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, EngineTexture* fresh, EngineTexture* whole, const FsrValue* values, unsigned int count, bool usable)
 {
     Effect* const effect = fsrEffect();
-    if (!effect || fresh->width != scene->width || fresh->height != scene->height)
+    if (!effect)
         return false;
     if (g_fsrStep && (g_fsrStep->width != view.width || g_fsrStep->height != view.height))
         releaseFsrTargets();
@@ -1724,12 +1728,6 @@ void drawTemporal(EngineTexture* whole)
         geom::lightManagerSetRenderTargetTexture(0, fresh);
         drawPass(effect, "OpenBF2TaaResolve");
         setValue(effect, "TEXLAYER2", 0);
-        if (::bf2gfx11::upscaleCopyTestOn())                                  // [TEMP] BF2_DX12_UPSCALECOPY=1
-        {
-            stateManagerSetRenderTarget(0, bracket.target);                   // `fresh` is read and written
-            flushRenderTargetsSeam();
-            ::bf2gfx11::upscaleCopyTest(static_cast<IDirect3DDevice9*>(renderDevice()), fresh->baseTexture);
-        }
         geom::lightManagerSetRenderTargetTexture(0, whole);
         setValue(effect, "TEXLAYER2", fresh);
         drawPass(effect, "OpenBF2TaaApply");

@@ -85,9 +85,9 @@ bool Pipelines::step(bf2rhi::Device& gpu, const Code& code)
     return made == PassCount;
 }
 
-bool Upscaler::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height)
+bool Upscaler::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height, uint32_t outWidth, uint32_t outHeight)
 {
-    if (width_ == width && height_ == height) return true;
+    if (width_ == width && height_ == height && outWidth_ == outWidth && outHeight_ == outHeight) return true;
     width_ = height_ = 0;
     if (width < 128 || height < 128) { error_ = "the picture is too small"; return false; }       // the pyramid needs six levels of half the size
     bool made = true;
@@ -102,7 +102,7 @@ bool Upscaler::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height)
         create(accumulation_[i], Format::R8, width, height);
         create(luma_[i], Format::R16F, width, height);
         create(lumaHistory_[i], Format::RGBA16F, width, height);
-        create(upscaled_[i], Format::RGBA16F, width, height);
+        create(upscaled_[i], Format::RGBA16F, outWidth, outHeight);
     }
     create(dilatedDepth_, Format::R32F, width, height);
     create(dilatedMotion_, Format::RG16F, width, height);
@@ -110,17 +110,19 @@ bool Upscaler::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height)
     create(farthestDepth_, Format::R16F, width, height);
     create(farthestDepthHalf_, Format::R16F, width / 2, height / 2);
     create(shadingChange_, Format::R8, width / 2, height / 2);
-    create(newLocks_, Format::R8, width, height);
+    create(newLocks_, Format::R8, outWidth, outHeight);
     create(spdMips_, Format::RG16F, width / 2, height / 2, 6);
     create(spdCounter_, Format::R32Uint, 1, 1);
     create(reactiveMasks_, Format::RGBA8, width, height);
     create(frameInfo_, Format::RGBA32F, 1, 1);
     create(noMask_, Format::R8, 1, 1);
     create(whiteExposure_, Format::RG32F, 1, 1);
-    create(output_, Format::RGBA16F, width, height);
+    create(output_, Format::RGBA16F, outWidth, outHeight);
     if (!made) { error_ = "no memory for the textures"; return false; }
     width_ = width;
     height_ = height;
+    outWidth_ = outWidth;
+    outHeight_ = outHeight;
     first_ = true;
     return true;
 }
@@ -155,23 +157,25 @@ bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Pipelin
         error_ = "an input is missing or has another size";
         return false;
     }
+    if (in.width < in.color->width || in.height < in.color->height || in.width > 3u * in.color->width || in.height > 3u * in.color->height) { error_ = "the finished picture has a size that does not fit"; return false; }
     if (pipelines.made != PassCount) { error_ = "the pipelines are not ready"; return false; }
     pipelines_ = &pipelines;
-    if (!prepare(gpu, in.color->width, in.color->height)) return false;
+    if (!prepare(gpu, in.color->width, in.color->height, in.width, in.height)) return false;
     const uint32_t width = width_, height = height_;
     const bool reset = in.reset || first_;
     const unsigned odd = frame_ & 1u;                       // read [odd], write [1 - odd]; the luma of now is [odd], the one before [1 - odd]
 
     Constants& c = constants_;
-    const int32_t size[2] = { int32_t(width), int32_t(height) };
+    const int32_t size[2] = { int32_t(width), int32_t(height) }, outSize[2] = { int32_t(outWidth_), int32_t(outHeight_) };
     for (int i = 0; i < 2; ++i) {
         c.previousRenderSize[i] = first_ ? size[i] : c.renderSize[i];
-        c.previousUpscaleSize[i] = first_ ? size[i] : c.upscaleSize[i];
-        c.renderSize[i] = c.upscaleSize[i] = c.maxRenderSize[i] = c.maxUpscaleSize[i] = size[i];
+        c.previousUpscaleSize[i] = first_ ? outSize[i] : c.upscaleSize[i];
+        c.renderSize[i] = c.maxRenderSize[i] = size[i];
+        c.upscaleSize[i] = c.maxUpscaleSize[i] = outSize[i];
         c.previousJitter[i] = first_ ? in.jitter[i] : c.jitter[i];
         c.jitter[i] = in.jitter[i];
         c.motionScale[i] = 1.0f;                            // the motion is in parts of the picture already
-        c.downscaleFactor[i] = 1.0f;
+        c.downscaleFactor[i] = float(size[i]) / float(outSize[i]);
         c.motionJitterCancellation[i] = 0.0f;
     }
     const float aspect = float(width) / float(height), q = in.farPlane / (in.nearPlane - in.farPlane);
@@ -180,7 +184,7 @@ bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Pipelin
     c.deviceToViewDepth[2] = in.tangentY * aspect;
     c.deviceToViewDepth[3] = in.tangentY;
     c.tanHalfFov = in.tangentY * aspect;
-    c.jitterSequenceLength = 8.0f;                          // as enhancedJitterBegin at full size
+    c.jitterSequenceLength = std::floor(8.0f / (c.downscaleFactor[0] * c.downscaleFactor[0]) + 0.5f);     // as enhancedJitterBegin
     c.deltaTime = (std::min)((std::max)(in.milliseconds / 1000.0f, 0.0f), 1.0f);
     c.deltaPreExposure = 1.0f;
     c.viewSpaceToMeters = 1.0f;
@@ -206,6 +210,7 @@ bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Pipelin
     const uint32_t tilesX = (width - 1u) / 64u + 1u, tilesY = (height - 1u) / 64u + 1u;
     const Pyramid pyramid = { (std::min)(uint32_t(std::floor(std::log2(float((std::max)(width, height))))), 12u), tilesX * tilesY, { 0, 0 }, { width, height }, { 0, 0 } };
     const uint32_t eightX = groups(width, 8), eightY = groups(height, 8);
+    const uint32_t outX = groups(outWidth_, 8), outY = groups(outHeight_, 8);
     // A scene without light above white is as bright as the eye should see it; the measured exposure would only move the thresholds of the shaders from place to place.
     const TextureRef& exposure = in.hdr ? frameInfo_ : whiteExposure_;
     const TextureRef& mask = in.mask ? in.mask : noMask_;
@@ -233,12 +238,12 @@ bool Upscaler::run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const Pipelin
     const bool sharpen = in.sharpness > 0.0f;
     const Pass accumulate = in.hdr ? (sharpen ? AccumulateHdrSharpen : AccumulateHdr) : (sharpen ? AccumulateSharpen : Accumulate);
     // farthestDepth_ holds the luma instability by now, as in AMD's code.
-    dispatch(accumulate, { exposure, reactiveMasks_, dilatedMotion_, upscaled_[odd], nullptr, farthestDepthHalf_, luma_[odd], farthestDepth_, in.color }, { upscaled_[1 - odd], output_, newLocks_ }, eightX, eightY);
+    dispatch(accumulate, { exposure, reactiveMasks_, dilatedMotion_, upscaled_[odd], nullptr, farthestDepthHalf_, luma_[odd], farthestDepth_, in.color }, { upscaled_[1 - odd], output_, newLocks_ }, outX, outY);
     if (sharpen) {
         const float stops = std::exp2(-(2.0f - 2.0f * (std::min)(in.sharpness, 1.0f)));
         uint32_t rcas[4] = {};
         std::memcpy(rcas, &stops, sizeof stops);            // the second word is for 16-bit shaders only
-        dispatch(Sharpen, { exposure, upscaled_[1 - odd] }, { output_ }, groups(width, 16), groups(height, 16), rcas, sizeof rcas);
+        dispatch(Sharpen, { exposure, upscaled_[1 - odd] }, { output_ }, groups(outWidth_, 16), groups(outHeight_, 16), rcas, sizeof rcas);
     }
     ++frame_;
     first_ = false;

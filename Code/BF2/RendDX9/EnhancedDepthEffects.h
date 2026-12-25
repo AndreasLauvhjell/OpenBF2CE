@@ -24,7 +24,7 @@ namespace dice { namespace hfe { namespace dx9rend {
 struct EngineTexture;
 class Effect;
 
-/// A smaller world picture for more frames per second (openbf2.gfx.enhanced.temporalScale, needs temporalAA). Called by postProductionPrepare before it selects the scene target:
+/// A smaller world picture for more frames per second (openbf2.gfx.enhanced.fsrMode with FSR on, or openbf2.gfx.enhanced.temporalScale with temporalAA). Called by postProductionPrepare before it selects the scene target:
 /// decides if the next draw stage draws the world into the smaller target. mainPicture: false for pictures inside the game such as the spawn map, which always have full size.
 void enhancedSmallSceneBegin(bool mainPicture);
 /// That target from there until enhancedDrawTemporal has made the full-size picture, else 0. rendererPostSceneTexture() hands it to all passes.

@@ -1536,6 +1536,10 @@ float getGfx_temporalScale() { return ::bf2gfx11::enhanced::settings().temporalS
 void setGfx_temporalScale(float v) { ::bf2gfx11::enhanced::settings().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
 int getGfx_fsr() { return ::bf2gfx11::enhanced::settings().fsr.load(); }
 void setGfx_fsr(int v) { ::bf2gfx11::enhanced::settings().fsr.store(v > 0 ? (v < 2 ? 1 : 2) : 0); }
+int getGfx_fsrMode() { return ::bf2gfx11::enhanced::settings().fsrMode.load(); }
+void setGfx_fsrMode(int v) { ::bf2gfx11::enhanced::settings().fsrMode.store(v > 0 ? (v < 3 ? v : 3) : 0); }
+float getGfx_fsrTextureDetail() { return ::bf2gfx11::enhanced::settings().fsrTextureDetail.load(); }
+void setGfx_fsrTextureDetail(float v) { ::bf2gfx11::enhanced::settings().fsrTextureDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_fsrSharpness() { return ::bf2gfx11::enhanced::settings().fsrSharpness.load(); }
 void setGfx_fsrSharpness(float v) { ::bf2gfx11::enhanced::settings().fsrSharpness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_floatScene() { return ::bf2gfx11::enhanced::settings().floatScene.load() != 0; }
@@ -1694,6 +1698,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.timing", bool, true, getGfx_timing()
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalScale", float, true, getGfx_temporalScale(), setGfx_temporalScale, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsr", int, true, getGfx_fsr(), setGfx_fsr, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsrMode", int, true, getGfx_fsrMode(), setGfx_fsrMode, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsrTextureDetail", float, true, getGfx_fsrTextureDetail(), setGfx_fsrTextureDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsrSharpness", float, true, getGfx_fsrSharpness(), setGfx_fsrSharpness, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.floatScene", bool, true, getGfx_floatScene(), setGfx_floatScene, kRendererConsoleTag)
 

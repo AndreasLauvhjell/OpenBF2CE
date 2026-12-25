@@ -78,7 +78,7 @@ void message(uint32_t type, const wchar_t* text)
     say((type == FFX_API_MESSAGE_TYPE_ERROR ? "library, error: " : "library: ") + narrow);
 }
 
-struct Frame { float jitter[2], nearPlane, farPlane, angleY, milliseconds, sharpness; uint32_t width, height, reset; };
+struct Frame { float jitter[2], nearPlane, farPlane, angleY, milliseconds, sharpness; Upscaler::Size size; uint32_t reset; };
 
 // One context of the library. The layer keeps it until the card is done with the last frame that used it.
 struct Work final : bf2rhi::ForeignWork {
@@ -111,10 +111,12 @@ struct Work final : bf2rhi::ForeignWork {
         d.output = ffxApiGetResourceDX12(static_cast<ID3D12Resource*>(write[0]), FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
         d.jitterOffset.x = frame.jitter[0];
         d.jitterOffset.y = frame.jitter[1];
-        d.motionVectorScale.x = static_cast<float>(frame.width);      // ours are parts of the picture
-        d.motionVectorScale.y = static_cast<float>(frame.height);
-        d.renderSize.width = d.upscaleSize.width = frame.width;
-        d.renderSize.height = d.upscaleSize.height = frame.height;
+        d.motionVectorScale.x = static_cast<float>(frame.size.width);      // ours are parts of the picture
+        d.motionVectorScale.y = static_cast<float>(frame.size.height);
+        d.renderSize.width = frame.size.width;
+        d.renderSize.height = frame.size.height;
+        d.upscaleSize.width = frame.size.outWidth;
+        d.upscaleSize.height = frame.size.outHeight;
         d.enableSharpening = frame.sharpness > 0.0f;
         d.sharpness = frame.sharpness;
         d.frameTimeDelta = frame.milliseconds;
@@ -161,7 +163,7 @@ int newest(const Library& library, ID3D12Device* device, std::string& names)
     return best;
 }
 
-std::shared_ptr<Work> make(ID3D12Device* device, uint32_t width, uint32_t height, bool hdr, std::string& text)
+std::shared_ptr<Work> make(ID3D12Device* device, const Upscaler::Size& size, bool hdr, std::string& text)
 {
     const std::shared_ptr<Work> work = std::make_shared<Work>();
     device->AddRef();
@@ -183,8 +185,10 @@ std::shared_ptr<Work> make(ID3D12Device* device, uint32_t width, uint32_t height
     create.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
     create.header.pNext = &version.header;
     create.flags = FFX_UPSCALE_ENABLE_AUTO_EXPOSURE | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE | (hdr ? FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE : 0) | (anyVersion() ? FFX_UPSCALE_ENABLE_DEBUG_CHECKING : 0);
-    create.maxRenderSize.width = create.maxUpscaleSize.width = width;
-    create.maxRenderSize.height = create.maxUpscaleSize.height = height;
+    create.maxRenderSize.width = size.width;
+    create.maxRenderSize.height = size.height;
+    create.maxUpscaleSize.width = size.outWidth;
+    create.maxUpscaleSize.height = size.outHeight;
     create.fpMessage = message;
     const ffxReturnCode_t result = work->library.create(&work->context, &create.header, nullptr);
     if (result != FFX_API_RETURN_OK || !work->context) { work->context = nullptr; text = "the library did not start, code " + std::to_string(result); return nullptr; }
@@ -205,22 +209,26 @@ struct Upscaler::Making {
     std::string text;                           // the version, or why not; written before Ready and None
 };
 
-Upscaler::State Upscaler::state(bf2rhi::Device& gpu, uint32_t width, uint32_t height, bool hdr)
+Upscaler::State Upscaler::state(bf2rhi::Device& gpu, const Size& size, bool hdr)
 {
     if (none_) return None;
-    if (!making_ || width_ != width || height_ != height || hdr_ != hdr) {
+    if (!(size_ == size) || hdr_ != hdr) {
+        size_ = size;
+        hdr_ = hdr;
+        steady_ = 0;
+        making_ = nullptr;
+        output_ = nullptr;
+    }
+    if (steady_ < kSteady) { ++steady_; return Working; }
+    if (!making_) {
         ID3D12Device* const device = gpu.supportsForeignWork() ? static_cast<ID3D12Device*>(gpu.nativeDevice()) : nullptr;
         if (!device) { none_ = true; return None; }
-        width_ = width;
-        height_ = height;
-        hdr_ = hdr;
         first_ = true;
         frames_ = 0;
-        output_ = nullptr;
         making_ = std::make_shared<Making>();
         device->AddRef();
-        std::thread([making = making_, device, width, height, hdr] {
-            making->work = make(device, width, height, hdr, making->text);
+        std::thread([making = making_, device, size, hdr] {
+            making->work = make(device, size, hdr, making->text);
             device->Release();
             making->state.store(making->work ? Ready : None, std::memory_order_release);
         }).detach();
@@ -236,8 +244,8 @@ Upscaler::State Upscaler::state(bf2rhi::Device& gpu, uint32_t width, uint32_t he
     }
     if (!output_) {
         bf2rhi::TextureDesc d;
-        d.width = width;
-        d.height = height;
+        d.width = size.outWidth;
+        d.height = size.outHeight;
         d.format = bf2rhi::Format::RGBA16F;
         d.usage = bf2rhi::UsageSampled | bf2rhi::UsageStorage;
         output_ = gpu.createTexture(d);
@@ -249,7 +257,7 @@ Upscaler::State Upscaler::state(bf2rhi::Device& gpu, uint32_t width, uint32_t he
 
 bool Upscaler::run(bf2rhi::Device&, bf2rhi::CommandList& list, const fsr3::Input& in)
 {
-    if (none_ || !output_ || !making_ || !in.color || !in.depth || !in.motion || in.color->width != width_ || in.color->height != height_) return false;
+    if (none_ || !output_ || !making_ || !in.color || !in.depth || !in.motion || !(size_ == Size{ in.color->width, in.color->height, in.width, in.height })) return false;
     Frame frame = {};
     frame.jitter[0] = in.jitter[0];
     frame.jitter[1] = in.jitter[1];
@@ -258,8 +266,7 @@ bool Upscaler::run(bf2rhi::Device&, bf2rhi::CommandList& list, const fsr3::Input
     frame.angleY = 2.0f * std::atan(in.tangentY);
     frame.milliseconds = in.milliseconds;
     frame.sharpness = (std::min)((std::max)(in.sharpness, 0.0f), 1.0f);
-    frame.width = width_;
-    frame.height = height_;
+    frame.size = size_;
     frame.reset = in.reset || first_ ? 1u : 0u;
     bf2rhi::ForeignCall call;
     call.work = making_->work;
@@ -280,7 +287,7 @@ bool Upscaler::run(bf2rhi::Device&, bf2rhi::CommandList& list, const fsr3::Input
 
 struct Upscaler::Making {};
 
-Upscaler::State Upscaler::state(bf2rhi::Device&, uint32_t, uint32_t, bool)
+Upscaler::State Upscaler::state(bf2rhi::Device&, const Size&, bool)
 {
     if (!none_) say("AMD's library needs the 64-bit game: FSR 3.1 of the game is used");
     none_ = true;

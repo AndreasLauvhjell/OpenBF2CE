@@ -10,8 +10,14 @@ namespace fsr4 {
 class Upscaler {
 public:
     enum State { Working, Ready, None };
-    // Draw thread. Looks for the library and prepares it for this size, on a thread of its own: Working until that is done. A new size starts again. None is for good; it is in the log once.
-    State state(bf2rhi::Device& gpu, uint32_t width, uint32_t height, bool hdr);
+    // The size of the scene and the one of the finished picture.
+    struct Size {
+        uint32_t width, height, outWidth, outHeight;
+        bool operator==(const Size& o) const { return width == o.width && height == o.height && outWidth == o.outWidth && outHeight == o.outHeight; }
+    };
+    // Draw thread, once per frame. Looks for the library and prepares it for this size, on a thread of its own: Working until that is done. A new size starts again, but only when it has stayed for
+    // some frames: on the way from one mode to another the scene has full size for a moment, and the library needs hundreds of megabytes for each size. None is for good; it is in the log once.
+    State state(bf2rhi::Device& gpu, const Size& size, bool hdr);
     // Only after Ready. Records the work of the library; the result (RGBA16F) is in output() for the next command. False: nothing was recorded, and state() is None from now on.
     bool run(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const fsr3::Input& input);
     const bf2rhi::TextureRef& output() const { return output_; }
@@ -19,11 +25,12 @@ public:
     bool proven() const { return frames_ >= kUnseen; }
 
 private:
-    enum : unsigned { kUnseen = 8 };
+    enum : unsigned { kUnseen = 8, kSteady = 16 };
     struct Making;
     std::shared_ptr<Making> making_;            // shared with the thread that prepares it
     bf2rhi::TextureRef output_;
-    uint32_t width_ = 0, height_ = 0;
+    Size size_ = { 0, 0, 0, 0 };
+    unsigned steady_ = 0;                       // frames with this size, up to kSteady
     bool hdr_ = false, none_ = false, first_ = true;
     unsigned frames_ = 0;
 };

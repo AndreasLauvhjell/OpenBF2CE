@@ -214,8 +214,12 @@ rem Smooth edges over time, less flicker. 0 or 1. Default 0. MSAA must be off in
 openbf2.gfx.enhanced.temporalAA 1
 rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws the world in 2560 x 1440: many more frames per second.
 openbf2.gfx.enhanced.temporalScale 1
-rem AMD FSR in place of temporalAA, DX12 only. 0 off, 1 FSR 4.1 if you have put the file of AMD beside the game (see the tutorial), else FSR 3.1, 2 always FSR 3.1. Default 0. New, not tried in the game yet.
+rem AMD FSR in place of temporalAA, DX12 only. 0 off, 1 FSR 4.1 if you have put the file of AMD beside the game (see the tutorial), else FSR 3.1, 2 always FSR 3.1. Default 0. New.
 openbf2.gfx.enhanced.fsr 0
+rem Size of the world picture with FSR. 0 full size, 1 Quality (67 % of the width and height), 2 Balanced (59 %), 3 Performance (50 %). HUD and text keep full size. Default 1. New, not tried in the game yet.
+openbf2.gfx.enhanced.fsrMode 1
+rem Finer textures with fsrMode 1 to 3. 0 (as at full size) to 1 (as AMD advises, thin things can flicker). Default 0.
+openbf2.gfx.enhanced.fsrTextureDetail 0
 rem How much FSR sharpens. 0 (nothing) to 1. Default 0.5.
 openbf2.gfx.enhanced.fsrSharpness 0.5
 rem Light sharpening and less banding. 0 or 1. Default 0. Turn the sharpening of the graphics driver off.

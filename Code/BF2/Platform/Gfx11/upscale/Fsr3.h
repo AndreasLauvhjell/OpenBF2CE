@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] FSR 3.1 (openbf2.gfx.enhanced.fsr): the passes of AMD's upscaler over bf2rhi. It takes the place of the host code of the FidelityFX SDK; the shaders are AMD's own
-// (External/FidelityFX, MIT). D3D12 only (Device::supportsTextureCompute). Picture in = picture out in size (Native AA). No engine and no D3D9 types here.
+// (External/FidelityFX, MIT). D3D12 only (Device::supportsTextureCompute). The finished picture has the size of the scene (Native AA) or a larger one. No engine and no D3D9 types here.
 #pragma once
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/Rhi.h"
@@ -29,6 +29,7 @@ struct Pipelines {
 };
 
 struct Input {
+    uint32_t width = 0, height = 0;             // of the finished picture: as `color` or larger, up to three times
     bf2rhi::TextureRef color, depth, motion;    // one size. Depth: 0 near, 1 far. Motion: from now to one frame ago, in parts of the picture, right and down, without jitter
     bf2rhi::TextureRef mask;                    // how little the older frames say about this place: 0 = trust them, 1 = only this frame counts; may be null
     float jitter[2] = { 0.0f, 0.0f };           // pixel q shows the point q - jitter
@@ -55,7 +56,7 @@ private:
         float   velocityFactor, reactivenessScale, shadingChangeScale, accumulationAddedPerFrame;
         float   minDisocclusionAccumulation, unused[3];
     };
-    bool prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height);
+    bool prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height, uint32_t outWidth, uint32_t outHeight);
     void clear(bf2rhi::CommandList& list, const bf2rhi::TextureRef& texture, float x, float y, float z, float w);
     void clearWord(bf2rhi::CommandList& list, const bf2rhi::TextureRef& texture, uint32_t value);
 
@@ -65,7 +66,7 @@ private:
     bf2rhi::TextureRef accumulation_[2], luma_[2], lumaHistory_[2], upscaled_[2];
     bf2rhi::TextureRef dilatedDepth_, dilatedMotion_, previousNearestDepth_, farthestDepth_, farthestDepthHalf_, shadingChange_, newLocks_, spdMips_, spdCounter_, reactiveMasks_, frameInfo_, noMask_, whiteExposure_, output_;
     Constants constants_ = {};
-    uint32_t width_ = 0, height_ = 0;
+    uint32_t width_ = 0, height_ = 0, outWidth_ = 0, outHeight_ = 0;     // of the scene and of the finished picture
     unsigned frame_ = 0;
     bool first_ = true;
 };
