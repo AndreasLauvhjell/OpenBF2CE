@@ -4,6 +4,7 @@
 #endif
 #include "ShaderPack.h"
 #include "Sm5Compiler.h"
+#include "../rhi/RhiPipelineAhead.h"
 #include <windows.h>
 #include <algorithm>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 namespace bf2gfx11 {
@@ -29,7 +31,7 @@ const char kFileName[] = "openbf2-shaders.pack";
 const size_t kBlockBytes = 2u * 1024u * 1024u;
 const uint32_t kMostBlockBytes = 64u * 1024u * 1024u;          // a larger one is a damaged table
 const size_t kOpenBlocks = sizeof(void*) == 8 ? 16 : 4;        // unpacked blocks that stay in memory
-const char* const kLists[] = { "links.txt", "effects.txt", "used.txt", "built.txt" };
+const char* const kLists[] = { "links.txt", "effects.txt", "used.txt", "built.txt", "pipelines.txt" };      // new ones at the end: a pack names them by number
 
 enum Kind : uint32_t { Shader = 0, Bad = 1, List = 2 };
 
@@ -405,7 +407,32 @@ std::string writeShaderPack(const std::string& path, const std::string& store)
         }
     if (items.empty()) return "nothing to write";
     const size_t shaders = items.size();
+    std::set<std::pair<uint64_t, uint64_t>> sums;                           // the checksums of the shaders in this pack
+    for (const Item& item : items) {
+        uint64_t sum[2];
+        bf2rhi::shaderChecksum(item.data.data(), item.data.size(), sum);
+        if (sum[0] | sum[1]) sums.insert({ sum[0], sum[1] });
+    }
+    size_t pipelines = 0;
     for (size_t i = 0; i < sizeof kLists / sizeof *kLists; ++i) {
+        if (!std::strcmp(kLists[i], "pipelines.txt")) {                     // made from pipelines.bin: only the pipelines whose two shaders go into this pack
+            std::set<std::string> lines;
+            const auto take = [&](const std::string& line) {
+                uint64_t vertex[2], pixel[2];
+                if (bf2rhi::pipelineLineShaders(line, vertex, pixel) && sums.count({ vertex[0], vertex[1] }) && sums.count({ pixel[0], pixel[1] })) lines.insert(line);
+            };
+            packedLines(kLists[i], take);
+            bf2rhi::pipelineLines(store + "\\pipelines.bin", take);
+            pipelines = lines.size();
+            Item item = {};
+            item.entry = listEntry(i);
+            for (const std::string& line : lines) {
+                item.data.insert(item.data.end(), line.begin(), line.end());
+                item.data.push_back('\n');
+            }
+            items.push_back(std::move(item));
+            continue;
+        }
         const bool ofEffects = !std::strcmp(kLists[i], "built.txt");        // the store has those of earlier shader versions too
         std::set<std::string> lines;
         if (ofEffects) lines = built;
@@ -476,8 +503,8 @@ std::string writeShaderPack(const std::string& path, const std::string& store)
     std::string error;
     openShaderPack(path, error);
     char text[256];
-    std::snprintf(text, sizeof text, "%s: %u shaders, %.1f MB, %.1f MB without packing; %u named but not in the store%s",
-                  moved ? path.c_str() : temporary.c_str(), static_cast<unsigned>(shaders), double(at) / 1048576.0, double(whole) / 1048576.0, missing,
+    std::snprintf(text, sizeof text, "%s: %u shaders, %u pipelines, %.1f MB, %.1f MB without packing; %u named but not in the store%s",
+                  moved ? path.c_str() : temporary.c_str(), static_cast<unsigned>(shaders), static_cast<unsigned>(pipelines), double(at) / 1048576.0, double(whole) / 1048576.0, missing,
                   moved ? "" : " (the old pack is in use, rename this one)");
     return text;
 }

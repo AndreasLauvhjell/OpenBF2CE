@@ -8,6 +8,7 @@
 #include "../../../Core/Mt/CoreGroup.h"   // openbf2.mt.domain 2 to 4: where the threads of the layer run
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
+#include "../fx/ShaderPack.h"
 #include "LinkAhead.h"
 #include "../rhi/SlowStep.h"
 #include "../fx/ShaderLater.h"
@@ -860,7 +861,8 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     startSampler();
     if (gpu_ && gpu_->compilesPipelines() && bf2rhi::PipelineAhead::wanted()) {
         const bool store = bf2gfx11::hasShaderCache();
-        pipelineAhead_.reset(new bf2rhi::PipelineAhead(store ? bf2gfx11::shaderCacheFolder() + "\\pipelines.bin" : std::string()));
+        pipelineAhead_.reset(new bf2rhi::PipelineAhead(store ? bf2gfx11::shaderCacheFolder() + "\\pipelines.bin" : std::string(),
+            [](const bf2rhi::PipelineAhead::Take& take) { bf2gfx11::packedLines("pipelines.txt", take); }));      // nothing without a pack
         pipelines_.setAhead(pipelineAhead_.get());
         bf2rhi::PipelineAhead* const ahead = pipelineAhead_.get();
         bf2rhi::Device* const gpu = gpu_.get();

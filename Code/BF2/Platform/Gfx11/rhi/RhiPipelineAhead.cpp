@@ -124,7 +124,75 @@ void append(std::ofstream& file, const std::string& record)
     file.write(whole.data(), static_cast<std::streamsize>(whole.size()));
 }
 
+// Calls `take` for each record. False: new, of another version, or cut off by a killed game.
+template<class F> bool eachRecord(const std::string& path, const F& take)
+{
+    std::string all;
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (file) all.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    size_t at = sizeof kMagic;
+    if (all.size() < at || std::memcmp(all.data(), kMagic, at) != 0) return false;
+    while (at < all.size()) {
+        uint32_t size = 0;
+        uint64_t sum = 0;
+        if (all.size() - at < sizeof size + sizeof sum) return false;
+        std::memcpy(&size, all.data() + at, sizeof size);
+        std::memcpy(&sum, all.data() + at + sizeof size, sizeof sum);
+        at += sizeof size + sizeof sum;
+        if (size <= kPairBytes || size > kMostRecordBytes || size > all.size() - at) return false;
+        const std::string record = all.substr(at, size);
+        if (sumOf(record) != sum) return false;
+        take(record);
+        at += size;
+    }
+    return true;
+}
+
+// A line of pipelines.txt: the version, a space, the record in hexadecimal digits.
+std::string lineOf(const std::string& record)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string out(kMagic, sizeof kMagic);
+    out += ' ';
+    for (const unsigned char c : record) { out += digits[c >> 4]; out += digits[c & 15]; }
+    return out;
+}
+
+// Empty: no line of this version.
+std::string recordOfLine(const std::string& line)
+{
+    const size_t begin = sizeof kMagic + 1;
+    if (line.size() <= begin + 2 * kPairBytes || line.size() > begin + 2 * kMostRecordBytes || (line.size() - begin) % 2 || line.compare(0, sizeof kMagic, kMagic, sizeof kMagic) != 0) return std::string();
+    std::string out;
+    out.reserve((line.size() - begin) / 2);
+    int high = -1;
+    for (size_t i = begin; i < line.size(); ++i) {
+        const char c = line[i];
+        const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (digit < 0) return std::string();
+        if (high < 0) high = digit;
+        else { out += static_cast<char>(high << 4 | digit); high = -1; }
+    }
+    return out;
+}
+
 } // namespace
+
+void pipelineLines(const std::string& file, const std::function<void(const std::string&)>& take)
+{
+    eachRecord(file, [&](const std::string& record) { take(lineOf(record)); });
+}
+
+bool pipelineLineShaders(const std::string& line, uint64_t vertex[2], uint64_t pixel[2])
+{
+    const std::string record = recordOfLine(line);
+    if (record.empty()) return false;
+    std::memcpy(vertex, record.data(), 2 * sizeof(uint64_t));
+    std::memcpy(pixel, record.data() + 2 * sizeof(uint64_t), 2 * sizeof(uint64_t));
+    return true;
+}
 
 void shaderChecksum(const void* bytecode, size_t size, uint64_t out[2])
 {
@@ -143,37 +211,20 @@ void PipelineAhead::load()
 {
     if (read_) return;
     read_ = true;
-    if (file_.empty()) return;
-    std::string all;
-    {
-        std::ifstream file(file_, std::ios::binary);
-        if (file) all.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-    }
-    const auto take = [&](const std::string& record) {
+    const auto take = [this](const std::string& record) {
         if (known_.insert(record).second) byPair_[record.substr(0, kPairBytes)].push_back(record);
     };
-    size_t at = sizeof kMagic;
-    bool whole = all.size() >= at && std::memcmp(all.data(), kMagic, at) == 0;
-    while (whole && at < all.size()) {
-        uint32_t size = 0;
-        uint64_t sum = 0;
-        whole = all.size() - at >= sizeof size + sizeof sum;
-        if (!whole) break;
-        std::memcpy(&size, all.data() + at, sizeof size);
-        std::memcpy(&sum, all.data() + at + sizeof size, sizeof sum);
-        at += sizeof size + sizeof sum;
-        whole = size > kPairBytes && size <= kMostRecordBytes && size <= all.size() - at;
-        if (!whole) break;
-        const std::string record = all.substr(at, size);
-        whole = sumOf(record) == sum;
-        if (whole) take(record);
-        at += size;
+    if (!file_.empty() && !eachRecord(file_, take)) {
+        // written again with what could be read
+        std::ofstream file(file_, std::ios::binary | std::ios::trunc);
+        file.write(kMagic, sizeof kMagic);
+        for (const std::string& record : known_) append(file, record);
     }
-    if (whole) return;
-    // new, of another version, or cut off by a killed game: written again with what could be read
-    std::ofstream file(file_, std::ios::binary | std::ios::trunc);
-    file.write(kMagic, sizeof kMagic);
-    for (const std::string& record : known_) append(file, record);
+    if (shipped_)                                           // after the file: what the pack has does not go into it
+        shipped_([&](const std::string& line) {
+            const std::string record = recordOfLine(line);
+            if (!record.empty()) take(record);
+        });
 }
 
 void PipelineAhead::prepare(Device& device, const void* vertex, size_t vertexSize, const void* pixel, size_t pixelSize)
