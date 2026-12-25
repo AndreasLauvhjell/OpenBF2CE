@@ -262,12 +262,17 @@ static void psmSortedParticleTexture(unsigned char* renderer, void* texture)
     g_psmSixWay[2]->setFloat(pictures ? 1.0f : 0.0f);
 }
 
+#include "ParticleRendererFast.inl"
+
 // Texture/state switches flush the current vertices. A batch-boundary
 // blend mismatch writes the OLD blend into the particle; this shipped quirk is intentional.
 static bool psmDrawSortedParticles(unsigned char* renderer, float target)
 {
     unsigned int& remaining = psmSpriteField<unsigned int>(renderer, 0x1C38);
     if (!remaining) return false;
+    // [CHOSEN, not recovered] openbf2.gfx.particleFast
+    if (psmFastParticles() && !(target > 0.0f) && !reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_forceSortedParticleType)
+        return psmDrawSortedParticlesFast(renderer);
     const int startIndex = psmSpriteField<int>(renderer, 4);
     unsigned char** table = psmSpriteField<unsigned char**>(renderer, 0x18);
     unsigned char* firstParticle = table[startIndex];
@@ -361,6 +366,8 @@ static bool psmDrawAdditiveParticles(unsigned char* renderer, unsigned int targe
     unsigned int count, PsmDrawGroup* groups)
 {
     unsigned int particles;
+    const bool fast = psmFastParticles();                   // [CHOSEN, not recovered] openbf2.gfx.particleFast
+    if (fast) psmGroupAdditive(groups, count);
     unsigned int batchEnd = psmBatchAdditiveParticles(renderer, 0, count, groups, particles);
     if (!particles) return false;
     unsigned char* instance = groups[0].instance;
@@ -402,7 +409,8 @@ static bool psmDrawAdditiveParticles(unsigned char* renderer, unsigned int targe
         {
             unsigned char* particle = psmSpriteField<unsigned char**>(renderer, 0x1C)[index - done];
             if (psmDrawField<unsigned int>(particle, 0x14) < target) break;
-            psmWriteParticleVertices(renderer, particle, output + vertices * 64);
+            if (fast) psmWriteParticleVerticesFast(renderer, particle, output + vertices * 64);
+            else psmWriteParticleVertices(renderer, particle, output + vertices * 64);
             vertices += 6;
             --group->count;
             ++psmSpriteField<unsigned int>(renderer, 0x1C30);
