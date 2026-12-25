@@ -5,7 +5,7 @@
 // texture or the normal has a seam. A joining is allowed only if every corner of the point finds exactly one corner of the
 // neighbour on its own side of the seam, so seams stay seams.
 
-#include "Geom/MeshSimplify.h"
+#include "MeshSimplify.h"
 
 #include <algorithm>
 #include <cmath>
