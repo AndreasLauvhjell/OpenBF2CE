@@ -5,6 +5,7 @@
 #include "../Switch.h"
 #include "../fx/Sm5Compiler.h"
 #include "../upscale/Fsr3.h"
+#include "../upscale/Fsr4.h"
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +34,7 @@ struct Upscaler {
     bf2rhi::PipelineRef copy;
     bf2rhi::TextureRef target;                  // what the copy shader writes: a D3D9 render target has no storage usage
     std::unique_ptr<bf2gfx11::fsr3::Upscaler> fsr;
+    std::unique_ptr<bf2gfx11::fsr4::Upscaler> library;      // FSR 4.1, when the player has put AMD's library beside the game
 };
 Upscaler g_up;
 
@@ -116,7 +118,6 @@ bool runFsr(IDirect3DDevice9* device, const bf2gfx11::UpscaleInput& input)
     Image* const output = imageOf(input.output);
     if (!color || !depth || !motion || !output || output->texture->format != bf2rhi::Format::RGBA16F) return fail("a picture for FSR has the wrong format");
     if (output->texture->width != color->texture->width || output->texture->height != color->texture->height) return fail("the pictures for FSR have different sizes");
-    if (!g_up.fsr) g_up.fsr.reset(new bf2gfx11::fsr3::Upscaler());
     bf2gfx11::fsr3::Input in;
     in.color = color->texture;
     in.depth = depth->texture;
@@ -131,8 +132,20 @@ bool runFsr(IDirect3DDevice9* device, const bf2gfx11::UpscaleInput& input)
     in.reset = input.reset;
     in.hdr = input.hdr;
     D9_DEVICE_LOCK();
-    if (!g_up.fsr->run(d->gpu(), d->commands(), g_shaders->code, in)) return fail(("FSR: " + g_up.fsr->error()).c_str());
     const bf2rhi::Region all;
+    // The old pictures of the two are not the same, so the one that takes over starts new: a new Upscaler has none.
+    if (input.builtIn) {
+        g_up.library.reset();
+    } else {
+        if (!g_up.library) g_up.library.reset(new bf2gfx11::fsr4::Upscaler());
+        if (g_up.library->state(d->gpu(), in.color->width, in.color->height, in.hdr) == bf2gfx11::fsr4::Upscaler::Ready && g_up.library->run(d->gpu(), d->commands(), in)) {
+            g_up.fsr.reset();                   // hundreds of megabytes in 4K
+            d->commands().copyTexture(output->texture, all, g_up.library->output(), all);
+            return true;
+        }
+    }
+    if (!g_up.fsr) g_up.fsr.reset(new bf2gfx11::fsr3::Upscaler());
+    if (!g_up.fsr->run(d->gpu(), d->commands(), g_shaders->code, in)) return fail(("FSR: " + g_up.fsr->error()).c_str());
     d->commands().copyTexture(output->texture, all, g_up.fsr->output(), all);
     return true;
 }

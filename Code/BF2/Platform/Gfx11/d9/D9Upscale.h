@@ -1,6 +1,6 @@
-// [CHOSEN, not recovered] The way from the renderer into an image upscaler that runs as compute shaders: FSR 3.1 (openbf2.gfx.enhanced.fsr, ../upscale/Fsr3.h). D3D12 only. No engine types here.
+// [CHOSEN, not recovered] The way from the renderer into an image upscaler that runs as compute shaders: FSR 3.1 (openbf2.gfx.enhanced.fsr, ../upscale/Fsr3.h),
+// or FSR 4.1 from AMD's library when the player has put that beside the game (../upscale/Fsr4.h). D3D12 only. No engine types here.
 //
-// UpscaleInput says nothing about how the upscaler runs, so that another one can stand behind the same call later.
 // BF2_DX12_UPSCALECOPY [TEMP] tests the way without FSR. 1: the finished picture of temporalAA goes through a compute shader that only copies it; the picture must stay the same.
 // 2: that copy stands in for FSR, so openbf2.gfx.enhanced.fsr 1 runs through all its steps; the picture is right but trembles by less than a pixel.
 // RETIRE-WHEN: FSR runs in the game.
@@ -25,6 +25,7 @@ struct UpscaleInput {
     float milliseconds = 0.0f;                  // since the last frame
     float sharpness = 0.0f;                     // 0..1
     bool  reset = false;                        // the older frames do not fit any more
+    bool  builtIn = false;                      // FSR 3.1 also when AMD's library is there
     bool  hdr = false;                          // the scene holds light above white
 };
 
