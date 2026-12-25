@@ -138,14 +138,24 @@ float4 glareFirstPS(VS_OUT i) : COLOR
 {
 	float exposure = exposureNow();
 	float2 middle = glareMiddle(i.Tex);
+	// First only the reads. Light = colour to the power 2.2, so where no channel of the 16 colours reaches the limit no light does, and the powers are not worked out: that is most of a picture.
+	float3 seen[16];
+	float most = 0.0;
+	[unroll] for (int k = 0; k < 16; ++k)
+	{
+		seen[k] = max(tex2Dlod(SceneSampler, float4(middle + float2(kGlarePlace[k % 4], kGlarePlace[k / 4]) * GlareParams.xy, 0, 0)).rgb, 0.0) * exposure;
+		most = max(most, max(seen[k].r, max(seen[k].g, seen[k].b)));
+	}
 	float3 sum = 0.0;
-	[loop] for (int y = 0; y < 4; ++y)
-		[unroll] for (int x = 0; x < 4; ++x)
+	[branch] if (most > 0.999 * pow(OBF2_GLARE_FROM, 1.0 / 2.2))
+	{
+		[unroll] for (int n = 0; n < 16; ++n)
 		{
-			float3 light = pow(max(tex2Dlod(SceneSampler, float4(middle + float2(kGlarePlace[x], kGlarePlace[y]) * GlareParams.xy, 0, 0)).rgb, 0.0) * exposure, 2.2);
+			float3 light = pow(seen[n], 2.2);
 			float bright = dot(light, float3(0.299, 0.587, 0.114));
-			sum += min(light * (max(bright - OBF2_GLARE_FROM, 0.0) / max(bright, 0.0001)), 50000.0) * (kGlareWeight[x] * kGlareWeight[y]);      // a half float ends at 65504
+			sum += min(light * (max(bright - OBF2_GLARE_FROM, 0.0) / max(bright, 0.0001)), 50000.0) * (kGlareWeight[n % 4] * kGlareWeight[n / 4]);      // a half float ends at 65504
 		}
+	}
 	return float4(sum, 1.0);
 }
 
