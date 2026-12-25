@@ -4368,11 +4368,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (g_destroyDrainPending)
     {
         g_destroyDrainPending = false;
-        // [CHOSEN, not recovered] BF2_DX_CTXFRAMELATE: drawing contexts of the last frame may still be at work here, then the frees wait for the next frame. Not for ever: every eighth time this waits.
+        // [CHOSEN, not recovered] BF2_DX_CTXFRAMELATE: drawing contexts of the last frame may still be at work here, then the frees wait for the next frame. Not for ever: after eight times this waits, if there is something to free.
         static unsigned int s_drainsMissed = 0;
         if (!::dice::hfe::mt::drawInFlight())
             s_drainsMissed = 0;
-        else if (++s_drainsMissed >= 8)
+        else if (++s_drainsMissed >= 8 && objectManager && reinterpret_cast<const world::ObjectManager*>(objectManager)->hasObjectsToDestroy())
         {
             s_drainsMissed = 0;
             ::dice::hfe::mt::waitForDraw();
