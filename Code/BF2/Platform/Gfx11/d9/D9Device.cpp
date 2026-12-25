@@ -10,6 +10,7 @@
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "../fx/ShaderPack.h"
 #include "LinkAhead.h"
+#include "../rhi/SlowFrame.h"   // BF2_DX_SLOWFRAME
 #include "../rhi/SlowStep.h"
 #include "../fx/ShaderLater.h"
 #include <algorithm>
@@ -1655,10 +1656,39 @@ Device::~Device()
 // [CHOSEN, not recovered] diagnostic only; it never gives up and never changes the result of the wait.
 namespace {
 using ::dice::hfe::mt::SpinSignal;
+// BF2_DX_SLOWFRAME: a wait as a zone "<stage> waits for <what>". A wait site has fixed names, so each text is made once and kept.
+class WaitZone {
+public:
+    WaitZone(const char* stage, const char* waitsFor) : stage_(stage), waitsFor_(waitsFor), start_(bf2rhi::slowframe::on() ? bf2rhi::slowframe::now() : 0) {}
+    ~WaitZone()
+    {
+        if (!start_) return;
+        const int64_t end = bf2rhi::slowframe::now();
+        if (end - start_ < 100000) return;
+        static std::mutex mutex;
+        static std::map<std::pair<const char*, const char*>, std::string> names;   // a node keeps its place, so the text stays valid
+        const char* name = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            std::string& text = names[{ stage_, waitsFor_ }];
+            if (text.empty()) text = std::string(stage_) + " waits for " + waitsFor_;
+            name = text.c_str();
+        }
+        bf2rhi::slowframe::Log::get().zone(name, start_, end);
+    }
+    WaitZone(const WaitZone&) = delete;
+    WaitZone& operator=(const WaitZone&) = delete;
+
+private:
+    const char* stage_;
+    const char* waitsFor_;
+    int64_t start_;
+};
 template <class Pred, class State>
 void watchedWait(SpinSignal& signal, unsigned spinUs, std::unique_lock<std::mutex>& lock, const char* stage, const char* waitsFor,
                  Pred pred, State state)
 {
+    const WaitZone zone(stage, waitsFor);
     if (signal.waitFor(lock, spinUs, std::chrono::seconds(2), pred)) return;
     static std::atomic<int> reported{0};
     const bool report = reported.fetch_add(1) < 16;
@@ -3265,6 +3295,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 perf.frames, (now - perf.lastWall) * ms, 1000.0 / ((now - perf.lastWall) * ms), perf.prepare * ms,
                 perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms, perf.effectSave * ms, perf.effectApply * ms, perf.effectRestore * ms, perf.effectCommit * ms, perf.effectCommits / perf.frames,
                 perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames, perf.runDraws / perf.frames);
+        if (perf.lastWall)
+            log("perf: %llu triangles/frame in indexed lists, shadow and depth passes included; %.1f draws/frame of 2000 triangles or more hold %llu of them", perf.triangles / perf.frames,
+                static_cast<double>(perf.heavyDraws) / perf.frames, perf.heavyTriangles / perf.frames);
         if (perf.lastWall) {
             size_t sweeps, before, dropped;
             pipelines_.sweepStats(sweeps, before, dropped);
@@ -3333,6 +3366,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                                         double(piecesSent_.exchange(0)) / framesCounted, chunkFirst_, chunkDraws_, chunkTicks_, spinUs_, translateWaitTicks_.exchange(0) * ms, double(translateSleeps_.exchange(0)) / framesCounted,
                                         submitWaitTicks_.exchange(0) * ms, double(submitSleeps_.exchange(0)) / framesCounted);
         perf.listDraws = perf.listEffectBegins = perf.runDraws = 0;
+        perf.triangles = perf.heavyDraws = perf.heavyTriangles = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
     return presented ? D3D_OK : D3DERR_DEVICELOST;

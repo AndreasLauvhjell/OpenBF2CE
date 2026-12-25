@@ -10,6 +10,7 @@
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
+#include "../SlowFrame.h"   // BF2_DX_SLOWFRAME
 #include <d3d11_1.h>
 #include <d3d11_4.h>   // BF2_DX_FASTQUERY: ID3D11Fence
 #include <dxgi1_2.h>
@@ -1089,7 +1090,12 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 bool D3D11Device::present(uint32_t interval)
 {
     ++frame_;
+    const int64_t presentStart = slowframe::on() ? slowframe::now() : 0;
     const bool ok = chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+    if (presentStart) {
+        slowframe::Log::get().zone("Present", presentStart, slowframe::now());
+        slowframe::presented();
+    }
     static const bool inputLat = std::getenv("BF2_DX_INPUTLAT") != nullptr;   // a Signal can flush the context: only when the frames-in-flight line is asked for
     if (inputLat && ok && fence_ && context4_) {   // [TEMP] BF2_DX_INPUTLAT: the GPU passes this value when it has done everything up to this Present
         const uint64_t number = ++fenceValue_;

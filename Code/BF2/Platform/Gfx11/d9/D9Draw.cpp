@@ -6,6 +6,7 @@
 #include "../../../RendDX9/DrawList.h"
 #include "../fx/Sm5Link.h"
 #include "LinkAhead.h"
+#include "../rhi/SlowFrame.h"   // BF2_DX_SLOWFRAME
 #include "../rhi/SlowStep.h"
 #include <algorithm>
 #include <cstdio>
@@ -624,6 +625,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     if (!bf2gfx11::takeLinked(pixel.source, vertex.layout, post, code)) {
         const ULONGLONG started = GetTickCount64();
         const bf2rhi::SlowStep step("linking " + pixel.source->job.profile + " " + pixel.source->job.function + " in a draw");
+        const bf2rhi::slowframe::Zone zone("links a shader in a draw");
         if (!bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error, false, true)) {
             log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
             return nullptr;
@@ -2716,6 +2718,11 @@ void drawStatsReport(uint32_t frames)
 
 HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVertex, UINT numVertices, UINT startIndex, UINT primitives)
 {
+    if (perfOn()) {
+        PerfCounters& perf = perfStats();
+        perf.triangles += primitives;
+        if (primitives >= 2000) { ++perf.heavyDraws; perf.heavyTriangles += primitives; }
+    }
     sectionCount(ScDraw);
     D9_DEVICE_LOCK();
     if (!primitives || !state.indices) { ++perfStats().dropIndices; return D3DERR_INVALIDCALL; }

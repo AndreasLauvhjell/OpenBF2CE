@@ -8,6 +8,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/rhi/SlowFrame.h"   // BF2_DX_SLOWFRAME: the same waits, for single slow frames
+#endif
 
 namespace dice {
 namespace hfe {
@@ -76,12 +79,33 @@ private:
     long long m_start;
 };
 
-/// Counts its own lifetime under `place` (a string constant). One test of a flag when BF2_STAGETIMES is not set.
+/// True when single slow frames are asked about (BF2_DX_SLOWFRAME). Only the image of the renderer knows them.
+inline bool slowFrameOn()
+{
+#if defined(BF2_GFX_DX11)
+    return bf2rhi::slowframe::on();
+#else
+    return false;
+#endif
+}
+
+/// Counts its own lifetime under `place` (a string constant). One test of two flags when BF2_STAGETIMES and BF2_DX_SLOWFRAME are not set.
 class WaitScope
 {
 public:
-    explicit WaitScope(const char* place) : m_place(waitClockOn() ? place : 0), m_from(m_place ? WaitClock::now() : 0) {}
-    ~WaitScope() { if (m_place) WaitClock::mine().add(m_place, m_from, WaitClock::now()); }
+    explicit WaitScope(const char* place) : m_place(waitClockOn() || slowFrameOn() ? place : 0), m_from(m_place ? WaitClock::now() : 0) {}
+    ~WaitScope()
+    {
+        if (!m_place)
+            return;
+        const long long to = WaitClock::now();
+        if (waitClockOn())
+            WaitClock::mine().add(m_place, m_from, to);
+#if defined(BF2_GFX_DX11)
+        if (slowFrameOn())
+            bf2rhi::slowframe::Log::get().zone(m_place, m_from, to);
+#endif
+    }
 
 private:
     WaitScope(const WaitScope&);
