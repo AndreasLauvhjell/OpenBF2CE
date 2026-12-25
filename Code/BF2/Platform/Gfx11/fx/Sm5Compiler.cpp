@@ -467,6 +467,94 @@ bool compileComputeSm5(const std::string& source, const std::string& entry, bf2f
 }
 
 namespace {
+
+// Gives the files of a ComputeSource to the preprocessor. The texts live as long as this object.
+class ComputeInclude : public ID3DInclude {
+public:
+    explicit ComputeInclude(const ComputeSource& source) : source_(source) {}
+    HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE, LPCSTR name, LPCVOID, LPCVOID* data, UINT* bytes) override
+    {
+        std::unique_ptr<std::string> text(new std::string);
+        if (!source_.include || !source_.include(name, *text)) return E_FAIL;
+        *data = text->data();
+        *bytes = static_cast<UINT>(text->size());
+        texts_.push_back(std::move(text));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Close(LPCVOID) override { return S_OK; }
+
+private:
+    const ComputeSource& source_;
+    std::vector<std::unique_ptr<std::string>> texts_;
+};
+
+// `out` = what the call left in `blob`, or its messages in `error`.
+bool takeBlob(HRESULT hr, ID3DBlob* blob, ID3DBlob* log, const char* what, bf2fx::Bytes& out, std::string& error)
+{
+    Microsoft::WRL::ComPtr<ID3DBlob> blobHeld, logHeld;     // they release the two
+    blobHeld.Attach(blob);
+    logHeld.Attach(log);
+    if (log) error.assign(static_cast<const char*>(log->GetBufferPointer()), log->GetBufferSize());
+    if (FAILED(hr) || !blob) {
+        if (error.empty()) error = std::string(what) + " failed";
+        return false;
+    }
+    const uint8_t* const begin = static_cast<const uint8_t*>(blob->GetBufferPointer());
+    out.assign(begin, begin + blob->GetBufferSize());
+    return true;
+}
+
+} // namespace
+
+bool compileComputeStored(const ComputeSource& source, bf2fx::Bytes& bytecode, std::string& error)
+{
+    error.clear();
+    std::vector<D3D_SHADER_MACRO> macros;
+    for (const auto& define : source.defines) macros.push_back({ define.first.c_str(), define.second.c_str() });
+    macros.push_back({ nullptr, nullptr });
+    ComputeInclude include(source);
+    ID3DBlob* blob = nullptr;
+    ID3DBlob* log = nullptr;
+    HRESULT hr = D3DPreprocess(source.text.data(), source.text.size(), "compute", macros.data(), &include, &blob, &log);
+    bf2fx::Bytes read;
+    if (!takeBlob(hr, blob, log, "D3DPreprocess", read, error)) return false;
+    // Without the #line lines: they hold the folder the game runs in, and the name in the store must be the same on every PC.
+    std::string text;
+    for (auto at = read.cbegin(); at != read.cend();) {
+        const auto end = std::find(at, read.cend(), static_cast<uint8_t>('\n'));
+        const std::string line(at, end);
+        if (line.compare(0, 5, "#line") != 0 && !line.empty() && line[0]) text += line + '\n';
+        at = end == read.cend() ? end : end + 1;
+    }
+    const UINT flags = D3DCOMPILE_OPTIMIZATION_LEVEL3 | (source.strict ? D3DCOMPILE_IEEE_STRICTNESS : 0u);
+    const auto compile = [&] {
+        blob = log = nullptr;
+        hr = D3DCompile(text.data(), text.size(), "compute", nullptr, nullptr, source.entry.c_str(), "cs_5_0", flags, 0, &blob, &log);
+        if (!takeBlob(hr, blob, log, "D3DCompile", bytecode, error)) return false;
+        ++g_compiled;
+        return true;
+    };
+    if (g_cache.empty()) return compile();
+    // "compute " and the profile keep the name apart from those of drawing shaders
+    const std::string path = cacheName(text, source.entry, bf2fx::PixelShader, "compute cs_5_0 ", flags);
+    if (!readCached(path, bytecode)) {
+        const Claim claim(path);
+        if (claim.waited()) ++g_waited;
+        if (!readCached(path, bytecode)) {
+            if (knownBad(path, error)) return false;
+            if (!compile()) {
+                noteBad(path, error);
+                return false;
+            }
+            writeCached(path, bytecode);
+            return true;
+        }
+    }
+    ++g_shared;
+    return true;
+}
+
+namespace {
 // D3D9 shader models evaluate pow(x, y) on |x|; SM5 returns NaN for a negative x, and d3dcompiler in compatibility
 // mode does not add the abs() itself. Its preprocessor does not expand a macro that names itself, hence bf2_pow.
 const std::string kD3d9Math =
