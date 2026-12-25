@@ -203,6 +203,14 @@ struct ListPool                             // never destroyed, as Worker
     }
     std::atomic<unsigned>   posts;          // moves with every hand-over: what a thread that looks for work reads without the mutex
     unsigned                looking = 0, asleep = 0, threads = 0;   // mutex
+    bool                    waking = false;     // mutex. A sleeping thread was woken and does not run yet; it wakes the next one itself (chainWake).
+    // Mutex held. True: the caller wakes one sleeping thread. A system call costs the draw thread about as much as opening a context, so it makes one for several lists at most.
+    bool chainWake()
+    {
+        if (!asleep || waking || first.size() + ready.size() <= looking) return false;    // a thread that looks for work already needs no system call
+        waking = true;
+        return true;
+    }
     ListPool() : posts(0) {}
 };
 ListPool& pool() { static ListPool* const p = new ListPool; return *p; }
@@ -230,10 +238,19 @@ Worker* poolTake()
         if (!p.empty() || changed)
             continue;
         ++p.asleep;
-        p.wake.wait(lock, [&p] { return !p.empty(); });
+        do
+        {
+            p.wake.wait(lock);
+            p.waking = false;           // also when another thread was faster: the next hand-over wakes again
+        } while (p.empty());
         --p.asleep;
     }
-    return p.take();
+    Worker* const w = p.take();
+    const bool wake = p.chainWake();
+    lock.unlock();
+    if (wake)
+        p.wake.notify_one();
+    return w;
 }
 
 // [CHOSEN, not recovered] BF2_DX_CTXHELP (a sum, 0 = off, the default; needs BF2_DX_CTXPOOL): 1 = the threads of the pool take the lists that the draw thread waits for at the end of the frame before
@@ -283,7 +300,7 @@ void poolPost(Worker* w)
             ++p.threads;
             std::thread(poolRun, p.threads).detach();
         }
-        wake = p.asleep && p.first.size() + p.ready.size() > p.looking;     // a thread that looks for work already needs no system call
+        wake = p.chainWake();
     }
     if (wake)
         p.wake.notify_one();
