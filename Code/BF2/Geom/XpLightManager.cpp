@@ -3261,6 +3261,19 @@ void dynamicCollectorTrimAndPrepare()
         prepareXpCandidates(*it, g_xpCoordinator.dynamicTime, 1);
 }
 
+// [CHOSEN, not recovered] "pointshadows": retail draws the shadows of the three nearest lights of effects (shots, explosions, fires) into the
+// atlas in every frame, each with a search for objects and five pictures. Only three places read the result: the static meshes of the expansion
+// pack (StaticMesh.cpp, isExpansionPack), the terrain pass of a TerrainShader with ShaderVersion 1 (Terrain::drawDetailPass), and decals on a
+// geometry whose shadow record belongs to the atlas (records of the atlas are never attached to a geometry, geometryAttachShadowRecord).
+// Without a reader the lights do not join the frame. They light the scene as before: that way goes through LightManager::gatherLights.
+bool pointShadowsHaveReader()
+{
+    if (dx9rend::rendererIsExpansionPack() || !::dice::hfe::perfcache::on(::dice::hfe::perfcache::PointShadows))
+        return true;
+    const Terrain* const terrain = static_cast<const Terrain*>(g_Terrain);
+    return terrain && terrain->m_effect && *dx9rend::effectShaderVersion(terrain->m_effect) == 1;
+}
+
 // PE 0x10191170 (frame update: the inlined frame clear, then the time stored at +0x60; its
 // trim-and-prepare tail is dynamicCollectorTrimAndPrepare).
 void updateDynamicCollector(double time)
@@ -3270,6 +3283,13 @@ void updateDynamicCollector(double time)
         xpFreeRetired(false);
     dynamicCollectorClearFrame();
     g_xpCoordinator.dynamicTime = time;
+    if (!pointShadowsHaveReader())
+    {
+        for (std::set<XpLight*>::const_iterator it = g_xpCoordinator.dynamicLights.begin();
+             it != g_xpCoordinator.dynamicLights.end(); ++it)
+            clearXpCandidatesAndRecords(*it);       // nothing of an earlier frame stays: the candidates are plain object addresses
+        return;
+    }
     for (std::set<XpLight*>::const_iterator it = g_xpCoordinator.dynamicLights.begin();
          it != g_xpCoordinator.dynamicLights.end(); ++it)
     {

@@ -49,6 +49,7 @@ enum Item
     CullStill,          // terrain culler walk while the view is bit-identical
     NoLights,           // light gather while no light is visible
     TextNodes,          // HUD text node quads replayed while text, place, style and colour stay the same
+    PointShadows,       // shadows of effect lights that no shader reads (only the shaders of the expansion pack read them)
     ItemCount
 };
 
@@ -60,7 +61,7 @@ inline const char* itemName(int item)
                                                   "labelquads", "queuegroup", "hudflush", "cullcorners",
                                                   "boxcorners", "shaderbits",
                                                   "labelmove", "cullstill", "nolights",
-                                                  "textnodes" };
+                                                  "textnodes", "pointshadows" };
     return names[item];
 }
 
