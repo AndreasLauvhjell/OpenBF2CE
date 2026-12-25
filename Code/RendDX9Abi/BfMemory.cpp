@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] Shared engine-heap wrappers and modern-MSVC allocation adapters.
 
 #include "BfMemory.h"
+#include "MemGuard.h"     // BF2_MEMGUARD=1, off by default
 
 #include <cstdlib>
 #include <new>
@@ -9,11 +10,22 @@ namespace renddx9abi {
 
 void* engineAlloc(unsigned int size)
 {
+#if defined(_WIN32)
+    if (memguard::on())
+        return memguard::allocate(size);
+#endif
     return std::malloc(size);
 }
 
 void engineFree(void* p)
 {
+#if defined(_WIN32)
+    if (p && memguard::on())
+    {
+        memguard::release(p);
+        return;
+    }
+#endif
     std::free(p);
 }
 
