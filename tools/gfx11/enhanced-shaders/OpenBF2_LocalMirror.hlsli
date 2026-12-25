@@ -93,10 +93,14 @@ float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out fl
 
 // place = 0.4 m before the surface (surface + normal * 0.4: only that tells the two sides of a thin wall apart), dir = mirrored direction, length 1, both in the world. rough = roughness.
 // rgb = light that comes from there, in the numbers of OBF2RealLight. a = how well the pictures know this place, 0 = not at all.
-float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
+// Two steps, because a vehicle asks for up to three directions at one place: first which pictures count here, then the light of a direction from them.
+// near1, near2 = the best two pictures: place seen from the middle of the picture, number. shares: x, y = how much each counts, z = how well the pictures know this place
+void obf2MirrorPick(float3 place, out float4 near1, out float4 near2, out float3 shares)
 {
+	near1 = near2 = float4(0.0, 0.0, 0.0, 0.0);
+	shares = float3(0.0, 0.0, 0.0);
 	float2 spot = (place.xz - OBF2LocalMirror[0].xy) * OBF2LocalMirror[0].z, cell = floor(spot);
-	if (OBF2LocalMirror[0].w < 0.5 || any(cell < 0.0) || any(cell >= OBF2LocalMirror[1].xy)) return float4(0.0, 0.0, 0.0, 0.0);
+	if (OBF2LocalMirror[0].w < 0.5 || any(cell < 0.0) || any(cell >= OBF2LocalMirror[1].xy)) return;
 
 	// Each cell has its own list, so at its border a picture came or went at once. Near the border the list of the cell beside it counts too, half and half on the line.
 	float2 inCell = spot - cell, side = float2(inCell.x < 0.5 ? -1.0 : 1.0, inCell.y < 0.5 ? -1.0 : 1.0);
@@ -142,31 +146,46 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 			else third = max(third, worth);
 		}
 	}
-	if (known <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+	near1 = first;
+	near2 = second;
+	shares = float3(best - third + 1e-6, next - third, known);      // the second one counts from zero on here too
+}
+
+float4 obf2MirrorLook(float4 near1, float4 near2, float3 shares, float3 place, float3 dir, float rough)
+{
+	if (shares.z <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 	float level = clamp((rough - 0.1) / 0.225, 0.0, 4.0);
-	float part = best - third + 1e-6, all = part + next - third, sum = 0.0, sure = 0.0, things = 0.0, trust = 0.0;      // the second one counts from zero on here too
+	float part = shares.x, all = part + shares.y, sum = 0.0, sure = 0.0, things = 0.0, trust = 0.0;
 	float3 seen = float3(0.0, 0.0, 0.0);
 	[loop] for (int w = 0; w < 2; ++w)
 	{
 		float thing, metres;
-		float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing, metres);
+		float4 one = obf2MirrorFrom(near1.w, near1.xyz, dir, level, thing, metres);
 		// From far away a post hides much of the sky behind it. There the picture must be sure of the point. Close to its middle it sees nearly what the surface sees, sure or not.
 		float there = OBF2_LOCAL_THERE(place + dir * metres, metres);
-		trust += part * there * max(one.a, 1.0 - smoothstep(10.0, 25.0, length(first.xyz)));
+		trust += part * there * max(one.a, 1.0 - smoothstep(10.0, 25.0, length(near1.xyz)));
 		sure += part * one.a;
 		part *= max(one.a, saturate(2.0 * level - 1.0));      // a dull surface sees a wide part of the room: how sure ONE point is must not draw an edge there
 		sum += part;
 		// A ray that goes up only a little and meets something far away: a texel of the picture is 2 degrees high, so it holds the sea or the ground below the horizon too. Far water got dark teeth from that, one for each texel.
 		things += thing * there * part * (dir.y > 0.0 ? max(smoothstep(0.02, 0.07, dir.y), saturate(2.0 - metres / 60.0)) : 1.0);
 		seen += lerp(OBF2_LOCAL_FOG, one.rgb * OBF2LocalMirror[3].rgb, lerp(1.0, OBF2_LOCAL_CLEAR(metres), thing)) * part;
-		if (next <= third) break;
-		part = next - third;
-		first = second;
+		if (shares.y <= 0.0) break;
+		part = shares.y;
+		near1 = near2;
 	}
 	obf2LocalThing = things / sum;
 	obf2LocalTrust = trust / all;
-	obf2LocalKnown = known;
+	obf2LocalKnown = shares.z;
 	// A dull surface (a floor) keeps the blurred picture where no point is sure: the open sky in its place drew pale streaks along the edge of a hangar opening.
-	return float4(seen / sum, known * max(saturate(3.0 * sure / all), saturate(2.0 * level - 1.0)));
+	return float4(seen / sum, shares.z * max(saturate(3.0 * sure / all), saturate(2.0 * level - 1.0)));
+}
+
+float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
+{
+	float4 near1, near2;
+	float3 shares;
+	obf2MirrorPick(place, near1, near2, shares);
+	return obf2MirrorLook(near1, near2, shares, place, dir, rough);
 }
 #endif
