@@ -139,7 +139,7 @@
 #define OBF2_FOG_TOWARDS         OBF2_PICK(  0.0,   0.0,   0.0,   0.12,  0.10  )   // faithful only: brighter towards the sun, darker away from it; 0 on average round the horizon
 #define OBF2_FOG_SHADE           OBF2_PICK(  0.0,   0.0,   0.0,   0.20,  0.40  )   // faithful only: darker where trees and houses keep the sun away
 #define OBF2_FOG_SHADE_USUAL     OBF2_PICK(  0.25,  0.25,  0.25,  0.25,  0.06  )   // faithful only: share of shaded fog that keeps the average: open fog gets a little lighter, shaded fog darker
-#define OBF2_FOG_BEAMS           OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.22  )   // faithful only: beams of light along the rays of the sun; 0 on average
+#define OBF2_FOG_BEAMS           OBF2_PICK(  0.0,   0.0,   0.0,   0.10,  0.0   )   // faithful only: beams of light along the rays of the sun; 0 on average. 0.22 in 2026 until 25 December 2026: beams that nothing makes, long slanted stripes over the whole open sky (Fushe Pass). The shade of real trees and houses (line above) still makes beams
 #define OBF2_FOG_BEAM_SIZE       OBF2_PICK(  11.0,  11.0,  11.0,  11.0,  16.0  )   // metres between two beams, about
 #define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
 
