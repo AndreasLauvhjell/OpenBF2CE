@@ -27,6 +27,7 @@ float3 obf2MirrorAt(float3 start, float3 along, float metres)
 // The sky and all that is far away, for a ray that meets nothing: the colour of the picture where the ray leaves for. Without it a dark area with a hard edge lay on the river of Songhua: up to the edge the
 // ray met the bank and got its light fog, and beside it the ray went over the bank and got the sky without any fog. dir = the mirrored direction, length 1. Call it before all that puts near things into envcol.
 static float obf2FarKnown = 0.0;           // after OBF2_WaterFarColour: 1 = the picture shows a hill or a house there, not the sky. It is sharper than the pictures of the level
+static float obf2FarSky = 0.0;             // ... 1 = the picture shows the sky there
 float3 OBF2_WaterFarColour(float3 envcol, float3 dir)
 {
 	float3 along = float3(dot(OBF2WaterMirror[0].xyz, dir), dot(OBF2WaterMirror[1].xyz, dir), dot(OBF2WaterMirror[2].xyz, dir));
@@ -36,16 +37,21 @@ float3 OBF2_WaterFarColour(float3 envcol, float3 dir)
 	// Only what is so far away that the camera and the water see it in the same direction.
 	float sure = inside.x * inside.y * saturate(along.z * 4.0) * saturate(far.a / 150.0 - 1.0) * saturate(OBF2WaterMirror[3].x);
 	obf2FarKnown = sure * saturate(4.0 - far.a / 1000.0);
+	obf2FarSky = sure - obf2FarKnown;
 	float left = max(OBF2WaterFogAway.w, 0.25);                             // the water adds its fog after this
 	return lerp(envcol, max((far.rgb - OBF2WaterFogAway.rgb * (1.0 - left)) / left, 0.0), sure);
 }
 #endif
 
-// envcol = the colour from the sky map. world = position of the water, view = from the camera to it, normal = with ripples, slope = slope of the sea waves (0 = calm).
-float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 normal, float2 slope)
+static float obf2MirrorOpen = 0.0;          // after OBF2_WaterMirrorFind: 1 = the ray went its whole way in the picture and nothing stood before it
+
+// What the picture shows for the mirrored ray: rgb = its colour, a = how much of it counts (0 = nothing found). world = position of the water, view = from the camera to it, normal = with ripples,
+// slope = slope of the sea waves (0 = calm).
+float4 OBF2_WaterMirrorFind(float3 world, float3 view, float3 normal, float2 slope)
 {
+	const float4 nothing = float4(0.0, 0.0, 0.0, 0.0);
 	float strength = OBF2WaterMirror[3].x * saturate(1.0 - 4.0 * length(slope));
-	if (strength <= 0.0) return envcol;
+	if (strength <= 0.0) return nothing;
 	// The ripples of the original normal map are high and would break the picture into dots. A part of them is enough to let it move.
 	float3 n = normalize(obf2Calmer(normal, OBF2_MIRROR_RIPPLE));
 	float3 dir = reflect(normalize(view), n);
@@ -55,7 +61,7 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 	float3 along = float3(dot(OBF2WaterMirror[0].xyz, dir), dot(OBF2WaterMirror[1].xyz, dir), dot(OBF2WaterMirror[2].xyz, dir));
 
 	// Steps that grow: near the bank a post is thin, far away a tree is large.
-	float before = 0.0, metres = 0.4, hit = 0.0;
+	float before = 0.0, metres = 0.4, hit = 0.0, passed = 0.0;
 	float3 at = float3(0, 0, 0);
 	[loop] for (int i = 0; i < OBF2_MIRROR_STEPS; ++i)
 	{
@@ -68,11 +74,13 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 			// Behind something at the very first step: the bank begins right there, so more counts as a hit (a rail close to the camera is still too far before it). Else the ray went on behind the bank, and the sky lay as white teeth along the edge of the water.
 			hit = at.z - scene < (metres - before) * max(abs(along.z), 0.25) + 0.5 + (before <= 0.0 ? 0.25 * scene : 0.0) ? 1.0 : 0.0;
 			if (hit > 0.0) break;
+			passed += 1.0;
 		}
 		before = metres;
 		metres *= OBF2_MIRROR_GROW;
 	}
-	if (hit < 0.5) return envcol;
+	// Once behind something is allowed: a cable before the sky drew a dashed line across the water. A bridge is thick enough for two steps or for a hit.
+	if (hit < 0.5) { obf2MirrorOpen = passed < 1.5 ? saturate(strength) : 0.0; return nothing; }
 	float low = before, high = metres;
 	[loop] for (int k = 0; k < 5; ++k)                                       // halve the last step until the edge is sharp
 	{
@@ -93,6 +101,6 @@ float3 OBF2_WaterMirrorColour(float3 envcol, float3 world, float3 view, float3 n
 	sure *= 1.0 - smoothstep(0.30 * reach, 0.95 * reach, high);
 	// Far water has more ripples in one pixel than the normal map shows. Most of them face the sky above a low bank, so the bank becomes weak there (the same slopes as OBF2_WATER_SLOPE_*).
 	sure *= lerp(1.0, OBF2_MIRROR_FAR, saturate(length(view) / 150.0));
-	return lerp(envcol, found.rgb, sure * strength);
+	return float4(found.rgb, sure * strength);
 }
 #endif

@@ -202,6 +202,7 @@ in OPENBF2_VS_OUT VsData
 	vec3 reflection = reflect(lookup, TN);
 	vec3 envcol = texCUBE(CubeMapSampler, reflection);
 #if OBF2_TIER >= 2020 && OBF2_SM5
+	float4 bank = OBF2_WaterMirrorFind(VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x + obf2WakeSlope);      // what stands on the bank, a = 0 while the switch waterMirror is off
 	#if OBF2_REALISM
 	{
 		float3 way = reflect(normalize(lookup), normalize(obf2Calmer(TN, OBF2_MIRROR_RIPPLE)));
@@ -214,16 +215,24 @@ in OPENBF2_VS_OUT VsData
 		envcol = OBF2_WaterFarColour(envcol, way);           // the same sky with the fog that stands before it, 0 change while waterMirror is off
 		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
 		// stays the one of the sky map: it has the clouds.
+		// Where the picture on the screen shows the sky for the whole way of the ray, the sky is there. The pictures of the level are made for places many metres away and took the trees of the bank for it: a dark wedge
+		// with straight edges on the lake of Dragon Valley. The same where the bank in the picture covers all: there they need not be read.
 		float3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;      // a white thing in the sun
+		float unseen = (1.0 - obf2FarKnown) * (1.0 - obf2FarSky * obf2MirrorOpen);
+		float asks = unseen * (1.0 - bank.a);
 		[branch] if (OBF2LocalMirror[0].w > 0.5 && OBF2RealLight[0].w > 0.0 && white.g > 0.0)
 		{
-			float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, OBF2_SpecRough(0.1, rippled));
-			// Not here.a: where no picture is sure of the point, the ray still meets the bridge. The sky came in there, as white torn patches in the water under it.
-			envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), obf2LocalKnown * obf2LocalThing * (1.0 - obf2FarKnown) * OBF2RealLight[0].w);
+			[branch] if (asks > 0.004)
+			{
+				float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, OBF2_SpecRough(0.1, rippled));
+				// Not here.a: where no picture is sure of the point, the ray still meets the bridge. The sky came in there, as white torn patches in the water under it.
+				envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), obf2LocalKnown * obf2LocalThing * unseen * OBF2RealLight[0].w);
+			}
+			obf2LocalKnown = max(obf2LocalKnown, 1.0 - asks);       // what the picture on the screen shows is known too
 		}
 	}
 	#endif
-	envcol = OBF2_WaterMirrorColour(envcol, VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x + obf2WakeSlope);   // what stands on the bank, 0 change while the switch is off
+	envcol = lerp(envcol, bank.rgb, bank.a);
 #endif
 
 #ifdef USE_SPECULAR
@@ -319,7 +328,7 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 		fog = OBF2_FogGlow(OBF2FogLight, OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0), FogColor.rgb, view.y);
 	}
 #if OBF2_TIER >= 2020
-	OBF2WaterFogAway = vec4(fog, f);                     // read by OBF2_WaterMirrorColour
+	OBF2WaterFogAway = vec4(fog, f);                     // read by OBF2_WaterMirrorFind
 #endif
 	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
