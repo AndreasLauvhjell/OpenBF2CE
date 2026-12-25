@@ -1506,11 +1506,10 @@ public:
         const bool held = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->effectConstants
                                  : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->effectConstants;
         if (held) {   // BF2_DX_FRAMEMEM: a block that is older than one chunk may already be gone; it is packed again
-            if (bf2d9::Device* const fm = bf2d9::frameMemDevice(dev())) {
-                const bf2d9::FrameBlock& fb = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->frameBlock
-                                                     : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->frameBlock;
-                if (!fm->frameBlockFresh(fb)) return false;
-            }
+            const bf2d9::FrameBlock& fb = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->frameBlock
+                                                 : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->frameBlock;
+            bf2d9::Device* const fm = bf2d9::frameMemDevice(dev());
+            if (fm ? !fm->frameBlockFresh(fb) : fb.size != 0) return false;   // no frame memory (the draw thread while contexts record): only the vector lasts
             ++bf2d9::perfStats().effectPackSkips;
         }
         return held;
