@@ -60,7 +60,7 @@ public:
         lighting.overGrowthAmbient.value[0] = m_turned ? 1.0f : 0.0f;
         lighting.overGrowthAmbient.value[1] = ::bf2gfx11::enhanced::get().temporalAA.load(std::memory_order_relaxed) ? 0.61803399f * static_cast<float>(m_frame & 63u) : 0.0f;
         lighting.overGrowthAmbient.value[2] = m_part;
-        lighting.overGrowthAmbient.value[3] = going ? 3.0f : 2.0f;          // 1 = whole
+        lighting.overGrowthAmbient.value[3] = going ? 3.0f : 2.0f;          // 1 = whole. BF2_DX_DEPTHFIRST (Platform/Gfx11/rhi/RhiDepthFirst.h) reads it too: above 1.5 = the draw leaves out pixels
     }
 
     /// Whether a shader can leave out pixels. Those of the original game and of the expansion cannot: then the level that goes away is not drawn, or the two would fight. Asked only during a change.
