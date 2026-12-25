@@ -22,6 +22,8 @@ low = {n.lower(): int(y) for n, y in re.findall(r'"([^"]+)"\s*=\s*(\d{4})', tabl
 waiting = {n.lower() for n in re.findall(r'"([^"]+)"', table[table.index('$waiting'):])}
 water = os.path.join(here, '..', '..', '..', 'Code', 'BF2', 'RendDX9', 'Shaders')
 sources = {n.lower(): os.path.join(d, n) for d in (here, water) for n in os.listdir(d) if os.path.splitext(n)[1].lower() in ('.fx', '.fxh', '.dfx', '.hlsl', '.hlsli') and n.lower() not in waiting}
+for d, _, names in os.walk(os.path.join(here, '..', '..', '..', 'Code', 'BF2', 'External', 'FidelityFX')):      # AMD's FSR 3.1, 2026 only
+    sources.update({n.lower(): os.path.join(d, n) for n in names if n.endswith(('.h', '.hlsl'))})
 original = set()
 if stock:
     for mod in ('bf2', 'xpack'):

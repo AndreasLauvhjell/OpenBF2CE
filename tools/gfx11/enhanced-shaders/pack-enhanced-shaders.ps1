@@ -38,7 +38,12 @@ $waiting = @("openbf2_cull.hlsl", "openbf2_hdr.fx", "openbf2_lighttiles.hlsl", "
 $water = if ($env:OBF2_WATER_SHADERS) { $env:OBF2_WATER_SHADERS } else { Join-Path $PSScriptRoot "..\..\..\Code\BF2\RendDX9\Shaders" }   # the variable: tune.py packs from a copy outside the worktree
 if (-not (Test-Path (Join-Path $water 'openbf2_waterbase.fx'))) { Write-Error "the water shaders are not in $water"; exit 1 }
 #    # the water files of the real-water branch; openbf2_waterbase_enhanced.fx includes the waves file
-$files = Get-ChildItem -Path $PSScriptRoot, $water -File | Where-Object { $_.Extension -in '.fx', '.fxh', '.dfx', '.hlsl', '.hlsli' -and $_.Name -notin $waiting } | Sort-Object Name
+$files = Get-ChildItem -Path $PSScriptRoot, $water -File | Where-Object { $_.Extension -in '.fx', '.fxh', '.dfx', '.hlsl', '.hlsli' -and $_.Name -notin $waiting }
+# AMD's FSR 3.1 (MIT). Not effects: the DX12 layer compiles them itself (Platform/Gfx11/upscale/Fsr3.cpp). All in one folder of the zip; none is in $min, so they are in the zips of 2026 only.
+$fsr = if ($env:OBF2_FSR_SHADERS) { $env:OBF2_FSR_SHADERS } else { Join-Path $PSScriptRoot "..\..\..\Code\BF2\External\FidelityFX" }
+$fsrFiles = @(Get-ChildItem -Path $fsr -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.h', '.hlsl' })
+if ($fsrFiles.Count -eq 0) { throw "the FSR shaders are not in $fsr" }
+$files = @($files) + $fsrFiles | Sort-Object Name
 # Every override must hold its proof marker, or the renderer cannot tell that it is in use.
 foreach ($f in $files | Where-Object { $_.Name -like 'obf2_*.fx' }) {
   $marker = "int OBF2_Active_" + $f.BaseName.Substring(5) + " = OBF2_TIER;"

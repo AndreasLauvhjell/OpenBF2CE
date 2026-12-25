@@ -127,7 +127,7 @@ struct Switches {
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
-    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only: 0 off, 1 the world in full size. THE FSR SHADERS ARE NOT IN THE TREE YET: nothing happens but a line in the log
+    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only: 0 off, 1 the world in full size. Needs the 2026 zip (it holds the FSR shaders)
     std::atomic<float> fsrSharpness{0.5f};      // ... 0..1, how much FSR sharpens afterwards
     std::atomic<int> floatScene{0};        // the scene is drawn into a float target, so light above white is not lost before `exposure`. Read when the render path starts: set it at startup
 };

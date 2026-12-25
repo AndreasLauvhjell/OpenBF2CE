@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "../../RendDX9Abi/Frontier.h"                 // logf
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "../../RendDX9Abi/EngineFile.h"               // EngineStream: the FSR files in the shader zip
 #include "EnhancedDepthEffects.h"
 #include "EnhancedTiming.h"
 #include "PostProductionFrameWork.h"
@@ -30,6 +31,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -352,15 +354,44 @@ Effect* fsrEffect()
     return file.get("shaders/openbf2_fsrinput.fx", "shaders/openbf2_fsrinput");
 }
 
+// Reads the shader files of FSR from the zip, once. The layer compiles them on a thread of its own.
+bool giveFsrFiles()
+{
+    static bool missing = false;
+    if (missing)
+        return false;
+    if (!::bf2gfx11::upscalerWantsFiles())
+        return true;
+    unsigned int count = 0;
+    const char* const* const names = ::bf2gfx11::upscalerFiles(count);
+    std::map<std::string, std::string> files;
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        ::renddx9abi::EngineStream stream;
+        const std::string path = std::string("shaders/") + names[i];
+        const int size = stream.open(path.c_str(), 2, 0, 0) ? stream.getSize() : 0;
+        std::string& text = files[names[i]];
+        text.resize(static_cast<std::size_t>((std::max)(size, 0)));
+        if (size <= 0 || stream.read(&text[0], static_cast<unsigned int>(size)) != static_cast<unsigned int>(size))
+        {
+            ::renddx9abi::logf("[enhanced depth] FSR: cannot read %s", path.c_str());
+            missing = true;
+            return false;
+        }
+    }
+    ::bf2gfx11::upscalerGiveFiles(std::move(files));
+    return true;
+}
+
 // Asked in each frame while openbf2.gfx.enhanced.fsr is on. The layer writes its own reasons into the log.
 bool fsrReady()
 {
     const bool samples = rendererPostMultisampleActive();
-    if (!samples && fsrEffect())
+    if (!samples && fsrEffect() && giveFsrFiles())
         return ::bf2gfx11::upscalerAvailable(static_cast<IDirect3DDevice9*>(renderDevice()));
     static bool told = false;
     if (!told)
-        ::renddx9abi::logf("[enhanced depth] openbf2.gfx.enhanced.fsr does nothing: %s", samples ? "multisampling is on" : "the shader zip has no openbf2_fsrinput.fx");
+        ::renddx9abi::logf("[enhanced depth] openbf2.gfx.enhanced.fsr does nothing: %s", samples ? "multisampling is on" : "the shader zip has not all files for it (openbf2_fsrinput.fx, ffx_*)");
     told = true;
     return false;
 }
