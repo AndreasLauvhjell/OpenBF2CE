@@ -1,4 +1,4 @@
-// OpenBF2: the last half metre between a thing and the light of a lamp, a fire or an explosion (switch openbf2.gfx.enhanced.lampContact, "2026 realistic", needs manyLights). Own code, the usual method of
+// OpenBF2: the last half metre between a thing and the light of a lamp, a fire or an explosion (switch openbf2.gfx.enhanced.lampContact, both zips of 2026, needs manyLights). Own code, the usual method of
 // contact shadows from the picture. Include only from OpenBF2_ManyLightsTex.hlsli.
 //
 // The shadow pictures of the lamps (OpenBF2_LampShadow.hlsli) have texels of 5 to 20 cm, and a surface is moved by more than that before it asks, or it would lie in its own shade. So a boot, a wheel, a

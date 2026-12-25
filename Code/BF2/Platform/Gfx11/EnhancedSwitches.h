@@ -79,7 +79,7 @@ struct Switches {
     std::atomic<int> lampShadowSoft{0};    // ... with an edge as soft as the light is wide
     std::atomic<int> lampShadowQuick{0};   // ... explosions, shots, rockets and fires too, at once: the most new pictures in one frame, -1 = no limit, 0 = off (needs lampShadow)
     std::atomic<int> lampShadowMoving{0};  // ... soldiers and vehicles too: the most lights that they throw a shadow of, -1 = no limit, 0 = off
-    std::atomic<float> lampContact{0.0f};  // the last half metre of those shadows, from the picture of the frame before: boots, wheels and kerbs (only with the zip "2026 realistic"). 0 = off, 1 = full
+    std::atomic<float> lampContact{0.0f};  // the last half metre of those shadows, from the picture of the frame before: boots, wheels and kerbs (only with a zip of 2026). 0 = off, 1 = full
     std::atomic<int> lampShadowSize{256};  // ... texels on each of the six sides of a picture: 128, 256 or 512
     std::atomic<int> bounceLight{0};       // light from one surface to the next, corners, short sun shadows of grass and small things (only with the zip "2026 realistic" and realLight 1; takes the place of ssao)
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1

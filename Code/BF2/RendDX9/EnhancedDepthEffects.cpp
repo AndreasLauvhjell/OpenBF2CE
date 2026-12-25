@@ -437,7 +437,7 @@ bool thingsMirror()                            // the mirror picture replaces a 
 bool contactWanted()                           // the short shadows of lamps go through the same picture (OpenBF2_LampContact.hlsli)
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-    return on.lampContact.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.manyLights) && geom::enhancedTierRealism() != 0;
+    return on.lampContact.load(std::memory_order_relaxed) > 0.0f && switchedOn(on.manyLights) && geom::enhancedTierYear() >= 2026;
 }
 bool streetWanted() { return thingsMirror() || wetWanted() || contactWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }

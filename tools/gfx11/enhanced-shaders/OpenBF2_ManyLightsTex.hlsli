@@ -37,7 +37,7 @@ float4 OBF2_FetchMasks(float tile, float part) { return obf2FetchList(tile * 4.0
 // light about a metre beside it. The mesh of a wreck often has no floor, and then its picture alone let hard patches of light through to the ground.
 float OBF2_BesideThing(float up) { return 1.0 - smoothstep(0.50, 0.75, up); }
 // A shader for solid surfaces defines OBF2_LAMPCONTACT before it includes this file (switch lampContact). It costs one sampler where the shader has no mirrors.
-#if defined(OBF2_LAMPCONTACT) && OBF2_REALISM && OBF2_TIER >= 2026
+#if defined(OBF2_LAMPCONTACT) && OBF2_TIER >= 2026
 #define OBF2_CONTACT 1
 #include "shaders/OpenBF2_LampContact.hlsli"
 #endif
