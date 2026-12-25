@@ -114,6 +114,17 @@ float misfit(float now[16], float2 at[16], float2 stride)
 	for (int k = 0; k < 16; ++k) sum += abs(brightness(tex2Dlod(OldSampler, float4(at[k] + stride * TaaSize.xy, 0, 0)).rgb) - now[k]);
 	return sum / 16.0;
 }
+// The same for a place of the search, with its price for the distance. It ends as soon as the place cannot be better than `least` any more: the sum only grows, so the answer of the search stays the same.
+float misfitBelow(float now[16], float2 at[16], float2 stride, float price, float least)
+{
+	float sum = 0.0;
+	[loop] for (int row = 0; row < 4; ++row)
+	{
+		[unroll] for (int k = 0; k < 4; ++k) sum += abs(brightness(tex2Dlod(OldSampler, float4(at[row * 4 + k] + stride * TaaSize.xy, 0, 0)).rgb) - now[row * 4 + k]);
+		if (sum / 16.0 + price >= least) break;
+	}
+	return sum / 16.0 + price;
+}
 
 // rg = own movement in pixels, on top of that of a still thing. b = misfit without it, a = misfit with it
 float4 motionPS(VS_OUT i) : COLOR
@@ -143,7 +154,7 @@ float4 motionPS(VS_OUT i) : COLOR
 	float2 best = 0.0, middle = 0.0;
 	float least = none;
 	float2 with = -still * TaaSize.zw;                                                     // goes with the camera: our own vehicle
-	float try0 = misfit(now, at, with);
+	float try0 = misfitBelow(now, at, with, 0.0, least);
 	if (try0 < least) { least = try0; best = with; }
 	middle = best;
 	for (float size = 4.0; size > 0.4; size *= 0.5)                                        // steps of 4, 2, 1 and a half pixel round the best place so far
@@ -154,7 +165,7 @@ float4 motionPS(VS_OUT i) : COLOR
 			for (float x = -reach; x <= reach; x += 1.0)
 			{
 				float2 stride = middle + float2(x, y) * size;
-				float bad = misfit(now, at, stride) + 0.0004 * length(stride);
+				float bad = misfitBelow(now, at, stride, 0.0004 * length(stride), least);
 				if (bad < least) { least = bad; best = stride; }
 			}
 		}

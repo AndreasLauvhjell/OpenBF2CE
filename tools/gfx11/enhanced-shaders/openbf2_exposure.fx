@@ -70,18 +70,25 @@ float4 measurePS(VS_OUT i) : COLOR
 	float count[33];
 	[unroll] for (int c = 0; c < 33; ++c) count[c] = 0.0;
 	float all = 0.0;
-	[loop] for (int k = 0; k < OBF2_EXPOSURE_WIDE * OBF2_EXPOSURE_TALL; ++k)
+	[loop] for (int row = 0; row < OBF2_EXPOSURE_TALL; ++row)
 	{
-		float2 at = float2((float(k % OBF2_EXPOSURE_WIDE) + 0.5) / OBF2_EXPOSURE_WIDE, (float(k / OBF2_EXPOSURE_WIDE) + 0.5) / OBF2_EXPOSURE_TALL);
-		float2 off = (at - 0.5) * 2.0;
-		float weight = 0.25 + exp(-2.0 * dot(off, off));
-		float bright = min(dot(max(tex2Dlod(SceneSampler, float4(at, 0, 0)).rgb, 0.0), float3(0.299, 0.587, 0.114)), 1.6);      // the disc of the sun is one point of many: it must not pull the mean when a point hits it
-		float rung = clamp((log(pow(bright, 2.2) + 0.002) - OBF2_EXPOSURE_FIRST) / OBF2_EXPOSURE_STEP, 0.0, 31.0);       // 0.002: black corners do not count without end
-		int whole = (int)rung;
-		float part = rung - (float)whole;
-		count[whole] += weight * (1.0 - part);
-		count[whole + 1] += weight * part;
-		all += weight;
+		// The whole row is read at once. This is one pixel, so nothing else runs beside it: with one read in each turn of the loop the card waited for the memory 336 times.
+		float3 seen[OBF2_EXPOSURE_WIDE];
+		[unroll] for (int r = 0; r < OBF2_EXPOSURE_WIDE; ++r)
+			seen[r] = tex2Dlod(SceneSampler, float4((float(r) + 0.5) / OBF2_EXPOSURE_WIDE, (float(row) + 0.5) / OBF2_EXPOSURE_TALL, 0, 0)).rgb;
+		[loop] for (int k = 0; k < OBF2_EXPOSURE_WIDE; ++k)
+		{
+			float2 at = float2((float(k) + 0.5) / OBF2_EXPOSURE_WIDE, (float(row) + 0.5) / OBF2_EXPOSURE_TALL);
+			float2 off = (at - 0.5) * 2.0;
+			float weight = 0.25 + exp(-2.0 * dot(off, off));
+			float bright = min(dot(max(seen[k], 0.0), float3(0.299, 0.587, 0.114)), 1.6);      // the disc of the sun is one point of many: it must not pull the mean when a point hits it
+			float rung = clamp((log(pow(bright, 2.2) + 0.002) - OBF2_EXPOSURE_FIRST) / OBF2_EXPOSURE_STEP, 0.0, 31.0);       // 0.002: black corners do not count without end
+			int whole = (int)rung;
+			float part = rung - (float)whole;
+			count[whole] += weight * (1.0 - part);
+			count[whole + 1] += weight * part;
+			all += weight;
+		}
 	}
 	float2 sum = float2(0.0, 0.0), top = float2(0.0, 0.0);
 	float before = 0.0;
