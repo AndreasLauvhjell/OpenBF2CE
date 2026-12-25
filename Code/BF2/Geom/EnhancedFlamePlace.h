@@ -47,7 +47,9 @@ public:
             known.middle = middle;
             known.time = now;
             known.asked = true;
-            known.stand = look(middle, (std::min)((std::max)(size, 0.35f), 1.0f), known.off);
+            known.car = staysInCar(known, inCar(middle), moved);
+            known.off.x = known.off.y = known.off.z = 0.0f;
+            known.stand = known.car ? kInCar : look(middle, (std::min)((std::max)(size, 0.35f), 1.0f), known.off);
             const Vec3 change = minus(known.off, before);
             if (!moved && dot(change, change) < 0.04f) known.off = before;                 // no new shadow picture for some centimetres
         }
@@ -70,7 +72,7 @@ private:
     static constexpr float kCarRadius = 3.6f;       // metres: a ball round the largest thing that counts as a car
     static constexpr float kCarHalf = 2.6f;         // metres from a fire in a car to a place outside
 
-    struct Known { Vec3 middle = { 0.0f, 0.0f, 0.0f }, off = { 0.0f, 0.0f, 0.0f }; Clock::time_point time, seen; bool asked = false; Stand stand = kHidden; };
+    struct Known { Vec3 middle = { 0.0f, 0.0f, 0.0f }, off = { 0.0f, 0.0f, 0.0f }; Clock::time_point time, seen; bool asked = false, car = false; float carShare = 0.0f; int carAsks = 0; Stand stand = kHidden; };
     std::unordered_map<std::uintptr_t, Known> m_known;
     bool m_busy = false;                            // a fire was asked again in this frame
 
@@ -121,6 +123,16 @@ private:
         return closed >= 2;
     }
 
+    // The middle of the flames sways in and out of the windows, so one answer of inCar() is not enough: the light would jump every kAgain seconds. The share of the last answers (about ten) says it, and it must
+    // be clearly on the other side before the light goes there.
+    static bool staysInCar(Known& known, bool now, bool moved)
+    {
+        if (moved) { known.carAsks = 0; known.car = now; }
+        ++known.carAsks;
+        known.carShare += ((now ? 1.0f : 0.0f) - known.carShare) * (std::max)(0.1f, 1.0f / static_cast<float>(known.carAsks));
+        return known.carShare > (known.car ? 0.3f : 0.6f);
+    }
+
     // Of kSky directions: how many see the sky from here. The rays come from outside, because a collision mesh has no inner faces: from within a wall they would all get out.
     static int sky(const Vec3& place)
     {
@@ -137,8 +149,6 @@ private:
 
     static Stand look(const Vec3& middle, float size, Vec3& off)
     {
-        off.x = off.y = off.z = 0.0f;
-        if (inCar(middle)) return kInCar;
         const float farthest = 1.2f * size, roof = (std::max)(farthest, 1.1f);      // flames rise
         int best = sky(middle);
         Vec3 there = middle;
