@@ -8,6 +8,9 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace bf2gfx11 {
 
@@ -50,6 +53,17 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
 
 // BF2_DX12_COMPUTE: a cs_5_0 compute shader (no compatibility mode, no cache). Returns false with the compiler log.
 bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error);
+
+// The same for larger compute shaders: macros, included files, and the store and the shader pack, so that it is compiled once. `include` gives the text for a name in an #include line; false = there is
+// none (the compile then fails). The store knows a shader by its text after the preprocessor, so names must not hold machine paths. Not compiled strictly unless `strict`. Any thread; two threads
+// never compile the same one at the same time. A large shader can take seconds: call it at level load, not in a draw.
+struct ComputeSource {
+    std::string text, entry = "main";
+    std::vector<std::pair<std::string, std::string>> defines;
+    std::function<bool(const std::string& name, std::string& text)> include;
+    bool strict = false;
+};
+bool compileComputeStored(const ComputeSource& source, bf2fx::Bytes& bytecode, std::string& error);
 
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
