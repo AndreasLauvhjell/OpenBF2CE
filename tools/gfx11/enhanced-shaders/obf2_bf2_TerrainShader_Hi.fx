@@ -1334,7 +1334,7 @@ vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);      // switches groundShadows, sunMap
 	float lit;
 	if (OBF2SoftShadowParams.x <= 0.0) lit = getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z;
-	else lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
+	else lit = OBF2_SoftShadowOf(OBF2_ThingStock(indata.OBF2Clip) ? lightmap.y : 0.0, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
 	lit = OBF2_ThingPicturesIn(lightmap.y, lit, indata.OBF2Clip);       // switch thingShadows
 #else
 	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);

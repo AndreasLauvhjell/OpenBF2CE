@@ -71,11 +71,12 @@ float OBF2_SoftShadow(sampler2D map, float4 at, float4x4 trap, float4x4 ortho, f
 
 // Vehicles and soldiers. The original compares four places half a texel apart, so where the sun comes in low over a wing the edge of a shadow has teeth of a decimetre. Here 16 texels count, with the weights
 // of a cubic spline: no steps, no pattern of dots. The surface may rise towards the light beside this place as its own slope says, or it would throw spots on itself. stock = the original reading.
-float OBF2_ThingShadow(sampler2D map, float4 at, float stock)
+// needed = false: the caller has a better answer (OBF2_ThingStock), so nothing is read. Not inside a branch
+float OBF2_ThingShadow(sampler2D map, float4 at, float stock, bool needed)
 {
 	float2 uv = at.xy / at.w, ux = ddx(uv), uy = ddy(uv);
 	float zx = ddx(at.z), zy = ddy(at.z), texel = OBF2SoftShadowParams.y;
-	[branch] if (OBF2SoftShadowParams.x <= 0.0 || texel <= 0.0) return stock;
+	[branch] if (OBF2SoftShadowParams.x <= 0.0 || texel <= 0.0 || !needed) return stock;
 	float area = ux.x * uy.y - ux.y * uy.x;
 	float2 slope = abs(area) > 1e-16 ? float2(zx * uy.y - zy * ux.y, zy * ux.x - zx * uy.x) / area * texel : float2(0.0, 0.0);      // depth for each texel
 	slope *= min(1.0, 0.004 / max(length(slope), 1e-9));                 // at the outline of a thing the two pixels lie on different parts

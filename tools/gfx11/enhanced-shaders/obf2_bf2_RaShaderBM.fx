@@ -563,7 +563,12 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if _HASSHADOW_
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX]);
 #if OBF2_SHARP_SUN && OBF2_SM5
-	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX], dirShadow);      // switch softShadows: no teeth at the edge
+#if OBF2_REALISM && !_POINTLIGHT_
+	const bool obf2OldMap = OBF2_ThingStock(input.OBF2Clip);        // false: switch thingShadows answers further down
+#else
+	const bool obf2OldMap = true;                                    // "2026 faithful" darkens the light from all sides with this shadow too
+#endif
+	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX], dirShadow, obf2OldMap);      // switch softShadows: no teeth at the edge
 #endif
 #else
 	scalar dirShadow = 1.f;

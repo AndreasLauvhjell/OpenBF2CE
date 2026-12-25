@@ -828,7 +828,7 @@ obf2WallColour(VS_OUT indata)
 #if OBF2_REALISM && OBF2_SM5
 			{	// The light map and the moving shadow map both hold the shadow of a house: the darker one counts, not the product of the two.
 				scalar obf2Moving;
-				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
+				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(OBF2_ThingStock(indata.OBF2Clip) ? lightmap.g : 0.0, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
 				else obf2Moving = getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
 #if OBF2_SHARP_SUN
 				obf2Moving = OBF2_ThingPicturesIn(lightmap.g, obf2Moving, indata.OBF2Clip);       // switch thingShadows
@@ -1006,7 +1006,7 @@ obf2WallColour(VS_OUT indata)
 #if OBF2_REALISM && OBF2_SM5
 			{	// The light map and the moving shadow map both hold the shadow of a house: the darker one counts, not the product of the two.
 				scalar obf2Moving;
-				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
+				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(OBF2_ThingStock(indata.OBF2Clip) ? lightmap.g : 0.0, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
 				else obf2Moving = getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
 #if OBF2_SHARP_SUN
 				obf2Moving = OBF2_ThingPicturesIn(lightmap.g, obf2Moving, indata.OBF2Clip);       // switch thingShadows

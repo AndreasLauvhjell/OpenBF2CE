@@ -318,6 +318,15 @@ static float obf2ThingSeat = 0.0;
 // 1 = this surface is a soldier or a vehicle, so the picture has the thing itself too, as its finest mesh. RaShaderBM and RaShaderSM set it. 0 = ground, houses, roads.
 static float obf2ThingSelf = 0.0;
 
+// False = OBF2_ThingPictures answers at this place without `moving`, so the moving shadow map of the game need not be read with care. Only for speed: the test is the one of its middle picture
+bool OBF2_ThingStock(float4 clip)
+{
+	if (OBF2SunMap[OBF2_SUNMAP_THINGS + 3].w <= 0.0) return true;
+	float3 world = OBF2_SunMapWorld(clip);
+	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w));
+	return obf2ThingKnown(obf2SunMapPlace(world, OBF2_SUNMAP_THINGS + 4), OBF2_SUNMAP_THINGS + 4) * saturate((eye - 0.9) * 2.0) < 1.0;
+}
+
 // The shadow of soldiers and vehicles, on themselves and on everything else. moving = share of the sun from the moving shadow map of the game, whose texels are a decimetre wide; it stays where the two
 // pictures end, and within a metre of the camera, where your own hands and weapon are: the picture has the soldier as the others see him. n = OBF2_SunMapNormal, span = OBF2_SunMapSpan.
 float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
