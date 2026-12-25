@@ -2762,7 +2762,11 @@ static void playWorldList(const DrawList& list, unsigned slot, unsigned bit)
 {
     const unsigned mask = worldListMask();
     if ((mask & bit) || ((mask & 0x1000u) && (bit & 0x3E0u) && worthContext(list.calls()))) playList(list, slot, true, 3);
-    else list.play();
+    else
+    {
+        playListWait(slot);         // this list of the frame before can still be recorded (BF2_DX_CTXFRAMELATE): the same code would run on two threads
+        list.play();
+    }
 }
 unsigned int renderQueueEntryCount(unsigned int slotByteOffset);    // RenderQueues.cpp
 
