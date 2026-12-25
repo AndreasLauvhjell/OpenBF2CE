@@ -19,8 +19,8 @@ float3 obf2BounceFine(float3 place)
 	float3 at = (place - OBF2BouncePlace[5].xyz) * OBF2BouncePlace[5].w, block = floor(at), many = OBF2BouncePlace[6].xyz;
 	[branch] if (OBF2BouncePlace[4].z > 0.5 && all(block >= 0.0) && all(block < many))
 	{
-		float line = floor((block.y + 0.5) / OBF2BouncePlace[6].w);
-		float2 there = float2((block.y - line * OBF2BouncePlace[6].w) * many.x + block.x, OBF2BouncePlace[4].w + line * many.z + block.z) + 0.5;
+		float storeys = floor((block.y + 0.5) / OBF2BouncePlace[6].w);
+		float2 there = float2((block.y - storeys * OBF2BouncePlace[6].w) * many.x + block.x, OBF2BouncePlace[4].w + storeys * many.z + block.z) + 0.501;      // a hair past the middle: a card that cuts the place off instead of rounding it would mix in the number beside it
 		float4 known = floor(tex2Dlod(OBF2BounceSampler, float4(there * OBF2BouncePlace[4].xy, 0, 0)) * 255.0 + 0.5);
 		float kind = floor(known.a / 64.0);
 		[flatten] if (kind > 0.5)

@@ -25,7 +25,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_RadialFog.hlsli`, `add-radial-fog.py` | fog by the real distance to the camera (switch `radialFog`), and the script that puts it into the overrides |
 | `openbf2_lighttiles.hlsl` | compute shader: which lights reach which tile of the picture (`manyLights`). NOT RUN YET: no code calls it until the renderer has compute. `Geom/EnhancedLightTiles.h` does the same on the processor |
 | `OpenBF2_LampAir.hlsli` | 2026 realistic: lamps, flashes and explosions light the fog round them |
-| `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli` | 2026 realistic: light of smoke (with `sunMap` also sun and shade inside the smoke), readers of the sun shadow map and the bounce light of a level |
+| `OpenBF2_SmokeLight.hlsli`, `OpenBF2_SunShade.hlsli`, `OpenBF2_BounceMap.hlsli`, `OpenBF2_BounceFine.hlsli` | 2026 realistic: light of smoke (with `sunMap` also sun and shade inside the smoke), readers of the sun shadow map and the bounce light of a level |
 | `OpenBF2_LateFog.hlsli`, `gen-smokeair.py` | 2026 realistic: smoke, dust and debris get the lit fog of `volumetricFog`. The script puts both files into the four particle shaders; run it after `gen-nonscreen.py`, `gen-trail.py` and `gen-meshparticle.py` |
 | `OpenBF2_HillShade.hlsli` | 2026: the shade of mountains on all that has no light map (`hillShade`) |
 | `openbf2_lampshadow.fx`, `OpenBF2_LampShadow.hlsli` | 2026: the still world seen from each lamp and fire, so that walls stop their light (`lampShadow`). The first file draws the picture, the second one reads it |
