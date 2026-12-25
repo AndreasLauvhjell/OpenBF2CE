@@ -31,12 +31,14 @@
 #include "../Core/StringUtil.h"             // formatString (PE 0x10074AB0), the profiler reports
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
 #include <set>
+#include <limits>
 #include <map>
 #include <unordered_map>   // [CHOSEN, not recovered] Q2: packet bookkeeping lookups (lookup only, order never used)
 #include <unordered_set>
@@ -3096,6 +3098,48 @@ unsigned int renderQueuesLateSlots()
     return mode >= 2 ? slots | 1u << kTransparentSlot : slots;
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXBALANCE=1 (off by default; needs BF2_DX_CTXSPLIT): the ranges get the same recording time, not the same number of entries. Each world queue remembers what one
+// of its entries took in the last frames. Seen 2026-12-25 on Karkand: seven ranges with as many entries took 0.15 to 0.21 ms, the eighth 0.42 ms, and the game thread waited 0.12 ms in every
+// frame for that one (BF2_DX_CTXWORLDLATE). Only the places of the cuts move, never the order of the draws.
+static bool rangesByTime()
+{
+    static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXBALANCE"); return e && e[0] == '1'; }();
+    return on;
+}
+// Nanoseconds for one entry, by RenderQueue::worldRank. A rank that means another queue after a level load has a wrong value for some frames, which only makes the ranges uneven.
+struct EntryTimes
+{
+    static const unsigned int kCount = 1024;
+    std::atomic<float> ns[kCount];
+    EntryTimes() { for (std::atomic<float>& t : ns) t.store(2000.0f, std::memory_order_relaxed); }
+    static std::atomic<float>& of(unsigned int rank) { static EntryTimes times; return times.ns[rank % kCount]; }
+};
+// The flush of one queue, or of a part of one, on a context. With `time` it is measured.
+struct QueueFlushCall
+{
+    RenderQueue* queue;
+    unsigned int side;
+    std::atomic<float>* time;
+    static void run(const void* p)
+    {
+        const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p);
+        t_ringSide = c.side;
+        const std::size_t count = c.time ? c.queue->entriesNow().size() : 0;    // the flush empties it
+        if (!count)
+        {
+            c.queue->flushWithArg(1);
+            return;
+        }
+        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        c.queue->flushWithArg(1);
+        const float now = static_cast<float>(std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / static_cast<double>(count));
+        const float before = c.time->load(std::memory_order_relaxed);
+        // a thread that lost its processor in between must not count for much; two parts of one queue may write at the same time, and one of the two values is as good as the other
+        const float value = before + ((std::min)(now, 4.0f * before) - before) * 0.125f;
+        c.time->store((std::min)((std::max)(value, 100.0f), 200000.0f), std::memory_order_relaxed);
+    }
+};
+
 // The parts of queues that the contexts of one range slot draw. Kept for the next frame; the draw thread fills them after the slot has finished.
 struct QueueParts
 {
@@ -3306,7 +3350,6 @@ void RenderQueueTable::flushWorldPass()
         if (rangesAllowed)
         {
             static DrawList s_rangeLists[kMaxRanges];
-            struct QueueFlushCall { RenderQueue* queue; unsigned int side; static void run(const void* p) { const QueueFlushCall& c = *static_cast<const QueueFlushCall*>(p); t_ringSide = c.side; c.queue->flushWithArg(1); } };
             std::size_t total = 0, at = 0, done = 0;
             for (std::size_t i = 0; i < order.size(); ++i) total += order[i].second->entriesNow().size();
             // Two queues that draw entries of one RaShader must not be on two threads: begin() writes the shader's active technique and its profiler.
@@ -3348,7 +3391,18 @@ void RenderQueueTable::flushWorldPass()
             if (split)
             {
                 static const std::size_t least = [] { const char* e = std::getenv("BF2_DX_CTXSTEALMIN"); const unsigned long n = e ? std::strtoul(e, 0, 10) : 48ul; return static_cast<std::size_t>(n < 8 ? 8 : n); }();
-                static const std::size_t smallest = 16;         // a cut never leaves a part of a queue below this: a part costs one begin of the shader more
+                static const std::size_t fewest = 16;           // a cut never leaves a part of a queue below this: a part costs one begin of the shader more
+                const bool byTime = rangesByTime();
+                // What one entry of a queue counts. The sum of all entries, `goal` and `reached` are in the same unit.
+                const auto entryWeight = [byTime](const std::pair<unsigned int, RenderQueue*>& q) { return byTime ? static_cast<double>(EntryTimes::of(q.first).load(std::memory_order_relaxed)) : 1.0; };
+                static std::vector<double> s_weights;           // read once: the contexts of the last frame may still write
+                s_weights.clear();
+                double whole = 0.0, reached = 0.0;
+                for (std::size_t i = 0; i < order.size(); ++i)
+                {
+                    s_weights.push_back(entryWeight(order[i]));
+                    whole += s_weights.back() * static_cast<double>(order[i].second->entriesNow().size());
+                }
                 static QueueParts s_parts[kMaxRanges];
                 const std::size_t ranges = (std::min)(static_cast<std::size_t>(kMaxRanges), (std::max)(static_cast<std::size_t>(wantedRanges), total / least));
                 static const bool sizes = std::getenv("BF2_DX_CTXLOG") != 0;       // [TEMP] BF2_DX_CTXLOG
@@ -3365,23 +3419,30 @@ void RenderQueueTable::flushWorldPass()
                     QueueParts& parts = s_parts[range];
                     list.clear();
                     parts.used = 0;
-                    const std::size_t goal = range + 1 == ranges ? total : total * (range + 1) / ranges, before = done;
-                    if (done >= goal) continue;                 // a queue that stays whole has filled this range too
-                    while (at < order.size() && done < goal)
+                    // the last range takes all that is left, whatever the sums say
+                    const double goal = range + 1 == ranges ? (std::numeric_limits<double>::max)() : std::floor(whole * static_cast<double>(range + 1) / static_cast<double>(ranges));
+                    const std::size_t before = done;
+                    if (reached >= goal) continue;              // a queue that stays whole has filled this range too
+                    while (at < order.size() && reached < goal)
                     {
+                        const double weight = s_weights[at];
+                        // entries that take long may be cut finer: a part of 25 microseconds is worth its begin
+                        const std::size_t smallest = byTime ? (std::min)(fewest, (std::max)(static_cast<std::size_t>(25000.0 / weight), static_cast<std::size_t>(4))) : fewest;
                         RenderQueue* const queue = order[at].second;
                         const std::size_t count = queue->entriesNow().size(), left = count - from;
                         std::size_t take = left;
                         // drawWalkNear draws a whole queue with the shader of its first entry: a queue with more shaders stays in one part.
-                        if (done + left > goal && left >= 2 * smallest && !queue->mixedShaders[t_ringSide & 1u])
+                        if (reached + weight * static_cast<double>(left) > goal && left >= 2 * smallest && !queue->mixedShaders[t_ringSide & 1u])
                         {
-                            take = (std::max)(goal - done, smallest);
+                            take = (std::max)(static_cast<std::size_t>(std::ceil((goal - reached) / weight)), smallest);
+                            if (take > left) take = left;
                             if (left - take < smallest) take = left;
                         }
+                        std::atomic<float>* const time = byTime ? &EntryTimes::of(order[at].first) : 0;
                         // The default queue is always handed over as a part: only this thread uses the queue itself, now and after the ranges.
                         if (from == 0 && take == left && queue != defaultQueue)
                         {
-                            const QueueFlushCall call = { ownParts ? parts.takeAll(*queue) : queue, t_ringSide };
+                            const QueueFlushCall call = { ownParts ? parts.takeAll(*queue) : queue, t_ringSide, time };
                             drawListAdd(list, call);
                         }
                         else
@@ -3391,10 +3452,11 @@ void RenderQueueTable::flushWorldPass()
                                 queue->arrangeByMaterial();
                                 arrangedNow = true;
                             }
-                            const QueueFlushCall call = { parts.take(*queue, from, from + take), t_ringSide };
+                            const QueueFlushCall call = { parts.take(*queue, from, from + take), t_ringSide, time };
                             drawListAdd(list, call);
                         }
                         done += take;
+                        reached += weight * static_cast<double>(take);
                         from += take;
                         if (from == count)
                         {
@@ -3438,7 +3500,7 @@ void RenderQueueTable::flushWorldPass()
                         list.clear();
                         for (std::size_t k = from; k < end; ++k)
                         {
-                            const QueueFlushCall call = { order[k].second, t_ringSide };
+                            const QueueFlushCall call = { order[k].second, t_ringSide, 0 };
                             drawListAdd(list, call);
                         }
                         playList(list, slotUsed, true, 3);
@@ -3482,7 +3544,7 @@ void RenderQueueTable::flushWorldPass()
                 list.clear();
                 for (; at < end; ++at)
                 {
-                    const QueueFlushCall call = { order[at].second, t_ringSide };
+                    const QueueFlushCall call = { order[at].second, t_ringSide, 0 };
                     drawListAdd(list, call);
                 }
                 if (say) std::fprintf(stderr, " %u", static_cast<unsigned>(done - before));
