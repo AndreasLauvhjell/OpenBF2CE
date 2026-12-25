@@ -62,6 +62,8 @@ public:
 private:
     // How many of the caller's floats a setValue of `count` elements hands to the effect; 0 when the parameter is not a plain float scalar, vector or array of them.
     unsigned int floatsOf(unsigned int count) const;
+    // The same for an array of short vectors (float3 a[3]): SetVectorArray brings four floats per element and the effect keeps the first `columns` of each. `columns` is 0 when nothing has to be left out.
+    unsigned int rowFloatsOf(unsigned int count, unsigned int& columns) const;
     // [CHOSEN, not recovered] BF2_DX_TERRFAST=1|2 (off by default; needs BF2_DX_RADIRECT=1): a float scalar, vector or array of them goes to the DX11/DX12 effect facade through its
     // private fast setter (Platform/Gfx11/FastParams.h) instead of SetFloat / SetVector / SetFloatArray / SetVectorArray. D3DX never answers the interface, so D3D9 keeps the retail calls
     // (the arms of PE 0x10021A10 / 0x10021620 below stay as they are). =2: after the fast write the value is read back, the normal call is made too and both read-backs are compared.
@@ -278,6 +280,17 @@ unsigned int FXParameterImpl::floatsOf(unsigned int count) const
     return floats > 16u || (m_elements && count > m_elements) ? 0u : floats;
 }
 
+unsigned int FXParameterImpl::rowFloatsOf(unsigned int count, unsigned int& columns) const
+{
+    columns = 0u;
+    if (const unsigned int floats = floatsOf(count))
+        return floats;
+    if (m_sparseArray || m_typeCode != 0x202u || !m_elements || !m_columns || m_columns > 3u || count > m_elements || count * m_columns > 16u)
+        return 0u;
+    columns = m_columns;
+    return count * m_columns;
+}
+
 // BF2_DX_DRAWRUN: what the player of a draw run asks about a recorded parameter (the ParameterOwner of the call).
 void parameterEffectAndHandle(const void* parameter, void*& effect, const void*& handle)
 {
@@ -360,9 +373,11 @@ void FXParameterImpl::setValue(const void* data, unsigned int count)
         if (drawRunMode())
         {
             void* const self = static_cast<ParameterOwner*>(this);
+            unsigned int columns = 0u;
+            const unsigned int floats = kind == 0x800u ? 0u : rowFloatsOf(count ? count : m_elements, columns);
             if (kind == 0x800u ? drawRunTexture(*list, self, data, count)
-                               : bytes && data && floatsOf(count ? count : m_elements) && !raShaderConstantsContain(data)
-                                     && drawRunFloats(*list, self, data, bytes, floatsOf(count ? count : m_elements), count))
+                               : bytes && data && floats && !raShaderConstantsContain(data)
+                                     && drawRunFloats(*list, self, data, bytes, floats, count, columns))
                 return;
         }
         const Call call = { this, data, count, bytes != 0 && data != 0 && !raShaderConstantsContain(data) };
