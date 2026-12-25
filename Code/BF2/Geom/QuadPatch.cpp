@@ -27,6 +27,7 @@
 #include "TerrainCullFast.h"          // [CHOSEN, not recovered]
 #include "../Core/PerfCache.h"        // openbf2.perf.cache.cullcorners
 #include "TerrainCullStill.h"         // [CHOSEN, not recovered]
+#include "TerrainLayerDraw.h"         // [CHOSEN, not recovered] terrainStatsAdd
 #include "XpLightManager.h"
 #include "UndergrowthSystem.h"
 #include "SkyDome.h"
@@ -2786,6 +2787,14 @@ void setShadowBatchMorph(Terrain* t, int lod)
 }
 
 } // anonymous namespace
+
+void terrainStatsAdd(unsigned int patches, unsigned int ranges)
+{
+    if (!statOn())
+        return;
+    g_statPatches.fetch_add(patches, std::memory_order_relaxed);
+    g_statRanges.fetch_add(ranges, std::memory_order_relaxed);
+}
 
 void terrainStatsTake(unsigned long long& patches, unsigned long long& ranges)   // RenderQueues.cpp stage report
 {

@@ -1962,7 +1962,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/LightningManager.cpp Geom/WeatherManager.cpp Geom/Rain/RainManager.cpp
             Geom/UndergrowthSystemRender.cpp Geom/Terrain.cpp Geom/QuadPatch.cpp
             Geom/RaQuadPatchAdapter.cpp
-            Geom/SurroundingPatch.cpp Geom/TerrainDraw.cpp Geom/TerrainEditable.cpp
+            Geom/SurroundingPatch.cpp Geom/TerrainDraw.cpp Geom/TerrainLayerDraw.cpp Geom/TerrainEditable.cpp
             Geom/TerrainEditableGetSets.cpp Geom/QuadPatchEditable.cpp
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp

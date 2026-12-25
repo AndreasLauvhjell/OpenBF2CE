@@ -22,6 +22,7 @@
 #include "TerrainArithmetic.h"
 #include "WaterWind.h"        // [CHOSEN, not recovered] openbf2.water.windScroll
 #include "WaterShader.h"      // [CHOSEN, not recovered] openbf2.water.shader
+#include "TerrainLayerDraw.h"           // [CHOSEN, not recovered]
 #include "QuadPatch.h"
 #include "XpLightManager.h"
 #include "StaticMesh.h"
@@ -1612,6 +1613,8 @@ void Terrain::drawFinal()
         dx9rend::stateManagerClear(1u, 0x808080u, 0.0f, 0u);             // sub_100057E0(1, 8421504, ...)
     lightManagerRestoreRendererTarget0();
     TerrainCullerNode** it = list->data();
+    if (terrainDrawLayers(*this))                                         // [CHOSEN, not recovered] openbf2.perf.cache.terrainlayers
+        it = list->data() + list->size();
     while (it != list->data() + list->size())
     {
         QuadPatch* const patch = (*it)->patch;

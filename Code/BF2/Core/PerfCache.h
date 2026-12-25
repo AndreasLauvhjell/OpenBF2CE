@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] Switches of the per-frame caches of the client. Each cache skips work that retail repeats every
-// frame. Console: openbf2.perf.cache.<name> 0|1. Default 1 (on), except constants and markerrays.
+// frame. Console: openbf2.perf.cache.<name> 0|1. Default 1 (on), except constants, markerrays and terrainlayers.
 // BF2_PERF_OFF: names to switch off at startup, comma separated.
 //
 // BF2.exe and RendDX9.dll are separate images. The first image that calls table() allocates the shared table
@@ -52,6 +52,7 @@ enum Item
     PointShadows,       // shadows of effect lights that no shader reads (only the shaders of the expansion pack read them)
     OldLamps,           // manyLights: the extra pass of the original game for each lamp on each thing, which gives black (Geom/ManyLightsFeed.h)
     OldShadows,         // "2026 realistic": what the shadow maps of the original game draw for places where the sun map answers (Geom/EnhancedSunMap.h)
+    TerrainLayers,      // colour passes of the ground layer by layer instead of patch by patch, neighbour index ranges in one draw (Geom/TerrainLayerDraw.h)
     ItemCount
 };
 
@@ -63,7 +64,7 @@ inline const char* itemName(int item)
                                                   "labelquads", "queuegroup", "hudflush", "cullcorners",
                                                   "boxcorners", "shaderbits",
                                                   "labelmove", "cullstill", "nolights",
-                                                  "textnodes", "pointshadows", "oldlamps", "oldshadows" };
+                                                  "textnodes", "pointshadows", "oldlamps", "oldshadows", "terrainlayers" };
     return names[item];
 }
 
@@ -75,7 +76,7 @@ struct Table
 inline void initialise(Table& t)
 {
     for (int i = 0; i < ItemCount; ++i)
-        t.on[i] = (i != Constants && i != MarkerRays) ? 1 : 0;
+        t.on[i] = (i != Constants && i != MarkerRays && i != TerrainLayers) ? 1 : 0;
     if (const char* const off = std::getenv("BF2_PERF_OFF"))
         for (int i = 0; i < ItemCount; ++i)
             if (std::strstr(off, itemName(i)))
