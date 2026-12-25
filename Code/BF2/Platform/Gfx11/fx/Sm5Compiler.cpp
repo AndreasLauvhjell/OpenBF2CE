@@ -43,6 +43,17 @@ const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPIL
 // enhanced static mesh shader: 4.4 to 5.2 s against 1.2 to 1.5 s). Constants, samplers and registers come out the same.
 const UINT kQuickFlags = kCompileFlags | D3DCOMPILE_SKIP_OPTIMIZATION;
 
+// BF2_SHADER_FASTMATH=1 (off by default): optimised pixel shaders without the strict IEEE rules. Strict means that the compiler, and the driver of the
+// card too (the byte code says so), may not join or reorder two sums. The effects of the original game were never compiled strictly by D3DX. Without it a
+// large pixel shader has 9 % fewer instructions, and its compile takes a quarter less time. A colour can differ in its last bits. Vertex shaders stay strict: two passes
+// must put a vertex at the same depth. The flags are part of the names in the store and in the shader pack, so both kinds can lie side by side.
+bool fastMath()
+{
+    static const bool on = [] { const char* const v = std::getenv("BF2_SHADER_FASTMATH"); return v && v[0] == '1'; }();
+    return on;
+}
+UINT fullFlags(uint32_t stage) { return stage != bf2fx::VertexShader && fastMath() ? kCompileFlags & ~static_cast<UINT>(D3DCOMPILE_IEEE_STRICTNESS) : kCompileFlags; }
+
 // BF2_SHADER_QUICK: 0 = the optimiser runs for every shader; 1 = not for the pixel shader of an effect as it
 // stands in the text, which is only read for its constants and samplers and never drawn with (Sm5Link.h), nor for a link that
 // a draw waits for (its optimised form is made later, as with 3); 2 = not for the
@@ -58,11 +69,11 @@ int quickMode()
     return mode;
 }
 
-// Two FNV-1a runs with different offsets: the file name of one compile. `kind` is empty for the whole text.
+// Two FNV-1a runs with different offsets: the file name of one compile. `kind` is empty for the whole text. No flags = those of the optimised shader (fullFlags).
 std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage, const char* kind = "",
-                      UINT flags = kCompileFlags)
+                      UINT flags = 0)
 {
-    const std::string key = std::string(kind) + sm5Profile(stage) + ' ' + entry + ' ' + std::to_string(flags) + ' ' +
+    const std::string key = std::string(kind) + sm5Profile(stage) + ' ' + entry + ' ' + std::to_string(flags ? flags : fullFlags(stage)) + ' ' +
                             std::to_string(D3D_COMPILER_VERSION) + '\n' + source;
     uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
     for (unsigned char c : key) {
@@ -148,13 +159,13 @@ CompileCounts compileCounts() { return { g_compiled.load(), g_shared.load(), g_w
 namespace {
 
 bool runCompiler(const std::string& source, const std::string& entry, uint32_t stage, bf2fx::Bytes& bytecode,
-                 std::string& error, UINT flags = kCompileFlags)
+                 std::string& error, UINT flags = 0)
 {
     ID3DBlob* code = nullptr;
     ID3DBlob* log = nullptr;
     // Backwards compatibility lets the SM1-SM3 source (tex2D, COLOR/POSITION semantics) compile as SM5.
     const HRESULT hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
-                                  sm5Profile(stage), flags, 0, &code, &log);
+                                  sm5Profile(stage), flags ? flags : fullFlags(stage), 0, &code, &log);
     if (log) {
         error.assign(static_cast<const char*>(log->GetBufferPointer()), log->GetBufferSize());
         log->Release();
@@ -175,7 +186,7 @@ bool runCompiler(const std::string& source, const std::string& entry, uint32_t s
 // small part is worth it: with several threads a large one was not faster (measured).
 // If that text does not compile, the whole source is tried, so the messages name its lines.
 bool runCompilerShort(const std::string& text, const std::string& source, const std::string& entry, uint32_t stage,
-                      bf2fx::Bytes& bytecode, std::string& error, UINT flags = kCompileFlags)
+                      bf2fx::Bytes& bytecode, std::string& error, UINT flags = 0)
 {
     if (!text.empty() && text.size() * 4 < source.size() && runCompiler(text, entry, stage, bytecode, error, flags)) return true;
     error.clear();
@@ -309,7 +320,7 @@ void noteBad(const std::string& path, const std::string& error)
 
 // runCompilerShort, unless the store says that the shader does not compile
 bool runCompilerNoted(const std::string& path, const std::string& text, const std::string& source, const std::string& entry,
-                      uint32_t stage, bf2fx::Bytes& bytecode, std::string& error, UINT flags = kCompileFlags)
+                      uint32_t stage, bf2fx::Bytes& bytecode, std::string& error, UINT flags = 0)
 {
     if (knownBad(path, error)) return false;
     if (runCompilerShort(text, source, entry, stage, bytecode, error, flags)) return true;
@@ -392,7 +403,7 @@ std::string builtLine(const std::string& text, bool quick)
         b = (b ^ c) * 1099511628211ull;
     }
     char line[40];
-    std::snprintf(line, sizeof line, "%016llx%016llx%c", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b), quick ? 'q' : 'o');
+    std::snprintf(line, sizeof line, "%016llx%016llx%c", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b), quick ? 'q' : fastMath() ? 'f' : 'o');
     return line;
 }
 
