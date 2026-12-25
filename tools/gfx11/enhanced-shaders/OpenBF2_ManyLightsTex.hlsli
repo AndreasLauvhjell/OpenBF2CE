@@ -94,8 +94,10 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	float tileIndex = tile.y * head.x + tile.x;
 	float3 sum = 0, flash = 0, lamps = 0, burst = 0;                            // flash = the part of explosions and fires, limited at the end; burst = the same on the scale of real light
 #ifdef OBF2_CONTACT
-	// The two lights that give most here, for lampContact: direction and way, and what they gave. a = 1 for the scale of real light
-	float4 first = 0, second = 0, firstGave = 0, secondGave = 0;
+	// The two lights that give most here, for lampContact: number + 1, below 0 for the scale of real light, and what they gave. Where they are is read again at the end: what waits in this loop takes room for
+	// other pixels away.
+	float first = 0.0, second = 0.0;
+	float3 firstGave = 0, secondGave = 0;
 	const bool contact = OBF2StreetMirror[3].w > 0.0 && OBF2StreetMirror[3].y > 0.0 && dot(normal, normal) > 0.01;
 #endif
 	// A mask texel holds 4 chunks of 16 lights = 64 lights. Only the texels that can hold bits are read: one with 64 or fewer lights in the picture.
@@ -142,7 +144,8 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 #endif
 				if (amount <= 0.0 && obf2LampsBaked < 0.5) continue; // the surface looks away: its colour is not needed
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
-				float3 lamp = 0;                                     // on the scale of real light
+				float3 plain = 0;                                    // the light on the scale of the picture, or (real) on the scale of real light
+				bool real = false;
 				float3 outside = 0;                                  // of a fire in a window, on the wall round the window
 				bool isBurst = false;
 				obf2LampSize = isFlash ? 0.06 : 0.15;                 // a shot, a bulb with its shade. With 0.06 the boards of a hut threw thin dark lines over 15 metres of water (Dragon Valley)
@@ -159,11 +162,11 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x);
 #if OBF2_TIER >= 2026
-						lamp = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (d.w > -0.255 ? 0.04 + 0.96 * saturate(straight) : 0.30 + 0.70 * saturate(straight)) * (scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir))));
+						plain = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (d.w > -0.255 ? 0.04 + 0.96 * saturate(straight) : 0.30 + 0.70 * saturate(straight)) * (scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir))));
 #else
-						lamp = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir))));
+						plain = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir))));
 #endif
-						amount = 0.0;
+						real = true;
 						obf2LampSize = 0.25;                         // the glass
 					}
 					else if (d.w < -2.0 && d.w > -100.0)             // a flame: a glowing surface of pi * whole square metres (d.xyz = its longest direction). A ball of that size: near a surface, a part of it is still over the horizon when its middle is not (fire in a window lights the wall round it)
@@ -186,9 +189,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 							float look = dot(normal, toBall) * rsqrt(max(ballSq, 1e-6));
 							light += gives / (ballSq + each2) * (scatter ? obf2Scatter(toBall.y * rsqrt(max(ballSq, 1e-6))) : look > edge ? look : pow(max(look + edge, 0.0), 2.0) / (4.0 * max(edge, 1e-3)));
 						}
-						lamp = b.xyz * (window * window * light / balls);
-						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;
-						if (!isBurst && d.w < -3.1) lamp *= OBF2_BesideThing(dir.y);
+						plain = b.xyz * (window * window * light / balls);
+						if (!isBurst) plain *= OBF2_FLAME_LIGHT;
+						if (!isBurst && d.w < -3.1) plain *= OBF2_BesideThing(dir.y);
 						// A fire in a window: its middle is in the room or in the opening, so the wall stops its light to the wall's own outside. But the flames come out. When the middle lies less than its own size
 						// behind the plane of the wall AND nothing stands between it and a place outside (straight out: only an opening lets that through), the part that is outside lights the wall.
 						// A fire behind a closed wall still gives nothing. Only walls of houses: people and vehicles would get light round their own corners.
@@ -203,7 +206,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 							[branch] if (close > 0.0) outside *= OBF2_LampShadow(id, a.xyz + normal * (size - over), float3(0, 0, 0));
 							obf2LampSize = size;
 						}
-						amount = 0.0;
+						real = true;
 					}
 					else if (obf2LampsBaked > 0.5 && d.w < -100.0) continue;
 					if (obf2LampsBaked > 0.5 && d.w < -0.2 && d.w > -2.0)          // no light of a gun or a vehicle has such a wide cone
@@ -218,37 +221,40 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						obf2LampsTaken = max(obf2LampsTaken, taken * whole);
 					}
 				}
-				float3 plain = b.xyz * amount;
-				if (dot(plain + lamp + outside, 1.0) <= 0.0) continue;
-				float open = OBF2_LampShadow(id, worldPos, normal);       // last: it reads four texels
-				if (isBurst) burst += lamp * open;
-				else lamps += max(lamp * open, outside);
-				if (isFlash) flash += plain * open;
-				else sum += plain * open;
+				if (!real) plain = b.xyz * amount;
+				if (dot(plain + outside, 1.0) <= 0.0) continue;
+#ifdef OBF2_CONTACT
+				bool front = dot(normal, dir) > 0.03;
+#endif
+				plain *= OBF2_LampShadow(id, worldPos, normal);           // last: it reads four texels
+				if (isBurst) burst += plain;
+				else if (real) lamps += max(plain, outside);
+				else if (isFlash) flash += plain;
+				else sum += plain;
 #ifdef OBF2_CONTACT
 				// Not explosions and shots: they are over before the eye finds the shadow of a kerb, and their sum is bent below.
-				if (contact && !isBurst && !isFlash && dot(normal, dir) > 0.03)
+				if (contact && !isBurst && !isFlash && front)
 				{
-					bool real = dot(lamp, 1.0) > 0.0;
-					float4 now = float4(dir, sqrt(distSq)), gave = float4((real ? lamp : plain) * open, real ? 1.0 : 0.0);
-					float much = dot(gave.rgb, 1.0);
-					if (much > dot(firstGave.rgb, 1.0)) { second = first; secondGave = firstGave; first = now; firstGave = gave; }
-					else if (much > dot(secondGave.rgb, 1.0)) { second = now; secondGave = gave; }
+					float now = real ? -1.0 - id : 1.0 + id, much = dot(plain, 1.0);
+					if (much > dot(firstGave, 1.0)) { second = first; secondGave = firstGave; first = now; firstGave = plain; }
+					else if (much > dot(secondGave, 1.0)) { second = now; secondGave = plain; }
 				}
 #endif
 			}
 		}
 	}
 #ifdef OBF2_CONTACT
-	[branch] if (dot(firstGave.rgb, 1.0) > 0.01)                       // less than that nobody sees
+	[branch] if (dot(firstGave, 1.0) > 0.01)                       // less than that nobody sees
 	{
 		float noise = frac(52.9829189 * frac(dot(floor(pixelXY * 8.0), float2(0.06711056, 0.00583715))));      // temporalAA shifts the picture by parts of a pixel, so each frame gets other numbers
-		float least = 0.25 * dot(firstGave.rgb, 1.0);
+		float least = 0.25 * dot(firstGave, 1.0);
 		[loop] for (int k = 0; k < 2; ++k)                               // a loop, not two calls: the ray stands once in the shader
 		{
-			float3 gone = firstGave.rgb * (1.0 - obf2LampContact(worldPos, normal, first.xyz, first.w, noise));
-			if (firstGave.a > 0.5) lamps -= gone; else sum -= gone;
-			if (dot(secondGave.rgb, 1.0) <= least) break;
+			float3 to = OBF2_FetchLights(3.0 * abs(first) - 2.0).xyz - worldPos;
+			float farSq = dot(to, to);
+			float3 gone = firstGave * (1.0 - obf2LampContact(worldPos, normal, to * rsqrt(max(farSq, 1e-6)), sqrt(farSq), noise));
+			if (first < 0.0) lamps -= gone; else sum -= gone;
+			if (dot(secondGave, 1.0) <= least) break;
 			first = second; firstGave = secondGave; noise = frac(noise + 0.618);
 		}
 		lamps = max(lamps, 0.0);

@@ -864,7 +864,11 @@ obf2WallColour(VS_OUT indata)
 	#else
 		scalar obf2Close = saturate(1.0 - 0.5 * log2(max(max(length(ddx(obf2BumpUv)), length(ddy(obf2BumpUv))), 1.0)));
 	#endif
+		// All that needs the normal, the gloss and the size of the pixel comes before the mirrors and the lamps: their searches hold many values, and each one more that has to wait beside them takes room for other pixels away.
 		scalar obf2Slope = length(compNormals.xy);
+	#if _USESPECULAR_
+		scalar obf2Specular = 0.0;
+	#endif
 		scalar obf2Bumps = 1.0;
 	#if OBF2_PARALLAX
 		if (OBF2ParallaxParams.x > 0.0 && OBF2HeightParams.z > 0.5) obf2Bumps = 0.0;      // the height map gives the depth: no stronger bumps and no dark slopes on top
@@ -891,23 +895,16 @@ obf2WallColour(VS_OUT indata)
 			OBF2_GlossRough(obf2Surf, gloss, OBF2SurfaceParams.w > 0.0 ? tex2Dlod(DetailMapSampler, vec4(indata.Interpolated[__TEXDETAIL_INTER].xy, 0, 12)).a : gloss);
 		#endif
 		OBF2_RoofRough(obf2Surf, OBF2_FlatNormal(indata.OBF2Clip).y);
-		OBF2_SurfaceRust(obf2Surf, FinalColor.rgb);
-		OBF2_GlossUse(1.0);
-	#if _ALPHATEST_
-		// Wire fences, gratings, railings: a wire is round and not a pane, so it does not get lighter when the fence is seen along its length, and it mirrors all round it. As a pane its wire shone blue and white from the sky.
-		const scalar obf2Across = 0.6, obf2Turned = 1.0;
-	#else
-		scalar obf2Across = saturate(dot(compNormals, normEyeVec)), obf2Turned = obf2Slope;
 	#endif
-		OBF2_WallMirrors(indata.OBF2Clip, obf2Across, obf2Turned, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, 2.0 * FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
-	#else
 		OBF2_SurfaceRust(obf2Surf, FinalColor.rgb);
+	#if _USESPECULAR_
+		[branch] if (lightmap.g * gloss > 0.0) obf2Specular = getSpecularPixelLighting(lightmap, compNormals, normLightVec, normEyeVec, gloss);
 	#endif
 		vec3 obf2Bump = vec3(compNormals.xy * (1.0 + (OBF2_WALL_BUMP - 1.0) * obf2Bumps * obf2Close * saturate(1.0 - 2.0 * obf2Slope)), compNormals.z);
 	#if OBF2_PARALLAX
 		scalar obf2Rough = OBF2_CloseAmount(OBF2SurfaceParams.x > 0.5 ? OBF2SurfaceRow.x : 0.0, gloss, 0.6);
 		obf2Bump.xy -= obf2Grain.yz * (OBF2_CLOSE_WALL * obf2Rough);
-		FinalColor.rgb *= OBF2_CloseTone(obf2Rough);
+		scalar obf2Tone = OBF2_CloseTone(obf2Rough);
 	#endif
 	#if (_NDETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
 	#if OBF2_PARALLAX
@@ -918,9 +915,24 @@ obf2WallColour(VS_OUT indata)
 		float obf2EndDet = obf2EndDx.x * obf2EndDy.y - obf2EndDx.y * obf2EndDy.x;
 		float3 obf2SunPerU = abs(obf2EndDet) > 1e-14 ? (ddx(indata.Interpolated[__LVEC_INTER].rgb) * obf2EndDy.y - ddy(indata.Interpolated[__LVEC_INTER].rgb) * obf2EndDx.y) / obf2EndDet : float3(0.0, 0.0, 0.0);
 		scalar obf2Round = OBF2_RoundEnd(indata.Interpolated[__TEXDETAIL_INTER].x, normLightVec, obf2SunPerU, obf2Bump);      // switch roundEnds
-		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata) * obf2Round;
+	#endif
+		scalar obf2Cavity = 1.0 - clamp(OBF2_WALL_CAVITY * obf2Bumps * obf2Close * (obf2Slope - 0.04), -0.04, 0.12);
+	#if OBF2_REALISM
+		OBF2_GlossUse(1.0);
+	#if _ALPHATEST_
+		// Wire fences, gratings, railings: a wire is round and not a pane, so it does not get lighter when the fence is seen along its length, and it mirrors all round it. As a pane its wire shone blue and white from the sky.
+		const scalar obf2Across = 0.6, obf2Turned = 1.0;
 	#else
+		scalar obf2Across = saturate(dot(compNormals, normEyeVec)), obf2Turned = obf2Slope;
+	#endif
+		OBF2_WallMirrors(indata.OBF2Clip, obf2Across, obf2Turned, OBF2_FlatNormal(indata.OBF2Clip), obf2Surf, gloss, lightmap.b, lightmap.g, FinalColor.rgb, obf2Lum(CEXP(Lights[0].color) * OBF2RealLight[1].w + skyNormal.z * CEXP(StaticSkyColor)));      // switches realGloss, skyShine, streetMirror, localMirror
+	#endif
+	#if OBF2_PARALLAX
+		FinalColor.rgb *= obf2Tone;
+	#endif
 		vec3 diffuse = getDiffusePixelLighting(lightmap, obf2Bump, normLightVec, indata);
+	#if (_NDETAIL_ || _PARALLAXDETAIL_) && !_ALPHATEST_
+		diffuse *= obf2Round;
 	#endif
 #else
 		vec3 diffuse = getDiffusePixelLighting(lightmap, compNormals.rgb, normLightVec, indata);
@@ -947,12 +959,16 @@ obf2WallColour(VS_OUT indata)
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		// Cavity: slopes a little darker, flat parts a little lighter, around the average slope of the stock normal maps (0.04). This is NOT contact occlusion between
 		// objects (that needs the depth of the scene).
-		FinalColor.rgb *= 1.0 - clamp(OBF2_WALL_CAVITY * obf2Bumps * obf2Close * (obf2Slope - 0.04), -0.04, 0.12);
+		FinalColor.rgb *= obf2Cavity;
 #endif
 		
 		#if _USESPECULAR_
+		#if OBF2_TIER >= 2020 && OBF2_SM5
+			scalar specular = obf2Specular;
+		#else
 			scalar specular = 0.0;
 			[branch] if (lightmap.g * gloss > 0.0) specular = getSpecularPixelLighting(lightmap, compNormals, normLightVec, normEyeVec, gloss);
+		#endif
 			#if OBF2_REALISM && OBF2_SM5
 				FinalColor.rgb += specular * CEXP(StaticSpecularColor) * OBF2_SurfaceTint(obf2Albedo, obf2Surf) * OBF2_RealSunTint();
 			#elif OBF2_TIER >= 2020 && OBF2_SM5

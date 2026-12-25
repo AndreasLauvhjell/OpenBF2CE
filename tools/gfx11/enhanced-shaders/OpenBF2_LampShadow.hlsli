@@ -17,8 +17,9 @@ static float obf2LampLift = 0.0;
 static float obf2LampSimpler = 0.0;
 float obf2SimplerAt(float metres) { return 0.12 * smoothstep(12.0, 45.0, metres); }       // as obf2SunMapSimpler
 
-static float3 obf2LampPlane = float3(0, 0, 0);     // the normal of the surface along the axes of the side: right, up, ahead. All zero = no surface
-static float obf2LampDepth = 0.0;                  // normal . way from the lamp, below 0
+static float3 obf2LampNormal = float3(0, 0, 0);    // the normal of the surface in the world, and along the axes of the side: right, up, ahead
+static float3 obf2LampPlane = float3(0, 0, 0);
+static float obf2LampDepth = 0.0;                  // normal . way from the lamp, below 0. 0 = no surface: then the two above do not count
 
 // How far the light has to get in these four texels (each one inside the side) to reach the surface. The surface is a plane, so each texel has its own way to it: walls get no stripes, and a wall right before
 // a floor still counts. All the maths of a texel stands here once, for four texels at a time: written per texel, the compiler took seconds longer for each shader.
@@ -74,7 +75,7 @@ float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, flo
 			float3 there = obf2LampToSide(to, side);
 			place = float2(there.x, -there.y) / there.z * halfSide + middle;
 			corner = obf2LampCorner(side);
-			plane = obf2LampToSide(obf2LampFromSide(plane, obf2LampSide), side);
+			plane = obf2LampToSide(obf2LampNormal, side);
 		}
 		float2 texel = clamp(floor(place + 0.5), 0.0, size - 1.0);
 		float metres = obf2LampAt(texel, corner);
@@ -106,10 +107,10 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 	if (reach < 0.12) return front;                               // the light itself
 	obf2LampSide = obf2LampSideOf(way);
 	float3 seen = obf2LampToSide(way, obf2LampSide);
-	obf2LampPlane = surface ? obf2LampToSide(normal, obf2LampSide) : float3(0, 0, 0);
-	obf2LampDepth = dot(normal, way);
+	obf2LampNormal = normal;
+	obf2LampPlane = obf2LampToSide(normal, obf2LampSide);
+	obf2LampDepth = surface ? dot(normal, way) : 0.0;
 	float2 at = float2(seen.x, -seen.y) / seen.z * (0.5 * (size - 4.0)) + 0.5 * size - 0.5;
-	float2 corner = floor(at), part = at - corner;
 	obf2LampColumns = floor(1.0 / (OBF2LampShadowParams.x * 3.0 * size) + 0.01);                 // columnsOf in EnhancedLampShadow.cpp
 	obf2LampBlock = floor(lamp.w);
 	obf2LampLive = float4(0, 0, 0, 0);
@@ -135,6 +136,7 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 			if (soft >= 0.0) return front * soft;
 		}
 	}
+	float2 corner = floor(at), part = at - corner;
 	float4 x = clamp(corner.x + float4(0, 1, 0, 1), 0.0, size - 1.0), y = clamp(corner.y + float4(0, 0, 1, 1), 0.0, size - 1.0);      // never into the next side
 	float4 there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
 	float4 open = there < obf2LampLimit(x, y, reach, obf2LampPlane) ? 0.0 : 1.0;

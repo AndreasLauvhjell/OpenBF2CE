@@ -45,9 +45,18 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 
 // One entry of the list of a cell: i = 0..3
 float4 obf2MirrorEntry(float2 at, float i) { return tex2Dlod(OBF2MirrorAtlasSampler, float4((float2(4.0 * at.x + i, at.y) + 0.5) * OBF2LocalMirror[1].zw, 0, 0)); }
-float4 obf2MirrorNumbers(float2 at) { return float4(obf2MirrorEntry(at, 0.0).w, obf2MirrorEntry(at, 1.0).w, obf2MirrorEntry(at, 2.0).w, obf2MirrorEntry(at, 3.0).w); }
-// 1 when a list has this picture
-float obf2MirrorHas(float4 numbers, float number) { return any(abs(numbers - number) < 0.5) ? 1.0 : 0.0; }
+// The numbers of the pictures of a cell, + 1, two in each value: 16 of them wait through the whole search, and each value that waits takes room for other pixels away. 0 = none
+uint obf2MirrorKey(float number) { return (uint)(number + 1.5); }
+uint2 obf2MirrorNumbers(float2 at)
+{
+	return uint2(obf2MirrorKey(obf2MirrorEntry(at, 0.0).w) | (obf2MirrorKey(obf2MirrorEntry(at, 1.0).w) << 16), obf2MirrorKey(obf2MirrorEntry(at, 2.0).w) | (obf2MirrorKey(obf2MirrorEntry(at, 3.0).w) << 16));
+}
+// 1 when a list has this picture. twice = its key in both halves
+float obf2MirrorHas(uint2 numbers, uint twice)
+{
+	uint2 off = numbers ^ twice;
+	return any((off & 0xffff) == 0) || any((off >> 16) == 0) ? 1.0 : 0.0;
+}
 
 // Light in the direction dir from one picture. thing = 1 at a wall, 0 at the sky (its distance is 1000). from = the place, seen from the middle of the picture. a = 1 where the picture really sees the wall that is mirrored, near 0 where something hides it
 float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing, out float metres)
@@ -88,7 +97,7 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 	bool2 here = cell + side >= 0.0 && cell + side < OBF2LocalMirror[1].xy;       // the cells beside it can lie outside of the level
 	float2 own = 1.0 - other2;
 	float4 parts = float4(own.x * own.y, here.x ? other2.x * own.y : 0.0, here.y ? own.x * other2.y : 0.0, here.x && here.y ? other2.x * other2.y : 0.0);
-	float4 numbers0 = float4(-1.0, -1.0, -1.0, -1.0), numbers1 = numbers0, numbers2 = numbers0, numbers3 = numbers0;
+	uint2 numbers0 = uint2(0, 0), numbers1 = numbers0, numbers2 = numbers0, numbers3 = numbers0;
 	[branch] if (parts.x < 1.0)
 	{
 		numbers0 = obf2MirrorNumbers(cell);
@@ -110,7 +119,8 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		{
 			float4 entry = obf2MirrorEntry(at, i);
 			if (entry.w < -0.5) break;                                        // the best ones come first
-			float4 there = float4(obf2MirrorHas(numbers0, entry.w), obf2MirrorHas(numbers1, entry.w), obf2MirrorHas(numbers2, entry.w), obf2MirrorHas(numbers3, entry.w));     // lists that know it
+			uint twice = obf2MirrorKey(entry.w) * 0x10001;
+			float4 there = float4(obf2MirrorHas(numbers0, twice), obf2MirrorHas(numbers1, twice), obf2MirrorHas(numbers2, twice), obf2MirrorHas(numbers3, twice));     // lists that know it
 			if (dot(there, float4(c > 0 ? 1.0 : 0.0, c > 1 ? 1.0 : 0.0, c > 2 ? 1.0 : 0.0, 0.0)) > 0.5) continue;       // it was looked at in the list of a cell before
 			float4 now = float4(place - middle - entry.xyz, floor(entry.w + 0.5));
 			float metres = length(now.xyz), worth = (parts.x < 1.0 ? dot(parts, there) : part) / (1.0 + metres * metres / 144.0);
