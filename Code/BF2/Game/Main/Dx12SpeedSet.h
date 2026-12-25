@@ -44,7 +44,10 @@ inline void applyDx12SpeedSet()
     const auto choose = [](const char* name, const char* value) { if (!std::getenv(name)) _putenv_s(name, value); };
     for (const auto& s : always)
         choose(s[0], s[1]);
-    const bool contexts = mt::JobPool::physicalCores() >= 8;
+    // BF2_DX12_SPEEDCORES=<n>: from how many processor cores the drawing contexts are part of the set. 8 unless set; 6 is not measured yet.
+    const char* const cores = std::getenv("BF2_DX12_SPEEDCORES");
+    const int needed = cores && std::atoi(cores) > 0 ? std::atoi(cores) : 8;
+    const bool contexts = static_cast<int>(mt::JobPool::physicalCores()) >= needed;
     if (contexts)
     {
         for (const auto& s : withContexts)
@@ -58,7 +61,7 @@ inline void applyDx12SpeedSet()
         if (!named("domain="))
             mt::set<mt::Domain>(4);
     }
-    std::fprintf(stderr, "bf2dx12: BF2_DX12_SPEED: the speed set is on, %s (%d cores)\n", contexts ? "with drawing contexts" : "without drawing contexts: fewer than 8 cores",
+    std::fprintf(stderr, "bf2dx12: BF2_DX12_SPEED: the speed set is on, %s (%d cores)\n", contexts ? "with drawing contexts" : "without drawing contexts: too few cores (BF2_DX12_SPEEDCORES)",
                  static_cast<int>(mt::JobPool::physicalCores()));
 }
 
