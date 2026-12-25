@@ -7,9 +7,12 @@
 // fog colour of the map, which is the colour of its painted sky at the horizon (enhancedRealFog in Geom/EnhancedRealLight.cpp).
 //
 // fog[0] rgb = light of the sun, w = optical depth on the way to the sun     fog[1] rgb = rest light level, w = size of the droplets (5 or 10 micrometres)
-// fog[2] rgb = rest light 5 degrees up, w = 1 when the level has values        fog[3] rgb = rest light 20 degrees up, w = dust in the air, optical depth per metre (0 = none)
+// fog[2] rgb = rest light 5 degrees up, w = 0 without values for the level, else 2 - obf2OpenAir        fog[3] rgb = rest light 20 degrees up, w = dust in the air, optical depth per metre (0 = none)
 #ifndef OBF2_FOGLIGHT_HLSLI
 #define OBF2_FOGLIGHT_HLSLI
+
+// Part of the dust that the air in the open keeps: 1 = all of it. Less with the switch clearAir. A dark room keeps all, see shaftsAt in openbf2_fogvolume.fx.
+float obf2OpenAir(float w) { return saturate(2.0 - w); }
 
 float obf2FogHG(float c, float g) { float g2 = g * g; return (1.0 - g2) * 0.0795775 * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), -1.5); }
 // c = cosine between the view and the direction to the sun, k = 1 for light that was scattered once, smaller = wider lobes

@@ -353,6 +353,8 @@ float shaftsAt(float3 ray, float metres, float z, float jitter)
 	// haze before the mountain (Fushe Pass, 2026-12-24).
 	float shown = part + openNear / thickness * 0.5 * (dark + dark * dark);
 	shown *= 1.0 + (OBF2_RAYS_INSIDE - 1.0) * dark * exp(-z * metres / 30.0);
+	// Switch clearAir: in the open the air is only as thick as the light of the sun on this level says. A dark place of a few metres keeps its dust, and with it the beams through doors and windows.
+	shown *= lerp(obf2OpenAir(FogvRest5.w), 1.0, smoothstep(0.35, 0.85, dark) * exp(-z * metres / 30.0));
 	return shown * thickness / float(steps) * all;
 }
 
@@ -415,6 +417,7 @@ float4 lightPS(VS_OUT i) : COLOR
 		}
 	}
 	[branch] if (shafts && dusty) dust = shaftsAt(ray, metres, z, jitter);
+	else dust *= obf2OpenAir(FogvRest5.w);
 	// 8 bits are enough for the first two: the last draw takes the mean of 16 places. The square root keeps thin dust.
 	return float4(lit / weights / OBF2_FOGR_LIT_MOST, sqrt(saturate(dust / OBF2_FOGR_LIT_MOST)), pack16(through));
 }

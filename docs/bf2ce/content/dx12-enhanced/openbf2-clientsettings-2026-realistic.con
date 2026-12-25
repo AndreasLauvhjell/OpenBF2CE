@@ -45,7 +45,7 @@ openbf2.gfx.enhanced.exposure 1
 rem A dark room and the bright street show at the same time. 0 to 1. Default 0.
 openbf2.gfx.enhanced.localExposure 1
 rem Shade is made lighter only while you are in a house or in the shade under a roof. 0 to 1. Default 0 = everywhere.
-openbf2.gfx.enhanced.localExposureIndoors 0
+openbf2.gfx.enhanced.localExposureIndoors 1
 rem A real sun, and bright light spreads as in the eye. 0 or 1. Default 0. Takes the place of bloom.
 openbf2.gfx.enhanced.glare 1
 
@@ -98,6 +98,8 @@ rem Light, shade and beams in the fog. 0 or 1. Default 0. Takes the place of sun
 openbf2.gfx.enhanced.volumetricFog 1
 rem Rays of the sun in dusty air: between houses, through trees, windows and hangar doors. 0 or 1. Default 0. Needs volumetricFog, best with sunMap.
 openbf2.gfx.enhanced.godRays 1
+rem Clear air near you: no veil of dust over shade in the open. The fog far away stays. 0 to 1. Default 0 = as before.
+openbf2.gfx.enhanced.clearAir 0
 rem Lamps, fires and explosions light the fog. 0 or 1. Default 0. Needs manyLights and volumetricFog.
 openbf2.gfx.enhanced.lampFog 1
 rem Lamps of the map light forward in a wide cone and not the wall behind them. 0 or 1. Default 0.

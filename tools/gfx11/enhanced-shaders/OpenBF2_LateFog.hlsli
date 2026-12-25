@@ -23,7 +23,7 @@ float4 OBF2_LateFogAt(float3 fromCam, float3 toSun, float clear, out float dust)
 	float metres = max(length(fromCam), 1e-3);
 	float3 view = fromCam / metres;
 	float c = dot(view, toSun);
-	dust = OBF2FogLight[3].w * OBF2_DUST_REACH * OBF2_DustAlong(metres, clear) * exp(-OBF2FogLight[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD);
+	dust = OBF2FogLight[3].w * obf2OpenAir(OBF2FogLight[2].w) * OBF2_DUST_REACH * OBF2_DustAlong(metres, clear) * exp(-OBF2FogLight[0].w) * obf2FogHG(c, OBF2_DUST_FORWARD);
 	float3 light = OBF2_FogGlow(OBF2FogLight, OBF2_FogOnScreen(OBF2FogLight, c, view.y, 1.0), FogColor.rgb, view.y);
 	return float4(lerp(FogColor.rgb, light, OBF2_FogLow(view.y)), clear);
 }

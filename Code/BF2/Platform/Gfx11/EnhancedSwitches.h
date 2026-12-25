@@ -126,6 +126,7 @@ struct Switches {
     std::atomic<float> skyDetail{0.0f};            // the clouds of the sky picture get fine, torn edges. 0 = off, 1 = full
     std::atomic<float> handShade{0.0f};            // the weapon in your hands (or the frame of the cockpit) throws shadows on itself and on the hands (only with the zip "2026 realistic"). 0 = off, 1 = as traced
     std::atomic<float> localExposure{0.0f};        // ... each part of the picture for itself: a dark room and the sunny street outside its door show at the same time. 0 = off, 1 = as tuned
+    std::atomic<float> clearAir{0.0f};             // 0..1: 1 = dust in the open air is only as thick as the light of the sun on the level says, no veil over near shade. Needs volumetricFog
     std::atomic<float> localExposureIndoors{0.0f}; // ... 1 = common shade is made lighter only while the player is in a house or in the shade under a roof, 0 = everywhere
     std::atomic<int> glare{0};             // the sun is a real, very bright disc, and light that is too bright for the screen spreads as in the eye (only with the zip "2026 realistic"; takes the place of bloom)
     std::atomic<float> glareStrength{1.0f};        // ... 1 = as measured for the eye, 0..2
@@ -265,6 +266,7 @@ inline Switches::Switches() {
     skyDetail = envFloat("BF2_GFX_ENHANCED_SKYDETAIL", 0.0f);
     handShade = envFloat("BF2_GFX_ENHANCED_HANDSHADE", 0.0f);
     localExposure = envFloat("BF2_GFX_ENHANCED_LOCALEXPOSURE", 0.0f);
+    clearAir = envFloat("BF2_GFX_ENHANCED_CLEARAIR", 0.0f);
     localExposureIndoors = envFloat("BF2_GFX_ENHANCED_LOCALEXPOSUREINDOORS", 0.0f);
     depthLift = envFlag("BF2_GFX_ENHANCED_DEPTHLIFT");
     lodFade = envFlag("BF2_GFX_ENHANCED_LODFADE");

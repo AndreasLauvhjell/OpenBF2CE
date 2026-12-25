@@ -335,13 +335,21 @@ bool enhancedRealFog(float out[16])
     out[3] = v[6];
     out[7] = v[7];
     out[11] = 1.0f;                     // the values are there
-    out[15] = v[20];                    // dust in the air
+    out[15] = v[20];                    // dust in the air, enough to see the rays of the sun
     if (::bf2gfx11::enhanced::get().godRays.load(std::memory_order_relaxed) != 0)
     {
         // [CHOSEN] A little more dust than without godRays, 1.2 times, but not where the map itself has thick air: 0.9 times where its fog is complete at 90 m (Strike at Karkand: 100 m). It was 2.1 times
         // there, and dark things 15 m away were milky.
         const float end = (1.0f - range[2]) / (std::max)(range[0], 1e-6f);
         out[15] *= 0.9f + 0.3f * (std::min)((std::max)((end - 90.0f) / 120.0f, 0.0f), 1.0f);
+    }
+    const float clear = ::bf2gfx11::enhanced::get().clearAir.load(std::memory_order_relaxed);
+    if (clear > 0.0f && out[15] > 0.0f)
+    {
+        // [CHOSEN] The dust of the table was chosen for rays that can be seen. On Mashtuur City it is air in which one sees 700 m, and it lies as a veil over shade 20 m away, while the light of the sun
+        // on the same level is that of a thin haze. So in the open the air takes the haze that the light of the sun went through (v[6]), in a layer of 500 m: about 12 km of sight on Mashtuur City.
+        const float haze = v[6] * (std::max)(-direction.y, 0.1f) / 500.0f;
+        out[11] += clear * (1.0f - (std::min)(haze / out[15], 1.0f));        // obf2OpenAir of OpenBF2_FogLight.hlsli
     }
     return true;
 }

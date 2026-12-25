@@ -83,7 +83,7 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 // "2026 realistic": the fog in front of the water gets the same light as the fog in front of the land (openbf2_fogvolume.fx). The fixed fog of the pass has one colour for all directions, so the
 // vertex shader turns it off (1 = no fog) and the pixel shader does it. Without the switch volumetricFog the colour is the one of the map, as before.
 #include "shaders/OpenBF2_FogLight.hlsli"
-float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values
+float4 OBF2FogLight[4];                  // see OpenBF2_FogLight.hlsli; [2].w = 1 or more when the switch is on and the level has values
 #include "shaders/OpenBF2_LampAir.hlsli"
 #endif
 #if OBF2_SHARP_SUN
@@ -346,7 +346,7 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 #endif
 	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
-	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f), 1.0 - f, OBF2_DustBright(OBF2FogLight));       // the same dust in the air as over the land
+	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f) * obf2OpenAir(OBF2FogLight[2].w), 1.0 - f, OBF2_DustBright(OBF2FogLight));       // the same dust in the air as over the land
 	[branch] if (OBF2_LampAirOn())                         // and the same lamps
 	{
 		scalar metres = length(toWater);
