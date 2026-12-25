@@ -21,6 +21,7 @@ local changes small and documented alongside the affected dependency.
 | ImGuizmo | `ImGuizmo/`; tag `1.10`, commit `b796ac3` | Editor transform gizmo |
 | FFmpeg Bink decoders | `ffmpeg-bink/`; seven unmodified files of FFmpeg 7.1.1 plus an OpenBF2 shim ([README](ffmpeg-bink/README.md)), LGPL-2.1+ | Bink movie playback on macOS and Windows x64 (`RendDX9Abi/BinkFFmpeg.cpp`); Windows x86 uses RAD's `binkw32.dll` |
 | meshoptimizer | `meshoptimizer/`; `src/meshoptimizer.h` and `src/stripifier.cpp` of zeux/meshoptimizer tag `v1.3`, unmodified, MIT ([LICENSE](meshoptimizer/LICENSE.md)) | macOS D3DX subset: `D3DXConvertMeshSubsetToSingleStrip` (`Platform/Gfx/Metal/D3DXMesh.cpp`) |
+| FidelityFX FSR 3.1 upscaler | `FidelityFX/`; shader files of AMD's FidelityFX SDK tag `v1.1.4`, two small changes, MIT ([README](FidelityFX/README.md), [LICENSE](FidelityFX/LICENSE.txt)) | Smooth edges over time on the DX12 layer (`Platform/Gfx11/upscale/Fsr3.cpp`) |
 
 The table describes the vendored inputs, not a promise that every SDK module is
 part of each executable. Build manifests select the files for each image.
@@ -31,7 +32,8 @@ The individual sources and license files govern their respective components.
 Keep the [Python license](python-embedded/py-src-2.3.4/LICENSE),
 [FFmpeg LGPL notice](ffmpeg-bink/COPYING.LGPLv2.1),
 [Dear ImGui license](imgui/LICENSE.txt), [ImGuizmo license](ImGuizmo/LICENSE),
-[meshoptimizer license](meshoptimizer/LICENSE.md) and
+[meshoptimizer license](meshoptimizer/LICENSE.md),
+[FidelityFX license](FidelityFX/LICENSE.txt) and
 [Speex license](speex-1.0.5/COPYING)
 with their distributions. Other dependencies carry notices in their source
 files and accompanying upstream documentation.
