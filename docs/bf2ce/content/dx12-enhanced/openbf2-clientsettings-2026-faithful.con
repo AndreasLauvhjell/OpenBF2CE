@@ -1,6 +1,6 @@
 rem All effects for the zip openbf2_shaders_2026_faithful_client.zip (DX11/DX12, MSAA off). The picture stays as bright as the original.
 rem Copy the lines into mods/<your mod>/settings/openbf2-clientsettings.con.
-rem Not tested as a whole yet (2026-12-25). What is not in this list changes the light of the map and is only for "2026 realistic". A line with "rem " in front does nothing.
+rem Not tested as a whole yet (2026-12-25). The light of the map stays as in the original game on average. What is not in this list is for "2026 realistic". A line with "rem " in front does nothing.
 rem What each line does: docs/bf2ce/dx12-enhanced.md.
 
 rem ---- Light ----
