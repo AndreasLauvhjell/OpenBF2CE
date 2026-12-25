@@ -94,7 +94,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../DemoRecorder/DemoConfig.h"     // playDemo's config-from-name branch
 #include "BF2.h"                            // handleEvent case 16 -> BF2::handleInGameWinMessages
 #include "../../Core/Mt/MtSwitches.h"           // render 4: waitForDraw
-#include "Dx12SpeedSet.h"                       // +dx12 2
+#include "Dx12SpeedSet.h"                       // +dx12 2, +dx11 2
 #include "../Objects/Game/WorldAnimBatch.h"     // openbf2.mt.worldAnimJobs
 #include "BF2FrameInterpolator.h"           // +0x1C client-only object
 #if !DEDICATED
@@ -1550,9 +1550,11 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     break;
 #endif
 #if defined(_WIN32) && !DEDICATED
-                case 92:    // +dx11 0|1 - [CHOSEN, not recovered]. Read by RendDX9.dll when it starts, through the
-                            // environment, so that the option wins over a BF2_GFX_DX11 set outside.
-                    SetEnvironmentVariableA("BF2_GFX_DX11", value.compare("1") == 0 ? "1" : "0");
+                case 92:    // +dx11 0|1|2 - [CHOSEN, not recovered]. Read by RendDX9.dll when it starts, through the
+                            // environment, so that the option wins over a BF2_GFX_DX11 set outside. 2: with the speed set.
+                    SetEnvironmentVariableA("BF2_GFX_DX11", value.compare("1") == 0 || value.compare("2") == 0 ? "1" : "0");
+                    if (value.compare("2") == 0)
+                        _putenv_s("BF2_DX12_SPEED", "1");
                     break;
                 case 93:    // +dx12 0|1|2 - [CHOSEN, not recovered], as +dx11. 2: with the speed set (Dx12SpeedSet.h).
                     SetEnvironmentVariableA("BF2_GFX_DX12", value.compare("1") == 0 || value.compare("2") == 0 ? "1" : "0");
@@ -1581,7 +1583,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         char env[8] = {};
         const bool dx = (GetEnvironmentVariableA("BF2_GFX_DX11", env, sizeof env) && env[0] == '1') ||
                         (GetEnvironmentVariableA("BF2_GFX_DX12", env, sizeof env) && env[0] == '1');
-        if (s_parsingProcessArguments && GetEnvironmentVariableA("BF2_GFX_DX12", env, sizeof env) && env[0] == '1')
+        if (s_parsingProcessArguments && dx)
             applyDx12SpeedSet();
         if (dx && std::getenv("BF2_DX_CLAMP") && ::dice::hfe::mt::get<::dice::hfe::mt::Render>() > 2) {
             std::fprintf(stderr, "bf2dx11: openbf2.mt.render %d lowered to 2 (BF2_DX_CLAMP is set)\n",

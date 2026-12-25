@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] One switch for the set of DX12 speed switches that was measured at the level of D3D9 (Karkand and Dragon Valley, 24.12.2026).
 //
-// BF2_DX12_SPEED=1, or +dx12 2 on the command line. Off by default. Every switch of the set can still be chosen by itself: a variable that is
+// BF2_DX12_SPEED=1, or +dx12 2 on the command line. Off by default. The same for DX11 with +dx11 2: nearly all of the set works above the backend, and
+// the D3D11 backend does not read the BF2_DX12 names (it has no shared upload memory and no frame tickets, so CBDIRECT, LOCKPLACE and FRAMEFENCE say so in the log and stay off). Every switch of the set can still be chosen by itself: a variable that is
 // already set, and an openbf2.mt value that is named in BF2_MT, stay as they are. All switches: docs/bf2ce/dx11-dx12-renderer.md.
 #ifndef GAME_MAIN_DX12SPEEDSET_H
 #define GAME_MAIN_DX12SPEEDSET_H
