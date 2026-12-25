@@ -1556,6 +1556,8 @@ float getGfx_handShade() { return ::bf2gfx11::enhanced::settings().handShade.loa
 void setGfx_handShade(float v) { ::bf2gfx11::enhanced::settings().handShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_localExposure() { return ::bf2gfx11::enhanced::settings().localExposure.load(); }
 void setGfx_localExposure(float v) { ::bf2gfx11::enhanced::settings().localExposure.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_localExposureIndoors() { return ::bf2gfx11::enhanced::settings().localExposureIndoors.load(); }
+void setGfx_localExposureIndoors(float v) { ::bf2gfx11::enhanced::settings().localExposureIndoors.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLightGlow() { return ::bf2gfx11::enhanced::settings().effectLightGlow.load() != 0; }
 void setGfx_effectLightGlow(bool v) { ::bf2gfx11::enhanced::settings().effectLightGlow.store(v ? 1 : 0); }
 
@@ -1675,6 +1677,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterFoam", float, true, getGfx_wate
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDetail", float, true, getGfx_skyDetail(), setGfx_skyDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.handShade", float, true, getGfx_handShade(), setGfx_handShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.localExposure", float, true, getGfx_localExposure(), setGfx_localExposure, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.localExposureIndoors", float, true, getGfx_localExposureIndoors(), setGfx_localExposureIndoors, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.glare", bool, true, getGfx_glare(), setGfx_glare, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.glareStrength", float, true, getGfx_glareStrength(), setGfx_glareStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.depthLift", bool, true, getGfx_depthLift(), setGfx_depthLift, kRendererConsoleTag)

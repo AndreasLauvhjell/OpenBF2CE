@@ -41,6 +41,7 @@
 #include "../Geom/Terrain.h"
 #include "../Geom/XpLightManager.h"            // dx12-enhanced: the sun for drawBloom
 #include "../Geom/EnhancedRealLight.h"            // dx12-enhanced: drawExposure
+#include "../Geom/EnhancedEyeRoof.h"               // ... localExposureIndoors
 #include "../Geom/EnhancedShaderRedirect.h"       // enhancedTierRealism
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Core/EventManager.h"
@@ -1935,6 +1936,14 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     };
     // y = how bright the level is meant to be: in a dim morning the eye does not open as in the shade of a bright day. The first draw needs it too.
     float parts[4] = { eye ? ::bf2gfx11::enhanced::get().localExposure.load(std::memory_order_relaxed) : 0.0f, eye ? geom::enhancedLevelDim() : 1.0f, 0.0f, 0.0f };
+    // z = 1: the player stands in the open and localExposureIndoors is on, so common shade is not made lighter. 0 = as without that switch.
+    const float indoorsOnly = parts[0] > 0.0f ? ::bf2gfx11::enhanced::get().localExposureIndoors.load(std::memory_order_relaxed) : 0.0f;
+    if (indoorsOnly > 0.0f)
+    {
+        const float* const camera = rendererGetRenderView()->getViewMatrixPtr()->m + 12;  // camera to world: rows right, up, forward, position
+        const Vec3 at = { camera[0], camera[1], camera[2] };
+        parts[2] = indoorsOnly * (1.0f - geom::enhancedEyeIndoors(at, seconds));
+    }
     ShaderParameter* const localValue = effectGetShaderParameterBorrowedTyped(effect, std::string("LOCALPARAMS"));
     if (eye)
     {

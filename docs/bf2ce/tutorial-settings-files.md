@@ -62,6 +62,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.modelNormals 0\|1` | 0 | Light falls on the dents, screws and grips of hand weapons and wrecks. Needs the zip with `objects/modelnormals.csv`. Read when a level loads. |
 | `openbf2.gfx.enhanced.skyDetail 0..1` | 0 | Clouds with fine edges instead of soft stains. Tier 2026, both versions. |
 | `openbf2.gfx.enhanced.localExposure 0..1` | 0 | A dark room and the sunny street outside its door show at the same time. Needs `exposure 1`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.localExposureIndoors 0..1` | 0 | 1 = shade is made lighter only while you are in a house or in the shade under a roof. In the open it stays dark. Needs `localExposure`. |
 | `openbf2.gfx.enhanced.glare 0\|1` | 0 | Bright light spreads as in the eye, with a real disc of the sun. Takes the place of bloom. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.sunMap 0\|1` | 0 | Sharp sun shadows of houses, walls and trees on everything within 280 m. Tier 2026 realistic, there also inside smoke and dust; tier 2026 faithful: on houses, ground, grass and trees. |
 | `openbf2.gfx.enhanced.hillShade 0\|1` | 0 | Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fog. Tier 2026. |

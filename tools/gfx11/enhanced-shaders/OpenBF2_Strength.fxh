@@ -248,6 +248,7 @@
 #define OBF2_LOCAL_BRIGHT_TO     (-2.5)                                            // ... sunny ground and brighter: most of it is taken back
 #define OBF2_LOCAL_BRIGHT        0.75                                              // ... this part of it: the street seen through the door of a dark shed
 #define OBF2_LOCAL_DARK_FROM     2.00                                              // up to this many stops below nothing changes either: the shade in the street keeps its mood
+#define OBF2_LOCAL_DARK_OPEN     4.00                                              // ... the same while the player stands in the open (localExposureIndoors 1): shade under a balcony or a vehicle lies about 3 stops below, a room behind an open door 4 and more
 #define OBF2_LOCAL_DARK          0.45                                              // ... of what is below it, this part is given back
 #define OBF2_LOCAL_DARK_MOST     1.50                                              // ... but never more than this many stops
 #define OBF2_LOCAL_DEEP_FROM     5.00                                              // a garage or a shed with a wide door: the door keeps the eye of the whole picture closed, and the room was half as bright as in the original game (13 of 255). From this many stops below

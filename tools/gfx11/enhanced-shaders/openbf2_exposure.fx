@@ -26,6 +26,7 @@
 // Inputs by SEMANTIC:
 //   TEXLAYER0 scene copy   TEXLAYER1 the pixel of the last frame
 //   TEXLAYER2 to 6 the five small pictures of the glare      TEXLAYER7 the grid      LOCALPARAMS x = strength of localExposure, 0 = off, y = how bright the level is meant to be (1 = a day, 0.29 = the dim morning of Clean Sweep)
+//               z = 1: the player is in the open and localExposureIndoors is on. Then common shade stays as dark as it is, and only dark rooms get lighter (OBF2_LOCAL_DARK_OPEN). 0 = everywhere as in a house
 //   GLAREPARAMS  xy = size of a texel of the picture that is drawn (0..1), z = 1: TEXLAYER2 is the sum of the five (OpenBF2GlareJoin), 0: a program without that draw, w = strength, 0 = no glare      GLARESIZES, GLARESIZESFAR, GLARESIZESLAST  width and height of the five in texels
 //   EXPOSUREPARAMS  x = share of the way to the new value for getting used to the dark, y = the same for bright light (1 = at once), z = 1 the scene is a float target, w = strength 0..1
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
@@ -274,7 +275,7 @@ float localExposure(float2 uv, float3 colour, float exposure)
 	// Only what the eye has opened is taken back, and only where the surroundings are as bright as an open place outside. So bright fog and a bright sky stay bright (with less light they were grey, Songhua
 	// Stalemate, 2026-12-23), and the runway before a dark hangar looks nearly as it does from outside (Operation Clean Sweep, 2026-12-23).
 	float less = OBF2_LOCAL_BRIGHT * max(2.2 * log2(max(exposure, 0.05)), 0.0) * smoothstep(OBF2_LOCAL_BRIGHT_FROM, OBF2_LOCAL_BRIGHT_TO, around);
-	float more = OBF2_LOCAL_DARK * max(-above - OBF2_LOCAL_DARK_FROM, 0.0);
+	float more = OBF2_LOCAL_DARK * max(-above - lerp(OBF2_LOCAL_DARK_FROM, OBF2_LOCAL_DARK_OPEN, saturate(LocalParams.z)), 0.0);
 	more = OBF2_LOCAL_DARK_MOST * (1.0 - exp(-more / OBF2_LOCAL_DARK_MOST));
 	float deep = OBF2_LOCAL_DEEP * max(-above - OBF2_LOCAL_DEEP_FROM, 0.0);
 	more += OBF2_LOCAL_DEEP_MOST * (1.0 - exp(-deep / OBF2_LOCAL_DEEP_MOST));
