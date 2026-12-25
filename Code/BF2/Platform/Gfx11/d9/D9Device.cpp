@@ -304,10 +304,18 @@ HRESULT Direct3D::GetAdapterIdentifier(UINT adapter, DWORD, D3DADAPTER_IDENTIFIE
     std::snprintf(out->Driver, sizeof out->Driver, "d3d11.dll");
     std::snprintf(out->Description, sizeof out->Description, "%s", device.DeviceString);
     std::snprintf(out->DeviceName, sizeof out->DeviceName, "%s", device.DeviceName);
-    const char* id = std::strstr(device.DeviceID, "VEN_");
-    if (id) out->VendorId = std::strtoul(id + 4, nullptr, 16);
-    id = std::strstr(device.DeviceID, "DEV_");
-    if (id) out->DeviceId = std::strtoul(id + 4, nullptr, 16);
+    // [CHOSEN, not recovered] The engine picks shaders and the shadow map format by the vendor. The caps and format answers of this layer (kCaps, kFormats) are those of a Radeon, so the vendor has to be the same, whatever
+    // card is in the PC. "NVIDIA" gives a D24X8 shadow map that D3D9 compares in the sampler; this layer samples the plain depth and the sun shadows would be wrong. One answer also gives the same compiled shaders, and
+    // so the same shader pack, on every PC. The real card is in the [CARD] line of the log. BF2_DX_REALVENDOR=1 gives the ids of the monitor's card, for comparison only.
+    static const bool real = [] { const char* v = std::getenv("BF2_DX_REALVENDOR"); return v && v[0] == '1'; }();
+    out->VendorId = 0x1002;
+    out->DeviceId = 0x744C;
+    if (real) {
+        const char* id = std::strstr(device.DeviceID, "VEN_");
+        out->VendorId = id ? std::strtoul(id + 4, nullptr, 16) : 0;
+        id = std::strstr(device.DeviceID, "DEV_");
+        out->DeviceId = id ? std::strtoul(id + 4, nullptr, 16) : 0;
+    }
     out->DriverVersion.QuadPart = 0x7FFF000000000000LL;
     return D3D_OK;
 }
