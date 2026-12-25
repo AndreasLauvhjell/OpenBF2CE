@@ -34,6 +34,7 @@ constexpr double kKept = 2.0;               // seconds that a machine counts aft
 
 struct Machine
 {
+    const void* kind = 0;                   // the template of the mesh, only compared: another vehicle can get the address of one that was destroyed
     float  place[3] = { 0, 0, 0 };          // of the body, in the last frame
     float  speed[3] = { 0, 0, 0 };          // m/s, smoothed
     float  hub[3] = { 0, 0, 0 };            // from the body to the middle of the rotor, along the axes of the world
@@ -88,12 +89,18 @@ void look(const BundledMesh& mesh, double now)
     if (!mesh.m_partTransforms || !mesh.m_template || !mesh.m_partTransforms[0]) return;
     const Mat4& body = *mesh.m_partTransforms[0];
     const float* const place = &body.m[12];
-    const std::unordered_map<const void*, Machine>::iterator known = g_machines.find(&mesh);
+    std::unordered_map<const void*, Machine>::iterator known = g_machines.find(&mesh);
+    if (known != g_machines.end() && known->second.kind != mesh.m_template)        // `rotor` is a part number of the old mesh. The new one can have fewer parts
+    {
+        g_machines.erase(known);
+        known = g_machines.end();
+    }
     if (known == g_machines.end())
     {
         const MeshBounds* const box = mesh.m_template->m_partBounds[0];
         if (!box || box->max.z - box->min.z < 6.0f || g_machines.size() >= 256) return;        // weapons, cars and soldiers' things are too small
         Machine m;
+        m.kind = mesh.m_template;
         m.rotor = rotorOf(*mesh.m_template, m.radius);
         m.isLong = box->max.z - box->min.z > 9.0f;
         m.tank = tankOf(mesh.m_template->getName());
