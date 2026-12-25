@@ -93,16 +93,10 @@ float4 OBF2_BounceAir(float3 place, float3 n)
 	return float4(obf2BounceLight(obf2BouncePoint(place), n), share);
 }
 
-// Light without the direct sun at a place with this normal. toCam = direction to the camera. w = share of this light, less than 1 at the edge of the map.
-float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
+// The point space of a place in front of a surface, so that no light from behind a wall is mixed in
+float3 obf2BounceNoLeak(float3 at, float3 place, float3 n)
 {
-	if (OBF2BouncePlace[0].w < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
 	float3 size = OBF2BouncePlace[1].xyz;
-	float share = obf2BounceShare(place);
-	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
-
-	// Read a little in front of the surface and towards the camera: that place is surely on the lit side of the wall.
-	float3 at = obf2BouncePoint(place + n * 0.3 + toCam * 0.5);
 	float first = OBF2BouncePlace[1].w, stretch = OBF2BouncePlace[2].w, growth = OBF2BouncePlace[3].z;
 	float3 near = floor(at + 0.5);
 
@@ -131,8 +125,21 @@ float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
 	if ((walls & (off.x < 0.0 ? 1u : 2u)) != 0u) off.x = 0.0;
 	if ((walls & (off.y < 0.0 ? 4u : 8u)) != 0u) off.y = 0.0;
 	if ((walls & (off.z < 0.0 ? 16u : 32u)) != 0u) off.z = 0.0;
-	at = clamp(near + off, 0.0, size - 1.001);
+	return clamp(near + off, 0.0, size - 1.001);
+}
 
+// Light without the direct sun at a place with this normal. toCam = direction to the camera. w = share of this light, less than 1 at the edge of the map.
+float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
+{
+	if (OBF2BouncePlace[0].w < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
+	float share = obf2BounceShare(place);
+	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+
+	// Read a little in front of the surface and towards the camera: that place is surely on the lit side of the wall.
+	float3 at = obf2BouncePoint(place + n * 0.3 + toCam * 0.5);
+	// Wall and ground with a new light map know how much light there is. Only its colour and the direction of the sky come from here, and nothing can leak through a wall. So all points round the place are mixed.
+	// obf2BounceNoLeak stops halfway to a point behind a wall, and round a wreck or a crate that gave a box of 2 m with straight edges in the light on wall and ground (Sharqi Peninsula, 2026-12-25).
+	[branch] if (obf2SkyKnown < 0.0 || obf2BackKnown < 0.0) at = obf2BounceNoLeak(at, place, n);
 	return float4(obf2BounceLight(at, n), share);
 }
 
