@@ -96,6 +96,27 @@ void OBF2_SmokeRoom(float2 ball, float4 clip)
 	}
 }
 
+// Adds up the light at `count` places on the way through the ball: how much smoke lies before each, seen from the camera and from the sun. once = light that was scattered once or little, often = light that
+// was scattered often, seen = without the shape of the ball; x and y as obf2SmokeSeen. whole = the first two without any shade. `count` must be a plain number: a loop that is written out costs less.
+void obf2SmokePlaces(const int count, float2 ball, float3 toSun, float r2, float z, out float2 once, out float2 often, out float2 seen, out float2 whole)
+{
+	once = often = seen = whole = float2(0.0, 0.0);
+	[unroll] for (int j = 0; j < count; ++j)
+	{
+		float t = 2.0 * z * (float(j) + 0.5) / float(count), deep = t - z;
+		float b = dot(ball, toSun.xy) + deep * toSun.z;
+		float way = t - b + sqrt(max(b * b + 1.0 - r2 - deep * deep, 0.0));
+		float2 sun = float2(0.0, 1.0);
+		[branch] if (obf2AirKnown > 0.0)
+			sun = obf2SmokeSunAt(2.0 * z * (float(j) + frac(obf2AirNoise + 0.618 * float(j))) / float(count) - z, frac(obf2AirNoise * float2(7.3, 13.7) + float(j) * float2(0.31, 0.77)));
+		float2 reach = float2(exp(-2.25 * way), exp(-0.25 * way));
+		once += reach.x * sun;
+		often += reach.y * sun;
+		whole += reach;
+		seen += sun;
+	}
+}
+
 // ball = place on the picture (-1..1). toSun = direction to the sun: x and y as the picture, z = away from the camera along the line of sight. up = z of the direction upwards in the same axes.
 void OBF2_SmokeBall(float2 ball, float3 toSun, float up)
 {
@@ -103,36 +124,19 @@ void OBF2_SmokeBall(float2 ball, float3 toSun, float up)
 	ball *= r2 > 0.81 ? 0.9 * rsqrt(r2) : 1.0;         // the corners of the picture lie outside the ball
 	r2 = min(r2, 0.81);
 	float z = sqrt(1.0 - r2);                          // half of the way through the ball
-	float2 once = float2(0.0, 0.0), often = once, seen = once, whole = once;      // light that was scattered once or little, light that was scattered often, without the shape of the ball; x and y as obf2SmokeSeen. whole = the first two without any shade
-	int places = 3;
-	[loop] for (int round = 0; round < 2; ++round)
+	float2 once, often, seen, whole;
+	float places = 3.0;
+	obf2SmokePlaces(3, ball, toSun, r2, z, once, often, seen, whole);
+	// Sun and shade on the same way: three places are too few there, one would see grain.
+	[branch] if (abs(seen.x + seen.y - 1.5) <= 1.49)
 	{
-		once = float2(0.0, 0.0);
-		often = once;
-		seen = once;
-		whole = once;
-		[loop] for (int j = 0; j < places; ++j)        // places on the way: how much smoke lies before them, seen from the camera and from the sun
-		{
-			float t = 2.0 * z * (float(j) + 0.5) / float(places), deep = t - z;
-			float b = dot(ball, toSun.xy) + deep * toSun.z;
-			float way = t - b + sqrt(max(b * b + 1.0 - r2 - deep * deep, 0.0));
-			float2 sun = float2(0.0, 1.0);
-			[branch] if (obf2AirKnown > 0.0)
-				sun = obf2SmokeSunAt(2.0 * z * (float(j) + frac(obf2AirNoise + 0.618 * float(j))) / float(places) - z, frac(obf2AirNoise * float2(7.3, 13.7) + float(j) * float2(0.31, 0.77)));
-			float2 reach = float2(exp(-2.25 * way), exp(-0.25 * way));
-			once += reach.x * sun;
-			often += reach.y * sun;
-			whole += reach;
-			seen += sun;
-		}
-		// Sun and shade on the same way: three places are too few there, one would see grain.
-		if (abs(seen.x + seen.y - 1.5) > 1.49) break;
-		places = 8;
+		obf2SmokePlaces(8, ball, toSun, r2, z, once, often, seen, whole);
+		places = 8.0;
 	}
-	float thick = 2.0 * z / float(places);
+	float thick = 2.0 * z / places;
 	once *= thick;
 	often *= thick;
-	obf2SmokeSeen = seen / float(places);
+	obf2SmokeSeen = seen / places;
 	float phase = 0.75 * pow(max(1.25 - toSun.z, 0.05), -1.5);
 	obf2SmokeLit = lerp((0.68 + 0.36 * phase) * obf2SmokeSeen, 5.28 * phase * once + 0.633 * often, OBF2_SMOKE_BALL);      // many pictures lie over each other and even it out
 	obf2SmokeShare = (5.28 * phase * once + 0.633 * often) / (dot(float2(5.28 * phase, 0.633), whole) * thick);
