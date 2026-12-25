@@ -12,6 +12,13 @@ sixway smoke.dds -frames 4 4 -preview look.ppm
 `smoke.dds` stays as it is. `smoke_6a.dds` and `smoke_6b.dds` go beside it in the mod. `-frames` is the number of frames across
 and down if the picture is a book of frames. All options are at the start of `sixway.cpp`.
 
+All smoke of a mod in one step (Python 3, nothing to install): it finds the smoke pictures and their frames in the effect files,
+writes one archive with all light pictures, and prints the line that mounts it. Without `--make` it only shows the list.
+
+```
+python make_pictures.py <mod folder> --tool sixway.exe --out <new folder> --make
+```
+
 | File | R | G | B | A |
 |---|---|---|---|---|
 | `X_6a.dds` | light from the right | light from above | light from behind the smoke | 255 |

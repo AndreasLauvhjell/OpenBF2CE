@@ -11,6 +11,7 @@
 //   -paths N        light paths for each pixel (default 384). More = less grain
 //   -depth D        optical depth through the thickest part (default 6). More = more shade between the lumps
 //   -bump B         how much the painted light of the picture shapes the front of the cloud, 0 to 1 (default 0.5)
+//   -threads N      processor threads (default: all). Fewer keep the computer cool and free for other work
 //   -o FOLDER       where the results go
 //   -preview FILE   also writes a .ppm: the opacity, the six pictures, and the smoke in the sun from four sides
 //
@@ -457,10 +458,10 @@ float lightFrom(const float* six, float x, float y, float z)
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) { std::puts("sixway <picture.dds> [-frames X Y] [-size N] [-paths N] [-depth D] [-bump B] [-o FOLDER] [-preview FILE.ppm]"); return 1; }
+    if (argc < 2) { std::puts("sixway <picture.dds> [-frames X Y] [-size N] [-paths N] [-depth D] [-bump B] [-threads N] [-o FOLDER] [-preview FILE.ppm]"); return 1; }
     const std::string name = argv[1];
     std::string folder, preview;
-    int fx = 1, fy = 1, size = 0, paths = 384;
+    int fx = 1, fy = 1, size = 0, paths = 384, useThreads = 0;
     float depth = 6, bump = 0.5f;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -470,6 +471,7 @@ int main(int argc, char** argv)
         else if (a == "-paths") paths = std::atoi(next());
         else if (a == "-depth") depth = static_cast<float>(std::atof(next()));
         else if (a == "-bump") bump = static_cast<float>(std::atof(next()));
+        else if (a == "-threads") useThreads = std::atoi(next());
         else if (a == "-o") folder = next();
         else if (a == "-preview") preview = next();
         else { std::printf("unknown option %s\n", a.c_str()); return 1; }
@@ -505,7 +507,7 @@ int main(int argc, char** argv)
         }
     };
     std::vector<std::thread> threads;
-    for (unsigned i = 1; i < (std::max)(1u, std::thread::hardware_concurrency()); ++i) threads.emplace_back(work);
+    for (unsigned i = 1; i < (useThreads > 0 ? static_cast<unsigned>(useThreads) : (std::max)(1u, std::thread::hardware_concurrency())); ++i) threads.emplace_back(work);
     work();
     for (std::thread& t : threads) t.join();
 
