@@ -4,23 +4,35 @@
 #include "D9Upscale.h"
 #include "../Switch.h"
 #include "../fx/Sm5Compiler.h"
+#include "../upscale/Fsr3.h"
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
+#include <thread>
 
 namespace bf2d9 {
 namespace {
 
-constexpr bool kHasUpscaler = false;            // the shaders of FSR are not in the tree yet
-
 int copyMode() { static const int v = [] { const char* e = std::getenv("BF2_DX12_UPSCALECOPY"); return e ? std::atoi(e) : 0; }(); return v; }
+
+// The compiled shaders. They stay through a lost device. The thread that makes them holds its own reference.
+struct Shaders {
+    enum State { Working, Ready, Failed };
+    std::atomic<int> state{ Working };
+    std::string error;                          // written before Failed
+    bf2gfx11::fsr3::Code code;                  // written before Ready
+};
+std::shared_ptr<Shaders> g_shaders;             // draw thread
 
 // What lives from frame to frame. Draw thread only.
 struct Upscaler {
     bf2rhi::Device* gpu = nullptr;              // the one that made the rest; only compared
     bool failed = false;
     bf2rhi::PipelineRef copy;
-    bf2rhi::TextureRef target;                  // what the shaders write: a D3D9 render target has no storage usage
+    bf2rhi::TextureRef target;                  // what the copy shader writes: a D3D9 render target has no storage usage
+    std::unique_ptr<bf2gfx11::fsr3::Upscaler> fsr;
 };
 Upscaler g_up;
 
@@ -30,7 +42,7 @@ void forget(bool again)
 {
     bf2rhi::Device* const gpu = g_up.gpu;
     const bool failed = g_up.failed && !again;
-    g_up = Upscaler();
+    g_up = Upscaler();                          // the backend keeps what the card still uses
     g_up.gpu = gpu;
     g_up.failed = failed;
 }
@@ -94,6 +106,37 @@ bool copyThrough(IDirect3DDevice9* device, IDirect3DBaseTexture9* from, IDirect3
     return true;
 }
 
+bool runFsr(IDirect3DDevice9* device, const bf2gfx11::UpscaleInput& input)
+{
+    Device* const d = static_cast<Device*>(device);
+    Image* const color = imageOf(input.color);
+    Image* const depth = imageOf(input.depth);
+    Image* const motion = imageOf(input.motion);
+    Image* const mask = imageOf(input.mask);
+    Image* const output = imageOf(input.output);
+    if (!color || !depth || !motion || !output || output->texture->format != bf2rhi::Format::RGBA16F) return fail("a picture for FSR has the wrong format");
+    if (output->texture->width != color->texture->width || output->texture->height != color->texture->height) return fail("the pictures for FSR have different sizes");
+    if (!g_up.fsr) g_up.fsr.reset(new bf2gfx11::fsr3::Upscaler());
+    bf2gfx11::fsr3::Input in;
+    in.color = color->texture;
+    in.depth = depth->texture;
+    in.motion = motion->texture;
+    if (mask) in.mask = mask->texture;
+    for (int i = 0; i < 2; ++i) in.jitter[i] = input.jitter[i];
+    in.nearPlane = input.nearPlane;
+    in.farPlane = input.farPlane;
+    in.tangentY = input.tangentY;
+    in.milliseconds = input.milliseconds;
+    in.sharpness = input.sharpness;
+    in.reset = input.reset;
+    in.hdr = input.hdr;
+    D9_DEVICE_LOCK();
+    if (!g_up.fsr->run(d->gpu(), d->commands(), g_shaders->code, in)) return fail(("FSR: " + g_up.fsr->error()).c_str());
+    const bf2rhi::Region all;
+    d->commands().copyTexture(output->texture, all, g_up.fsr->output(), all);
+    return true;
+}
+
 bool usable(IDirect3DDevice9* device)
 {
     if (!device || contextBound()) return false;
@@ -109,22 +152,43 @@ bool usable(IDirect3DDevice9* device)
 
 namespace bf2gfx11 {
 
+bool upscalerWantsFiles() { return !bf2d9::g_shaders && bf2d9::copyMode() != 2; }
+
+const char* const* upscalerFiles(unsigned& count)
+{
+    count = fsr3::kFileCount;
+    return fsr3::kFiles;
+}
+
+void upscalerGiveFiles(std::map<std::string, std::string>&& files)
+{
+    if (!upscalerWantsFiles()) return;
+    const std::shared_ptr<bf2d9::Shaders> made = std::make_shared<bf2d9::Shaders>();
+    bf2d9::g_shaders = made;
+    std::thread([made, files = std::move(files)] {
+        const bool good = fsr3::compile(files, made->code, made->error);
+        made->state.store(good ? bf2d9::Shaders::Ready : bf2d9::Shaders::Failed, std::memory_order_release);
+    }).detach();
+}
+
 bool upscalerAvailable(IDirect3DDevice9* device)
 {
     if (!active() || !bf2d9::usable(device)) return false;
-    if (bf2d9::kHasUpscaler || bf2d9::copyMode() == 2) {
-        static bool told = false;
-        if (!told) bf2d9::say("the card can run it");
-        told = true;
-        return true;
-    }
-    return bf2d9::fail("openbf2.gfx.enhanced.fsr is on, but the FSR shaders are not in this build yet: it does nothing");
+    if (bf2d9::copyMode() == 2) return true;
+    if (!bf2d9::g_shaders) return false;
+    const int state = bf2d9::g_shaders->state.load(std::memory_order_acquire);
+    if (state == bf2d9::Shaders::Failed) return bf2d9::fail(("the FSR shaders did not compile: " + bf2d9::g_shaders->error).c_str());
+    if (state != bf2d9::Shaders::Ready) return false;
+    static bool told = false;
+    if (!told) bf2d9::say("the FSR shaders are ready");
+    told = true;
+    return true;
 }
 
 bool upscale(IDirect3DDevice9* device, const UpscaleInput& input)
 {
     if (!upscalerAvailable(device)) return false;
-    return bf2d9::copyThrough(device, input.color, input.output);
+    return bf2d9::copyMode() == 2 ? bf2d9::copyThrough(device, input.color, input.output) : bf2d9::runFsr(device, input);
 }
 
 void upscaleRelease(bool again)

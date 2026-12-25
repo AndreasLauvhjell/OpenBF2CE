@@ -1,10 +1,12 @@
-// [CHOSEN, not recovered] The way from the renderer into an image upscaler that runs as compute shaders (openbf2.gfx.enhanced.fsr). D3D12 only. No engine types here.
+// [CHOSEN, not recovered] The way from the renderer into an image upscaler that runs as compute shaders: FSR 3.1 (openbf2.gfx.enhanced.fsr, ../upscale/Fsr3.h). D3D12 only. No engine types here.
 //
-// THE UPSCALER ITSELF IS NOT IN THIS BUILD YET: upscalerAvailable() is false and says so once in the log. The renderer then draws temporalAA, or the plain picture.
-// BF2_DX12_UPSCALECOPY [TEMP] tests the way without it. 1: the finished picture of temporalAA goes through a compute shader that only copies it; the picture must stay the same.
-// 2: that copy stands in for the upscaler, so openbf2.gfx.enhanced.fsr 1 runs through all its steps; the picture is right but trembles by less than a pixel.
+// UpscaleInput says nothing about how the upscaler runs, so that another one can stand behind the same call later.
+// BF2_DX12_UPSCALECOPY [TEMP] tests the way without FSR. 1: the finished picture of temporalAA goes through a compute shader that only copies it; the picture must stay the same.
+// 2: that copy stands in for FSR, so openbf2.gfx.enhanced.fsr 1 runs through all its steps; the picture is right but trembles by less than a pixel.
 // RETIRE-WHEN: FSR runs in the game.
 #pragma once
+#include <map>
+#include <string>
 
 struct IDirect3DDevice9;
 struct IDirect3DBaseTexture9;
@@ -26,7 +28,12 @@ struct UpscaleInput {
     bool  hdr = false;                          // the scene holds light above white
 };
 
-// Draw thread. True when upscale() can work on this device. Says once in the log why not.
+// The shader files that FSR is made of, by name without a folder. True until upscalerGiveFiles was called; then nothing has to be read.
+bool upscalerWantsFiles();
+const char* const* upscalerFiles(unsigned& count);
+// Compiles them on a thread of its own: seconds the first time, later they come from the shader store.
+void upscalerGiveFiles(std::map<std::string, std::string>&& files);
+// Draw thread. True when upscale() can work on this device now. False while the shaders are not ready, and for good after a failure, which is in the log once.
 bool upscalerAvailable(IDirect3DDevice9* device);
 // Draw thread, not while a drawing context records. False: nothing was written, and upscalerAvailable() is false until upscaleRelease(true).
 bool upscale(IDirect3DDevice9* device, const UpscaleInput& input);
