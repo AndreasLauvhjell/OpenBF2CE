@@ -315,8 +315,8 @@
 #define OBF2_WATER_SKY           0.40
 #define OBF2_WATER_SKY_SHADE     0.40
 #endif
-#define OBF2_WATER_SHADE_MIRROR  0.40                                              // ... how much of the original loss of the mirror in the shade stays where no picture of the level is near (2026 realistic, switch skyMirror)
-#define OBF2_WATER_BODY_SHADE    0.40                                              // ... how much of its own colour water loses in the shade (2026 realistic), 1 = as much as a white wall. Light comes in from the side too. As dark as the original shade on Clean Sweep
+#define OBF2_WATER_SHADE_MIRROR  0.20                                              // ... how much of the original loss of the mirror in the shade stays where no picture of the level is near (2026 realistic, switch skyMirror)
+#define OBF2_WATER_BODY_SHADE    0.65                                              // ... how much of the sun its own colour loses in the shade (2026 realistic), 1 = as much as murky water of that colour. The maps have brighter water than a real harbour, so not all
 #define OBF2_WATER_SHINE_SIDE    0.35                                              // ... what is left of the wide original shine of the sun beside its middle (2026 realistic)
 #define OBF2_WATER_SLOPE_NEAR    0.05                                              // how much the water mirrors (switch waterFresnel): slope of the ripples that the normal map does not show, beside the player ...
 #define OBF2_WATER_SLOPE_FAR     0.15                                              // ... and at 150 metres. 0.12 to 0.15 is a light wind

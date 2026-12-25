@@ -45,6 +45,29 @@ float3 obf2Calmer(float3 normal, float share)
 }
 #endif
 
+#if defined(OBF2_SM5) && OBF2_TIER >= 2020 && OBF2_REALISM
+#define OBF2_WATER_BODY_IN_SHADE 1
+// Water in the shade. Two kinds of light come from water: the mirrored sky, which the shade of a house does not touch, and light that went into the water and came out again (its colour), which loses the sun.
+// So the shade shows well where one looks down into murky water, and hardly at a flat angle or on clear water. Sums of light are made in light, not on the scale of the screen.
+// Checked with a simulation of the light in the water: half a metre inside the shade less than a tenth of the sun is left.
+static float3 obf2BodyLeft = float3(1, 1, 1);            // part of its light that the water still gets
+float obf2BodyCurve() { return 1.0 / (OBF2RealLight[0].w > 0.0 ? clamp(OBF2RealLight[2].y, 0.4, 1.0) : 0.68); }      // from the screen to light: the film curve of the ground beside the water
+// body = colour of the water in the sun, mirrored = what it mirrors, share = how much of that. Returns the colour that gives the right sum when it is mixed with the mirror on the scale of the screen.
+float3 obf2BodyInShade(float3 body, float3 mirrored, float share)
+{
+	[branch] if (min(obf2BodyLeft.r, min(obf2BodyLeft.g, obf2BodyLeft.b)) < 0.999)
+	{
+		float curve = obf2BodyCurve();
+		float own = max(1.0 - share, 0.02);
+		float3 colour = max(body, 1e-3), mirror = max(mirrored, 0.0) * share;
+		float3 light = pow(max(mirrored, 1e-3), curve) * share, water = pow(colour, curve) * own;
+		float3 darker = pow((light + water * obf2BodyLeft) / (light + water), 1.0 / curve);
+		body = clamp(((mirror + colour * own) * darker - mirror) / own, 0.0, colour);
+	}
+	return body;
+}
+#endif
+
 #ifdef OBF2_WATER_LOOK
 #ifdef OBF2_WATER_DEPTHCOLOR
 static scalar OBF2WaterShare = 0;                     // out of the last call, for OBF2_WaterDepthColour: how much the water mirrors ...
@@ -95,6 +118,9 @@ vec4 OBF2_WaterLook(vec3 envcol, vec3 waterColor, vec3 specColor, scalar specTer
 	spec = spec * (0.4 + 0.6 * clearSky) + sg * OBF2_GLITTER_STRENGTH * clearSky * clearSky;
 #endif
 
+#ifdef OBF2_WATER_BODY_IN_SHADE
+	waterColor = obf2BodyInShade(waterColor, envcol, saturate(envRatio));
+#endif
 	finalColor.rgb = (spec * specColor * shadFac) + lerp(waterColor, envcol, envRatio);   // the stock expression
 	finalColor.a = alpha;
 #ifdef OBF2_WATER_DEPTHCOLOR

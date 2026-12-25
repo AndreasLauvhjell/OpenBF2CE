@@ -46,6 +46,9 @@
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_SpecularAA.hlsli"
+#if OBF2_REALISM
+#include "shaders/OpenBF2_RealLight.hlsli"
+#endif
 #endif
 #include "shaders/OpenBF2_WaterLook.fxh"
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -54,7 +57,6 @@
 #include "shaders/OpenBF2_WaterWake.hlsli"
 #include "shaders/OpenBF2_WaterAir.hlsli"
 #if OBF2_REALISM
-#include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_LocalMirror.hlsli"
 #include "shaders/OpenBF2_SkyMirror.hlsli"
 #endif
@@ -263,18 +265,17 @@ in OPENBF2_VS_OUT VsData
 	shadFac *= moving;
 	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));
 	scalar clearSky = 1;
-	vec3 obf2Body = _WaterColor.rgb;
 #if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5
 	// The original mirrors less where the sun does not reach the water. But the sky still shines on water in the shade of a hill or a house, so the edge of that shade stood on the water as a line between waves and a flat,
 	// dark surface. Under a bridge localMirror knows what stands above. Where no picture of the level is near, a part of the old rule stays.
 	if (OBF2_SkyIsThere()) lerpMod *= OBF2_WATER_SHADE_MIRROR * (1.0 - obf2LocalKnown);
 	if (OBF2WaterFoam[1].w > 0.5) clearSky = saturate(OBF2WaterFoam[2].w);      // how much of the sun gets through the clouds of this map
 	{
-		// The colour of the water itself is light that comes back out of it, so it gets darker where the sun does not reach the water. Without this the shade of the warehouses on the harbour of Clean Sweep was
-		// nearly gone, once the mirror of the sky stayed. In the sun nothing changes: the makers of the maps chose the colour for that.
-		scalar white = obf2Lum(OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb);
+		// The colour of the water itself is light that comes back out of it, so it gets darker where the sun does not reach the water, see obf2BodyInShade. In the sun nothing changes: the makers of the maps chose
+		// the colour for that.
+		vec3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;
 		scalar inSun = saturate(shadFac / max(saturate(-Lights[0].dir.y), 0.05));                        // the light map holds sun x slope
-		if (white > 0.0) obf2Body *= lerp(1.0, saturate(obf2Lum(OBF2WaterFoam[2].rgb) / white), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
+		if (obf2Lum(white) > 0.0) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
 	}
 #endif
 
@@ -285,13 +286,13 @@ in OPENBF2_VS_OUT VsData
 	vec3 TN2 = vec3(0,0,0);
 #endif
 #ifdef USE_SPECULAR
-	finalColor = OBF2_WaterLook(envcol, obf2Body, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
+	finalColor = OBF2_WaterLook(envcol, _WaterColor.rgb, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
 #else
-	finalColor = OBF2_WaterLook(envcol, obf2Body, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
+	finalColor = OBF2_WaterLook(envcol, _WaterColor.rgb, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
 #endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 	[branch] if (OBF2_WaterDepthOn(lookup))
-		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, obf2Body, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(shadFac), clearSky);
+		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(shadFac), clearSky);
 #endif
 #else
 #ifdef USE_SPECULAR
