@@ -3559,6 +3559,29 @@ struct Replayer final : CommandSink {
         buffersDirty = true;    // a bound vertex buffer may be one this dispatch wrote: its state is asked for again
     }
 
+    // A texture (one level, or all) that the next dispatch or library writes. When the command before wrote it too, its way back is still in `pendingBarriers` (BF2_DX12_BARRIERBATCH), and the two
+    // transitions would cancel each other: nothing would make this command wait for those writes. Such a resource goes to `rewritten`, for a UAV barrier in rewriteWaits().
+    void toWrite(ID3D12Resource* resource, D3D12_RESOURCE_STATES rest, UINT subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
+    {
+        for (const D3D12_RESOURCE_BARRIER& p : pendingBarriers)
+            if (p.Transition.pResource == resource && p.Transition.Subresource == subresource && p.Transition.StateBefore == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
+                rewritten.push_back(resource);
+                break;
+            }
+        barrier(resource, rest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, subresource);
+    }
+    void rewriteWaits()   // after flushBarriers()
+    {
+        for (ID3D12Resource* const resource : rewritten) {
+            D3D12_RESOURCE_BARRIER u = {};
+            u.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            u.UAV.pResource = resource;
+            c->ResourceBarrier(1, &u);
+        }
+        rewritten.clear();
+    }
+    std::vector<ID3D12Resource*> rewritten;
+
     // One dispatch with textures. Every texture is in its rest state between commands, so the ones it writes go to UNORDERED_ACCESS and back: the way back also makes the next command wait for
     // the writes. Lists with a dispatch are always recorded on the submit thread, in order (QueryScan, AheadScan), so the descriptor heap needs no lock.
     void dispatchTextures(const TextureDispatch& d) override
@@ -3584,9 +3607,10 @@ struct Replayer final : CommandSink {
         for (uint32_t i = 0; i < MaxComputeImages; ++i) {
             D3D12Texture* const t = written(i);
             sources[MaxComputeTextures + i] = t ? t->images[d.writeLevel[i]] : device.nullImage_;
-            if (t) barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, subresource(*t, 0, d.writeLevel[i]));
+            if (t) toWrite(t->resource.Get(), t->rest, subresource(*t, 0, d.writeLevel[i]));
         }
         flushBarriers();
+        rewriteWaits();
         const uint32_t first = (static_cast<uint32_t>(device.frameNumber_ % frameSlots()) * ImageTablesPerFrame + f.imageTables++) * ImageTable;
         D3D12_CPU_DESCRIPTOR_HANDLE to = device.imageHeap_->GetCPUDescriptorHandleForHeapStart();
         D3D12_GPU_DESCRIPTOR_HANDLE table = device.imageHeap_->GetGPUDescriptorHandleForHeapStart();
@@ -3633,16 +3657,17 @@ struct Replayer final : CommandSink {
         void* writes[MaxForeignWrite] = {};
         for (uint32_t i = 0; i < MaxForeignRead; ++i)
             if (D3D12Texture* const t = usable(read[i])) reads[i] = t->resource.Get();
-        const auto toWrite = [&](uint32_t i) { D3D12Texture* const t = usable(write[i]); return t && !t->images.empty() ? t : nullptr; };
+        const auto written = [&](uint32_t i) { D3D12Texture* const t = usable(write[i]); return t && !t->images.empty() ? t : nullptr; };
         for (uint32_t i = 0; i < MaxForeignWrite; ++i)
-            if (D3D12Texture* const t = toWrite(i)) {
+            if (D3D12Texture* const t = written(i)) {
                 writes[i] = t->resource.Get();
-                barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                toWrite(t->resource.Get(), t->rest);
             }
         flushBarriers();
+        rewriteWaits();
         work->record(device.device_.Get(), c, reads, writes, values, size);
         for (uint32_t i = 0; i < MaxForeignWrite; ++i)
-            if (D3D12Texture* const t = toWrite(i)) barrier(t->resource.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, t->rest);
+            if (D3D12Texture* const t = written(i)) barrier(t->resource.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, t->rest);
         forgetBound(true);
     }
 
