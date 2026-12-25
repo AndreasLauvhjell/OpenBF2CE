@@ -378,6 +378,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\fx\ShaderKey.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm6Compiler.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9LightList.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Upscale.cpp" ^
  "%BF2%\Geom\ManyLightsFeed.cpp" ^
  "%BF2%\Geom\EffectFlashLights.cpp" ^
  "%BF2%\Geom\WeaponLights.cpp" ^
