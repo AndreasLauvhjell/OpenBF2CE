@@ -192,6 +192,7 @@ set SOURCES=^
  "%BF2%\RendDX9\BF2Render.cpp" ^
  "%BF2%\RendDX9\PostProductionFrameWork.cpp" ^
  "%BF2%\RendDX9\EnhancedDepthEffects.cpp" ^
+ "%BF2%\RendDX9\SmokeLayers.cpp" ^
  "%BF2%\RendDX9\EnhancedTiming.cpp" ^
  "%BF2%\RendDX9\RendDX9Init.cpp" ^
  "%BF2%\RendDX9\BufferManager.cpp" ^

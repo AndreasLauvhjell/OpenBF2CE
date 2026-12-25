@@ -1314,6 +1314,8 @@ int getParticleRoom() { return ::dice::hfe::geom::particles::room().load(); }
 void setParticleRoom(int v) { ::dice::hfe::geom::particles::room().store(v < 1 ? 1 : v > 16 ? 16 : v); }
 int getParticleFast() { return ::dice::hfe::geom::particles::fast().load(); }
 void setParticleFast(int v) { ::dice::hfe::geom::particles::fast().store(v > 0 ? 1 : 0); }
+int getSmokeLayers() { return ::dice::hfe::geom::particles::layers().load(); }
+void setSmokeLayers(int v) { ::dice::hfe::geom::particles::layers().store(v > 0 ? 1 : 0); }
 int getHideCovered() { return ::dice::hfe::geom::hidden::setting().load(); }
 void setHideCovered(int v) { ::dice::hfe::geom::hidden::setting().store(v > 0 ? 1 : 0); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
@@ -1720,6 +1722,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hideCovered", int, true, getHideCovered(), se
 // particleRoom: 1 to 16 times the particles of the original game in a level, set it before the map loads. particleFast: 0 = off, 1 = the same picture with less work of the processor. Live.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleRoom", int, true, getParticleRoom(), setParticleRoom, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleFast", int, true, getParticleFast(), setParticleFast, kRendererConsoleTag)
+// Pictures of smoke that lie hidden behind thick smoke get no light (RendDX9/SmokeLayers.h). The smoke hides as much as before. DX11 and DX12, shaders of 2020 and later. 0 = off, 1 = on. Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.smokeLayers", int, true, getSmokeLayers(), setSmokeLayers, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

@@ -245,6 +245,16 @@ static void psmConstructSixWay(unsigned char* renderer)
         g_psmSixWay[i] = dx9rend::effectGetShaderParameterTyped(psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0), std::string(names[i]));
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.smokeLayers (RendDX9/SmokeLayers.h), as the parameters above.
+static dx9rend::SmokeLayersParameters g_psmLayers = { 0, 0 };
+
+static void psmConstructLayers(unsigned char* renderer)
+{
+    dx9rend::Effect* const effect = psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0);
+    g_psmLayers.numbers = dx9rend::effectGetShaderParameterTyped(effect, std::string("OBF2SmokeLayers"));
+    g_psmLayers.map = dx9rend::effectGetShaderParameterTyped(effect, std::string("OBF2SmokeLayersMap"));
+}
+
 // PE 0x101750E0
 static void psmConstructMeshParticleRenderer(unsigned char* renderer)
 {

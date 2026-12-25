@@ -79,6 +79,7 @@
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
 #include "EnhancedTiming.h"                   // dx12-enhanced
 #include "EnhancedDepthEffects.h"             // dx12-enhanced: contact shadow, depth of field
+#include "SmokeLayers.h"
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
 // HM1: Renderer::setLods walks the geometry-template registry and the three mesh
@@ -1451,6 +1452,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 {
     Renderer* const self = rendererFromRenderPathListener(listener);
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced: the reference below must be the device's own depth buffer
+    dx9rend::smokeLayersRelease();
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
     geom::enhancedSkyPictureRelease();
@@ -1472,6 +1474,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
+    dx9rend::smokeLayersRelease();
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
     geom::enhancedSkyPictureRelease();
@@ -1574,6 +1577,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
+    dx9rend::smokeLayersRelease();
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
     geom::enhancedSkyPictureRelease();
@@ -2995,6 +2999,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
         enhancedTimingBeginFrame();                        // dx12-enhanced: openbf2.gfx.enhanced.timing
         geom::enhancedSunMapBeginFrame();                  // dx12-enhanced: openbf2.gfx.enhanced.thingShadows
         enhancedSceneDepthBeginFrame();                    // dx12-enhanced: a readable depth buffer while an effect needs one
+        smokeLayersBeginFrame();                           // openbf2.gfx.smokeLayers
         stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())

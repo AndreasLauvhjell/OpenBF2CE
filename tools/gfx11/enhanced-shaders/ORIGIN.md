@@ -52,6 +52,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `OpenBF2_WaterAir.hlsli` | own code |
 | `OpenBF2_WaterWake.hlsli` | own code; waves behind a boat spread at 19.5 degrees (Kelvin), for fast boats narrower |
 | `OpenBF2_WheelDust.hlsli`, `test-cloud-cover.py` | own code; noise in three steps |
+| `OpenBF2_SmokeLayers.hlsli` | own code: thickness of the smoke in 16 slices of the drawing order |
 | `openbf2_barrelsmoke.fx` | own code |
 | `openbf2_barrelglow.fx` | own code |
 | `OpenBF2_ShoreWet.hlsli` | own code; Schlick for the shine |

@@ -47,6 +47,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_SmokeLamps.hlsli` | light on smoke, worked out in the vertex shader (`smokeLightFast`) |
 | `OpenBF2_SmokeShade.hlsli` | 2026 realistic: smoke as soft clouds that stop the sun, on things (`smokeShade`) and in the air (`smokeAir`) |
 | `OpenBF2_SixWaySmoke.hlsli` | smoke with light pictures from six sides (`sixWaySmoke`) |
+| `OpenBF2_SmokeLayers.hlsli` | no light for smoke that lies hidden behind smoke (`openbf2.gfx.smokeLayers`) |
 | `openbf2_barrelsmoke.fx` | 2026 realistic: smoke of an overheated barrel, a pass over the scene before the first person weapon (`barrelSmoke`) |
 | `openbf2_barrelglow.fx` | 2026 realistic: the metal of an overheated barrel glows, one pass for the weapons of others and one for the weapon in the hands (`barrelGlow`) |
 | `OpenBF2_ShoreWet.hlsli` | 2020, 2026: the ground beside the water is wet: darker, with a shine at a flat angle (`waterFoam`) |

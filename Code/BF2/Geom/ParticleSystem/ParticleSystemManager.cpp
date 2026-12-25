@@ -57,6 +57,7 @@
 #include "../LcgRandom.h"                          // lcgrandStep (PE 0x1009EF30)
 #include "../../Core/Mt/MtSwitches.h"                // render 4: waitForDraw
 #include "SixWayPictures.h"
+#include "../../RendDX9/SmokeLayers.h"               // openbf2.gfx.smokeLayers
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
@@ -1568,6 +1569,9 @@ void psmDestroyParticleRenderer(unsigned char* renderer)
         psmReleaseRendererParameter(parameter);
         parameter = 0;
     }
+    psmReleaseRendererParameter(g_psmLayers.numbers);
+    psmReleaseRendererParameter(g_psmLayers.map);
+    g_psmLayers.numbers = g_psmLayers.map = 0;
     dx9rend::Effect* const effect = psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0);
     if (effect) dx9rend::effectRelease(effect);
     psmReleaseRendererParameter(psmSpriteField<dx9rend::ParameterOwner*>(renderer, 0x1DF0));
@@ -1751,6 +1755,7 @@ void constructParticleSystemManager(ParticleSystemManager* self)
     self->m_type0PoolBacking = 0;
     psmConstructParticleRenderer(self->m_particleSystemRenderer);
     psmConstructSixWay(self->m_particleSystemRenderer);
+    psmConstructLayers(self->m_particleSystemRenderer);
     self->m_type0FreeList = 0;
     self->m_type0PoolCount = 0;
     self->m_type0LiveCount = 0;                                            // +0x5F28
