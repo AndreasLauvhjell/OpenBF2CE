@@ -33,7 +33,12 @@ void playListsJoinAll();
 /// roads, sky, decals, particles, weather and HUD. Present is queued behind their places and the next frame starts beside them. "A draw is in flight" (waitForDraw) then lasts until the last of them
 /// has finished, so what frees engine objects waits for them as before. Terrain, shadows and the ranges of the world queues are always waited for: the frame end reuses what they read.
 /// Draw thread, start of an overlapped draw: the number of the frame its game thread gave it. Lists given to playList until playListsJoin belong to it. 0: the frame waits for all its contexts.
-void playListsBeginFrame(unsigned frame);
+/// `ring`: the frame draws from its own side of the frame ring; only then BF2_DX_CTXWORLDLATE lets the contexts of the world queues go on too.
+void playListsBeginFrame(unsigned frame, bool ring);
+/// Draw thread: the slots of the world queues that this frame does not wait for at its end (BF2_DX_CTXWORLDLATE, renderQueuesLateSlots), 0 = it waits for all of them.
+unsigned playListsWorldLate();
+/// RenderQueues.cpp: those slots as the switches have them now, 0 = off. The game thread waits for older frames before it fills a ring side again when this is not 0.
+unsigned int renderQueuesLateSlots();
 /// Draw thread, after the shadow maps: waits for the shadow list only; contexts carried over from the last frame go on.
 void playListsJoinShadows();
 /// Draw thread, when the draw has left the game objects: in place of setDrawInFlight(false). With contexts still recording the last one of them clears the flag.
