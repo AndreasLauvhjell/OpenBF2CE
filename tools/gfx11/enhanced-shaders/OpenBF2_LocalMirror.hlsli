@@ -67,17 +67,20 @@ float obf2MirrorHas(uint2 numbers, uint twice)
 // Light in the direction dir from one picture. thing = 1 at a wall, 0 at the sky (its distance is 1000). from = the place, seen from the middle of the picture. a = 1 where the picture really sees the wall that is mirrored, near 0 where something hides it
 float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing, out float metres)
 {
-	// Where does the ray meet the wall? The picture knows the distance of the wall from its middle, for each direction. Start with the far one and correct twice.
+	// Where does the ray meet the wall? The picture knows the distance of the wall from its middle, for each direction. Start with the far one and correct it.
 	// The rougher the surface, the more blurred is the picture that the distances come from. Glass takes the sharp ones. With them the place that is found jumps at the edge of each leaf and post, and roads, floors and sheet steel got torn, feathered edges: so from a roughness of 0.33 on they are as blurred as they get.
-	// The fourth read is the wall at the end. One read in a loop, not four of them: this file is in every shader, and the compiler takes long for each copy.
+	// The last read is the wall at the end. One read in a loop, not four of them: this file is in every shader, and the compiler takes long for each copy.
 	float coarse = clamp(floor(1.0 + 3.0 * level), 1.0, 4.0);
+	// Such a dull surface corrects only once. Beside a thing that stands close to the picture the corrections jump to and fro between this thing and what lies behind it, and end at another place from one pixel to
+	// the next: a patch with straight edges stood on the red container beside the pipes (Daqing Oilfields). Against traced light one correction is as good for them as three.
+	int last = coarse > 3.5 ? 1 : 3;
 	float3 to = dir;
 	float wall = 0.0;
 	metres = 0.0;
 	[loop] for (int i = 0; i < 4; ++i)
 	{
 		wall = obf2MirrorRead(number, to, coarse).a;
-		if (i == 3) break;
+		if (i == last) break;
 		metres = i == 0 ? wall : max(metres + (wall - length(to)) / max(dot(to, dir) * rsqrt(max(dot(to, to), 1e-6)), 0.35), 0.05);
 		to = from + dir * metres;
 	}
