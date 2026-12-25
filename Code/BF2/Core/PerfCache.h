@@ -50,6 +50,8 @@ enum Item
     NoLights,           // light gather while no light is visible
     TextNodes,          // HUD text node quads replayed while text, place, style and colour stay the same
     PointShadows,       // shadows of effect lights that no shader reads (only the shaders of the expansion pack read them)
+    OldLamps,           // manyLights: the extra pass of the original game for each lamp on each thing, which gives black (Geom/ManyLightsFeed.h)
+    OldShadows,         // "2026 realistic": what the shadow maps of the original game draw for places where the sun map answers (Geom/EnhancedSunMap.h)
     ItemCount
 };
 
@@ -61,7 +63,7 @@ inline const char* itemName(int item)
                                                   "labelquads", "queuegroup", "hudflush", "cullcorners",
                                                   "boxcorners", "shaderbits",
                                                   "labelmove", "cullstill", "nolights",
-                                                  "textnodes", "pointshadows" };
+                                                  "textnodes", "pointshadows", "oldlamps", "oldshadows" };
     return names[item];
 }
 

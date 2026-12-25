@@ -20,6 +20,7 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "XpLightManager.h"
 #include "EnhancedLampShadow.h"
+#include "EnhancedSunMap.h"                   // [CHOSEN, not recovered] enhancedSunMapAnswers
 #include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
@@ -5122,6 +5123,25 @@ bool __fastcall directionalGeometrySortKey(void* const& lhs, void* const& rhs)
 }
 #endif
 
+// [CHOSEN, not recovered] "oldshadows": a soldier or vehicle whose whole shadow the sun map answers for is not drawn into this map too.
+// Its record stays: it decides which shader the things round it get. Static meshes stay, the pictures with moving things do not have them.
+void dropAnsweredGeometry(std::vector<void*>& geometries, const SunMapAnswers& answers)
+{
+    if (!answers.things)
+        return;
+    geometries.erase(std::remove_if(geometries.begin(), geometries.end(), [&answers](void* geometry) {
+        const unsigned int type = geometryReflectionType(geometry);
+        if (type != kSkinnedMeshReflectionType && type != kBundledMeshReflectionType)
+            return false;
+        world::IObject* const owner = geometryObject(geometry);
+        if (!owner)
+            return false;
+        const Vec3& place = objectAbsolutePosition(owner);
+        const float middle[3] = { place.x, place.y, place.z };
+        return enhancedSunMapAnswersThing(answers, middle, objectVisualRadius(owner));
+    }), geometries.end());
+}
+
 // PE 0x10164DC0, submission at 0x10166297. Switches effects on class changes.
 void submitDirectionalGeometry(void* manager)
 {
@@ -5643,7 +5663,7 @@ void collectHighQualityShadowCasters(void* manager, Frustum& shifted, Frustum& c
 
 // the second half: the static-occluder map.
 void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
-                                Mat4& casterViewProjection, unsigned int shadowQuality)
+                                Mat4& casterViewProjection, unsigned int shadowQuality, bool stayEmpty)
 {
     if (!lm(manager).shadowStaticFeature)
         return;
@@ -5685,6 +5705,8 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
          record != records.data() + records.size(); ++record)
     {
         record->matrices[0] = casterViewProjection;                        // +0x1F8
+        if (stayEmpty)                                                     // [CHOSEN, not recovered] "oldshadows": the sun map has the houses and trees
+            continue;
         setShadowInsetScissor(manager);
         Frustum shifted(record->frustum);                                  // [ebp-0x688], 0x100F58A0
         shiftShadowFrustumTowardLight(shifted, lm(manager).shadowPullbackDistance);
@@ -5707,7 +5729,7 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
 
     // with records, the OverGrowth instances against the first record, then
     // the Terrain's (empty) draw hook.
-    if (records.size() != 0)
+    if (records.size() != 0 && !stayEmpty)
     {
         LightShadowRecord* const firstRecord = records.data();
         std::vector<void*>& overGrowthGeometry = lm(manager).overGrowthGeometry;
@@ -5780,6 +5802,8 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
          it != candidates.data() + candidates.size(); ++it)
         buildDirectionalRecord(manager, *it, lightBasis, casterViewProjection, shadowMatrix);
 
+    const SunMapAnswers answers = enhancedSunMapAnswers();                 // [CHOSEN, not recovered] "oldshadows"
+    dropAnsweredGeometry(lm(manager).directionalGeometry, answers);
     submitDirectionalGeometry(manager);
 
     // only with records - a null or empty vector resumes at 0x10166621.
@@ -5791,7 +5815,8 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
         Frustum shifted(lm(manager).shadowFrustum);                 // [ebp-0x688], 0x100F58A0
         attachDirectionalFollowers(manager, shifted, casterFrustum, classifier,
                                    gather ? &gather->followers : 0);
-        collectHighQualityShadowCasters(manager, shifted, casterFrustum, shadowQuality);
+        if (!answers.houses)                                               // [CHOSEN, not recovered] the plants are only for the map that stays empty
+            collectHighQualityShadowCasters(manager, shifted, casterFrustum, shadowQuality);
     }
 
     // PE 0x1016662A: the grown caster frustum, in red.
@@ -5801,7 +5826,7 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
     }
 
     setShadowViewportAndScissor(manager);
-    renderHighQualityShadowMap(manager, casterFrustum, casterViewProjection, shadowQuality);
+    renderHighQualityShadowMap(manager, casterFrustum, casterViewProjection, shadowQuality, answers.houses);
 }
 
 Mat4 shadowClipBias()

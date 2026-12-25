@@ -5,18 +5,22 @@
 #include "EffectFlashLights.h"
 #include "EnhancedLamps.h"
 #include "EnhancedLampShadow.h"
+#include "EnhancedShaderRedirect.h"
 #include "WeaponLights.h"
 #include "EnhancedFlames.h"
 #include "EnhancedFlamePlace.h"
 #include "EnhancedRealFlash.h"
 #include "XpLightManager.h"
+#include "../Core/PerfCache.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../RendDX9/RendDX9Base.h"            // rendererGetRenderView
 #include "../RendMisc/IRenderView.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/d9/D9LightList.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -26,11 +30,17 @@
 #include <unordered_map>
 #include <vector>
 
+namespace dice { namespace hfe { namespace dx9rend { bool rendererIsExpansionPack(); } } }       // BF2Render.cpp
+
 namespace dice { namespace hfe { namespace geom {
 
 extern LightManager* g_LightManager;
 
 namespace {
+std::atomic<std::uint64_t> g_publishedSize{ 0 };        // width << 32 | height of the view that has the newest list, 0 = none. For manyLightsReplaceOldLamps
+
+std::uint64_t sizeKey(unsigned int width, unsigned int height) { return (std::uint64_t(width) << 32) | height; }
+
 // `required` value that selects enabled, non-directional lights with emitter support (see LightManager::getVisibleLightsByMask).
 const unsigned int kPointAndSpotMask = 0x7FFFFFFFu;
 const unsigned int kLampMask = 0x1u | 0x10u | 0x800u | 0x8000u;      // enabled, casts static shadow, point light, supports emitters: what LightManager::getLightsByMask asks for each bit
@@ -109,7 +119,10 @@ void manyLightsFrame()
     namespace L = ::bf2gfx11::lights;
     effectFlashLightsPumpEvents();   // effect start events from the game image (flash lights, heat haze); runs while manyLights is off too
     if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed) || !g_LightManager)
+    {
+        g_publishedSize.store(0, std::memory_order_relaxed);
         return;
+    }
 
     L::Frame frame;
     // View for the tile binning. [INFERRED] The engine's Mat4 is row-vector (the code reads a transform's "translation row"), so
@@ -337,7 +350,19 @@ void manyLightsFrame()
             dim(frame.lights.back(), part);
         }
     }
+    const std::uint64_t size = frame.viewWidth && frame.viewHeight ? sizeKey(frame.viewWidth, frame.viewHeight) : 0;
     L::publish(std::move(frame));
+    g_publishedSize.store(size, std::memory_order_release);
+}
+
+bool manyLightsReplaceOldLamps()
+{
+    if (!::dice::hfe::perfcache::on(::dice::hfe::perfcache::OldLamps) || !::bf2gfx11::active() || !::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed)) return false;
+    const std::uint64_t size = g_publishedSize.load(std::memory_order_acquire);
+    if (!size || enhancedTierYear() < 2020 || dx9rend::rendererIsExpansionPack()) return false;
+    auto* const view = dx9rend::rendererGetRenderView();
+    const float* const port = view ? view->getViewport() : 0;
+    return port && size == sizeKey(static_cast<unsigned int>(port[2]), static_cast<unsigned int>(port[3]));
 }
 
 } } } // namespace dice::hfe::geom

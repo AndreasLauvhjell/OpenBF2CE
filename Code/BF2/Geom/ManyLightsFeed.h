@@ -11,4 +11,9 @@ namespace dice { namespace hfe { namespace geom {
 // (The table entry ObjectDrawer +0x10 is no place for a hook: the renderer calls ObjectDrawer::draw directly and never goes through the table.)
 void manyLightsFrame();
 
+// Game or extract thread, cheap (no lock): true when the shaders of the current view light every lamp in the main pass, so that the extra pass which the original game draws
+// for each lamp on each thing (and on the ground) gives black. The callers then leave that pass out: same picture, less to draw. False with D3D9, without the switch manyLights,
+// with the 2005 zip, with the expansion pack (its shaders do not have the guard) and for a view that manyLightsFrame did not publish. openbf2.perf.cache.oldlamps 0 = always false.
+bool manyLightsReplaceOldLamps();
+
 } } } // namespace dice::hfe::geom

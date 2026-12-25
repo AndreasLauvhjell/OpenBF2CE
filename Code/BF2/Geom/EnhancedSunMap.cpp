@@ -14,6 +14,7 @@
 #include "XpLightManager.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"             // logf
+#include "../Core/PerfCache.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -389,6 +390,9 @@ struct Picture                                     // draw thread only
     bool                    thingsWait = false;    // the shaders have the places of this frame, the pictures are not drawn yet
     bool                    thingsDrawn = false;   // in the last frame. The shaders get no place before the first picture is there
 } g_picture;
+constexpr unsigned int kHousesAnswer = 1, kThingsAnswer = 2;
+std::atomic<unsigned int> g_answers{0};            // from the draw thread to all: what the shaders of the last view got
+float              g_answersFor[6] = {};           // ... place and direction of the camera of the first view of that frame. Guarded by g_mutex
 bool g_thingFrame = false;                         // draw thread: a new frame began, and its first view sets the places
 
 void takeForget()                                  // draw thread, holds g_mutex. Not later than the first work that came after it
@@ -856,6 +860,10 @@ void thingPlaces(float* values)
     if (g_thingFrame)
     {
         g_thingFrame = false;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            for (int k = 0; k < 3; ++k) { g_answersFor[k] = camera->m[12 + k]; g_answersFor[3 + k] = camera->m[8 + k]; }
+        }
         g_picture.quickNow = wantedQuick();
         if (g_picture.thingsWait) g_picture.thingsDrawn = false;               // the last frame did not draw them
         g_picture.thingEven = !g_picture.thingEven;
@@ -899,16 +907,71 @@ const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats])
         g_picture.place[g_picture.range] = g_picture.targetPlace;
         g_busy.store(false, std::memory_order_release);
     }
-    if (!(g_picture.ready[0] || g_picture.ready[1]) || !::bf2gfx11::enhanced::get().sunMap.load(std::memory_order_relaxed)) return 0;
+    if (!(g_picture.ready[0] || g_picture.ready[1]) || !::bf2gfx11::enhanced::get().sunMap.load(std::memory_order_relaxed))
+    {
+        g_answers.store(0, std::memory_order_relaxed);
+        return 0;
+    }
     for (unsigned int i = 0; i < kRanges; ++i)
         if (g_picture.ready[i]) fillValues(g_picture.place[i], kRange[i].half, g_picture.size, values + 16 * i);
     thingPlaces(values);
+    g_answers.store((g_picture.ready[0] && g_picture.ready[1] ? kHousesAnswer : 0u) | (g_picture.things && g_picture.thingsDrawn ? kThingsAnswer : 0u), std::memory_order_relaxed);
     return g_picture.map;
 }
 
 bool enhancedSunMapWhole()
 {
     return ::bf2gfx11::enhanced::get().sunMap.load(std::memory_order_relaxed) && g_picture.map && !g_picture.drop && g_picture.ready[0] && g_picture.things && g_picture.thingsDrawn;
+}
+
+SunMapAnswers enhancedSunMapAnswers()
+{
+    SunMapAnswers a;
+    const unsigned int now = g_answers.load(std::memory_order_relaxed);
+    if (!now || !::dice::hfe::perfcache::on(::dice::hfe::perfcache::OldShadows) || enhancedTierRealism() == 0 || enhancedTierYear() < 2026) return a;
+    world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    const Mat4* const camera = view ? view->getViewMatrixPtr() : 0;
+    if (!sky || !camera || sky->getDirection().y > -0.05f) return a;
+    {
+        // The pictures belong to the first view of a frame. Another view, or a camera that jumped, gets the old maps in full
+        std::lock_guard<std::mutex> lock(g_mutex);
+        float way2 = 0.0f, same = 0.0f;
+        for (int k = 0; k < 3; ++k)
+        {
+            way2 += (camera->m[12 + k] - g_answersFor[k]) * (camera->m[12 + k] - g_answersFor[k]);
+            same += camera->m[8 + k] * g_answersFor[3 + k];
+        }
+        if (way2 > 100.0f || same < 0.95f) return a;
+    }
+    a.houses = (now & kHousesAnswer) != 0;
+    a.things = (now & kThingsAnswer) != 0;
+    const Range middle = { kThingHalf[1], 0.0, 0.0 };
+    float at[3];
+    for (int k = 0; k < 3; ++k)
+    {
+        a.camera[k] = camera->m[12 + k];
+        at[k] = camera->m[12 + k] + camera->m[8 + k] * static_cast<float>(kThingAhead * kThingHalf[1]);          // as in thingPlaces
+    }
+    const Place place = placeFor(sky->getDirection(), at, middle, kMostThings);
+    std::copy(place.right, place.right + 3, a.right);
+    std::copy(place.up, place.up + 3, a.up);
+    std::copy(place.down, place.down + 3, a.down);
+    a.u = place.u;
+    a.v = place.v;
+    return a;
+}
+
+bool enhancedSunMapAnswersThing(const SunMapAnswers& a, const float (&middle)[3], float radius)
+{
+    if (!a.things) return false;
+    constexpr double kMore = 2.0;                  // metres: the camera of the draw thread is that of another view or frame, and the place is rounded to its texels
+    const double room = kThingHalf[1] - kMiddleBorder - kMore - radius;
+    if (!(std::fabs(dot(a.right, middle) - a.u) < room && std::fabs(dot(a.up, middle) - a.v) < room)) return false;
+    // The way of the light through the middle of the thing: does the shadow pass the camera?
+    const float to[3] = { a.camera[0] - middle[0], a.camera[1] - middle[1], a.camera[2] - middle[2] };
+    const double along = dot(a.down, to), far2 = to[0] * to[0] + to[1] * to[1] + to[2] * to[2], ball = radius + 2.0;
+    return along < -ball || far2 - along * along > ball * ball;
 }
 
 void enhancedSunMapBeginFrame() { g_thingFrame = true; }
@@ -929,6 +992,7 @@ void enhancedSunMapRelease()
         g_again = true;
     }
     g_picture = Picture();
+    g_answers.store(0, std::memory_order_relaxed);
 }
 
 } } }

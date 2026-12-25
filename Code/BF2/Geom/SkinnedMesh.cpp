@@ -30,6 +30,7 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"        // ID3DXEffect - the shadow draw's commit
 #include "XpLightManager.h"                   // g_LightManager - the shadow lod
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
+#include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedVehicleShade.h"             // [CHOSEN, not recovered] the shade of the sky round a soldier
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
@@ -1829,7 +1830,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         if (m_float354 == 0.0f || !viewSlot<unsigned char>(base, 0xAC))
             required = 0x8B09u;
 
-        if (acceptLights && !translucent)
+        if (acceptLights && !translucent && !manyLightsReplaceOldLamps())          // [CHOSEN, not recovered] our lamps are in the main pass, a pass for each lamp would give black
         {
             const int maxLights = g_LightManager->getMaxLightsPerSkinnedMesh();     // +0x70
             g_LightManager->gatherLightsForGeometry(this, m_lights,

@@ -17,6 +17,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 #include "Terrain.h"
+#include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedHeightMaps.h" // [CHOSEN, not recovered]
 #include "TerrainArithmetic.h"
 #include "WaterWind.h"        // [CHOSEN, not recovered] openbf2.water.windScroll
@@ -1092,7 +1093,7 @@ void Terrain::drawMain()
     {
         if (m_effect && *dx9rend::effectShaderVersion(m_effect) == 1)
             drawDetailPass();
-        else
+        else if (m_lowQuality || !manyLightsReplaceOldLamps())            // [CHOSEN, not recovered] our lamps light the ground in pass 0, these passes would give black
             drawMaskLights();
     }
     if (isMultisampleActive())

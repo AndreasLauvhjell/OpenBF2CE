@@ -428,6 +428,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.pointatlas", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.pointshadows", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::PointShadows>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::PointShadows>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.oldlamps", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::OldLamps>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::OldLamps>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.oldshadows", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::OldShadows>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::OldShadows>, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.roadinverse", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::RoadInverse>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::RoadInverse>, kOpenBf2ConsoleTag)

@@ -40,6 +40,21 @@ constexpr unsigned int kSunMapFloats = 88;
 const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats]);
 /// Draw thread, changes nothing: true when the shaders of this frame have the sharp picture of the still world and those of soldiers and vehicles.
 bool enhancedSunMapWhole();
+
+// Any thread: what the shadow maps of the original game need not draw, because the shaders of "2026 realistic" take the answer from here. As of the last view that the draw thread began, so one or two
+// frames old. openbf2.perf.cache.oldshadows 0 = nothing. In "2026 faithful" and in the 2005 zip some shaders read the old maps everywhere: nothing there.
+struct SunMapAnswers
+{
+    bool   houses = false;                         // both pictures of the still world are there: the old map with houses and trees (Dynamic Shadows High) can stay empty
+    bool   things = false;                         // the pictures with soldiers and vehicles are there: ask enhancedSunMapAnswersThing for each of them
+    double right[3], up[3], down[3], u, v;         // the middle one of those pictures, for the camera of the caller
+    float  camera[3];
+};
+/// Uses the current view of the renderer.
+SunMapAnswers enhancedSunMapAnswers();
+/// True when no pixel in the shadow of this ball reads the old map: all of the shadow lies in the middle picture, and not within 2 m of the camera (hands, weapon, cockpit).
+bool enhancedSunMapAnswersThing(const SunMapAnswers& answers, const float (&middle)[3], float radius);
+
 /// Draw thread: lets the textures go (render path change, lost device).
 void enhancedSunMapRelease();
 

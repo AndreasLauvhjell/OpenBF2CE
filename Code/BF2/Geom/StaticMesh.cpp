@@ -47,6 +47,7 @@
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
 #include "EnhancedObjectLight.h"              // [CHOSEN, not recovered]
+#include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedCrown.h"                    // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
 #include "Terrain.h"                          // the water arm's techniques and envmap
@@ -2475,7 +2476,7 @@ void StaticMesh::drawVanilla()
 
     // 5. the point-light gather
     m_vector2D0.clear();                                                  // sub_100E1C20(0, 0)
-    if (!transparent)
+    if (!transparent && !manyLightsReplaceOldLamps())                      // [CHOSEN, not recovered] our lamps are in the main pass, a pass for each lamp would give black
     {
         const int maxLights = g_LightManager->getMaxLightsPerStaticMesh();          // +0x68
         const unsigned int required = m_dword26C ? 0x11B09u : 0x1B09u;

@@ -13,6 +13,7 @@
 #include "BundledMeshStateManager.h"
 #include "BundledMeshTemplate.h"
 #include "EnhancedVehicleShade.h"
+#include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedWake.h"
 #include "StaticMesh.h"
 #include "XpLightManager.h"
@@ -304,7 +305,7 @@ void BundledMesh::draw(void*,void*,void*)
             }
         }
     }
-    if(m_parameters.transparency.value>=1.0f)
+    if(m_parameters.transparency.value>=1.0f && !manyLightsReplaceOldLamps())   // [CHOSEN, not recovered] our lamps are in the main pass, a pass for each lamp would give black
     {
         unsigned int required=0x8B01;
         if(m_shadowFade==0.0f || !slot<bool>(dx9rend::g_Renderer,0xAC))required=0x8B09;
