@@ -2900,7 +2900,7 @@ std::mutex& entryGrowthMutex()
 }
 
 // [CHOSEN, not recovered] BF2_DX_LISTSPLIT=3: one thread records the terrain, whose water cells take entries, while another one records the plants, which take entries from the same pool. Without a
-// lock both got the same entry: the shader of one with the material of the other (starving streams, the draw is lost), and one texture reference released by two threads.
+// lock both got the same entry: the shader of one with the material of the other (starving streams, the draw is lost). While the pool grew, one could also read past its end or in its old storage, and then write through what it found there.
 // Held for a few instructions, except when the pool grows.
 class EntryPoolLock
 {
