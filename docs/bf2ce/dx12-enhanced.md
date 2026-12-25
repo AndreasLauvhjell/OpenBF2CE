@@ -2,7 +2,7 @@
 
 Status, 2026-12-23: work in progress. Built, and run on four maps; the last commit that was built and run is `1789c3795`. What came after it was built on 2026-12-23 (x64) without errors, but is not yet seen in the game in this form. Everything on this page was built on 2026-12-24 (x64); a row says it when a switch was not seen in the game yet. See [What was tested](#what-was-tested).
 
-This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture.
+This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture. All switches `openbf2.gfx.enhanced.*` do nothing there, whatever a settings file says.
 
 - Requires: the DX11/DX12 renderer (branch `wip/cedar`). It does not work without it.
 - Side: client only. No change to the network, the server or saved data.
@@ -49,7 +49,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.lampContact` | 0 to 1 | 0 | `manyLights 1`, both zips of 2026, MSAA off, a map with fog | BUILT 2026-12-24, NOT TESTED YET. The last half metre of the shadows of lamps and fires: where a boot, a wheel, a kerb or a crate touches the ground. `lampShadow` has texels of 5 to 20 cm and leaves a gap of light there. The two lamps that give most at a pixel follow a short ray through the picture of the frame before. Ground, roads, houses, vehicles and crates get this shade, soldiers do not (they do throw it). Up to 28 m from the camera. Without `temporalAA` the edge shows a fine grain. No draw of the world more |
 | `openbf2.gfx.enhanced.lampShadowSize` | 128, 256, 512 | 256 | `lampShadow` | finer edges, more memory on the graphics card: 0.2, 0.8 and 3 MB for each light. The texture grows with the number of lights on the map. It ends at 16384 x 16384 texels, room for 160 lights with 512 and 672 with 256 |
 | `openbf2.gfx.enhanced.lightFadeMeters` | 0 or metres | 0 | `manyLights 1` | lights fade out at this distance; 0 = no fade |
-| `openbf2.gfx.enhanced.shadowOvergrowth` | 0, 1 | 0 | tier 2015+ | trees get the moving sun shadow |
+| `openbf2.gfx.enhanced.shadowOvergrowth` | 0, 1 | 0 | tier 2015+ | trees get the moving sun shadow. Distant trees keep the original shader where the zip has no shaders for this (2005) or they do not build; the log says it once |
 | `openbf2.gfx.enhanced.farShade` | 0, 1 | 0 | 2026 realistic | Beyond the reach of the sun map, plants and things without a light map read the file `NAME.sunshade` of the level (see below). |
 | `openbf2.gfx.enhanced.bloom` | 0, 1 | 0 | tier 2015+ | bright spots glow a little |
 | `openbf2.gfx.enhanced.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+; at 2026 a mild tone: light parts warmer, dark parts cooler (NOT RUN YET) |

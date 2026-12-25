@@ -1297,228 +1297,228 @@ bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
 // [CHOSEN, not recovered] dx12-enhanced switches (Platform/Gfx11/EnhancedSwitches.h), all default 0. Members "gfx.*" of the openbf2 object.
-bool getGfx_manyLights() { return ::bf2gfx11::enhanced::get().manyLights.load() != 0; }
-void setGfx_manyLights(bool v) { ::bf2gfx11::enhanced::get().manyLights.store(v ? 1 : 0); }
-bool getGfx_shadowTerrain() { return ::bf2gfx11::enhanced::get().shadowTerrain.load() != 0; }
-void setGfx_shadowTerrain(bool v) { ::bf2gfx11::enhanced::get().shadowTerrain.store(v ? 1 : 0); }
-bool getGfx_shadowOvergrowth() { return ::bf2gfx11::enhanced::get().shadowOvergrowth.load() != 0; }
-void setGfx_shadowOvergrowth(bool v) { ::bf2gfx11::enhanced::get().shadowOvergrowth.store(v ? 1 : 0); }
-bool getGfx_shadowUndergrowth() { return ::bf2gfx11::enhanced::get().shadowUndergrowth.load() != 0; }
-void setGfx_shadowUndergrowth(bool v) { ::bf2gfx11::enhanced::get().shadowUndergrowth.store(v ? 1 : 0); }
-bool getGfx_sm6() { return ::bf2gfx11::enhanced::get().sm6.load() != 0; }
-void setGfx_sm6(bool v) { ::bf2gfx11::enhanced::get().sm6.store(v ? 1 : 0); }
-bool getGfx_hdr() { return ::bf2gfx11::enhanced::get().hdr.load() != 0; }
-void setGfx_hdr(bool v) { ::bf2gfx11::enhanced::get().hdr.store(v ? 1 : 0); }
-float getGfx_sightBlur() { return ::bf2gfx11::enhanced::get().sightBlur.load(); }
-void setGfx_sightBlur(float v) { ::bf2gfx11::enhanced::get().sightBlur.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-bool getGfx_dof() { return ::bf2gfx11::enhanced::get().dof.load() != 0; }
-void setGfx_dof(bool v) { ::bf2gfx11::enhanced::get().dof.store(v ? 1 : 0); }
-bool getGfx_softParticles() { return ::bf2gfx11::enhanced::get().softParticles.load() != 0; }
-void setGfx_softParticles(bool v) { ::bf2gfx11::enhanced::get().softParticles.store(v ? 1 : 0); }
-bool getGfx_ssao() { return ::bf2gfx11::enhanced::get().ssao.load() != 0; }
-void setGfx_ssao(bool v) { ::bf2gfx11::enhanced::get().ssao.store(v ? 1 : 0); }
-bool getGfx_water() { return ::bf2gfx11::enhanced::get().water.load() != 0; }
-void setGfx_water(bool v) { ::bf2gfx11::enhanced::get().water.store(v ? 1 : 0); }
-bool getGfx_waterFresnel() { return ::bf2gfx11::enhanced::get().waterFresnel.load() != 0; }
-void setGfx_waterFresnel(bool v) { ::bf2gfx11::enhanced::get().waterFresnel.store(v ? 1 : 0); }
-bool getGfx_waterGlitter() { return ::bf2gfx11::enhanced::get().waterGlitter.load() != 0; }
-void setGfx_waterGlitter(bool v) { ::bf2gfx11::enhanced::get().waterGlitter.store(v ? 1 : 0); }
-bool getGfx_waterDepthColor() { return ::bf2gfx11::enhanced::get().waterDepthColor.load() != 0; }
-void setGfx_waterDepthColor(bool v) { ::bf2gfx11::enhanced::get().waterDepthColor.store(v ? 1 : 0); }
-bool getGfx_heatHaze() { return ::bf2gfx11::enhanced::get().heatHaze.load() != 0; }
-void setGfx_heatHaze(bool v) { ::bf2gfx11::enhanced::get().heatHaze.store(v ? 1 : 0); }
-bool getGfx_heatHazeBarrel() { return ::bf2gfx11::enhanced::get().heatHazeBarrel.load() != 0; }
-void setGfx_heatHazeBarrel(bool v) { ::bf2gfx11::enhanced::get().heatHazeBarrel.store(v ? 1 : 0); }
-bool getGfx_heatHazeExhaust() { return ::bf2gfx11::enhanced::get().heatHazeExhaust.load() != 0; }
-void setGfx_heatHazeExhaust(bool v) { ::bf2gfx11::enhanced::get().heatHazeExhaust.store(v ? 1 : 0); }
-bool getGfx_heatHazeScreen() { return ::bf2gfx11::enhanced::get().heatHazeScreen.load() != 0; }
-void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::enhanced::get().heatHazeScreen.store(v ? 1 : 0); }
-bool getGfx_postPolish() { return ::bf2gfx11::enhanced::get().postPolish.load() != 0; }
-void setGfx_postPolish(bool v) { ::bf2gfx11::enhanced::get().postPolish.store(v ? 1 : 0); }
-bool getGfx_effectLights() { return ::bf2gfx11::enhanced::get().effectLights.load() != 0; }
-void setGfx_effectLights(bool v) { ::bf2gfx11::enhanced::get().effectLights.store(v ? 1 : 0); }
-bool getGfx_lightFalloff() { return ::bf2gfx11::enhanced::get().lightFalloff.load() != 0; }
-void setGfx_lightFalloff(bool v) { ::bf2gfx11::enhanced::get().lightFalloff.store(v ? 1 : 0); }
-int getGfx_weaponLights() { return ::bf2gfx11::enhanced::get().weaponLights.load(); }
-void setGfx_weaponLights(int v) { ::bf2gfx11::enhanced::get().weaponLights.store(v < 0 ? 0 : (v > 256 ? 256 : v)); }
-int getGfx_tracerLights() { return ::bf2gfx11::enhanced::get().tracerLights.load(); }
-void setGfx_tracerLights(int v) { ::bf2gfx11::enhanced::get().tracerLights.store(v < 0 ? 0 : (v > 256 ? 256 : v)); }
-int getGfx_lightLimit() { return ::bf2gfx11::enhanced::get().lightLimit.load(); }
-void setGfx_lightLimit(int v) { ::bf2gfx11::enhanced::get().lightLimit.store(v < 1 ? 1 : (v > 1024 ? 1024 : v)); }
-int getGfx_lightFadeMeters() { return ::bf2gfx11::enhanced::get().lightFadeMeters.load(); }
-void setGfx_lightFadeMeters(int v) { ::bf2gfx11::enhanced::get().lightFadeMeters.store(v < 0 ? 0 : v); }
-bool getGfx_bloom() { return ::bf2gfx11::enhanced::get().bloom.load() != 0; }
-void setGfx_bloom(bool v) { ::bf2gfx11::enhanced::get().bloom.store(v ? 1 : 0); }
-bool getGfx_shockwave() { return ::bf2gfx11::enhanced::get().shockwave.load() != 0; }
-void setGfx_shockwave(bool v) { ::bf2gfx11::enhanced::get().shockwave.store(v ? 1 : 0); }
-bool getGfx_mirror() { return ::bf2gfx11::enhanced::get().mirror.load() != 0; }
-void setGfx_mirror(bool v) { ::bf2gfx11::enhanced::get().mirror.store(v ? 1 : 0); }
-bool getGfx_cloudShade() { return ::bf2gfx11::enhanced::get().cloudShade.load() != 0; }
-bool getGfx_radialFog() { return ::bf2gfx11::enhanced::get().radialFog.load() != 0; }
-void setGfx_cloudShade(bool v) { ::bf2gfx11::enhanced::get().cloudShade.store(v ? 1 : 0); }
-void setGfx_radialFog(bool v) { ::bf2gfx11::enhanced::get().radialFog.store(v ? 1 : 0); }
-bool getGfx_sunHaze() { return ::bf2gfx11::enhanced::get().sunHaze.load() != 0; }
-void setGfx_sunHaze(bool v) { ::bf2gfx11::enhanced::get().sunHaze.store(v ? 1 : 0); }
-bool getGfx_volumetricFog() { return ::bf2gfx11::enhanced::get().volumetricFog.load() != 0; }
-void setGfx_volumetricFog(bool v) { ::bf2gfx11::enhanced::get().volumetricFog.store(v ? 1 : 0); }
-bool getGfx_lampFog() { return ::bf2gfx11::enhanced::get().lampFog.load() != 0; }
-void setGfx_lampFog(bool v) { ::bf2gfx11::enhanced::get().lampFog.store(v ? 1 : 0); }
-bool getGfx_fireSize() { return ::bf2gfx11::enhanced::get().fireSize.load() != 0; }
-void setGfx_fireSize(bool v) { ::bf2gfx11::enhanced::get().fireSize.store(v ? 1 : 0); }
-float getGfx_flameLight() { return ::bf2gfx11::enhanced::get().flameLight.load(); }
-float getGfx_realFlash() { return ::bf2gfx11::enhanced::get().realFlash.load(); }
-float getGfx_realGloss() { return ::bf2gfx11::enhanced::get().realGloss.load(); }
-float getGfx_specularAA() { return ::bf2gfx11::enhanced::get().specularAA.load(); }
-float getGfx_lampGlow() { return ::bf2gfx11::enhanced::get().lampGlow.load(); }
-void setGfx_flameLight(float v) { ::bf2gfx11::enhanced::get().flameLight.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
-void setGfx_realFlash(float v) { ::bf2gfx11::enhanced::get().realFlash.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
-void setGfx_realGloss(float v) { ::bf2gfx11::enhanced::get().realGloss.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-void setGfx_specularAA(float v) { ::bf2gfx11::enhanced::get().specularAA.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_godRays() { return ::bf2gfx11::enhanced::get().godRays.load() != 0; }
-void setGfx_godRays(bool v) { ::bf2gfx11::enhanced::get().godRays.store(v ? 1 : 0); }
-void setGfx_lampGlow(float v) { ::bf2gfx11::enhanced::get().lampGlow.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
-bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::get().lampDirection.load() != 0; }
-void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::get().lampDirection.store(v ? 1 : 0); }
-bool getGfx_wind() { return ::bf2gfx11::enhanced::get().wind.load() != 0; }
-void setGfx_wind(bool v) { ::bf2gfx11::enhanced::get().wind.store(v ? 1 : 0); }
-float getGfx_windTime() { return ::bf2gfx11::enhanced::get().windTime.load(); }
-void setGfx_windTime(float v) { ::bf2gfx11::enhanced::get().windTime.store(v >= 0.0f && v <= 512.0f ? v : -1.0f); }
-bool getGfx_surface() { return ::bf2gfx11::enhanced::get().surface.load() != 0; }
-void setGfx_surface(bool v) { ::bf2gfx11::enhanced::get().surface.store(v ? 1 : 0); }
-float getGfx_surfaceRoughness() { return ::bf2gfx11::enhanced::get().surfaceRoughness.load(); }
-void setGfx_surfaceRoughness(float v) { ::bf2gfx11::enhanced::get().surfaceRoughness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_surfaceMetal() { return ::bf2gfx11::enhanced::get().surfaceMetal.load(); }
-void setGfx_surfaceMetal(float v) { ::bf2gfx11::enhanced::get().surfaceMetal.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_parallax() { return ::bf2gfx11::enhanced::get().parallax.load() != 0; }
-bool getGfx_modelNormals() { return ::bf2gfx11::enhanced::get().modelNormals.load() != 0; }
-void setGfx_modelNormals(bool v) { ::bf2gfx11::enhanced::get().modelNormals.store(v ? 1 : 0); }
-bool getGfx_roundEnds() { return ::bf2gfx11::enhanced::get().roundEnds.load() != 0; }
-void setGfx_roundEnds(bool v) { ::bf2gfx11::enhanced::get().roundEnds.store(v ? 1 : 0); }
-void setGfx_parallax(bool v) { ::bf2gfx11::enhanced::get().parallax.store(v ? 1 : 0); }
-float getGfx_parallaxStrength() { return ::bf2gfx11::enhanced::get().parallaxStrength.load(); }
-void setGfx_parallaxStrength(float v) { ::bf2gfx11::enhanced::get().parallaxStrength.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
-float getGfx_parallaxShadow() { return ::bf2gfx11::enhanced::get().parallaxShadow.load(); }
-void setGfx_parallaxShadow(float v) { ::bf2gfx11::enhanced::get().parallaxShadow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_softShadows() { return ::bf2gfx11::enhanced::get().softShadows.load() != 0; }
-void setGfx_softShadows(bool v) { ::bf2gfx11::enhanced::get().softShadows.store(v ? 1 : 0); }
-float getGfx_softShadowsStrength() { return ::bf2gfx11::enhanced::get().softShadowsStrength.load(); }
-void setGfx_softShadowsStrength(float v) { ::bf2gfx11::enhanced::get().softShadowsStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-bool getGfx_waterMirror() { return ::bf2gfx11::enhanced::get().waterMirror.load() != 0; }
-void setGfx_waterMirror(bool v) { ::bf2gfx11::enhanced::get().waterMirror.store(v ? 1 : 0); }
-float getGfx_waterMirrorStrength() { return ::bf2gfx11::enhanced::get().waterMirrorStrength.load(); }
-void setGfx_waterMirrorStrength(float v) { ::bf2gfx11::enhanced::get().waterMirrorStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_realLight() { return ::bf2gfx11::enhanced::get().realLight.load() != 0; }
-void setGfx_realLight(bool v) { ::bf2gfx11::enhanced::get().realLight.store(v ? 1 : 0); }
-bool getGfx_skyDirection() { return ::bf2gfx11::enhanced::get().skyDirection.load() != 0; }
-void setGfx_skyDirection(bool v) { ::bf2gfx11::enhanced::get().skyDirection.store(v ? 1 : 0); }
-bool getGfx_bumpLight() { return ::bf2gfx11::enhanced::get().bumpLight.load() != 0; }
-void setGfx_bumpLight(bool v) { ::bf2gfx11::enhanced::get().bumpLight.store(v ? 1 : 0); }
-bool getGfx_groundShadows() { return ::bf2gfx11::enhanced::get().groundShadows.load() != 0; }
-bool getGfx_farShade() { return ::bf2gfx11::enhanced::get().farShade.load() != 0; }
-bool getGfx_objectLight() { return ::bf2gfx11::enhanced::get().objectLight.load() != 0; }
-void setGfx_groundShadows(bool v) { ::bf2gfx11::enhanced::get().groundShadows.store(v ? 1 : 0); }
-void setGfx_farShade(bool v) { ::bf2gfx11::enhanced::get().farShade.store(v ? 1 : 0); }
-void setGfx_objectLight(bool v) { ::bf2gfx11::enhanced::get().objectLight.store(v ? 1 : 0); }
-float getGfx_realLightStrength() { return ::bf2gfx11::enhanced::get().realLightStrength.load(); }
-void setGfx_realLightStrength(float v) { ::bf2gfx11::enhanced::get().realLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_realLightContrast() { return ::bf2gfx11::enhanced::get().realLightContrast.load(); }
-void setGfx_realLightContrast(float v) { ::bf2gfx11::enhanced::get().realLightContrast.store(v > 1.0f ? (v < 2.5f ? v : 2.5f) : 1.0f); }
-float getGfx_crownShade() { return ::bf2gfx11::enhanced::get().crownShade.load(); }
-void setGfx_crownShade(float v) { ::bf2gfx11::enhanced::get().crownShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_sunMap() { return ::bf2gfx11::enhanced::get().sunMap.load() != 0; }
-void setGfx_sunMap(bool v) { ::bf2gfx11::enhanced::get().sunMap.store(v ? 1 : 0); }
-bool getGfx_hillShade() { return ::bf2gfx11::enhanced::get().hillShade.load() != 0; }
-void setGfx_hillShade(bool v) { ::bf2gfx11::enhanced::get().hillShade.store(v ? 1 : 0); }
-bool getGfx_thingShadows() { return ::bf2gfx11::enhanced::get().thingShadows.load() != 0; }
-void setGfx_thingShadows(bool v) { ::bf2gfx11::enhanced::get().thingShadows.store(v ? 1 : 0); }
-int getGfx_sunMapSize() { return ::bf2gfx11::enhanced::get().sunMapSize.load(); }
-void setGfx_sunMapSize(int v) { ::bf2gfx11::enhanced::get().sunMapSize.store(v < 2048 ? 2048 : (v > 8192 ? 8192 : v)); }
-int getGfx_lampShadow() { return ::bf2gfx11::enhanced::get().lampShadow.load(); }
-void setGfx_lampShadow(int v) { ::bf2gfx11::enhanced::get().lampShadow.store(v < 0 ? -1 : v); }
-int getGfx_lampShadowSoft() { return ::bf2gfx11::enhanced::get().lampShadowSoft.load(); }
-void setGfx_lampShadowSoft(int v) { ::bf2gfx11::enhanced::get().lampShadowSoft.store(v ? 1 : 0); }
-int getGfx_lampShadowQuick() { return ::bf2gfx11::enhanced::get().lampShadowQuick.load(); }
-void setGfx_lampShadowQuick(int v) { ::bf2gfx11::enhanced::get().lampShadowQuick.store(v < 0 ? -1 : v); }
-int getGfx_lampShadowMoving() { return ::bf2gfx11::enhanced::get().lampShadowMoving.load(); }
-void setGfx_lampShadowMoving(int v) { ::bf2gfx11::enhanced::get().lampShadowMoving.store(v < 0 ? -1 : v); }
-float getGfx_lampContact() { return ::bf2gfx11::enhanced::get().lampContact.load(); }
-void setGfx_lampContact(float v) { ::bf2gfx11::enhanced::get().lampContact.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-int getGfx_lampShadowSize() { return ::bf2gfx11::enhanced::get().lampShadowSize.load(); }
-void setGfx_lampShadowSize(int v) { ::bf2gfx11::enhanced::get().lampShadowSize.store(v < 256 ? 128 : (v < 512 ? 256 : 512)); }
-bool getGfx_bounceLight() { return ::bf2gfx11::enhanced::get().bounceLight.load() != 0; }
-void setGfx_bounceLight(bool v) { ::bf2gfx11::enhanced::get().bounceLight.store(v ? 1 : 0); }
-float getGfx_bounceLightStrength() { return ::bf2gfx11::enhanced::get().bounceLightStrength.load(); }
-void setGfx_bounceLightStrength(float v) { ::bf2gfx11::enhanced::get().bounceLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-int getGfx_grassShade() { return ::bf2gfx11::enhanced::get().grassShade.load(); }
-void setGfx_grassShade(int v) { ::bf2gfx11::enhanced::get().grassShade.store(v < 0 ? 0 : (v > 2 ? 2 : v)); }
-float getGfx_waterWake() { return ::bf2gfx11::enhanced::get().waterWake.load(); }
-void setGfx_waterWake(float v) { ::bf2gfx11::enhanced::get().waterWake.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_wheelDust() { return ::bf2gfx11::enhanced::get().wheelDust.load(); }
-void setGfx_wheelDust(float v) { ::bf2gfx11::enhanced::get().wheelDust.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_smokeShape() { return ::bf2gfx11::enhanced::get().smokeShape.load(); }
-void setGfx_smokeShape(float v) { ::bf2gfx11::enhanced::get().smokeShape.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_barrelGlow() { return ::bf2gfx11::enhanced::get().barrelGlow.load(); }
-void setGfx_barrelGlow(float v) { ::bf2gfx11::enhanced::get().barrelGlow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_barrelSmoke() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(); }
-void setGfx_barrelSmoke(float v) { ::bf2gfx11::enhanced::get().barrelSmoke.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_smokeShade() { return ::bf2gfx11::enhanced::get().smokeShade.load(); }
-void setGfx_smokeShade(float v) { ::bf2gfx11::enhanced::get().smokeShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_vehicleShade() { return ::bf2gfx11::enhanced::get().vehicleShade.load(); }
-void setGfx_vehicleShade(float v) { ::bf2gfx11::enhanced::get().vehicleShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_grassShape() { return ::bf2gfx11::enhanced::get().grassShape.load() != 0; }
-void setGfx_grassShape(bool v) { ::bf2gfx11::enhanced::get().grassShape.store(v ? 1 : 0); }
-bool getGfx_grassTufts() { return ::bf2gfx11::enhanced::get().grassTufts.load() != 0; }
-void setGfx_grassTufts(bool v) { ::bf2gfx11::enhanced::get().grassTufts.store(v ? 1 : 0); }
-float getGfx_grassBlend() { return ::bf2gfx11::enhanced::get().grassBlend.load(); }
-void setGfx_grassBlend(float v) { ::bf2gfx11::enhanced::get().grassBlend.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_groundTiling() { return ::bf2gfx11::enhanced::get().groundTiling.load() != 0; }
-void setGfx_groundTiling(bool v) { ::bf2gfx11::enhanced::get().groundTiling.store(v ? 1 : 0); }
-float getGfx_farRelief() { return ::bf2gfx11::enhanced::get().farRelief.load(); }
-void setGfx_farRelief(float v) { ::bf2gfx11::enhanced::get().farRelief.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_rockRelief() { return ::bf2gfx11::enhanced::get().rockRelief.load(); }
-void setGfx_rockRelief(float v) { ::bf2gfx11::enhanced::get().rockRelief.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-float getGfx_wetGround() { return ::bf2gfx11::enhanced::get().wetGround.load(); }
-void setGfx_wetGround(float v) { ::bf2gfx11::enhanced::get().wetGround.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_exposure() { return ::bf2gfx11::enhanced::get().exposure.load() != 0; }
-void setGfx_exposure(bool v) { ::bf2gfx11::enhanced::get().exposure.store(v ? 1 : 0); }
-bool getGfx_glare() { return ::bf2gfx11::enhanced::get().glare.load() != 0; }
-void setGfx_glare(bool v) { ::bf2gfx11::enhanced::get().glare.store(v ? 1 : 0); }
-float getGfx_glareStrength() { return ::bf2gfx11::enhanced::get().glareStrength.load(); }
-void setGfx_glareStrength(float v) { ::bf2gfx11::enhanced::get().glareStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-bool getGfx_depthLift() { return ::bf2gfx11::enhanced::get().depthLift.load() != 0; }
-void setGfx_depthLift(bool v) { ::bf2gfx11::enhanced::get().depthLift.store(v ? 1 : 0); }
-bool getGfx_lodFade() { return ::bf2gfx11::enhanced::get().lodFade.load() != 0; }
-void setGfx_lodFade(bool v) { ::bf2gfx11::enhanced::get().lodFade.store(v ? 1 : 0); }
-bool getGfx_timing() { return ::bf2gfx11::enhanced::get().timing.load() != 0; }
-void setGfx_timing(bool v) { ::bf2gfx11::enhanced::get().timing.store(v ? 1 : 0); }
-bool getGfx_temporalAA() { return ::bf2gfx11::enhanced::get().temporalAA.load() != 0; }
-void setGfx_temporalAA(bool v) { ::bf2gfx11::enhanced::get().temporalAA.store(v ? 1 : 0); }
-float getGfx_temporalScale() { return ::bf2gfx11::enhanced::get().temporalScale.load(); }
-void setGfx_temporalScale(float v) { ::bf2gfx11::enhanced::get().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
-bool getGfx_floatScene() { return ::bf2gfx11::enhanced::get().floatScene.load() != 0; }
-void setGfx_floatScene(bool v) { ::bf2gfx11::enhanced::get().floatScene.store(v ? 1 : 0); }
-float getGfx_exposureStrength() { return ::bf2gfx11::enhanced::get().exposureStrength.load(); }
-void setGfx_exposureStrength(float v) { ::bf2gfx11::enhanced::get().exposureStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_skyShine() { return ::bf2gfx11::enhanced::get().skyShine.load(); }
-void setGfx_skyShine(float v) { ::bf2gfx11::enhanced::get().skyShine.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
-float getGfx_streetMirror() { return ::bf2gfx11::enhanced::get().streetMirror.load(); }
-void setGfx_streetMirror(float v) { ::bf2gfx11::enhanced::get().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_localMirror() { return ::bf2gfx11::enhanced::get().localMirror.load() != 0; }
-void setGfx_localMirror(bool v) { ::bf2gfx11::enhanced::get().localMirror.store(v ? 1 : 0); }
-bool getGfx_skyMirror() { return ::bf2gfx11::enhanced::get().skyMirror.load() != 0; }
-void setGfx_skyMirror(bool v) { ::bf2gfx11::enhanced::get().skyMirror.store(v ? 1 : 0); }
-float getGfx_closeDetail() { return ::bf2gfx11::enhanced::get().closeDetail.load(); }
-float getGfx_waterFoam() { return ::bf2gfx11::enhanced::get().waterFoam.load(); }
-void setGfx_closeDetail(float v) { ::bf2gfx11::enhanced::get().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-void setGfx_waterFoam(float v) { ::bf2gfx11::enhanced::get().waterFoam.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_skyDetail() { return ::bf2gfx11::enhanced::get().skyDetail.load(); }
-void setGfx_skyDetail(float v) { ::bf2gfx11::enhanced::get().skyDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_handShade() { return ::bf2gfx11::enhanced::get().handShade.load(); }
-void setGfx_handShade(float v) { ::bf2gfx11::enhanced::get().handShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-float getGfx_localExposure() { return ::bf2gfx11::enhanced::get().localExposure.load(); }
-void setGfx_localExposure(float v) { ::bf2gfx11::enhanced::get().localExposure.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
-bool getGfx_effectLightGlow() { return ::bf2gfx11::enhanced::get().effectLightGlow.load() != 0; }
-void setGfx_effectLightGlow(bool v) { ::bf2gfx11::enhanced::get().effectLightGlow.store(v ? 1 : 0); }
+bool getGfx_manyLights() { return ::bf2gfx11::enhanced::settings().manyLights.load() != 0; }
+void setGfx_manyLights(bool v) { ::bf2gfx11::enhanced::settings().manyLights.store(v ? 1 : 0); }
+bool getGfx_shadowTerrain() { return ::bf2gfx11::enhanced::settings().shadowTerrain.load() != 0; }
+void setGfx_shadowTerrain(bool v) { ::bf2gfx11::enhanced::settings().shadowTerrain.store(v ? 1 : 0); }
+bool getGfx_shadowOvergrowth() { return ::bf2gfx11::enhanced::settings().shadowOvergrowth.load() != 0; }
+void setGfx_shadowOvergrowth(bool v) { ::bf2gfx11::enhanced::settings().shadowOvergrowth.store(v ? 1 : 0); }
+bool getGfx_shadowUndergrowth() { return ::bf2gfx11::enhanced::settings().shadowUndergrowth.load() != 0; }
+void setGfx_shadowUndergrowth(bool v) { ::bf2gfx11::enhanced::settings().shadowUndergrowth.store(v ? 1 : 0); }
+bool getGfx_sm6() { return ::bf2gfx11::enhanced::settings().sm6.load() != 0; }
+void setGfx_sm6(bool v) { ::bf2gfx11::enhanced::settings().sm6.store(v ? 1 : 0); }
+bool getGfx_hdr() { return ::bf2gfx11::enhanced::settings().hdr.load() != 0; }
+void setGfx_hdr(bool v) { ::bf2gfx11::enhanced::settings().hdr.store(v ? 1 : 0); }
+float getGfx_sightBlur() { return ::bf2gfx11::enhanced::settings().sightBlur.load(); }
+void setGfx_sightBlur(float v) { ::bf2gfx11::enhanced::settings().sightBlur.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_dof() { return ::bf2gfx11::enhanced::settings().dof.load() != 0; }
+void setGfx_dof(bool v) { ::bf2gfx11::enhanced::settings().dof.store(v ? 1 : 0); }
+bool getGfx_softParticles() { return ::bf2gfx11::enhanced::settings().softParticles.load() != 0; }
+void setGfx_softParticles(bool v) { ::bf2gfx11::enhanced::settings().softParticles.store(v ? 1 : 0); }
+bool getGfx_ssao() { return ::bf2gfx11::enhanced::settings().ssao.load() != 0; }
+void setGfx_ssao(bool v) { ::bf2gfx11::enhanced::settings().ssao.store(v ? 1 : 0); }
+bool getGfx_water() { return ::bf2gfx11::enhanced::settings().water.load() != 0; }
+void setGfx_water(bool v) { ::bf2gfx11::enhanced::settings().water.store(v ? 1 : 0); }
+bool getGfx_waterFresnel() { return ::bf2gfx11::enhanced::settings().waterFresnel.load() != 0; }
+void setGfx_waterFresnel(bool v) { ::bf2gfx11::enhanced::settings().waterFresnel.store(v ? 1 : 0); }
+bool getGfx_waterGlitter() { return ::bf2gfx11::enhanced::settings().waterGlitter.load() != 0; }
+void setGfx_waterGlitter(bool v) { ::bf2gfx11::enhanced::settings().waterGlitter.store(v ? 1 : 0); }
+bool getGfx_waterDepthColor() { return ::bf2gfx11::enhanced::settings().waterDepthColor.load() != 0; }
+void setGfx_waterDepthColor(bool v) { ::bf2gfx11::enhanced::settings().waterDepthColor.store(v ? 1 : 0); }
+bool getGfx_heatHaze() { return ::bf2gfx11::enhanced::settings().heatHaze.load() != 0; }
+void setGfx_heatHaze(bool v) { ::bf2gfx11::enhanced::settings().heatHaze.store(v ? 1 : 0); }
+bool getGfx_heatHazeBarrel() { return ::bf2gfx11::enhanced::settings().heatHazeBarrel.load() != 0; }
+void setGfx_heatHazeBarrel(bool v) { ::bf2gfx11::enhanced::settings().heatHazeBarrel.store(v ? 1 : 0); }
+bool getGfx_heatHazeExhaust() { return ::bf2gfx11::enhanced::settings().heatHazeExhaust.load() != 0; }
+void setGfx_heatHazeExhaust(bool v) { ::bf2gfx11::enhanced::settings().heatHazeExhaust.store(v ? 1 : 0); }
+bool getGfx_heatHazeScreen() { return ::bf2gfx11::enhanced::settings().heatHazeScreen.load() != 0; }
+void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::enhanced::settings().heatHazeScreen.store(v ? 1 : 0); }
+bool getGfx_postPolish() { return ::bf2gfx11::enhanced::settings().postPolish.load() != 0; }
+void setGfx_postPolish(bool v) { ::bf2gfx11::enhanced::settings().postPolish.store(v ? 1 : 0); }
+bool getGfx_effectLights() { return ::bf2gfx11::enhanced::settings().effectLights.load() != 0; }
+void setGfx_effectLights(bool v) { ::bf2gfx11::enhanced::settings().effectLights.store(v ? 1 : 0); }
+bool getGfx_lightFalloff() { return ::bf2gfx11::enhanced::settings().lightFalloff.load() != 0; }
+void setGfx_lightFalloff(bool v) { ::bf2gfx11::enhanced::settings().lightFalloff.store(v ? 1 : 0); }
+int getGfx_weaponLights() { return ::bf2gfx11::enhanced::settings().weaponLights.load(); }
+void setGfx_weaponLights(int v) { ::bf2gfx11::enhanced::settings().weaponLights.store(v < 0 ? 0 : (v > 256 ? 256 : v)); }
+int getGfx_tracerLights() { return ::bf2gfx11::enhanced::settings().tracerLights.load(); }
+void setGfx_tracerLights(int v) { ::bf2gfx11::enhanced::settings().tracerLights.store(v < 0 ? 0 : (v > 256 ? 256 : v)); }
+int getGfx_lightLimit() { return ::bf2gfx11::enhanced::settings().lightLimit.load(); }
+void setGfx_lightLimit(int v) { ::bf2gfx11::enhanced::settings().lightLimit.store(v < 1 ? 1 : (v > 1024 ? 1024 : v)); }
+int getGfx_lightFadeMeters() { return ::bf2gfx11::enhanced::settings().lightFadeMeters.load(); }
+void setGfx_lightFadeMeters(int v) { ::bf2gfx11::enhanced::settings().lightFadeMeters.store(v < 0 ? 0 : v); }
+bool getGfx_bloom() { return ::bf2gfx11::enhanced::settings().bloom.load() != 0; }
+void setGfx_bloom(bool v) { ::bf2gfx11::enhanced::settings().bloom.store(v ? 1 : 0); }
+bool getGfx_shockwave() { return ::bf2gfx11::enhanced::settings().shockwave.load() != 0; }
+void setGfx_shockwave(bool v) { ::bf2gfx11::enhanced::settings().shockwave.store(v ? 1 : 0); }
+bool getGfx_mirror() { return ::bf2gfx11::enhanced::settings().mirror.load() != 0; }
+void setGfx_mirror(bool v) { ::bf2gfx11::enhanced::settings().mirror.store(v ? 1 : 0); }
+bool getGfx_cloudShade() { return ::bf2gfx11::enhanced::settings().cloudShade.load() != 0; }
+bool getGfx_radialFog() { return ::bf2gfx11::enhanced::settings().radialFog.load() != 0; }
+void setGfx_cloudShade(bool v) { ::bf2gfx11::enhanced::settings().cloudShade.store(v ? 1 : 0); }
+void setGfx_radialFog(bool v) { ::bf2gfx11::enhanced::settings().radialFog.store(v ? 1 : 0); }
+bool getGfx_sunHaze() { return ::bf2gfx11::enhanced::settings().sunHaze.load() != 0; }
+void setGfx_sunHaze(bool v) { ::bf2gfx11::enhanced::settings().sunHaze.store(v ? 1 : 0); }
+bool getGfx_volumetricFog() { return ::bf2gfx11::enhanced::settings().volumetricFog.load() != 0; }
+void setGfx_volumetricFog(bool v) { ::bf2gfx11::enhanced::settings().volumetricFog.store(v ? 1 : 0); }
+bool getGfx_lampFog() { return ::bf2gfx11::enhanced::settings().lampFog.load() != 0; }
+void setGfx_lampFog(bool v) { ::bf2gfx11::enhanced::settings().lampFog.store(v ? 1 : 0); }
+bool getGfx_fireSize() { return ::bf2gfx11::enhanced::settings().fireSize.load() != 0; }
+void setGfx_fireSize(bool v) { ::bf2gfx11::enhanced::settings().fireSize.store(v ? 1 : 0); }
+float getGfx_flameLight() { return ::bf2gfx11::enhanced::settings().flameLight.load(); }
+float getGfx_realFlash() { return ::bf2gfx11::enhanced::settings().realFlash.load(); }
+float getGfx_realGloss() { return ::bf2gfx11::enhanced::settings().realGloss.load(); }
+float getGfx_specularAA() { return ::bf2gfx11::enhanced::settings().specularAA.load(); }
+float getGfx_lampGlow() { return ::bf2gfx11::enhanced::settings().lampGlow.load(); }
+void setGfx_flameLight(float v) { ::bf2gfx11::enhanced::settings().flameLight.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+void setGfx_realFlash(float v) { ::bf2gfx11::enhanced::settings().realFlash.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+void setGfx_realGloss(float v) { ::bf2gfx11::enhanced::settings().realGloss.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+void setGfx_specularAA(float v) { ::bf2gfx11::enhanced::settings().specularAA.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_godRays() { return ::bf2gfx11::enhanced::settings().godRays.load() != 0; }
+void setGfx_godRays(bool v) { ::bf2gfx11::enhanced::settings().godRays.store(v ? 1 : 0); }
+void setGfx_lampGlow(float v) { ::bf2gfx11::enhanced::settings().lampGlow.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
+bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::settings().lampDirection.load() != 0; }
+void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::settings().lampDirection.store(v ? 1 : 0); }
+bool getGfx_wind() { return ::bf2gfx11::enhanced::settings().wind.load() != 0; }
+void setGfx_wind(bool v) { ::bf2gfx11::enhanced::settings().wind.store(v ? 1 : 0); }
+float getGfx_windTime() { return ::bf2gfx11::enhanced::settings().windTime.load(); }
+void setGfx_windTime(float v) { ::bf2gfx11::enhanced::settings().windTime.store(v >= 0.0f && v <= 512.0f ? v : -1.0f); }
+bool getGfx_surface() { return ::bf2gfx11::enhanced::settings().surface.load() != 0; }
+void setGfx_surface(bool v) { ::bf2gfx11::enhanced::settings().surface.store(v ? 1 : 0); }
+float getGfx_surfaceRoughness() { return ::bf2gfx11::enhanced::settings().surfaceRoughness.load(); }
+void setGfx_surfaceRoughness(float v) { ::bf2gfx11::enhanced::settings().surfaceRoughness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_surfaceMetal() { return ::bf2gfx11::enhanced::settings().surfaceMetal.load(); }
+void setGfx_surfaceMetal(float v) { ::bf2gfx11::enhanced::settings().surfaceMetal.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_parallax() { return ::bf2gfx11::enhanced::settings().parallax.load() != 0; }
+bool getGfx_modelNormals() { return ::bf2gfx11::enhanced::settings().modelNormals.load() != 0; }
+void setGfx_modelNormals(bool v) { ::bf2gfx11::enhanced::settings().modelNormals.store(v ? 1 : 0); }
+bool getGfx_roundEnds() { return ::bf2gfx11::enhanced::settings().roundEnds.load() != 0; }
+void setGfx_roundEnds(bool v) { ::bf2gfx11::enhanced::settings().roundEnds.store(v ? 1 : 0); }
+void setGfx_parallax(bool v) { ::bf2gfx11::enhanced::settings().parallax.store(v ? 1 : 0); }
+float getGfx_parallaxStrength() { return ::bf2gfx11::enhanced::settings().parallaxStrength.load(); }
+void setGfx_parallaxStrength(float v) { ::bf2gfx11::enhanced::settings().parallaxStrength.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+float getGfx_parallaxShadow() { return ::bf2gfx11::enhanced::settings().parallaxShadow.load(); }
+void setGfx_parallaxShadow(float v) { ::bf2gfx11::enhanced::settings().parallaxShadow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_softShadows() { return ::bf2gfx11::enhanced::settings().softShadows.load() != 0; }
+void setGfx_softShadows(bool v) { ::bf2gfx11::enhanced::settings().softShadows.store(v ? 1 : 0); }
+float getGfx_softShadowsStrength() { return ::bf2gfx11::enhanced::settings().softShadowsStrength.load(); }
+void setGfx_softShadowsStrength(float v) { ::bf2gfx11::enhanced::settings().softShadowsStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_waterMirror() { return ::bf2gfx11::enhanced::settings().waterMirror.load() != 0; }
+void setGfx_waterMirror(bool v) { ::bf2gfx11::enhanced::settings().waterMirror.store(v ? 1 : 0); }
+float getGfx_waterMirrorStrength() { return ::bf2gfx11::enhanced::settings().waterMirrorStrength.load(); }
+void setGfx_waterMirrorStrength(float v) { ::bf2gfx11::enhanced::settings().waterMirrorStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_realLight() { return ::bf2gfx11::enhanced::settings().realLight.load() != 0; }
+void setGfx_realLight(bool v) { ::bf2gfx11::enhanced::settings().realLight.store(v ? 1 : 0); }
+bool getGfx_skyDirection() { return ::bf2gfx11::enhanced::settings().skyDirection.load() != 0; }
+void setGfx_skyDirection(bool v) { ::bf2gfx11::enhanced::settings().skyDirection.store(v ? 1 : 0); }
+bool getGfx_bumpLight() { return ::bf2gfx11::enhanced::settings().bumpLight.load() != 0; }
+void setGfx_bumpLight(bool v) { ::bf2gfx11::enhanced::settings().bumpLight.store(v ? 1 : 0); }
+bool getGfx_groundShadows() { return ::bf2gfx11::enhanced::settings().groundShadows.load() != 0; }
+bool getGfx_farShade() { return ::bf2gfx11::enhanced::settings().farShade.load() != 0; }
+bool getGfx_objectLight() { return ::bf2gfx11::enhanced::settings().objectLight.load() != 0; }
+void setGfx_groundShadows(bool v) { ::bf2gfx11::enhanced::settings().groundShadows.store(v ? 1 : 0); }
+void setGfx_farShade(bool v) { ::bf2gfx11::enhanced::settings().farShade.store(v ? 1 : 0); }
+void setGfx_objectLight(bool v) { ::bf2gfx11::enhanced::settings().objectLight.store(v ? 1 : 0); }
+float getGfx_realLightStrength() { return ::bf2gfx11::enhanced::settings().realLightStrength.load(); }
+void setGfx_realLightStrength(float v) { ::bf2gfx11::enhanced::settings().realLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_realLightContrast() { return ::bf2gfx11::enhanced::settings().realLightContrast.load(); }
+void setGfx_realLightContrast(float v) { ::bf2gfx11::enhanced::settings().realLightContrast.store(v > 1.0f ? (v < 2.5f ? v : 2.5f) : 1.0f); }
+float getGfx_crownShade() { return ::bf2gfx11::enhanced::settings().crownShade.load(); }
+void setGfx_crownShade(float v) { ::bf2gfx11::enhanced::settings().crownShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_sunMap() { return ::bf2gfx11::enhanced::settings().sunMap.load() != 0; }
+void setGfx_sunMap(bool v) { ::bf2gfx11::enhanced::settings().sunMap.store(v ? 1 : 0); }
+bool getGfx_hillShade() { return ::bf2gfx11::enhanced::settings().hillShade.load() != 0; }
+void setGfx_hillShade(bool v) { ::bf2gfx11::enhanced::settings().hillShade.store(v ? 1 : 0); }
+bool getGfx_thingShadows() { return ::bf2gfx11::enhanced::settings().thingShadows.load() != 0; }
+void setGfx_thingShadows(bool v) { ::bf2gfx11::enhanced::settings().thingShadows.store(v ? 1 : 0); }
+int getGfx_sunMapSize() { return ::bf2gfx11::enhanced::settings().sunMapSize.load(); }
+void setGfx_sunMapSize(int v) { ::bf2gfx11::enhanced::settings().sunMapSize.store(v < 2048 ? 2048 : (v > 8192 ? 8192 : v)); }
+int getGfx_lampShadow() { return ::bf2gfx11::enhanced::settings().lampShadow.load(); }
+void setGfx_lampShadow(int v) { ::bf2gfx11::enhanced::settings().lampShadow.store(v < 0 ? -1 : v); }
+int getGfx_lampShadowSoft() { return ::bf2gfx11::enhanced::settings().lampShadowSoft.load(); }
+void setGfx_lampShadowSoft(int v) { ::bf2gfx11::enhanced::settings().lampShadowSoft.store(v ? 1 : 0); }
+int getGfx_lampShadowQuick() { return ::bf2gfx11::enhanced::settings().lampShadowQuick.load(); }
+void setGfx_lampShadowQuick(int v) { ::bf2gfx11::enhanced::settings().lampShadowQuick.store(v < 0 ? -1 : v); }
+int getGfx_lampShadowMoving() { return ::bf2gfx11::enhanced::settings().lampShadowMoving.load(); }
+void setGfx_lampShadowMoving(int v) { ::bf2gfx11::enhanced::settings().lampShadowMoving.store(v < 0 ? -1 : v); }
+float getGfx_lampContact() { return ::bf2gfx11::enhanced::settings().lampContact.load(); }
+void setGfx_lampContact(float v) { ::bf2gfx11::enhanced::settings().lampContact.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+int getGfx_lampShadowSize() { return ::bf2gfx11::enhanced::settings().lampShadowSize.load(); }
+void setGfx_lampShadowSize(int v) { ::bf2gfx11::enhanced::settings().lampShadowSize.store(v < 256 ? 128 : (v < 512 ? 256 : 512)); }
+bool getGfx_bounceLight() { return ::bf2gfx11::enhanced::settings().bounceLight.load() != 0; }
+void setGfx_bounceLight(bool v) { ::bf2gfx11::enhanced::settings().bounceLight.store(v ? 1 : 0); }
+float getGfx_bounceLightStrength() { return ::bf2gfx11::enhanced::settings().bounceLightStrength.load(); }
+void setGfx_bounceLightStrength(float v) { ::bf2gfx11::enhanced::settings().bounceLightStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+int getGfx_grassShade() { return ::bf2gfx11::enhanced::settings().grassShade.load(); }
+void setGfx_grassShade(int v) { ::bf2gfx11::enhanced::settings().grassShade.store(v < 0 ? 0 : (v > 2 ? 2 : v)); }
+float getGfx_waterWake() { return ::bf2gfx11::enhanced::settings().waterWake.load(); }
+void setGfx_waterWake(float v) { ::bf2gfx11::enhanced::settings().waterWake.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_wheelDust() { return ::bf2gfx11::enhanced::settings().wheelDust.load(); }
+void setGfx_wheelDust(float v) { ::bf2gfx11::enhanced::settings().wheelDust.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_smokeShape() { return ::bf2gfx11::enhanced::settings().smokeShape.load(); }
+void setGfx_smokeShape(float v) { ::bf2gfx11::enhanced::settings().smokeShape.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_barrelGlow() { return ::bf2gfx11::enhanced::settings().barrelGlow.load(); }
+void setGfx_barrelGlow(float v) { ::bf2gfx11::enhanced::settings().barrelGlow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_barrelSmoke() { return ::bf2gfx11::enhanced::settings().barrelSmoke.load(); }
+void setGfx_barrelSmoke(float v) { ::bf2gfx11::enhanced::settings().barrelSmoke.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_smokeShade() { return ::bf2gfx11::enhanced::settings().smokeShade.load(); }
+void setGfx_smokeShade(float v) { ::bf2gfx11::enhanced::settings().smokeShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_vehicleShade() { return ::bf2gfx11::enhanced::settings().vehicleShade.load(); }
+void setGfx_vehicleShade(float v) { ::bf2gfx11::enhanced::settings().vehicleShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_grassShape() { return ::bf2gfx11::enhanced::settings().grassShape.load() != 0; }
+void setGfx_grassShape(bool v) { ::bf2gfx11::enhanced::settings().grassShape.store(v ? 1 : 0); }
+bool getGfx_grassTufts() { return ::bf2gfx11::enhanced::settings().grassTufts.load() != 0; }
+void setGfx_grassTufts(bool v) { ::bf2gfx11::enhanced::settings().grassTufts.store(v ? 1 : 0); }
+float getGfx_grassBlend() { return ::bf2gfx11::enhanced::settings().grassBlend.load(); }
+void setGfx_grassBlend(float v) { ::bf2gfx11::enhanced::settings().grassBlend.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_groundTiling() { return ::bf2gfx11::enhanced::settings().groundTiling.load() != 0; }
+void setGfx_groundTiling(bool v) { ::bf2gfx11::enhanced::settings().groundTiling.store(v ? 1 : 0); }
+float getGfx_farRelief() { return ::bf2gfx11::enhanced::settings().farRelief.load(); }
+void setGfx_farRelief(float v) { ::bf2gfx11::enhanced::settings().farRelief.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_rockRelief() { return ::bf2gfx11::enhanced::settings().rockRelief.load(); }
+void setGfx_rockRelief(float v) { ::bf2gfx11::enhanced::settings().rockRelief.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+float getGfx_wetGround() { return ::bf2gfx11::enhanced::settings().wetGround.load(); }
+void setGfx_wetGround(float v) { ::bf2gfx11::enhanced::settings().wetGround.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_exposure() { return ::bf2gfx11::enhanced::settings().exposure.load() != 0; }
+void setGfx_exposure(bool v) { ::bf2gfx11::enhanced::settings().exposure.store(v ? 1 : 0); }
+bool getGfx_glare() { return ::bf2gfx11::enhanced::settings().glare.load() != 0; }
+void setGfx_glare(bool v) { ::bf2gfx11::enhanced::settings().glare.store(v ? 1 : 0); }
+float getGfx_glareStrength() { return ::bf2gfx11::enhanced::settings().glareStrength.load(); }
+void setGfx_glareStrength(float v) { ::bf2gfx11::enhanced::settings().glareStrength.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+bool getGfx_depthLift() { return ::bf2gfx11::enhanced::settings().depthLift.load() != 0; }
+void setGfx_depthLift(bool v) { ::bf2gfx11::enhanced::settings().depthLift.store(v ? 1 : 0); }
+bool getGfx_lodFade() { return ::bf2gfx11::enhanced::settings().lodFade.load() != 0; }
+void setGfx_lodFade(bool v) { ::bf2gfx11::enhanced::settings().lodFade.store(v ? 1 : 0); }
+bool getGfx_timing() { return ::bf2gfx11::enhanced::settings().timing.load() != 0; }
+void setGfx_timing(bool v) { ::bf2gfx11::enhanced::settings().timing.store(v ? 1 : 0); }
+bool getGfx_temporalAA() { return ::bf2gfx11::enhanced::settings().temporalAA.load() != 0; }
+void setGfx_temporalAA(bool v) { ::bf2gfx11::enhanced::settings().temporalAA.store(v ? 1 : 0); }
+float getGfx_temporalScale() { return ::bf2gfx11::enhanced::settings().temporalScale.load(); }
+void setGfx_temporalScale(float v) { ::bf2gfx11::enhanced::settings().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
+bool getGfx_floatScene() { return ::bf2gfx11::enhanced::settings().floatScene.load() != 0; }
+void setGfx_floatScene(bool v) { ::bf2gfx11::enhanced::settings().floatScene.store(v ? 1 : 0); }
+float getGfx_exposureStrength() { return ::bf2gfx11::enhanced::settings().exposureStrength.load(); }
+void setGfx_exposureStrength(float v) { ::bf2gfx11::enhanced::settings().exposureStrength.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_skyShine() { return ::bf2gfx11::enhanced::settings().skyShine.load(); }
+void setGfx_skyShine(float v) { ::bf2gfx11::enhanced::settings().skyShine.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+float getGfx_streetMirror() { return ::bf2gfx11::enhanced::settings().streetMirror.load(); }
+void setGfx_streetMirror(float v) { ::bf2gfx11::enhanced::settings().streetMirror.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_localMirror() { return ::bf2gfx11::enhanced::settings().localMirror.load() != 0; }
+void setGfx_localMirror(bool v) { ::bf2gfx11::enhanced::settings().localMirror.store(v ? 1 : 0); }
+bool getGfx_skyMirror() { return ::bf2gfx11::enhanced::settings().skyMirror.load() != 0; }
+void setGfx_skyMirror(bool v) { ::bf2gfx11::enhanced::settings().skyMirror.store(v ? 1 : 0); }
+float getGfx_closeDetail() { return ::bf2gfx11::enhanced::settings().closeDetail.load(); }
+float getGfx_waterFoam() { return ::bf2gfx11::enhanced::settings().waterFoam.load(); }
+void setGfx_closeDetail(float v) { ::bf2gfx11::enhanced::settings().closeDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+void setGfx_waterFoam(float v) { ::bf2gfx11::enhanced::settings().waterFoam.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_skyDetail() { return ::bf2gfx11::enhanced::settings().skyDetail.load(); }
+void setGfx_skyDetail(float v) { ::bf2gfx11::enhanced::settings().skyDetail.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_handShade() { return ::bf2gfx11::enhanced::settings().handShade.load(); }
+void setGfx_handShade(float v) { ::bf2gfx11::enhanced::settings().handShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_localExposure() { return ::bf2gfx11::enhanced::settings().localExposure.load(); }
+void setGfx_localExposure(float v) { ::bf2gfx11::enhanced::settings().localExposure.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_effectLightGlow() { return ::bf2gfx11::enhanced::settings().effectLightGlow.load() != 0; }
+void setGfx_effectLightGlow(bool v) { ::bf2gfx11::enhanced::settings().effectLightGlow.store(v ? 1 : 0); }
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.gec", bool, true, getDx9Gec(), setDx9Gec, kRendererConsoleTag)

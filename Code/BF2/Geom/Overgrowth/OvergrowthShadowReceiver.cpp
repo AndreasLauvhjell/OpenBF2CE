@@ -6,6 +6,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../Platform/Gfx11/EnhancedSwitches.h"
 #include "../../../RendDX9Abi/Frontier.h"
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -15,6 +16,30 @@ namespace dice { namespace hfe { namespace dx9rend { extern void* g_renderQueues
 namespace dice { namespace hfe { namespace geom {
 
 extern LightManager* g_LightManager;
+
+namespace {
+
+// The shader, or null when the stock shader has to stay: getShader never says "not found", it gives the default shader, and distant trees drawn with that one are empty (zip "2005", 2026-12-25).
+// The same for a shader that is there but does not compile.
+dx9rend::Ra::RaShader* usableShader(dx9rend::Ra::RaShaderTable* table, const char* name)
+{
+    dx9rend::Ra::RaShader* const shader = dx9rend::Ra::getShader(table, std::string(name), false);
+    const bool found = shader && shader != table->defaultShader;
+    bool built = false;
+    if (found)
+    {
+        const dx9rend::Ra::RaShaderTableLock lock;          // one build at a time, as in RaShader::begin
+        built = (shader->m_built != 0 || shader->slot04()) && shader->m_effect != 0;
+    }
+    if (built)
+        return shader;
+    static std::atomic<bool> s_told{false};
+    if (!s_told.exchange(true))
+        ::renddx9abi::logf("[enhanced shaders] shadowOvergrowth: %s %s, distant trees keep the stock shader", name, found ? "does not build" : "is not in the shader files");
+    return 0;
+}
+
+} // namespace
 
 bool overgrowthApplyShadow(dx9rend::Ra::RaObjectParameters& op, const Mat4& world, bool trunk, dx9rend::Ra::RaShader*& shader)
 {
@@ -26,7 +51,7 @@ bool overgrowthApplyShadow(dx9rend::Ra::RaObjectParameters& op, const Mat4& worl
     if (records.empty())
         return false;
 
-    // The mod's shadowed shaders. Without the mod they are not found and the stock shader stays.
+    // The shadowed shaders of the zips of 2015 and later. Without them the stock shader stays.
     const char* const name = trunk ? "TrunkOGShadowed" : "LeafOGShadowed";
     // One lookup by name per kind and frame, not per cell. The frame number is the lifetime: no shader is freed while a frame is built.
     struct Found { void* table; unsigned int frame; dx9rend::Ra::RaShader* shader; };
@@ -37,7 +62,7 @@ bool overgrowthApplyShadow(dx9rend::Ra::RaObjectParameters& op, const Mat4& worl
     {
         found.table = dx9rend::g_renderQueues;
         found.frame = frame;
-        found.shader = dx9rend::Ra::getShader(static_cast<dx9rend::Ra::RaShaderTable*>(dx9rend::g_renderQueues), std::string(name), false);
+        found.shader = usableShader(static_cast<dx9rend::Ra::RaShaderTable*>(dx9rend::g_renderQueues), name);
     }
     dx9rend::Ra::RaShader* const shadowed = found.shader;
     if (!shadowed)

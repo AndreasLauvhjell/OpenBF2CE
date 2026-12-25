@@ -7,12 +7,15 @@
 #pragma once
 #include <atomic>
 #include <cstdlib>
+#include "Switch.h"
 
 namespace bf2gfx11 {
 namespace enhanced {
 
 struct Switches {
-    Switches();
+    struct Defaults {};
+    Switches();                            // the start values, with the environment variables
+    explicit Switches(Defaults) {}         // the start values alone
     std::atomic<int> manyLights{0};        // more than 6 dynamic lights (tiled forward path)
     std::atomic<int> shadowTerrain{0};     // sun shadow map on terrain receivers
     std::atomic<int> shadowOvergrowth{0};  // ... on overgrowth (trees)
@@ -254,9 +257,17 @@ inline Switches::Switches() {
     floatScene = envFlag("BF2_GFX_ENHANCED_FLOATSCENE");
 }
 
-inline Switches& get() {
+// What the console and the settings files wrote. For the console only: everything that draws asks get().
+inline Switches& settings() {
     static Switches s;
     return s;
+}
+
+// The switches as they count now. With Direct3D 9 none of them does anything: a settings file of the 2026 shaders sets many of them, and the picture must stay the one of the original game. (shadowOvergrowth emptied
+// the distant trees there, 2026-12-25.) The settings themselves are kept, so the console still shows them.
+inline const Switches& get() {
+    static const Switches none{Switches::Defaults()};
+    return active() ? settings() : none;
 }
 
 } // namespace enhanced
