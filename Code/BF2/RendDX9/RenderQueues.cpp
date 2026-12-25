@@ -21,6 +21,7 @@
 #if defined(BF2_GFX_DX11)
 #include "EnhancedTiming.h"
 #include "../Platform/Gfx11/SectionCounters.h"   // [TEMP] BF2_STAGETIMES per-section counts
+#include "../Platform/Gfx11/rhi/SlowFrame.h"   // BF2_DX_SLOWFRAME: the sections of drawStage
 #include "../Platform/Gfx11/Switch.h"   // setDrawLabel ([TEMP] BF2_DX_DRAWSTATS)
 #endif
 #include "Ra/RaDirect.h"
@@ -1290,6 +1291,9 @@ void stageTimeEnter(const void* key, const char* name)
 void stageMark(const char* name)
 {
     enhancedTimingPart(name, true);      // openbf2.gfx.enhanced.timing
+#if defined(BF2_GFX_DX11)
+    if (name) bf2rhi::slowframe::section(name);
+#endif
     if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
     const long long now = stageNow();
     if (g_markCur != static_cast<size_t>(-1)) {
@@ -1331,6 +1335,9 @@ void stageFrameEnter()
 }
 void stageFrameLeave()
 {
+#if defined(BF2_GFX_DX11)
+    bf2rhi::slowframe::section("draw thread: outside drawStage");
+#endif
     if (!stageOn() || GetCurrentThreadId() != g_stageThread) return;
     stageMark(0);
     stageTimeLeave();

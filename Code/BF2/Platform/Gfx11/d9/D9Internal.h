@@ -190,6 +190,7 @@ struct PerfCounters {   // only unsigned long long: perfGather() adds them up as
     unsigned long long effectFailed = 0;
     unsigned long long listDraws = 0, listEffectBegins = 0;
     unsigned long long runDraws = 0;   // BF2_DX_DRAWRUN: draws recorded as changes (also counted in draws)
+    unsigned long long triangles = 0, heavyDraws = 0, heavyTriangles = 0;   // indexed draws; heavy = one draw of 2000 triangles or more (what removing unseen triangles could be worth)
     unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
 };
 struct PerfStats : PerfCounters {

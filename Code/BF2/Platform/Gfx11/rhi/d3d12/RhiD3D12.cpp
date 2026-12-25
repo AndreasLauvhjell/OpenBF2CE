@@ -15,6 +15,7 @@
 #include "../RhiEarlyDepth.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
+#include "../SlowFrame.h"   // BF2_DX_SLOWFRAME
 #include "../../SelfCheck.h"
 #include "../../../../Core/Mt/CoreWait.h"   // BF2_MT_COREWAIT
 #include <d3d12.h>
@@ -630,6 +631,7 @@ public:
     void sendNow(UINT count, ID3D12CommandList* const* lists)
     {
         TimeInto time(timeExecute_);
+        const slowframe::Zone zone("ExecuteCommandLists");
         countExecutes_.fetch_add(1, std::memory_order_relaxed);
         queue_->ExecuteCommandLists(count, lists);
     }
@@ -1220,7 +1222,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         error = lastError();
         return false;
     }
-    if (std::getenv("BF2_DX_GPUTIME")) {
+    if (std::getenv("BF2_DX_GPUTIME") || slowframe::on()) {
         D3D12_QUERY_HEAP_DESC g = { D3D12_QUERY_HEAP_TYPE_TIMESTAMP, GpuTimeSlots, 0 };
         D3D12_RESOURCE_DESC gb = b;
         gb.Width = GpuTimeSlots * 8;
@@ -1383,6 +1385,7 @@ ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_
     D3D12_HEAP_PROPERTIES p = {};
     p.Type = heap;
     ComPtr<ID3D12Resource> out;
+    const slowframe::Zone zone(heap == D3D12_HEAP_TYPE_DEFAULT ? "new memory on the graphics card" : "new memory of the processor");
     if (!check(device_->CreateCommittedResource(&p, D3D12_HEAP_FLAG_NONE, &desc, state, clear, IID_PPV_ARGS(&out)), what))
         return nullptr;
     wchar_t name[96]; // shown by the debug layer and by PIX
@@ -1633,6 +1636,7 @@ void D3D12Device::wait(uint64_t value)
 {
     if (!value || fence_->GetCompletedValue() >= value) return;
     TimeInto time(timeWait_);
+    const slowframe::Zone zone("frame end: waits for the graphics card");
     if (FAILED(fence_->SetEventOnCompletion(value, event_)) || WaitForSingleObject(event_, 10000) != WAIT_TIMEOUT) return;
     static std::atomic<unsigned> told{ 0 };
     if (told.fetch_add(1) < 4) std::fprintf(stderr, "bf2rhi: waited 10 s for the graphics card in vain: %s\n", health_->text().c_str());
@@ -1671,7 +1675,8 @@ void D3D12Device::runQueued(GpuQueueThread::Op& op)
         break;
     case GpuQueueThread::Op::Present: {
         HRESULT shown;
-        { TimeInto time(timePresent_); shown = chain_->Present(op.interval, op.flags); }
+        { TimeInto time(timePresent_); const slowframe::Zone zone("Present"); shown = chain_->Present(op.interval, op.flags); }
+        slowframe::presented();
         if (FAILED(shown)) { HRESULT none = S_OK; queuedPresent_.compare_exchange_strong(none, shown); }
         if (chain_->GetCurrentBackBufferIndex() != static_cast<UINT>(op.value)) backMissed_.store(true, std::memory_order_release);
         break; }
@@ -1694,6 +1699,7 @@ std::string D3D12Device::memoryText()
 // The GPU is done with everything the frame used.
 void D3D12Device::reclaim(Frame& f)
 {
+    const slowframe::Zone zone("frame end: takes back the memory of an old frame");
     check(f.allocator->Reset(), "allocator Reset");
     // A level load fills hundreds of MB of pages in one slot, a frame needs a few. They were kept as long as the device lived. After 60 quiet frames all but twice the need go (at least 64 MB stay).
     {
@@ -1749,6 +1755,11 @@ void D3D12Device::reclaim(Frame& f)
                     const double endCpu = double(cpuClock) + double(int64_t(e) - int64_t(gpuClock)) / double(gpuFrequency_) * double(qpcFrequency.QuadPart);
                     const double delay = 1000.0 * (endCpu - double(f.gpuSubmitted[at])) / double(qpcFrequency.QuadPart);
                     gpuDelay_ += delay; gpuDelayMax_ = std::max(gpuDelayMax_, delay);
+                    if (slowframe::on()) {   // the same clock as the zones of the processor
+                        const double toNs = 1e9 / double(qpcFrequency.QuadPart);
+                        const int64_t end = static_cast<int64_t>(endCpu * toNs);
+                        slowframe::Log::get().zone("card: works on a command list", end - static_cast<int64_t>(ms * 1e6), end);
+                    }
                 }
                 ++at;
                 gpuBusy_ += ms;
@@ -2012,6 +2023,7 @@ PipelineRef D3D12Device::createTextureComputePipeline(const void* bytecode, size
 
 PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
 {
+    const slowframe::Zone zone("makes a pipeline");
     auto vertex = std::static_pointer_cast<D3D12Shader>(desc.vertex);
     auto pixel = std::static_pointer_cast<D3D12Shader>(desc.pixel);
     if (!vertex) return nullptr;
@@ -4612,7 +4624,8 @@ bool D3D12Device::present(uint32_t interval)
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT shown;
     if (!queueThread_.active()) {
-        { TimeInto time(timePresent_); shown = chain_->Present(interval, flags); }
+        { TimeInto time(timePresent_); const slowframe::Zone zone("Present"); shown = chain_->Present(interval, flags); }
+        slowframe::presented();
         if (!check(shown, "Present")) return false;
         presentSignal();
     } else {
