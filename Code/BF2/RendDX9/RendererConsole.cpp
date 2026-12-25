@@ -1469,7 +1469,7 @@ void setGfx_sunMapSize(int v) { ::bf2gfx11::enhanced::settings().sunMapSize.stor
 int getGfx_lampShadow() { return ::bf2gfx11::enhanced::settings().lampShadow.load(); }
 void setGfx_lampShadow(int v) { ::bf2gfx11::enhanced::settings().lampShadow.store(v < 0 ? -1 : v); }
 int getGfx_lampShadowSoft() { return ::bf2gfx11::enhanced::settings().lampShadowSoft.load(); }
-void setGfx_lampShadowSoft(int v) { ::bf2gfx11::enhanced::settings().lampShadowSoft.store(v ? 1 : 0); }
+void setGfx_lampShadowSoft(int v) { ::bf2gfx11::enhanced::settings().lampShadowSoft.store(v < 0 ? 0 : v > 2 ? 2 : v); }
 int getGfx_lampShadowQuick() { return ::bf2gfx11::enhanced::settings().lampShadowQuick.load(); }
 void setGfx_lampShadowQuick(int v) { ::bf2gfx11::enhanced::settings().lampShadowQuick.store(v < 0 ? -1 : v); }
 int getGfx_lampShadowMoving() { return ::bf2gfx11::enhanced::settings().lampShadowMoving.load(); }

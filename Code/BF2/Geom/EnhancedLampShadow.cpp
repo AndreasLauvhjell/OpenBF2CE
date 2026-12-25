@@ -1166,7 +1166,7 @@ const dx9rend::EngineTexture* enhancedLampShadow(float (&values)[4])
     values[0] = 1.0f / static_cast<float>(g_pictures.side * 3 * columns);
     values[1] = 1.0f / static_cast<float>(g_pictures.side * 2 * ((g_pictures.blocks + g_pictures.live + columns - 1) / columns));
     values[2] = static_cast<float>(g_pictures.side);
-    values[3] = ::bf2gfx11::enhanced::get().lampShadowSoft.load(std::memory_order_relaxed) ? 2.0f : 1.0f;
+    values[3] = 1.0f + static_cast<float>(::bf2gfx11::enhanced::get().lampShadowSoft.load(std::memory_order_relaxed));      // 1 = sharp, 2 = soft, 3 = soft and cheap
     return g_pictures.map;
 }
 

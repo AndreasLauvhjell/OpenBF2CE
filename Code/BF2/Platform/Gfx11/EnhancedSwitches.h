@@ -83,7 +83,7 @@ struct Switches {
     std::atomic<int> thingShadows{0};      // ... and two more pictures with soldiers and vehicles, made in each frame: handles and hatches throw a shadow on the vehicle itself, 0.6 cm for each texel near the camera
     std::atomic<int> sunMapQuick{1};       // ... only for speed, the picture on the screen stays the same: places with nothing near are found with one read, and only the part with soldiers and vehicles is made new
     std::atomic<int> lampShadow{0};        // walls stop the light of lamps and fires: the most lights with a shadow picture, -1 = no limit, 0 = off (only with the zips of 2026, needs manyLights)
-    std::atomic<int> lampShadowSoft{0};    // ... with an edge as soft as the light is wide
+    std::atomic<int> lampShadowSoft{0};    // ... 1 = with an edge as soft as the light is wide, 2 = the same with half of the reads, sharp for explosions and shots
     std::atomic<int> lampShadowQuick{0};   // ... explosions, shots, rockets and fires too, at once: the most new pictures in one frame, -1 = no limit, 0 = off (needs lampShadow)
     std::atomic<int> lampShadowMoving{0};  // ... soldiers and vehicles too: the most lights that they throw a shadow of, -1 = no limit, 0 = off
     std::atomic<float> lampContact{0.0f};  // the last half metre of those shadows, from the picture of the frame before: boots, wheels and kerbs (only with a zip of 2026). 0 = off, 1 = full

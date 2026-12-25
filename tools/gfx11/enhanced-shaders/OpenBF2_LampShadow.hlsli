@@ -5,7 +5,8 @@
 
 texture OBF2LampShadowMap;
 sampler OBF2LampShadowSampler = sampler_state { Texture = (OBF2LampShadowMap); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
-float4 OBF2LampShadowParams;       // x, y = size of one texel in the whole texture, z = texels on a side, w = 1 when there are pictures, 2 = with soft edges (openbf2.gfx.enhanced.lampShadowSoft)
+float4 OBF2LampShadowParams;       // x, y = size of one texel in the whole texture, z = texels on a side, w = 1 when there are pictures, 2 = with soft edges, 3 = soft edges with half of the reads (openbf2.gfx.enhanced.lampShadowSoft)
+#define OBF2_LAMPS_CHEAP (OBF2LampShadowParams.w > 2.5)
 
 // Metres from the middle to the edge of the light: a fire is wide and gives a soft shadow, a shot a sharp one. The caller sets it before OBF2_LampShadow; 0 = sharp.
 static float obf2LampSize = 0.0;
@@ -128,13 +129,13 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 		{
 			float turn = 6.2832 * (obf2LampTurn >= 0.0 ? obf2LampTurn : frac(sin(dot(frac(worldPos * 7.31), float3(12.9898, 78.233, 37.719))) * 43758.5453));      // fixed to the place in the world: it does not swim
 			float wide = search, soft = -1.0;
-			[loop] for (int turnNo = 0; turnNo < 2; ++turnNo)                                        // first 12 places to find the wall, then 24 in the width of the half shade
+			[loop] for (int turnNo = 0; turnNo < 2; ++turnNo)                                        // first 12 places to find the wall, then 24 in the width of the half shade (lampShadowSoft 2: 6 and 12)
 			{
-				float2 found = obf2LampDisc(at, wide, low, reach, turn, turnNo ? 24 : 12);
+				float2 found = obf2LampDisc(at, wide, low, reach, turn, (turnNo ? 24 : 12) / (OBF2_LAMPS_CHEAP ? 2 : 1));
 				if (turnNo) { soft = found.x; break; }
 				wide = found.y > 0.0 ? min(obf2LampSize * texels * (1.0 / max(found.y, 0.1) - 1.0 / reach), widest) : 0.0;
 				if (wide <= 1.0) break;
-				if (found.x <= 0.0 && wide <= search) { soft = 0.0; break; }                      // all 12 are dark, and the 24 would lie between them: the middle of a shadow
+				if (found.x <= 0.0 && wide <= search) { soft = 0.0; break; }                      // all are dark, and the next ones would lie between them: the middle of a shadow
 			}
 			if (soft >= 0.0) return front * soft;
 		}

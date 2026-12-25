@@ -42,7 +42,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.lightFalloff 0\|1` | 0 | Softer edge of each light. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.lightLimit <1-1024>` | 1024 | Most lights in one picture. 1024 = no limit. |
 | `openbf2.gfx.enhanced.lampShadow <n>` | 0 | Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many, the nearest first. Tier 2026, both versions. Needs `manyLights 1`. |
-| `openbf2.gfx.enhanced.lampShadowSoft 0\|1` | 0 | Soft edges of these shadows, by the width of the light. |
+| `openbf2.gfx.enhanced.lampShadowSoft 0\|1\|2` | 0 | Soft edges of these shadows, by the width of the light. 2 = cheaper, a little rougher. |
 | `openbf2.gfx.enhanced.lampShadowQuick <n>` | 0 | Walls stop the light of explosions, shots, rockets and new fires too. -1 = all, 0 = off, a number = at most so many new pictures in one frame. Needs `lampShadow`. |
 | `openbf2.gfx.enhanced.lampShadowMoving <n>` | 0 | Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Needs `lampShadow`. |
 | `openbf2.gfx.enhanced.lampContact 0..1` | 0 | The last half metre of these shadows: boots, wheels and kerbs stand on the ground. Needs `manyLights`. Tier 2026 realistic. |

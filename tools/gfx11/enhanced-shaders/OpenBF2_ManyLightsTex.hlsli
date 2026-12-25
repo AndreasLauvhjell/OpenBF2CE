@@ -69,6 +69,8 @@ float3 obf2LampsShown(float3 light)
 // (OBF2_EXPOSURE_MOST and localExposure). With half of the light the fault stays under half a step of 255. Leaves show
 // it up to 5 times, but no tree stands in a dark room. The end of the reach of each lamp and each fire lies below it, and most of what lies behind a lamp.
 #define OBF2_LIGHT_UNSEEN 0.00025
+// lampShadowSoft 2, explosions and shots: a hundredth of the sun, for less than a second. Their reach is long, and most of the ground in it gets less than this.
+#define OBF2_BURST_UNSEEN 0.01
 
 // Smoke, dust and grass have no side of their own, so they take the same share of the light from everywhere. But a field of grass gets no more light than its ground: a fire beside it lights it at a flat angle, and the blades
 // stand in the shade of each other. With 0.6 the grass round a fire was twice as bright as the ground, bright yellow on Songhua and orange on Wake. The grass shader sets obf2ScatterField.
@@ -234,7 +236,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 #endif
 				float faint = max(plain.r, max(plain.g, plain.b)) * (real ? 1.6 : 1.0);
 				float open = 0.5;                                     // too weak to be seen: half of it, without a search for its shadow
-				[branch] if (faint + unseen >= OBF2_LIGHT_UNSEEN) { open = OBF2_LampShadow(id, worldPos, normal); faint = 0.0; }      // last: it reads 4 to 40 texels
+				bool quick = isBurst && OBF2_LAMPS_CHEAP;
+				if (quick) obf2LampSize = 0.0;                          // a sharp shadow, 4 reads: it is over before the eye finds its edge
+				[branch] if (faint + unseen >= (quick ? OBF2_BURST_UNSEEN : OBF2_LIGHT_UNSEEN)) { open = OBF2_LampShadow(id, worldPos, normal); faint = 0.0; }      // last: it reads 4 to 40 texels
 				unseen += faint;
 				plain *= open;
 				if (isBurst) burst += plain;
@@ -264,7 +268,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 			float farSq = dot(to, to);
 			float3 gone = firstGave * (1.0 - obf2LampContact(worldPos, normal, to * rsqrt(max(farSq, 1e-6)), sqrt(farSq), noise));
 			if (first < 0.0) lamps -= gone; else sum -= gone;
-			if (dot(secondGave, 1.0) <= least) break;
+			if (dot(secondGave, 1.0) <= least || OBF2_LAMPS_CHEAP) break;      // lampShadowSoft 2: only the strongest lamp
 			first = second; firstGave = secondGave; noise = frac(noise + 0.618);
 		}
 		lamps = max(lamps, 0.0);

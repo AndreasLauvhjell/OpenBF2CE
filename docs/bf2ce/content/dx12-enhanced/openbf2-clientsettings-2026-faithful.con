@@ -44,7 +44,7 @@ rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lam
 openbf2.gfx.enhanced.lampShadowMoving -1
 rem Explosions, shots, rockets, headlights and new fires too, at once. -1 = all, 0 = off, a number = at most so many new pictures in one frame. Default 0. Needs lampShadow.
 openbf2.gfx.enhanced.lampShadowQuick -1
-rem The edges of these shadows are as soft as the light is wide. 0 or 1. Default 0. Needs lampShadow.
+rem The edges of these shadows are as soft as the light is wide. 0 = off, 1 = on, 2 = cheaper and a little rougher. Default 0. Needs lampShadow.
 openbf2.gfx.enhanced.lampShadowSoft 1
 rem How fine. 128, 256 or 512 (0.2, 0.8 or 3 MB on the graphics card for each light). Default 256.
 openbf2.gfx.enhanced.lampShadowSize 256
