@@ -20,6 +20,7 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx11/FastParams.h"
 #include "../Platform/Gfx11/d9/D9LightList.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"
@@ -137,7 +138,7 @@ const Field kFields[] = {
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
 const unsigned char* valueOf(const Values& v, const Field& field) { return reinterpret_cast<const unsigned char*>(&v) + field.offset; }
 
-struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; };     // floats = how many the shader file declares
+struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; bf2fastparams::Api* api; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
     IDirect3DTexture9* lights = 0;
@@ -174,6 +175,13 @@ bool findHandles(ID3DXEffect* effect, Attached& a)
         a.handle[i] = effect->GetParameterByName(0, kNames[i]);
         a.floats[i] = a.handle[i] && SUCCEEDED(effect->GetParameterDesc(a.handle[i], &desc)) ? desc.Bytes / static_cast<UINT>(sizeof(float)) : 0u;
         any = any || a.handle[i] != 0;
+    }
+    a.api = 0;
+    void* api = 0;
+    if (SUCCEEDED(effect->QueryInterface(*reinterpret_cast<const IID*>(bf2fastparams::kIid), &api)) && api)
+    {
+        effect->Release();              // it lives as long as the effect
+        a.api = static_cast<bf2fastparams::Api*>(api);
     }
     a.airPattern = effect->GetParameterByName(0, "OBF2AirPattern");          // not a slot: it changes in each frame, and then every effect would look at every slot again
     return any;
@@ -282,13 +290,14 @@ void enhancedTexturesApplyRa(ID3DXEffect* effect)
 {
     if (!effect || !enhancedRaOverridesMounted()) return;     // stock shaders (also D3D9 and the 2005 zip): one atomic read
     // Most calls find an effect that this thread has already seen with these values. They take no lock: several threads can draw at the same time.
-    struct Seen { ID3DXEffect* effect; unsigned serial, age; };
+    struct Seen { ID3DXEffect* effect; unsigned serial, age; bf2fastparams::Api* api; };
     static thread_local Seen s_seen[128];
     Seen& seen = s_seen[(reinterpret_cast<std::uintptr_t>(effect) >> 4) * 2654435761u >> 9 & 127u];
-    // BF2_DX_CTXEFFECT=1 (several threads draw, each with its own copy of the effect): what one copy holds says nothing about the others, so every draw gets every value.
+    // BF2_DX_CTXEFFECT=1 (several threads draw, each with its own copy of the effect): what one copy holds says nothing about the others, so each copy knows itself which values it has (valueMark). A copy
+    // that does not know it gets every value.
     static const bool s_copies = std::getenv("BF2_DX_CTXEFFECT") && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
     const unsigned age = g_raAge.load(std::memory_order_acquire);
-    if (!s_copies && seen.effect == effect && seen.age == age && seen.serial == g_serial.load(std::memory_order_acquire)) return;
+    if (seen.effect == effect && seen.age == age && (s_copies ? (seen.api ? seen.api->valueMark() : 0u) : seen.serial) == g_serial.load(std::memory_order_acquire)) return;
     bool firstUse = false;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -300,8 +309,11 @@ void enhancedTexturesApplyRa(ID3DXEffect* effect)
             it = g_ra.emplace(effect, a).first;
             firstUse = true;
         }
-        if (s_copies) it->second.serial = 0;
+        bf2fastparams::Api* const api = it->second.api;
+        if (s_copies) it->second.serial = api ? api->valueMark() : 0;
         setValues(it->second, g_values);                    // compares one number when nothing is new; without our names it only stores that number
+        if (s_copies && api) api->setValueMark(g_values.serial);
+        seen.api = api;
         seen.effect = effect;
         seen.serial = g_values.serial;
         seen.age = age;
