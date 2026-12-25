@@ -19,6 +19,9 @@
 #include "Texture.h"
 #include "TextureAtlas/TextureAtlas.h"
 #include "TextureFit.h"
+#if BF2_GFX_DX11
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#endif
 #include "../GeomMisc/Debug.h"
 #if defined(_WIN32)
 #include <dxerr9.h>
@@ -51,6 +54,16 @@ namespace dice {
 namespace hfe {
 extern IBase* fileChangeManager; // PluginEntry.cpp, PE 0x10244AC8
 namespace dx9rend {
+
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.lightMapDetail: mips to leave out of a page of the new light maps (Geom/EnhancedObjectLight.cpp), besides those of the texture quality.
+static int lightMapSkip(const std::string& path)
+{
+#if BF2_GFX_DX11
+    if (path.find("_objlight-") != std::string::npos)
+        return ::bf2gfx11::enhanced::get().lightMapDetail.load(std::memory_order_relaxed);
+#endif
+    return 0;
+}
 void textureFinalizeFromCode(EngineTexture*);
 
 extern void* g_rendererBase;      // dword_1023B970 - RendDX9Init.cpp
@@ -946,6 +959,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
         else if (cls = m_defaultMipClass, m_mipClasses[cls].enabled)
             mipSkip = m_mipClasses[cls].value;
     }
+    mipSkip += lightMapSkip(path);
     mipSkip += textureFitSkip(stream, path, tex, mipSkip);
     seekPastHeaderAndSkippedMips(stream, info, mipSkip);   // return value ignored, as shipped
 
@@ -1237,7 +1251,7 @@ void TextureManager::planTextureFit()
         if (!stream.open(path, 2, 0, 0))
             continue;
         texturefit::File file;
-        describeTextureFile(stream, path, takesPartInMipClasses(tex), mipClassSkip(tex), file);
+        describeTextureFile(stream, path, takesPartInMipClasses(tex), mipClassSkip(tex) + lightMapSkip(path), file);
         files.push_back(file);
     }
     const unsigned long long used = loadedTextureBytes();

@@ -1049,8 +1049,9 @@ bool enhancedDrawBounceLight()
     setValue(effect, "BOUNCESKY", sky);
     float map[geom::kBouncePlaceFloats];
     const bool walls = switchedOn(::bf2gfx11::enhanced::get().objectLight) && geom::enhancedObjectBounce() > 0.0f;
+    const bool file = geom::enhancedBounceMap(map) != 0;
     // x: the shaders of the world have that light already, y: contrast / 2.2 (realLightContrast), z: the light maps of the walls have the near light too, w: draw 4 gets the depth without the grass in TEXLAYER6
-    const float known[4] = { geom::enhancedBounceMap(map) ? 1.0f : 0.0f, real[9], walls ? 1.0f : 0.0f, 1.0f };
+    const float known[4] = { file ? 1.0f : 0.0f, real[9], walls && file ? 1.0f : 0.0f, 1.0f };
     setValue(effect, "BOUNCEKNOWN", known);
     // The vehicles near the camera, for the shade on the ground under them, and how clear the sky is.
     const float* const camera = rendererGetRenderView()->getViewMatrixPtr()->m + 12;

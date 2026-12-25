@@ -653,6 +653,7 @@ struct GroundShadow
     std::string name;                   // level that was looked for, also when it has no file
     float values[8] = {};
     unsigned int serial = 0;            // counts the maps that were read
+    int skip = 0;                       // lightMapDetail when it was read: the texture starts this many levels below the file
 } g_groundShadow;                       // draw thread only
 
 struct GroundShadowHead                 // the first 48 bytes of the file
@@ -664,7 +665,7 @@ struct GroundShadowHead                 // the first 48 bytes of the file
 static_assert(sizeof(GroundShadowHead) == 48, "file format");
 
 // 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault.
-const char* readGroundShadow(const std::string& path, const Vec3& toGround, bool& found)
+const char* readGroundShadow(const std::string& path, const Vec3& toGround, int skip, bool& found)
 {
     ::renddx9abi::EngineStream stream;
     found = stream.open(path, 2, 0, 0);
@@ -681,6 +682,25 @@ const char* readGroundShadow(const std::string& path, const Vec3& toGround, bool
     std::vector<unsigned char> texels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     if (stream.read(texels.data(), static_cast<unsigned int>(texels.size())) != texels.size()) return "cut off";
 
+    // The next level in the same memory: each texel is the mean of four, and it is written in front of those that are still to be read.
+    const auto halve = [&]()
+    {
+        const int nextWidth = (std::max)(width / 2, 1), nextHeight = (std::max)(height / 2, 1);
+        for (int z = 0; z < nextHeight; ++z)
+        {
+            const std::size_t row = static_cast<std::size_t>((std::min)(2 * z, height - 1)) * width, below = static_cast<std::size_t>((std::min)(2 * z + 1, height - 1)) * width;
+            for (int x = 0; x < nextWidth; ++x)
+            {
+                const int left = (std::min)(2 * x, width - 1), right = (std::min)(2 * x + 1, width - 1);
+                texels[static_cast<std::size_t>(z) * nextWidth + x] = static_cast<unsigned char>((texels[row + left] + texels[row + right] + texels[below + left] + texels[below + right] + 2) / 4);
+            }
+        }
+        width = nextWidth;
+        height = nextHeight;
+    };
+    for (int i = 0; i < skip; ++i) halve();
+    const float across = static_cast<float>(width), deep = static_cast<float>(height);
+
     unsigned int levels = 1;
     for (int side = (std::max)(width, height); side > 1; side /= 2) ++levels;
     const int managed = dx9rend::textureManagerSwapManaged(0);
@@ -695,21 +715,9 @@ const char* readGroundShadow(const std::string& path, const Vec3& toGround, bool
         for (int z = 0; z < height; ++z)
             std::memcpy(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(z) * rect.Pitch, &texels[static_cast<std::size_t>(z) * width], static_cast<std::size_t>(width));
         target->UnlockRect(l);
-        // The next level in the same memory: each texel is the mean of four, and it is written in front of those that are still to be read.
-        const int nextWidth = (std::max)(width / 2, 1), nextHeight = (std::max)(height / 2, 1);
-        for (int z = 0; z < nextHeight; ++z)
-        {
-            const std::size_t row = static_cast<std::size_t>((std::min)(2 * z, height - 1)) * width, below = static_cast<std::size_t>((std::min)(2 * z + 1, height - 1)) * width;
-            for (int x = 0; x < nextWidth; ++x)
-            {
-                const int left = (std::min)(2 * x, width - 1), right = (std::min)(2 * x + 1, width - 1);
-                texels[static_cast<std::size_t>(z) * nextWidth + x] = static_cast<unsigned char>((texels[row + left] + texels[row + right] + texels[below + left] + texels[below + right] + 2) / 4);
-            }
-        }
-        width = nextWidth;
-        height = nextHeight;
+        halve();
     }
-    const float values[8] = { head.lowX, head.lowZ, 1.0f / (head.step * static_cast<float>(head.width)), 1.0f / (head.step * static_cast<float>(head.height)), static_cast<float>(head.width), static_cast<float>(head.height), 1.0f, 0.0f };
+    const float values[8] = { head.lowX, head.lowZ, 1.0f / (head.step * static_cast<float>(head.width)), 1.0f / (head.step * static_cast<float>(head.height)), across, deep, 1.0f, 0.0f };
     std::memcpy(g_groundShadow.values, values, sizeof(values));
     return 0;
 }
@@ -721,15 +729,17 @@ dx9rend::EngineTexture* enhancedGroundShadow(float values[8])
     std::memset(values, 0, 8 * sizeof(float));
     Vec3 toGround;
     if (::bf2gfx11::enhanced::get().groundShadows.load(std::memory_order_relaxed) == 0 || enhancedTierYear() < 2026 || !level(toGround)) return 0;
-    if (g_groundShadow.name != g_level.name)
+    const int skip = (std::min)((std::max)(::bf2gfx11::enhanced::get().lightMapDetail.load(std::memory_order_relaxed), 0), 2);
+    if (g_groundShadow.name != g_level.name || g_groundShadow.skip != skip)
     {
         g_groundShadow.name = g_level.name;
+        g_groundShadow.skip = skip;
         if (g_groundShadow.texture) dx9rend::textureReleaseRef(g_groundShadow.texture);
         const char* fault = 0;
         for (const char* const place : { "objects/sunshade/", "common/sunshade/" })
         {
             bool found = false;
-            fault = readGroundShadow(place + g_level.name + ".sunground", toGround, found);
+            fault = readGroundShadow(place + g_level.name + ".sunground", toGround, skip, found);
             if (!fault || found) break;
         }
         if (fault && g_groundShadow.texture) dx9rend::textureReleaseRef(g_groundShadow.texture);
@@ -742,6 +752,8 @@ dx9rend::EngineTexture* enhancedGroundShadow(float values[8])
 }
 
 unsigned int enhancedGroundShadowSerial() { return g_groundShadow.serial; }
+
+int enhancedGroundShadowSkip() { return g_groundShadow.skip; }
 
 namespace {
 
@@ -929,7 +941,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
 {
     std::memset(place, 0, kBouncePlaceFloats * sizeof(float));
     Vec3 toGround;
-    if (enhancedTierRealism() == 0 || !level(toGround)) return 0;
+    if (enhancedTierRealism() == 0 || ::bf2gfx11::enhanced::get().globalLight.load(std::memory_order_relaxed) == 0 || !level(toGround)) return 0;
     const bool wantFine = ::bf2gfx11::enhanced::get().bounceFine.load(std::memory_order_relaxed) != 0;
     if (g_bounceMap.name != g_level.name || g_bounceMap.fine != wantFine)
     {

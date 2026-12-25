@@ -25,7 +25,7 @@ void enhancedBreakNewLevel();
 // A mesh with more than one geometry got another one. objectName as in enhancedObjectLight: its key is 10 or more for a wreck. Any thread; keeps only the name.
 void enhancedBreakState(const std::string& objectName);
 
-// Once per view: writes the tiles that wait. ground = the map of enhancedGroundShadow or 0, groundSerial = another number each time that map was read from the file. Draw thread.
-void enhancedBreakUpdate(dx9rend::EngineTexture* ground, unsigned int groundSerial);
+// Once per view: writes the tiles that wait. ground = the map of enhancedGroundShadow or 0, groundSerial = another number each time that map was read from the file, groundSkip = enhancedGroundShadowSkip. Draw thread.
+void enhancedBreakUpdate(dx9rend::EngineTexture* ground, unsigned int groundSerial, int groundSkip);
 
 } } }

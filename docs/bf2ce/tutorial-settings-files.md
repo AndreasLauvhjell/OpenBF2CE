@@ -124,7 +124,9 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.bounceLightStrength 0..1` | 1 | How strong `bounceLight` is. |
 | `openbf2.gfx.enhanced.grassShade 0..2` | 1 | With `ssao` and `bounceLight`: 0 = grass throws no shade, 1 = a short sun shadow only, 2 = it also darkens the ground (dark lines). |
 | `openbf2.gfx.enhanced.crownShade 0..1` | 1 | Leaves inside and under the crown of a tree are darker than those outside. |
+| `openbf2.gfx.enhanced.globalLight 0\|1` | 1 | Light of sky, ground and walls worked out beforehand, from the files `NAME.bounce` and `NAME.bounce2`. 0 is for weak cards. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.groundShadows 0\|1` | 0 | Sharp sun shadows of houses and trees on the ground, from a file of the level. Zips of 2026. |
+| `openbf2.gfx.enhanced.lightMapDetail 0\|1\|2` | 0 | 1 and 2 load the new light maps and ground shadows with a quarter and a sixteenth of the memory. Read when a level loads. |
 | `openbf2.gfx.enhanced.farShade 0\|1` | 0 | Beyond the sun map, plants and things without a light map read `NAME.sunshade` of the level. Zip 2026 realistic. |
 | `openbf2.gfx.enhanced.softShadows 0\|1` | 0 | The edges of sun shadows get wider with the distance to the thing that throws them. Tier 2020+. |
 | `openbf2.gfx.enhanced.softShadowsStrength 0..2` | 1 | How wide those edges are. 1 = the width in `OpenBF2_Strength.fxh`. |

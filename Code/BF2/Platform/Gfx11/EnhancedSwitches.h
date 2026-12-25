@@ -72,9 +72,11 @@ struct Switches {
     std::atomic<int> skyDirection{0};      // the sky is not the same on all sides: brighter round the sun, whiter low down (only with realLight 1)
     std::atomic<int> bumpLight{0};         // bricks, vehicles and soldiers in the shade get their light from where it really comes (only with realLight 1 and the .bounce file of the level)
     std::atomic<int> bounceFine{0};        // the light worked out beforehand has points every 0.5 to 1 m near houses (file NAME.bounce2, without it NAME.bounce). Changes at once
+    std::atomic<int> globalLight{1};       // light of sky, ground and walls worked out beforehand (files NAME.bounce, .bounce2, .groundlight and the blue of the new light maps). 0 = these files are not used, for weak cards. Changes at once
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zips of 2026)
     std::atomic<int> farShade{0};          // beyond the sun map, plants and things without a light map read NAME.sunshade of the level ("2026 realistic")
     std::atomic<int> objectLight{0};       // new light maps for walls, roofs and bridges, from files of the level (only with the zip "2026 realistic"). Read when a level loads
+    std::atomic<int> lightMapDetail{0};    // ... and groundShadows: 0 = as in the files, 1 = half and 2 = a quarter of the texels in each direction, so 1/4 and 1/16 of the memory. Walls: read when a level loads
     std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zips of 2026)
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
     std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
@@ -209,9 +211,11 @@ inline Switches::Switches() {
     skyDirection = envFlag("BF2_GFX_ENHANCED_SKYDIRECTION");
     bumpLight = envFlag("BF2_GFX_ENHANCED_BUMPLIGHT");
     bounceFine = envFlag("BF2_GFX_ENHANCED_BOUNCEFINE");
+    globalLight = envInt("BF2_GFX_ENHANCED_GLOBALLIGHT", 1);
     groundShadows = envFlag("BF2_GFX_ENHANCED_GROUNDSHADOWS");
     farShade = envFlag("BF2_GFX_ENHANCED_FARSHADE");
     objectLight = envFlag("BF2_GFX_ENHANCED_OBJECTLIGHT");
+    lightMapDetail = envInt("BF2_GFX_ENHANCED_LIGHTMAPDETAIL", 0);
     realLightStrength = envFloat("BF2_GFX_ENHANCED_REALLIGHTSTRENGTH", 1.0f);
     realLightContrast = envFloat("BF2_GFX_ENHANCED_REALLIGHTCONTRAST", 1.5f);
     crownShade = envFloat("BF2_GFX_ENHANCED_CROWNSHADE", 1.0f);

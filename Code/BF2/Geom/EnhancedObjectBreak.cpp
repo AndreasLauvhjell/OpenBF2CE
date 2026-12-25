@@ -225,29 +225,39 @@ bool writePage(Tile& tile)
     return true;
 }
 
-bool writeGround(Tile& tile, IDirect3DTexture9* texture)
+// The next mip level of a ground tile in the same memory, as readGroundShadow makes it.
+void halve(std::vector<unsigned char>& light, int side)
 {
+    for (int z = 0; z < side / 2; ++z)
+        for (int x = 0; x < side / 2; ++x)
+        {
+            const unsigned char* const from = &light[static_cast<std::size_t>(2 * z * side + 2 * x)];
+            light[static_cast<std::size_t>(z * (side / 2) + x)] = static_cast<unsigned char>((from[0] + from[1] + from[side] + from[side + 1] + 2) / 4);
+        }
+}
+
+// left = mip levels of the file that are not in the texture (openbf2.gfx.enhanced.lightMapDetail)
+bool writeGround(Tile& tile, IDirect3DTexture9* texture, int left)
+{
+    const int top0 = kSide >> left, atX = tile.x >> left, atY = tile.y >> left;
     D3DSURFACE_DESC top;
     if (FAILED(texture->GetLevelDesc(0, &top))) return false;
-    if (top.Format != D3DFMT_A8 || tile.x + kSide > static_cast<int>(top.Width) || tile.y + kSide > static_cast<int>(top.Height)) return true;       // made for a map of another size
+    if (top.Format != D3DFMT_A8 || atX + top0 > static_cast<int>(top.Width) || atY + top0 > static_cast<int>(top.Height)) return true;       // made for a map of another size
     if (tile.whole.empty())
     {
-        std::vector<unsigned char> whole(kGroundBytes);
-        const RECT place = { tile.x, tile.y, tile.x + kSide, tile.y + kSide };
-        if (!exchange(texture, 0, place, kSide, kSide, whole.data(), 0)) return false;
+        std::vector<unsigned char> whole(static_cast<std::size_t>(top0) * top0);
+        const RECT place = { atX, atY, atX + top0, atY + top0 };
+        if (!exchange(texture, 0, place, top0, top0, whole.data(), 0)) return false;
         tile.whole.swap(whole);
     }
     std::vector<unsigned char> light = lightOf(tile);
-    for (int level = 0, side = kSide; side > 0 && level < static_cast<int>(texture->GetLevelCount()); ++level, side /= 2)
+    if (light.size() == static_cast<std::size_t>(kGroundBytes))         // from the file. The light of the whole things comes from the texture and has its size already
+        for (int i = 0; i < left; ++i) halve(light, kSide >> i);
+    for (int level = 0, side = top0; side > 0 && level < static_cast<int>(texture->GetLevelCount()); ++level, side /= 2)
     {
-        const RECT place = { tile.x >> level, tile.y >> level, (tile.x >> level) + side, (tile.y >> level) + side };
+        const RECT place = { atX >> level, atY >> level, (atX >> level) + side, (atY >> level) + side };
         if (!exchange(texture, level, place, side, side, 0, light.data())) return false;
-        for (int z = 0; z < side / 2; ++z)              // the next level, as readGroundShadow makes it
-            for (int x = 0; x < side / 2; ++x)
-            {
-                const unsigned char* const from = &light[static_cast<std::size_t>(2 * z * side + 2 * x)];
-                light[static_cast<std::size_t>(z * (side / 2) + x)] = static_cast<unsigned char>((from[0] + from[1] + from[side] + from[side + 1] + 2) / 4);
-            }
+        halve(light, side);
     }
     return true;
 }
@@ -316,7 +326,7 @@ void enhancedBreakState(const std::string& objectName)
     if (wreck ? g_breaks.broken.insert(name).second : g_breaks.broken.erase(name) != 0) g_breaks.changed = true;
 }
 
-void enhancedBreakUpdate(dx9rend::EngineTexture* ground, unsigned int groundSerial)
+void enhancedBreakUpdate(dx9rend::EngineTexture* ground, unsigned int groundSerial, int groundSkip)
 {
     std::lock_guard<std::mutex> lock(g_breaks.mutex);
     if (g_breaks.tiles.empty()) return;
@@ -353,7 +363,7 @@ void enhancedBreakUpdate(dx9rend::EngineTexture* ground, unsigned int groundSeri
     {
         Tile& tile = g_breaks.tiles[index];
         const bool can = written < kTilesPerView && (tile.kind == KindPage || groundTexture);
-        if (can && (tile.kind == KindPage ? writePage(tile) : writeGround(tile, groundTexture)))
+        if (can && (tile.kind == KindPage ? writePage(tile) : writeGround(tile, groundTexture, groundSkip)))
         {
             tile.waits = false;
             ++written;

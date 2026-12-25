@@ -53,6 +53,8 @@ dx9rend::EngineTexture* enhancedFarShade(float values[12]);
 dx9rend::EngineTexture* enhancedGroundShadow(float values[8]);
 // Another number each time that map was read from its file. Draw thread.
 unsigned int enhancedGroundShadowSerial();
+// Mip levels that openbf2.gfx.enhanced.lightMapDetail left out of it. Draw thread.
+int enhancedGroundShadowSkip();
 
 // The light of sky, ground and walls of the level, worked out beforehand: objects/bounce/<level>.bounce or common/bounce/<level>.bounce (format: docs/bf2ce/dx12-enhanced.md). Read once per level and
 // packed into one A8R8G8B8 picture as OpenBF2_BounceMap.hlsli wants it. place = OBF2BouncePlace there, all zero without a file. Used together with enhancedRealSurfaces. Draw thread.

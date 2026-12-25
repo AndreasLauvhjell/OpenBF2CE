@@ -492,7 +492,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
     }
     if (const dx9rend::EngineTexture* const map = enhancedSkyPicture(v.skyPictureOn)) v.skyPicture = map->baseTexture;                // OpenBF2_SkyMirror.hlsli
     dx9rend::EngineTexture* const groundShadow = enhancedGroundShadow(v.groundShadow);                                             // OpenBF2_GroundShadow.hlsli
-    enhancedBreakUpdate(groundShadow, enhancedGroundShadowSerial());                                                               // the light round destroyed objects
+    enhancedBreakUpdate(groundShadow, enhancedGroundShadowSerial(), enhancedGroundShadowSkip());                                                               // the light round destroyed objects
     if (const dx9rend::EngineTexture* const map = groundShadow)
     {
         v.groundShadowMap = map->baseTexture;

@@ -72,6 +72,10 @@ rem The bright spot of a lamp of the map is seen this many times farther away. 1
 openbf2.gfx.enhanced.lampGlow 6
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
 openbf2.gfx.enhanced.groundShadows 1
+rem Size of the new light maps and ground shadows. 0 = full, 1 = a quarter of the memory, 2 = a sixteenth. Default 0. Read when a map loads.
+openbf2.gfx.enhanced.lightMapDetail 0
+rem Light of sky, ground and walls worked out beforehand, from files of the map. 0 or 1. Default 1. 0 is for weak graphics cards.
+openbf2.gfx.enhanced.globalLight 1
 rem Beyond the sun map plants and things without a light map get the shade of hills and houses from NAME.sunshade. 0 = off (standard), 1 = on
 openbf2.gfx.enhanced.farShade 1
 rem New, finer light maps on walls, roofs and bridges from files of the level. 0 or 1. Default 0. Needs the zip with the lightmaps-new files. Read when a level loads.

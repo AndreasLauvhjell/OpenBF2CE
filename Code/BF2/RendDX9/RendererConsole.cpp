@@ -1430,6 +1430,10 @@ bool getGfx_bumpLight() { return ::bf2gfx11::enhanced::settings().bumpLight.load
 void setGfx_bumpLight(bool v) { ::bf2gfx11::enhanced::settings().bumpLight.store(v ? 1 : 0); }
 bool getGfx_bounceFine() { return ::bf2gfx11::enhanced::settings().bounceFine.load() != 0; }
 void setGfx_bounceFine(bool v) { ::bf2gfx11::enhanced::settings().bounceFine.store(v ? 1 : 0); }
+bool getGfx_globalLight() { return ::bf2gfx11::enhanced::settings().globalLight.load() != 0; }
+void setGfx_globalLight(bool v) { ::bf2gfx11::enhanced::settings().globalLight.store(v ? 1 : 0); }
+int getGfx_lightMapDetail() { return ::bf2gfx11::enhanced::settings().lightMapDetail.load(); }
+void setGfx_lightMapDetail(int v) { ::bf2gfx11::enhanced::settings().lightMapDetail.store(v < 0 ? 0 : v > 2 ? 2 : v); }
 bool getGfx_groundShadows() { return ::bf2gfx11::enhanced::settings().groundShadows.load() != 0; }
 bool getGfx_farShade() { return ::bf2gfx11::enhanced::settings().farShade.load() != 0; }
 bool getGfx_objectLight() { return ::bf2gfx11::enhanced::settings().objectLight.load() != 0; }
@@ -1614,6 +1618,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realLight", bool, true, getGfx_realL
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.skyDirection", bool, true, getGfx_skyDirection(), setGfx_skyDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bumpLight", bool, true, getGfx_bumpLight(), setGfx_bumpLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceFine", bool, true, getGfx_bounceFine(), setGfx_bounceFine, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.globalLight", bool, true, getGfx_globalLight(), setGfx_globalLight, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightMapDetail", int, true, getGfx_lightMapDetail(), setGfx_lightMapDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundShadows", bool, true, getGfx_groundShadows(), setGfx_groundShadows, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.farShade", bool, true, getGfx_farShade(), setGfx_farShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.objectLight", bool, true, getGfx_objectLight(), setGfx_objectLight, kRendererConsoleTag)
