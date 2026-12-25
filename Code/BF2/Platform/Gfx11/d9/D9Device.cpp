@@ -739,7 +739,7 @@ void startSampler() { static std::once_flag once; std::call_once(once, [] { if (
 
 // [CHOSEN, not recovered] BF2_DX12_COMPUTE=1|2 (off by default, D3D12 only): the compute path of the RHI (Storage buffers, dispatch, indirect draw). 1: a backend without compute (D3D11) says so once and the
 // features that need compute stay off (they check Device::supportsCompute). 2: also a self check at start-up: two chained dispatches on raw buffers (the second reads the first one's result, which
-// tests the UAV -> SRV barrier) are read back and compared with the CPU; "[COMPUTE check] n comparisons, m differences" must show 0 differences. Nothing else changes with this switch.
+// tests the UAV -> SRV barrier) are read back and compared with the CPU; "[COMPUTE check] n comparisons, m differences" must show 0 differences, and "[TEXCOMPUTE check]" the same for textures. Nothing else changes with this switch.
 namespace {
 int computeLevel() { static const int v = [] { const char* e = std::getenv("BF2_DX12_COMPUTE"); return e ? std::atoi(e) : 0; }(); return v; }
 void computeSelfCheck(bf2rhi::Device& gpu)
@@ -775,6 +775,73 @@ void computeSelfCheck(bf2rhi::Device& gpu)
     const uint32_t* pc = reinterpret_cast<const uint32_t*>(outC.data());
     for (uint32_t i = 0; i < count; ++i) { check.note(pb[i] != expectA[i]); check.note(pc[i] != expectB[i]); }
 }
+// The same for dispatches with textures: the first writes two levels of one texture and an integer texture, the second reads both, filters one, and changes a third in place (typed load).
+void textureComputeSelfCheck(bf2rhi::Device& gpu)
+{
+    using namespace bf2rhi;
+    static bf2selfcheck::Counter& check = bf2selfcheck::get("TEXCOMPUTE");
+    if (!gpu.supportsTextureCompute()) { std::fprintf(stderr, "[TEXCOMPUTE check] this card or backend has no compute with textures\n"); return; }
+    const char* const write =
+        "cbuffer A : register(b0) { float4 scale; };\ncbuffer B : register(b1) { float4 add; };\n"
+        "RWTexture2D<float4> fine : register(u0);\nRWTexture2D<float4> coarse : register(u1);\nRWTexture2D<uint> most : register(u2);\n"
+        "[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) { fine[id.xy] = float4(id.xy, 0, 1) * scale + add;\n"
+        "  if (all(id.xy < uint2(16, 8))) coarse[id.xy] = float4(id.yx, 7, 9); uint before; InterlockedMax(most[id.xy / 8], id.x + id.y * 100, before); }\n";
+    const char* const read =
+        "Texture2D<float4> both : register(t0);\nTexture2D<uint> most : register(t5);\nTexture2D<float> none : register(t9);\nSamplerState smooth : register(s1);\n"
+        "RWTexture2D<float> kept : register(u0);\nRWTexture2D<float4> values : register(u7);\n"
+        "[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) { if (any(id.xy >= uint2(16, 8))) return;\n"
+        "  values[id.xy] = float4(both.SampleLevel(smooth, float2(id.xy * 2 + 1) / float2(32, 16), 0).xy, both.Load(int3(id.xy, 1)).x, most.Load(int3(id.xy / 4, 0)));\n"
+        "  kept[id.xy] = kept[id.xy] * 2 + id.x + 1 + none.Load(int3(0, 0, 0)); }\n";
+    bf2fx::Bytes code[2];
+    std::string error;
+    PipelineRef pipeline[2];
+    for (int i = 0; i < 2; ++i) {
+        if (!bf2gfx11::compileComputeSm5(i ? read : write, "main", code[i], error)) { std::fprintf(stderr, "[TEXCOMPUTE check] shader %d did not compile: %s\n", i, error.c_str()); check.note(true); return; }
+        pipeline[i] = gpu.createTextureComputePipeline(code[i].data(), code[i].size());
+    }
+    const auto make = [&](uint32_t width, uint32_t height, uint32_t levels, Format format) {
+        TextureDesc d;
+        d.width = width; d.height = height; d.levels = levels; d.format = format;
+        d.usage = UsageSampled | UsageStorage;
+        return gpu.createTexture(d);
+    };
+    const TextureRef picture = make(32, 16, 2, Format::RGBA32F), most = make(4, 2, 1, Format::R32Uint), kept = make(16, 8, 1, Format::R32F), values = make(16, 8, 1, Format::RGBA32F);
+    if (!pipeline[0] || !pipeline[1] || !picture || !most || !kept || !values) { std::fprintf(stderr, "[TEXCOMPUTE check] pipelines or textures could not be created: %s\n", gpu.lastError().c_str()); check.note(true); return; }
+    CommandList list;
+    const std::vector<uint8_t> zero(16 * 8 * 4, 0);
+    Region whole;
+    whole.width = 16; whole.height = 8;
+    list.updateTexture(kept, whole, zero.data(), 64, 512, 512);
+    whole.width = 4; whole.height = 2;
+    list.updateTexture(most, whole, zero.data(), 16, 32, 32);
+    const float scale[4] = { 2, 4, 0, 1 }, add[4] = { 1, 3, 5, 0 };
+    ComputeTextureBindings first, second;
+    first.write[0] = picture; first.write[1] = picture; first.writeLevel[1] = 1; first.write[2] = most;
+    first.constants[0] = scale; first.constantSize[0] = sizeof scale;
+    first.constants[1] = add; first.constantSize[1] = sizeof add;
+    list.dispatchTextures(pipeline[0], first, 4, 2, 1);
+    second.read[0] = picture; second.read[5] = most;
+    second.write[0] = kept; second.write[7] = values;
+    list.dispatchTextures(pipeline[1], second, 2, 1, 1);
+    list.dispatchTextures(pipeline[1], second, 2, 1, 1);   // the second one must see what the first one left in `kept`
+    gpu.submit(list);
+    std::vector<uint8_t> outKept, outValues;
+    if (!gpu.readTexture(kept, 0, 0, outKept) || !gpu.readTexture(values, 0, 0, outValues) || outKept.size() < 16 * 8 * 4 || outValues.size() < 16 * 8 * 16) {
+        std::fprintf(stderr, "[TEXCOMPUTE check] readback failed\n");
+        check.note(true);
+        return;
+    }
+    const float* const k = reinterpret_cast<const float*>(outKept.data());
+    const float* const v = reinterpret_cast<const float*>(outValues.data());
+    for (uint32_t y = 0; y < 8; ++y)
+        for (uint32_t x = 0; x < 16; ++x) {
+            const uint32_t at = y * 16 + x;
+            check.note(k[at] != 3.0f * (x + 1.0f));
+            check.note(std::fabs(v[at * 4] - ((2 * x + 0.5f) * 2 + 1)) > 0.02f || std::fabs(v[at * 4 + 1] - ((2 * y + 0.5f) * 4 + 3)) > 0.04f);
+            check.note(v[at * 4 + 2] != static_cast<float>(y));
+            check.note(v[at * 4 + 3] != static_cast<float>(x / 4 * 8 + 7 + (y / 4 * 8 + 7) * 100));
+        }
+}
 } // namespace
 
 Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
@@ -782,7 +849,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     gpuRef_ = gpu_.get();
     if (computeLevel() >= 1 && gpu_) {
         if (!gpu_->supportsCompute()) std::fprintf(stderr, "bf2rhi: BF2_DX12_COMPUTE=%d refused: this backend has no compute (D3D12 only); the features that need it stay off\n", computeLevel());
-        else if (computeLevel() >= 2) computeSelfCheck(*gpu_);
+        else if (computeLevel() >= 2) { computeSelfCheck(*gpu_); textureComputeSelfCheck(*gpu_); }
     }
     startSampler();
     if (gpu_ && gpu_->compilesPipelines() && bf2rhi::PipelineAhead::wanted()) {

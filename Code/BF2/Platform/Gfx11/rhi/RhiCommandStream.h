@@ -11,7 +11,7 @@ enum : uint8_t {
     OpBeginPass, OpEndPass, OpViewport, OpScissor, OpClear, OpPipeline, OpStencilReference, OpBlendFactor,
     OpVertexBuffer, OpIndexBuffer, OpConstants, OpTexture, OpSampler, OpDraw, OpDrawIndexed, OpUpdateBuffer,
     OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch, OpDrawIndexedIndirect, OpDrawIndexedInstanced,
-    OpConstantsAt
+    OpConstantsAt, OpDispatchTextures
 };
 
 // Objects are stored as indices into CommandList::objects(); -1 is "none".
@@ -33,11 +33,20 @@ struct UpdateBuffer { int32_t object; uint32_t offset, discard; };
 struct UpdateTexture { int32_t object; Region region; uint32_t rowPitch, slicePitch; };
 struct CopyTexture { int32_t destination, source; Region to, from; };
 struct Dispatch { int32_t pipeline; int32_t srv[MaxComputeSrv], uav[MaxComputeUav]; uint32_t groups[3], constantCount; };   // the constants follow as payload
+struct DispatchTextures { int32_t pipeline; int32_t read[MaxComputeTextures], write[MaxComputeImages]; uint32_t writeLevel[MaxComputeImages], groups[3], constantSize[2]; };   // both blocks follow as payload
 struct DrawInstanced { uint32_t count, instances, first; int32_t baseVertex; };
 struct DrawIndirect { int32_t object; uint32_t offset, maxCount; };
 
 } // namespace stream
 
+// What a sink gets for CommandList::dispatchTextures.
+struct TextureDispatch {
+    Pipeline* pipeline;
+    Texture* read[MaxComputeTextures];
+    Texture* write[MaxComputeImages];
+    uint32_t writeLevel[MaxComputeImages], groups[3], constantSize[2];
+    const void* constants[2];
+};
 struct PassTarget { Texture* texture; uint32_t face, level; LoadOp load; StoreOp store; const float* clear; };
 struct PassTargets {
     PassTarget color[MaxTargets];
@@ -78,6 +87,7 @@ struct CommandSink {
     virtual void endQuery(Query* query) = 0;
     // Backends without compute never get here: their device refuses Storage buffers and compute pipelines. The default says so once instead of dropping the command silently.
     virtual void dispatch(Pipeline* pipeline, Buffer* const* srv, Buffer* const* uav, const uint32_t* constants, uint32_t constantCount, const uint32_t groups[3]);
+    virtual void dispatchTextures(const TextureDispatch& dispatch);
     virtual void drawIndexedIndirect(Buffer* arguments, uint32_t offset, uint32_t maxCount);
     // The two real backends override it. The default is for the scanners and the validator, which look at a draw once whatever its instance count.
     virtual void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex) { (void)instances; drawIndexed(indices, firstIndex, baseVertex); }

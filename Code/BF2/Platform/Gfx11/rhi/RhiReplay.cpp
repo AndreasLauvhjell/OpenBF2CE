@@ -9,6 +9,11 @@ void CommandSink::dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint
     static bool said = false;
     if (!said) { said = true; std::fprintf(stderr, "bf2rhi: a compute dispatch reached a backend without compute (the command is dropped; the caller must check Device::supportsCompute)\n"); }
 }
+void CommandSink::dispatchTextures(const TextureDispatch&)
+{
+    static bool said = false;
+    if (!said) { said = true; std::fprintf(stderr, "bf2rhi: a compute dispatch with textures reached a backend without it (the command is dropped; the caller must check Device::supportsTextureCompute)\n"); }
+}
 void CommandSink::drawIndexedIndirect(Buffer*, uint32_t, uint32_t)
 {
     static bool said = false;

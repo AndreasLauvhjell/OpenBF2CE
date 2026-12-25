@@ -132,6 +132,23 @@ template<class Sink> bool replayInto(const CommandList& list, Sink& sink)
             sink.dispatch(static_cast<Pipeline*>(object(a.pipeline)), srv, uav, constants, a.constantCount, a.groups);
             break;
         }
+        case OpDispatchTextures: {
+            DispatchTextures a;
+            const uint8_t* payload = read(a);
+            TextureDispatch d = {};
+            d.pipeline = static_cast<Pipeline*>(object(a.pipeline));
+            for (uint32_t i = 0; i < MaxComputeTextures; ++i) d.read[i] = texture(a.read[i]);
+            for (uint32_t i = 0; i < MaxComputeImages; ++i) { d.write[i] = texture(a.write[i]); d.writeLevel[i] = a.writeLevel[i]; }
+            for (uint32_t i = 0; i < 3; ++i) d.groups[i] = a.groups[i];
+            for (uint32_t i = 0; i < 2; ++i) {
+                d.constantSize[i] = a.constantSize[i];
+                d.constants[i] = a.constantSize[i] ? payload : nullptr;
+                payload += a.constantSize[i];
+            }
+            inPass = false;
+            sink.dispatchTextures(d);
+            break;
+        }
         case OpDrawIndexedInstanced: { DrawInstanced a; read(a); sink.drawIndexedInstanced(a.count, a.instances, a.first, a.baseVertex); break; }
         case OpDrawIndexedIndirect: { DrawIndirect a; read(a); sink.drawIndexedIndirect(buffer(a.object), a.offset, a.maxCount); break; }
         case OpBeginQuery:

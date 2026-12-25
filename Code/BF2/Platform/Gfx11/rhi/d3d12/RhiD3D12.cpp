@@ -168,6 +168,8 @@ FormatInfo formatInfo(Format f)
                                  DXGI_FORMAT_D24_UNORM_S8_UINT, 4, false };
     case Format::D32F: return { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT, 4, false };
     case Format::D32FS8: return { DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 8, false };
+    case Format::R32Uint: return { DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R32_UINT, none, 4, false };
+    case Format::R16Snorm: return { DXGI_FORMAT_R16_SNORM, DXGI_FORMAT_R16_SNORM, none, 2, false };
     default: return { none, none, none, 0, false };
     }
 }
@@ -204,6 +206,7 @@ const D3D12_RESOURCE_STATES kVertexRead = static_cast<D3D12_RESOURCE_STATES>(
 
 enum : uint32_t {
     TableSize = MaxTextures, ViewHeapSize = 65536, SamplerHeapSize = 2048, QueryHeapSize = 8192,
+    ImageTable = MaxComputeTextures + MaxComputeImages, ImageTablesPerFrame = 128,   // descriptors of one texture dispatch, texture dispatches in a frame
     UploadPageSize = 4u << 20, DrawsPerExecute = 2000, SwapBuffers = 2, MaxSwapBuffers = 4
 };
 enum : uint32_t { // root parameters
@@ -409,6 +412,7 @@ struct D3D12Texture : Texture {
     D3D12_CPU_DESCRIPTOR_HANDLE view = {};
     uint32_t viewSerial = 0;   // BF2_DX12_VIEWKEEP: the number of the view, never used twice (0: the texture has none)
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> targets, depths; // face * levels + level
+    std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> images;          // UsageStorage: the write view of each level
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> depthsReadOnly;  // the same, D3D12_DSV_FLAG_READ_ONLY_*: depth test, no write, readable as a shader resource
     // the swap chain's back buffer: resource and target view follow the current index
     bool swap = false;
@@ -422,6 +426,8 @@ struct D3D12Texture : Texture {
         // the swap chain's buffers must go at once, or ResizeBuffers fails; the device is idle then
         if (graveyard && !swap) graveyard->bury(resource.Get());
         if (views) views->give(view);
+        if (views)
+            for (const auto& h : images) views->give(h);
         if (targetViews)
             for (const auto& h : swap ? std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>(bufferViews, bufferViews + bufferCount)
                                       : targets) targetViews->give(h);
@@ -510,6 +516,7 @@ struct Frame {
     std::vector<ComPtr<ID3D12DescriptorHeap>> viewHeaps;
     size_t viewHeap = 0;
     uint32_t viewUsed = 0;
+    uint32_t imageTables = 0;  // texture dispatches so far (D3D12Device::imageHeap_)
     std::vector<std::shared_ptr<Object>> retained;
     std::vector<ComPtr<ID3D12DescriptorHeap>> retiredHeaps;
     std::vector<uint32_t> gpuSlots; // [TEMP] BF2_DX_GPUTIME: first timestamp slot of each list of the frame
@@ -544,6 +551,8 @@ public:
         return true;
     }
     bool supportsCompute() const override { return computeRoot_ && drawIndirectSig_; }
+    bool supportsTextureCompute() const override { return imageRoot_ && imageHeap_; }
+    PipelineRef createTextureComputePipeline(const void* bytecode, size_t size) override;
     PipelineRef createComputePipeline(const void* bytecode, size_t size) override;
     SamplerRef createSampler(const SamplerState& state) override;
     uint64_t frameNumber() const override { return frameNumber_; }
@@ -854,7 +863,10 @@ private:
     GraveyardRef graveyard_ = std::make_shared<Graveyard>();
 
     PoolRef views_, targetViews_, depthViews_, samplers_;
-    D3D12_CPU_DESCRIPTOR_HANDLE nullView_ = {}, nullSampler_ = {};
+    ComPtr<ID3D12RootSignature> imageRoot_;         // texture dispatches: b0, b1, a table of t0-t15 and u0-u7, two fixed samplers
+    ComPtr<ID3D12DescriptorHeap> imageHeap_;        // their tables, a part for each frame slot. Null: the card cannot do it. Submit thread only
+    bool imageLoads_ = false;                       // typed UAV load of the optional formats
+    D3D12_CPU_DESCRIPTOR_HANDLE nullView_ = {}, nullImage_ = {}, nullSampler_ = {};
     uint32_t viewStep_ = 0, samplerStep_ = 0;
     ComPtr<ID3D12DescriptorHeap> samplerHeap_;
     uint32_t samplerUsed_ = 0;
@@ -1071,6 +1083,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     }
     D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
     partialTables_ = SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) && options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2;
+    imageLoads_ = options.TypedUAVLoadAdditionalFormats != FALSE;
     DXGI_ADAPTER_DESC info = {};
     if (adapter) adapter.As(&adapter3_);
     if (adapter && SUCCEEDED(adapter->GetDesc(&info)))
@@ -1134,6 +1147,11 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     none.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     none.Texture2D.MipLevels = 1;
     device_->CreateShaderResourceView(nullptr, &none, nullView_);
+    nullImage_ = views_->take();
+    D3D12_UNORDERED_ACCESS_VIEW_DESC noImage = {};
+    noImage.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    noImage.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    device_->CreateUnorderedAccessView(nullptr, nullptr, &noImage, nullImage_);
     nullSampler_ = samplers_->take();
     D3D12_SAMPLER_DESC plain = {};
     plain.AddressU = plain.AddressV = plain.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -1264,6 +1282,42 @@ bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
         sd.NumArgumentDescs = 1;
         sd.pArgumentDescs = &arg;
         device_->CreateCommandSignature(&sd, nullptr, IID_PPV_ARGS(&drawIndirectSig_));
+    }
+    // [CHOSEN, not recovered] Compute with textures (Rhi.h, ComputeTextureBindings). Not fatal either: supportsTextureCompute() is then false.
+    if (imageLoads_) {
+        D3D12_DESCRIPTOR_RANGE ranges[2] = {};
+        ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        ranges[0].NumDescriptors = MaxComputeTextures;
+        ranges[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+        ranges[1].NumDescriptors = MaxComputeImages;
+        ranges[1].OffsetInDescriptorsFromTableStart = MaxComputeTextures;
+        D3D12_ROOT_PARAMETER c[3] = {};
+        c[0].ParameterType = c[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        c[1].Descriptor.ShaderRegister = 1;
+        c[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        c[2].DescriptorTable.NumDescriptorRanges = 2;
+        c[2].DescriptorTable.pDescriptorRanges = ranges;
+        D3D12_STATIC_SAMPLER_DESC fixed[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            fixed[i].Filter = i ? D3D12_FILTER_MIN_MAG_MIP_LINEAR : D3D12_FILTER_MIN_MAG_MIP_POINT;
+            fixed[i].AddressU = fixed[i].AddressV = fixed[i].AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            fixed[i].ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+            fixed[i].MaxAnisotropy = 1;
+            fixed[i].MaxLOD = D3D12_FLOAT32_MAX;
+            fixed[i].ShaderRegister = i;
+        }
+        D3D12_ROOT_SIGNATURE_DESC cd = {};
+        cd.NumParameters = 3;
+        cd.pParameters = c;
+        cd.NumStaticSamplers = 2;
+        cd.pStaticSamplers = fixed;
+        ComPtr<ID3DBlob> cblob, clog;
+        HRESULT made = serialize(&cd, D3D_ROOT_SIGNATURE_VERSION_1, &cblob, &clog);
+        if (SUCCEEDED(made)) made = device_->CreateRootSignature(0, cblob->GetBufferPointer(), cblob->GetBufferSize(), IID_PPV_ARGS(&imageRoot_));
+        if (FAILED(made))
+            std::fprintf(stderr, "bf2rhi: no compute with textures: the root signature failed, 0x%08lx %s\n", static_cast<unsigned long>(made), clog ? static_cast<const char*>(clog->GetBufferPointer()) : "");
+        const D3D12_DESCRIPTOR_HEAP_DESC h = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ImageTable * ImageTablesPerFrame * MaxFrameSlots, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
+        device_->CreateDescriptorHeap(&h, IID_PPV_ARGS(&imageHeap_));
     }
     return true;
 }
@@ -1634,6 +1688,7 @@ void D3D12Device::reclaim(Frame& f)
     f.uploaded = 0;
     f.viewHeap = 0;
     f.viewUsed = 0;
+    f.imageTables = 0;
     viewReclaims_.fetch_add(1, std::memory_order_acq_rel);
     f.retained.clear();
     for (const auto& h : f.retiredHeaps) graveyard_->bury(h.Get());
@@ -1729,6 +1784,11 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         check(E_INVALIDARG, "texture format");
         return nullptr;
     }
+    const bool storage = (desc.usage & UsageStorage) != 0;
+    if (storage && (!supportsTextureCompute() || desc.depth > 1 || desc.cube || desc.samples > 1 || f.depth != DXGI_FORMAT_UNKNOWN || f.block)) {
+        check(E_INVALIDARG, "texture a compute shader writes (not a plain 2D texture, or no texture compute)");
+        return nullptr;
+    }
     auto out = std::make_shared<D3D12Texture>();
     out->graveyard = graveyard_;
     out->width = desc.width;
@@ -1753,6 +1813,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     d.SampleDesc.Count = samples;
     if (desc.usage & UsageRenderTarget) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+    if (storage) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture");
     if (!out->resource) return nullptr;
 
@@ -1777,6 +1838,14 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     out->viewSerial = viewSerials_.fetch_add(1, std::memory_order_relaxed) + 1;
     viewGeneration_.fetch_add(1, std::memory_order_acq_rel);   // BF2_DX12_VIEWCACHE: a view was (re)written into the CPU heap
 
+    for (uint32_t level = 0; storage && level < desc.levels; ++level) {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC u = {};
+        u.Format = f.view;
+        u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+        u.Texture2D.MipSlice = level;
+        out->images.push_back(views_->take());
+        device_->CreateUnorderedAccessView(out->resource.Get(), nullptr, &u, out->images.back());
+    }
     for (uint32_t face = 0; face < faces; ++face) {
         for (uint32_t level = 0; level < desc.levels; ++level) {
             if (desc.usage & UsageRenderTarget) {
@@ -1871,6 +1940,19 @@ PipelineRef D3D12Device::createComputePipeline(const void* bytecode, size_t size
     p.pRootSignature = computeRoot_.Get();
     p.CS = { bytecode, size };
     if (!check(device_->CreateComputePipelineState(&p, IID_PPV_ARGS(&out->state)), "CreateComputePipelineState")) return nullptr;
+    return out;
+}
+
+PipelineRef D3D12Device::createTextureComputePipeline(const void* bytecode, size_t size)
+{
+    if (!supportsTextureCompute() || !bytecode || !size) return nullptr;
+    auto out = std::make_shared<D3D12Pipeline>();
+    out->graveyard = graveyard_;
+    out->textureCompute = true;
+    D3D12_COMPUTE_PIPELINE_STATE_DESC p = {};
+    p.pRootSignature = imageRoot_.Get();
+    p.CS = { bytecode, size };
+    if (!check(device_->CreateComputePipelineState(&p, IID_PPV_ARGS(&out->state)), "CreateComputePipelineState (textures)")) return nullptr;
     return out;
 }
 
@@ -2448,6 +2530,7 @@ struct QueryScan final : CommandSink {
     void beginQuery(Query*) override { found = true; }
     void endQuery(Query*) override { found = true; }
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { found = true; }   // compute: the serial path
+    void dispatchTextures(const TextureDispatch&) override { found = true; }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { found = true; }
 };
 
@@ -2506,6 +2589,7 @@ struct AheadScan final : CommandSink {
     void endQuery(Query*) override { fail(WhyQuery); }
     // BF2_DX12_COMPUTE: a list with compute is sent the usual way (it reads buffers other lists wrote)
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { fail(WhyCompute); }
+    void dispatchTextures(const TextureDispatch&) override { fail(WhyCompute); }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { fail(WhyCompute); }
 };
 
@@ -2539,6 +2623,7 @@ struct EventScan final : CommandSink {
         else other = true;
     }
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { other = true; }
+    void dispatchTextures(const TextureDispatch&) override { other = true; }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { other = true; }
 };
 
@@ -3440,6 +3525,57 @@ struct Replayer final : CommandSink {
         pipelineDirty = true;   // the graphics pipeline state was replaced
         sentState = nullptr;
         buffersDirty = true;    // a bound vertex buffer may be one this dispatch wrote: its state is asked for again
+    }
+
+    // One dispatch with textures. Every texture is in its rest state between commands, so the ones it writes go to UNORDERED_ACCESS and back: the way back also makes the next command wait for
+    // the writes. Lists with a dispatch are always recorded on the submit thread, in order (QueryScan, AheadScan), so the descriptor heap needs no lock.
+    void dispatchTextures(const TextureDispatch& d) override
+    {
+        const D3D12Pipeline* p = static_cast<const D3D12Pipeline*>(d.pipeline);
+        if (!p || !p->textureCompute || !p->state || !device.supportsTextureCompute() || inPass) return;
+        Frame& f = device.frames_[device.frameNumber_ % frameSlots()];
+        if (f.imageTables >= ImageTablesPerFrame) { device.check(E_OUTOFMEMORY, "too many texture dispatches in one frame"); return; }
+        const Allocation blocks[2] = { place(align(std::max(d.constantSize[0], 16u), 256), 256), place(align(std::max(d.constantSize[1], 16u), 256), 256) };
+        if (!blocks[0].cpu || !blocks[1].cpu) return;
+        for (uint32_t i = 0; i < 2; ++i) {
+            if (d.constantSize[i]) std::memcpy(blocks[i].cpu, d.constants[i], d.constantSize[i]);
+            std::memset(blocks[i].cpu + d.constantSize[i], 0, align(std::max(d.constantSize[i], 16u), 256) - d.constantSize[i]);
+        }
+        D3D12_CPU_DESCRIPTOR_HANDLE sources[ImageTable];
+        UINT sizes[ImageTable];
+        for (uint32_t i = 0; i < ImageTable; ++i) sizes[i] = 1;
+        for (uint32_t i = 0; i < MaxComputeTextures; ++i) {
+            const D3D12Texture* t = native(d.read[i]);
+            sources[i] = t && !t->swap && t->view.ptr ? t->view : device.nullView_;
+        }
+        const auto written = [&](uint32_t i) { D3D12Texture* t = native(d.write[i]); return t && d.writeLevel[i] < t->images.size() ? t : nullptr; };
+        for (uint32_t i = 0; i < MaxComputeImages; ++i) {
+            D3D12Texture* const t = written(i);
+            sources[MaxComputeTextures + i] = t ? t->images[d.writeLevel[i]] : device.nullImage_;
+            if (t) barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, subresource(*t, 0, d.writeLevel[i]));
+        }
+        flushBarriers();
+        const uint32_t first = (static_cast<uint32_t>(device.frameNumber_ % frameSlots()) * ImageTablesPerFrame + f.imageTables++) * ImageTable;
+        D3D12_CPU_DESCRIPTOR_HANDLE to = device.imageHeap_->GetCPUDescriptorHandleForHeapStart();
+        D3D12_GPU_DESCRIPTOR_HANDLE table = device.imageHeap_->GetGPUDescriptorHandleForHeapStart();
+        to.ptr += static_cast<SIZE_T>(first) * device.viewStep_;
+        table.ptr += static_cast<UINT64>(first) * device.viewStep_;
+        const UINT all = ImageTable;
+        device.device_->CopyDescriptors(1, &to, &all, all, sources, sizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        ID3D12DescriptorHeap* const heap = device.imageHeap_.Get();
+        c->SetDescriptorHeaps(1, &heap);
+        c->SetComputeRootSignature(device.imageRoot_.Get());
+        c->SetPipelineState(p->state.Get());
+        c->SetComputeRootConstantBufferView(0, blocks[0].gpu);
+        c->SetComputeRootConstantBufferView(1, blocks[1].gpu);
+        c->SetComputeRootDescriptorTable(2, table);
+        c->Dispatch(d.groups[0], d.groups[1], d.groups[2]);
+        for (uint32_t i = 0; i < MaxComputeImages; ++i)
+            if (D3D12Texture* const t = written(i)) barrier(t->resource.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, t->rest, subresource(*t, 0, d.writeLevel[i]));
+        pipelineDirty = true;   // the next draw binds its pipeline and its own heaps again, on either path
+        sentState = nullptr;
+        device.heapsChanged_ = true;
+        boundViewHeap = boundSamplerHeap = nullptr;
     }
 
     void drawIndexedIndirect(Buffer* arguments, uint32_t offset, uint32_t maxCount) override
