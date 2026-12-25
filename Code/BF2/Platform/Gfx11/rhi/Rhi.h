@@ -144,6 +144,7 @@ struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
     ShaderCuts cuts = ShaderCuts::Always;
+    bool colourOnly = false;          // it was read, and its outputs are SV_Target alone: no depth, no coverage
     uint32_t gateSlot = 0, gateOffset = 0;
     uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
 };

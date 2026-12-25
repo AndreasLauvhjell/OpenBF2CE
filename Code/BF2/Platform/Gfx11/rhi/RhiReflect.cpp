@@ -69,7 +69,7 @@ void reflectCuts(const void* bytecode, size_t size, Shader& shader)
 {
     shader.cuts = ShaderCuts::Always;
     unsigned all = 0, inside = 0;
-    if (!countDiscards(bytecode, size, all, inside) || all > 1 || all != inside) return;
+    if (!countDiscards(bytecode, size, all, inside)) return;
     Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
     D3D11_SHADER_DESC desc;
     if (FAILED(D3DReflect(bytecode, size, __uuidof(ID3D11ShaderReflection), reinterpret_cast<void**>(reflection.GetAddressOf()))) || FAILED(reflection->GetDesc(&desc))) return;
@@ -78,7 +78,9 @@ void reflectCuts(const void* bytecode, size_t size, Shader& shader)
         // a depth or a coverage: SV_Target is the only system value that leaves the pixel where it is
         if (FAILED(reflection->GetOutputParameterDesc(i, &p)) || !p.SemanticName || _stricmp(p.SemanticName, "SV_Target") != 0) return;
     }
+    shader.colourOnly = true;
     if (!all) { shader.cuts = ShaderCuts::Never; return; }
+    if (all > 1 || all != inside) return;
     // The one discard: that of OpenBF2_LodFade.hlsli, `[branch] if (OBF2LodFade.w > 1.5)`. A shader that declares OBF2LodFade and uses it has that branch.
     ID3D11ShaderReflectionVariable* const gate = reflection->GetVariableByName("OBF2LodFade");
     D3D11_SHADER_VARIABLE_DESC variable = {};
