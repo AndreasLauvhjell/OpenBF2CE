@@ -51,7 +51,7 @@ static float3 OBF2_MLView = float3(0, 0, 0);
 // original game. A lamp with a direction (switch lampDirection) lights the house, and obf2LampsTaken says which part of the red has to go away: all inside the reach of the original lamp.
 static float obf2LampsBaked = 0.0;
 static float obf2LampsTaken = 0.0;
-#if OBF2_REALISM
+#if OBF2_TIER >= 2026
 static float obf2LampsHere = 0.0;            // 1 = the lamp itself or the wall right beside it, not for lamps with a glass (they know their glass)
 #endif
 
@@ -158,7 +158,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 																 // Other lamps (-0.26) stand out from the wall or are bulbs: they light the wall round them too
 					{
 						float x = distSq * a.w, window = saturate(1.0 - x * x);
-#if OBF2_REALISM
+#if OBF2_TIER >= 2026
 						lamp = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (d.w > -0.255 ? 0.04 + 0.96 * saturate(straight) : 0.30 + 0.70 * saturate(straight)) * (scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir))));
 #else
 						lamp = b.xyz * (OBF2_LAMP_LIGHT * 0.30 / 0.65) * (window * window * (OBF2_LAMP_GLASS / (distSq + OBF2_LAMP_GLASS)) * (0.04 + 0.96 * saturate(straight)) * (scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir))));
@@ -212,7 +212,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						float taken = saturate((1.5 * own - distSq * a.w) / (0.4 * own));
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
 						if (d.w > -0.255 && ahead > -0.32 && ahead < -0.14 && distSq < 0.9 && dot(normal, d.xyz) > 0.9) taken = 0.0;
-#if OBF2_REALISM
+#if OBF2_TIER >= 2026
 						if (d.w < -0.255) obf2LampsHere = max(obf2LampsHere, saturate(1.25 - 1.25 * distSq));
 #endif
 						obf2LampsTaken = max(obf2LampsTaken, taken * whole);

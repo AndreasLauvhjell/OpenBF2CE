@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] openbf2.gfx.enhanced.lampDirection: the lamps of a map light forward and not back ("2026 realistic", needs manyLights).
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.lampDirection: the lamps of a map light forward and not back (both zips of 2026, needs manyLights).
 //
 // All 383 placed lights of the bf2 maps are point lights with a reach of 3 to 5 m, a hand's width in front of the lamp. In the original game they light only things that move; for houses the light is baked
 // in the red part of the light map. A point light lights the wall behind the lamp most, because it is nearest, and the plane that the lamp looks at gets nothing.

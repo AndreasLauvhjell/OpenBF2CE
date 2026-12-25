@@ -921,7 +921,7 @@ obf2WallColour(VS_OUT indata)
 		obf2LampsBaked = 1.0;
 	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
-	#if OBF2_REALISM && _LIGHTMAP_
+	#if OBF2_TIER >= 2026 && _LIGHTMAP_
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 #endif
@@ -1012,7 +1012,7 @@ obf2WallColour(VS_OUT indata)
 		obf2LampsBaked = 1.0;
 	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
-	#if OBF2_REALISM && _LIGHTMAP_
+	#if OBF2_TIER >= 2026 && _LIGHTMAP_
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 #endif

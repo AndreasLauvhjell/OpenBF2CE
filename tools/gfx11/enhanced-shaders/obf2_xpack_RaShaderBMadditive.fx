@@ -74,7 +74,7 @@ float4 ps(VS_OUT indata) : COLOR
 {
 	vec4 outCol = tex2D(DiffuseMapSampler, indata.Tex);
 	outCol.rgb *= Transparency;
-#if OBF2_REALISM && OBF2_SM5
+#if OBF2_TIER >= 2026 && OBF2_SM5
 	// The glow round a lamp is still an eighth of white at 0.7 of its radius and falls to nothing within 15 cm: a disc with an edge. The dim part fades sooner here, the bright middle stays.
 	float glow = max(outCol.r, max(outCol.g, outCol.b));
 	outCol.rgb *= glow / (glow + 0.15) * 1.15;

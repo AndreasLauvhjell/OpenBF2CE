@@ -1,7 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedLamps.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedLamps.h"
-#include "EnhancedShaderRedirect.h"            // enhancedTierRealism
+#include "EnhancedShaderRedirect.h"            // enhancedTierYear
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
@@ -32,7 +32,7 @@ const float kColour[3] = { 0.70f, 0.65f, 0.55f };       // Lightmanager.singlePo
 
 } // namespace
 
-bool enhancedLampsWanted() { return ::bf2gfx11::enhanced::get().lampDirection.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0; }
+bool enhancedLampsWanted() { return ::bf2gfx11::enhanced::get().lampDirection.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026; }
 
 bool enhancedIsLamp(const world::LightSourceTemplate* kind) { return kind && kind->getLightTypeEnum() == 1 && kind->getCastsStaticShadow() && !kind->getAffectLightmappedObjects(); }      // 1 = point
 
