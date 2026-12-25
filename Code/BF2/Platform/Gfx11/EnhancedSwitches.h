@@ -127,7 +127,7 @@ struct Switches {
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size
-    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only, the world in full size: 0 off, 1 FSR 4.1 when AMD's library lies beside the game and the card can run it, else FSR 3.1; 2 always FSR 3.1. Needs the 2026 zip (it holds the shaders of 3.1)
+    std::atomic<int> fsr{0};               // smooth edges over time by FSR in place of temporalAA (Platform/Gfx11/d9/D9Upscale.h), DX12 only: 0 off, 1 the world in full size. Needs the 2026 zip (it holds the FSR shaders)
     std::atomic<float> fsrSharpness{0.5f};      // ... 0..1, how much FSR sharpens afterwards
     std::atomic<int> floatScene{0};        // the scene is drawn into a float target, so light above white is not lost before `exposure`. Read when the render path starts: set it at startup
 };
@@ -258,7 +258,7 @@ inline Switches::Switches() {
     timing = envFlag("BF2_GFX_ENHANCED_TIMING");
     temporalAA = envFlag("BF2_GFX_ENHANCED_TEMPORALAA");
     temporalScale = envFloat("BF2_GFX_ENHANCED_TEMPORALSCALE", 1.0f);
-    fsr = envInt("BF2_GFX_ENHANCED_FSR", 0);
+    fsr = envFlag("BF2_GFX_ENHANCED_FSR");
     fsrSharpness = envFloat("BF2_GFX_ENHANCED_FSRSHARPNESS", 0.5f);
     floatScene = envFlag("BF2_GFX_ENHANCED_FLOATSCENE");
 }

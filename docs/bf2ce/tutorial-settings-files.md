@@ -138,7 +138,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.wind 0\|1` | 0 | Gusts move over grass and trees; trunks bend with the leaves. Tier 2015+. The maps of the game have no wind, so plants stand nearly still. |
 | `openbf2.gfx.enhanced.temporalAA 0\|1` | 0 | Smooth edges over time (`openbf2_taa.fx`). |
 | `openbf2.gfx.enhanced.temporalScale 0.5..1` | 1 | Size of the world picture as a part of the screen. Below 1 the frames together make a full-size picture. HUD and text keep full size. |
-| `openbf2.gfx.enhanced.fsr 0\|1\|2` | 0 | New, not tried in the game yet. AMD FSR in place of `temporalAA`. DX12 only. 1 = FSR 4.1 if you have added it ([how](dx12-enhanced.md#fsr-41-a-file-that-you-add-yourself)), else FSR 3.1. 2 = always FSR 3.1. |
+| `openbf2.gfx.enhanced.fsr 0\|1` | 0 | New, not tried in the game yet. AMD FSR 3.1 in place of `temporalAA`. DX12 only. |
 | `openbf2.gfx.enhanced.fsrSharpness 0..1` | 0.5 | How much FSR sharpens. 0 = nothing. |
 | `openbf2.gfx.enhanced.timing 0\|1` | 0 | Writes how long the graphics card needs for each pass into the renderer log, once per second. For tests. |
 | `openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow`, `openbf2.gfx.sm6` | 0 | The commands exist, but nothing uses them yet. They do nothing. |

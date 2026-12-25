@@ -22,7 +22,6 @@ local changes small and documented alongside the affected dependency.
 | FFmpeg Bink decoders | `ffmpeg-bink/`; seven unmodified files of FFmpeg 7.1.1 plus an OpenBF2 shim ([README](ffmpeg-bink/README.md)), LGPL-2.1+ | Bink movie playback on macOS and Windows x64 (`RendDX9Abi/BinkFFmpeg.cpp`); Windows x86 uses RAD's `binkw32.dll` |
 | meshoptimizer | `meshoptimizer/`; `src/meshoptimizer.h` and `src/stripifier.cpp` of zeux/meshoptimizer tag `v1.3`, unmodified, MIT ([LICENSE](meshoptimizer/LICENSE.md)) | macOS D3DX subset: `D3DXConvertMeshSubsetToSingleStrip` (`Platform/Gfx/Metal/D3DXMesh.cpp`) |
 | FidelityFX FSR 3.1 upscaler | `FidelityFX/`; shader files of AMD's FidelityFX SDK tag `v1.1.4`, two small changes, MIT ([README](FidelityFX/README.md), [LICENSE](FidelityFX/LICENSE.txt)) | Smooth edges over time on the DX12 layer (`Platform/Gfx11/upscale/Fsr3.cpp`) |
-| FidelityFX API headers | `FidelityFX-API/`; four headers of AMD's FidelityFX SDK tag `v2.4.0`, not changed, MIT ([README](FidelityFX-API/README.md), [LICENSE](FidelityFX-API/LICENSE.txt)). AMD's library itself is never part of this project | FSR 4.1 from a library that the player adds (`Platform/Gfx11/upscale/Fsr4.cpp`) |
 
 The table describes the vendored inputs, not a promise that every SDK module is
 part of each executable. Build manifests select the files for each image.
