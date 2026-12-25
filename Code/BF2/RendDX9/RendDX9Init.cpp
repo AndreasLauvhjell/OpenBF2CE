@@ -21,6 +21,7 @@ namespace dice { namespace hfe { namespace dx9rend { void waitForDrawListBuilder
 #include "../RendMisc/IRenderView.h"   // the transparency-AA probe's getViewport
 #include "../Game/VideoSettings.h"     // IVideoSettings - initializeD3DSubsystems' options handoff
 #if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/fx/ShaderPack.h"
 #include "../Platform/Gfx11/Switch.h"
 #endif
 #if defined(__APPLE__)
@@ -1001,6 +1002,11 @@ bool createPrimaryD3DDevice(void* renderer)
     }
 
 
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())
+        ::renddx9abi::logf("[CARD] %s on %s", bf2gfx11::rendererName(), bf2gfx11::cardName());
+#endif
+
     // GetSwapChain is IDirect3DDevice9 vtable +56 (slot 14). The original checks `>= 0`, i.e.
     // succeeded, not `== D3D_OK`.
     IDirect3DSwapChain9* swapChain = 0;
@@ -1085,6 +1091,11 @@ bool createD3DDeviceAndSwapChains(void* renderer)
         }
     }
 
+
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())
+        ::renddx9abi::logf("[CARD] %s on %s", bf2gfx11::rendererName(), bf2gfx11::cardName());
+#endif
 
     // IDirect3DDevice9::GetSwapChain - vtable +56, slot 14.
     IDirect3DSwapChain9* swapChain0 = 0;
@@ -2517,6 +2528,13 @@ void constructD3DHalf(void* renderer)
     // [CHOSEN, not recovered] Direct3D 9, or the D3D11 layer with the same interface (Platform/Gfx11/Switch.h).
     const std::string home = ::dice::hfe::fileManager ? std::string(::dice::hfe::fileManager->getHomeSubstitution()) : std::string();
     b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION, home.c_str());
+    {
+        std::string modDirectory;
+        readStringSettingDefault("GSModDirectory", "", modDirectory);
+        const std::string line = bf2gfx11::openModShaderPack(modDirectory);      // ShaderPack.h: before the first shader is asked for
+        if (!line.empty())
+            ::renddx9abi::logf("[SHADERPACK] %s", line.c_str());
+    }
 #else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
 #endif

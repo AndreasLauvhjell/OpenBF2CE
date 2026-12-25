@@ -371,6 +371,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
  "%BF2%\Platform\Gfx11\fx\ShaderKey.cpp" ^
  "%BF2%\Platform\Gfx11\fx\ShaderLater.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\ShaderPack.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^

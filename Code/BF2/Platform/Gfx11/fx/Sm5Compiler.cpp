@@ -6,6 +6,7 @@
 #include "Ps1Translate.h"
 #include "ShaderKey.h"
 #include "ShaderLater.h"
+#include "ShaderPack.h"
 #include "../../Gfx/Effect/D3DAsm.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -50,7 +51,8 @@ int quickMode()
 {
     static const int mode = [] {
         const char* const v = std::getenv("BF2_SHADER_QUICK");
-        return v && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : 1;
+        const int wanted = v && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : 1;
+        return makesShaderPack() ? 1 : wanted;      // a pack holds optimised shaders
     }();
     return mode;
 }
@@ -86,8 +88,12 @@ bool readFile(const std::string& path, bf2fx::Bytes& bytecode)
     return true;
 }
 
+// The file name of an entry of the store.
+const char* nameOf(const std::string& path) { return path.c_str() + g_cache.size() + 1; }
+
 void writeCached(const std::string& path, const bf2fx::Bytes& bytecode)
 {
+    notePacked(nameOf(path));
     // written under another name first: a killed game leaves no half file behind; one name per thread, because
     // shaders are compiled on several (RendDX9/Ra/ShaderPrecompile.h)
     const std::string temporary = path + "." + std::to_string(GetCurrentProcessId()) + "." +
@@ -100,10 +106,10 @@ void writeCached(const std::string& path, const bf2fx::Bytes& bytecode)
     if (!MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileA(temporary.c_str());
 }
 
-// Reads an entry of the store, or takes it over from the older one.
+// Reads an entry of the pack that came with the mod or of the store, or takes it over from the older store.
 bool readCached(const std::string& path, bf2fx::Bytes& bytecode)
 {
-    if (readFile(path, bytecode)) return true;
+    if (readPacked(nameOf(path), bytecode) || readFile(path, bytecode)) { notePacked(nameOf(path)); return true; }
     if (g_older.empty() || !readFile(g_older + path.substr(g_cache.size()), bytecode)) return false;
     writeCached(path, bytecode);
     return true;
@@ -121,6 +127,16 @@ void setShaderCache(const std::string& folder, const std::string& older)
     // the lists that earlier games learned (LinkAhead.h, ShaderPrecompile.h)
     for (const char* const list : { "\\links.txt", "\\effects.txt" })
         CopyFileA((g_older + list).c_str(), (g_cache + list).c_str(), TRUE);
+}
+
+void storeLines(const char* list, const std::function<void(const std::string&)>& take)
+{
+    packedLines(list, take);
+    std::ifstream file(g_cache + "\\" + list);
+    for (std::string line; std::getline(file, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) take(line);
+    }
 }
 
 bool hasShaderCache() { return !g_cache.empty(); }
@@ -269,10 +285,17 @@ const char kBadSuffix[] = ".bad";
 
 bool knownBad(const std::string& path, std::string& error)
 {
-    std::ifstream file(path + kBadSuffix, std::ios::binary);
-    if (!file) return false;
-    const std::string message((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const std::string note = path + kBadSuffix;
+    bf2fx::Bytes packed;
+    std::string message;
+    if (readPacked(nameOf(note), packed)) message.assign(packed.begin(), packed.end());
+    else {
+        std::ifstream file(note, std::ios::binary);
+        if (!file) return false;
+        message.assign((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    }
     if (message.find("error X") == std::string::npos) return false;
+    notePacked(nameOf(note));
     error = message;
     return true;
 }
@@ -348,6 +371,56 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     ++g_shared;
     if (share == 2) compareShared(source, entry, stage, bytecode);
     return true;
+}
+
+namespace {
+
+struct BuiltEffects {
+    std::mutex mutex;           // guards both
+    bool read = false;
+    std::set<std::string> lines;
+};
+BuiltEffects& builtEffects() { static BuiltEffects& b = *new BuiltEffects; return b; }   // never destroyed, as the claims
+
+// The optimised shaders and the quick ones are different entries of the store.
+std::string builtLine(const std::string& text, bool quick)
+{
+    uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
+    for (const unsigned char c : text) {
+        a = (a ^ c) * 1099511628211ull;
+        b = (b ^ c) * 1099511628211ull;
+    }
+    char line[40];
+    std::snprintf(line, sizeof line, "%016llx%016llx%c", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b), quick ? 'q' : 'o');
+    return line;
+}
+
+} // namespace
+
+bool effectBuilt(const std::string& text)
+{
+    if (g_cache.empty() || shareMode() != 1 || makesShaderPack()) return false;
+    BuiltEffects& built = builtEffects();
+    const std::string line = builtLine(text, quickMode() >= 2);
+    std::lock_guard<std::mutex> lock(built.mutex);
+    if (!built.read) {
+        built.read = true;
+        storeLines("built.txt", [&built](const std::string& l) { built.lines.insert(l); });
+    }
+    return built.lines.count(line) != 0;
+}
+
+void noteEffectBuilt(const std::string& text)
+{
+    if (g_cache.empty() || shareMode() != 1) return;
+    BuiltEffects& built = builtEffects();
+    const std::string line = builtLine(text, quickMode() >= 2);
+    if (makesShaderPack()) {
+        notePacked("built " + line);
+        notePacked("built " + builtLine(text, true));
+    }
+    std::lock_guard<std::mutex> lock(built.mutex);
+    if (built.lines.insert(line).second) std::ofstream(g_cache + "\\built.txt", std::ios::app) << line << '\n';
 }
 
 void shaderDoNotWait(bool on) { t_doNotWait = on; }
@@ -436,14 +509,15 @@ bool Sm5Backend::linkInstead(const std::shared_ptr<const PixelSource>& source, b
 bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                          std::string& error)
 {
-    if (job.stage == bf2fx::PixelShader && job.asmText.empty() && quickMode() >= 2) {
+    // A pack serves the players with every BF2_SHADER_QUICK: it gets the shaders of this way and of the one below.
+    if (job.stage == bf2fx::PixelShader && job.asmText.empty() && (quickMode() >= 2 || makesShaderPack())) {
         auto source = std::make_shared<PixelSource>();
         source->job = job;
         if (!text_ || *text_ != shaderText) { text_ = std::make_shared<std::string>(shaderText); declarations_.reset(); }
         if (!declarations_) declarations_ = std::make_shared<TextDeclarations>();
         source->text = text_;
         source->declarations = declarations_;
-        if (linkInstead(source, bytecode)) {
+        if (linkInstead(source, bytecode) && !makesShaderPack()) {
             pixels_[bytecode] = source;
             return true;
         }

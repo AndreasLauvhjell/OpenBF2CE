@@ -4,6 +4,7 @@
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../../Gfx/Effect/FxParser.h"
 #include "Sm5Link.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -19,6 +20,12 @@ void setShaderCache(const std::string& folder, const std::string& older = std::s
 // True when a folder is set.
 bool hasShaderCache();
 const std::string& shaderCacheFolder();
+// The lines of a list in the store (links.txt, effects.txt, used.txt, built.txt), first those of the pack of the mod (ShaderPack.h).
+void storeLines(const char* list, const std::function<void(const std::string&)>& take);
+
+// The effects whose shaders are all in the store or the pack, by the preprocessed text (built.txt). A warm-up has no work with such an effect. Any thread.
+bool effectBuilt(const std::string& text);
+void noteEffectBuilt(const std::string& text);
 
 // Since the start of the process: compiler runs, shaders answered by the store, times a thread waited for another one
 // that compiled the same shader, and differences found by BF2_SHADER_SHARE=2.

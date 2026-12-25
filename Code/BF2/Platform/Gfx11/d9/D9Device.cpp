@@ -410,6 +410,8 @@ HMONITOR Direct3D::GetAdapterMonitor(UINT)
     return MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
 }
 
+static std::string& card() { static std::string name; return name; }
+
 HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3DPRESENT_PARAMETERS* parameters,
                                IDirect3DDevice9** out)
 {
@@ -428,14 +430,15 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     std::unique_ptr<bf2rhi::Device> gpu;
     if (d3d12) {
         gpu = bf2rhi::createD3D12Device(desc, error);
-        if (gpu) log("CreateDevice: Direct3D 12 on %s", gpu->adapterName().c_str());
-        else log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());
+        if (!gpu) log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());
     }
     if (!gpu) gpu = bf2rhi::createD3D11Device(desc, error);
     if (!gpu) {
         log("CreateDevice: %s", error.c_str());
         return D3DERR_NOTAVAILABLE;
     }
+    card() = gpu->adapterName();
+    log("CreateDevice: Direct3D on %s", card().c_str());
     Device* device = new Device(this, std::move(gpu));
     if (!device->init(window ? window : parameters->hDeviceWindow, *parameters)) {
         device->Release();
@@ -3721,3 +3724,5 @@ void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepMask, bool wait
 }
 
 } // namespace bf2gfx11
+
+const char* bf2gfx11::cardName() { return bf2d9::card().c_str(); }

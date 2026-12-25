@@ -11,6 +11,8 @@ namespace bf2gfx11 {
 bool active();
 // "dx9" (the real Direct3D 9 path), "dx11" or "dx12": the renderer chosen at start. Names the shader cache folders.
 const char* rendererName();
+// The graphics card that the last device of DX11 or DX12 runs on (BF2_GFX_ADAPTER). Empty before the first one and with DX9.
+const char* cardName();
 // Direct3DCreate9 of the chosen renderer. `home` is the folder of the game in Documents: the compiled shaders of DX11 and DX12 are kept in
 // <home>\cache\_shared\<dx11|dx12>, for all mods and shader sets together. Null or not usable: beside the game executable, as before.
 IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home = nullptr);

@@ -38,6 +38,7 @@
 #include "ShaderPrecompile.h"   // [CHOSEN, not recovered] BF2_SHADER_THREADS
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
 #include "../../Platform/Gfx11/fx/ShaderLater.h"
+#include "../../Platform/Gfx11/fx/ShaderPack.h"
 #endif
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
@@ -1992,6 +1993,10 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     }
 
 #if defined(_WIN32)
+#if defined(BF2_GFX_DX11)
+    if (g_precompile && ::bf2gfx11::makesShaderPack())
+        useCache = false;                      // [CHOSEN, not recovered] BF2_SHADER_PACKMAKE: every shader has to be asked for once
+#endif
     if (useCache && probe)
     {
         // [CHOSEN, not recovered] warm-up: this permutation is already cached.
@@ -2491,9 +2496,9 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys, cons
         ::renddx9abi::logf("[WARMUP] BF2_SHADER_FIRST: %u effect(s) that this computer has used are built now, %u of the other %u are built "
                            "while the game runs", static_cast<unsigned int>(keys.size()), left, static_cast<unsigned int>(rest.size()));
     const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
-    ::renddx9abi::logf("[WARMUP] %u shader thread(s): %u effect(s) built ahead, %u left to the loop, %u pixel shaders linked, "
+    ::renddx9abi::logf("[WARMUP] %u shader thread(s): %u effect(s) built ahead, %u ready in the pack or the store, %u left to the loop, %u pixel shaders linked, "
                        "%u shaders compiled, %u taken from the store, %u put back, %u waited for, %u difference(s), %lu ms (texts ready after %lu ms)",
-                       threads, precompile.built(), precompile.dropped(), precompile.linked(),
+                       threads, precompile.built(), precompile.known(), precompile.dropped(), precompile.linked(),
                        after.compiled - before.compiled, after.stored - before.stored,
                        precompile.putBack(), after.waited - before.waited, after.differences - before.differences,
                        ::GetTickCount() - startTick, readTick - startTick);
@@ -2609,6 +2614,10 @@ void EffectManager::warmShaderCache()
     ::renddx9abi::logf("[WARMUP] done: %u permutation(s): %u compiled, %u already cached, %u dead, "
                        "%u skipped, %lu ms", total, built, cached, failed, skipped,
                        ::GetTickCount() - startTick);
+#if defined(BF2_GFX_DX11)
+    if (::bf2gfx11::makesShaderPack())         // BF2_SHADER_PACKMAKE
+        ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: %s", ::bf2gfx11::writeShaderPack().c_str());
+#endif
 #endif
 }
 
