@@ -323,6 +323,7 @@ private:
             case OpForeign: { Foreign a; read(a); why = "work of another library"; return false; }
             case OpBeginQuery: { Bind a; read(a); why = "a count of pixels"; return false; }
             case OpEndQuery: { Bind a; read(a); break; }
+            case OpReadTexture: { ReadTexture a; read(a); why = "a picture for the processor"; return false; }
             default: why = "an unknown command"; return false;
             }
         }

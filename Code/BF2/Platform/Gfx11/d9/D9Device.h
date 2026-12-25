@@ -489,6 +489,8 @@ public:
     void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
     void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
     void depthWindow(bool open);     // bf2gfx11::depthWindow
+    bool askDepthPicture(const float worldToClip[16], unsigned serial);   // bf2gfx11::askDepthPicture
+    void collectDepthPictures();     // draw thread: the ones that have come back
     bool framePace(unsigned ring);   // bf2gfx11::framePace
     // BF2_DX_LOCKPLACE, any thread. frameOpen: the number of the frame being recorded (the first is 1). framesDone: the last frame the GPU has finished, its present included.
     uint64_t frameOpen() const { return (owner_ ? owner_->frameOpen_ : frameOpen_).load(std::memory_order_acquire); }
@@ -992,6 +994,7 @@ private:
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
     CoarseShading coarse_;                    // the device that presents
+    std::shared_ptr<struct DepthPictures> depthPictures_;   // D9DepthPicture.cpp; empty until the first one is asked for
     uint8_t ratesFor_ = 0;                    // what rates_ counts for: bf2rhi::CoarseKind
     bf2rhi::TextureRef rates_;                // coarse_.rates() for this frame; a context has its own copy
     std::unique_ptr<bf2rhi::PipelineAhead> pipelineAhead_;   // BF2_DX12_PIPEAHEAD, else empty; pipelines_ asks it

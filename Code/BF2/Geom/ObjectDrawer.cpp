@@ -54,6 +54,7 @@
 #include "../Core/Mt/MtSwitches.h"    // openbf2.mt.passJobs
 #include "../Core/Mt/JobPool.h"       // sharedPoolWorkers, onGameThread
 #include "../RendDX9/ObjectPassJobs.h" // openbf2.mt.objectJobs
+#include "HiddenObjects.h"            // openbf2.gfx.hideCovered
 #include "BundledMesh.h"
 #include "SkinnedMesh.h"
 #include "XpLightManager.h"
@@ -872,6 +873,11 @@ void ObjectDrawer::updateVisible(float time)
         objectDrawerBuildOccluders(this, m_visibleSet);
         objectDrawerCullObjects(this, m_visibleSet);
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.gfx.hideCovered (off by default): what stands behind something is not drawn.
+    hidden::beginFrame(view);
+    hidden::leaveOut(m_visibleSet);
+#endif
 
     m_culledCount -= static_cast<int>(objectDrawerSetSize(m_visibleSet));
 
@@ -920,6 +926,9 @@ void ObjectDrawer::draw(float time)
     {
         objectDrawerCullObjects(this, m_drawSet);
     }
+#if !DEDICATED
+    hidden::leaveOut(m_drawSet);                           // openbf2.gfx.hideCovered
+#endif
 
     m_dword78 -= objectDrawerSetSize(m_drawSet);
 

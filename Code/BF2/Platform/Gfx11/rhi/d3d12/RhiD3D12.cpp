@@ -494,6 +494,12 @@ struct D3D12Query : Query {
     std::atomic<uint64_t> fence{ 0 };   // 0: ended but not executed yet. Atomic: BF2_DX_FASTQUERY reads it from the draw thread without a lock
     std::atomic<bool> ended{ false };
     bool running = false;
+    // QueryKind::Picture: memory of the processor that the graphics card writes, open all the time
+    ComPtr<ID3D12Resource> staging;
+    const uint8_t* map = nullptr;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT place = {};
+    uint32_t width = 0, height = 0, row = 0;   // row: bytes without the gap
+    Format format = Format::Unknown;
 };
 
 // [CHOSEN, not recovered] BF2_DX12_FRAMESLOTS=<2..4> (2 without it): how many frames have transient memory of their own (upload pages, allocators, descriptor heaps). With two the submit thread cannot
@@ -675,6 +681,7 @@ public:
     bool submitRecordedImpl(RecordedList& recorded, uint64_t frame, bool merge);
     std::vector<ID3D12CommandList*> mergePending_;   // BF2_DX12_EXECMERGE: recorded native lists collected for one ExecuteCommandLists (submit thread only)
     QueryRef createQuery(QueryKind kind) override;
+    QueryRef createPictureQuery(uint32_t width, uint32_t height, Format format) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
     uint64_t presentsFinished() override
@@ -3945,6 +3952,25 @@ struct Replayer final : CommandSink {
         }
         device.unexecuted_.push_back(keep(*source, q));
     }
+    void readTexture(Query* query, Texture* texture) override
+    {
+        D3D12Query* const q = static_cast<D3D12Query*>(query);
+        D3D12Texture* const t = native(texture);
+        if (!q || q->kind != QueryKind::Picture) return;
+        if (t && !t->swap && t->samples == 1 && t->width == q->width && t->height == q->height && t->format == q->format) {
+            barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
+            flushBarriers();
+            D3D12_TEXTURE_COPY_LOCATION to = {}, from = {};
+            to.pResource = q->staging.Get();
+            to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            to.PlacedFootprint = q->place;
+            from.pResource = t->resource.Get();
+            from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            c->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+            barrier(t->resource.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, t->rest, 0);
+        }
+        endQuery(query);
+    }
 };
 
 // [CHOSEN, not recovered] The engine ends an Event query right after each present and waits for the one of the frame before. In the open list that query would go to
@@ -4371,10 +4397,38 @@ QueryRef D3D12Device::createQuery(QueryKind kind)
     return out;
 }
 
+QueryRef D3D12Device::createPictureQuery(uint32_t width, uint32_t height, Format format)
+{
+    const FormatInfo f = formatInfo(format);
+    if (!width || !height || f.block || f.resource == DXGI_FORMAT_UNKNOWN || f.depth != DXGI_FORMAT_UNKNOWN) return nullptr;
+    auto out = std::make_shared<D3D12Query>();
+    out->kind = QueryKind::Picture;
+    out->width = width;
+    out->height = height;
+    out->format = format;
+    out->row = width * f.bytes;
+    out->place.Footprint = { f.resource, width, height, 1, align(out->row, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) };
+    D3D12_RESOURCE_DESC d = {};
+    d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    d.Width = static_cast<UINT64>(out->place.Footprint.RowPitch) * height;
+    d.Height = d.DepthOrArraySize = d.MipLevels = 1;
+    d.SampleDesc.Count = 1;
+    d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    out->staging = committed(D3D12_HEAP_TYPE_READBACK, d, D3D12_RESOURCE_STATE_COPY_DEST, "picture for the processor");
+    void* map = nullptr;
+    if (!out->staging || !check(out->staging->Map(0, nullptr, &map), "Map picture for the processor")) return nullptr;
+    out->map = static_cast<const uint8_t*>(map);
+    return out;
+}
+
 // [CHOSEN, not recovered] BF2_DX_FASTQUERY. ID3D12Fence::GetCompletedValue may be called from any thread; the query numbers are atomics.
 int D3D12Device::queryPoll(const QueryRef& query)
 {
     const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
+    if (q && q->kind == QueryKind::Picture) {                    // never worth sending a list for: without a number it is just not ready
+        const uint64_t number = q->unplayed() || !q->ended.load(std::memory_order_acquire) ? 0 : q->fence.load(std::memory_order_acquire);
+        return number && fence_->GetCompletedValue() >= number ? 1 : 0;
+    }
     if (!q || q->kind != QueryKind::Event) return -1;
     if (q->unplayed()) return 0;                                 // End recorded, not played yet: the number below is the one of the round before
     if (!q->ended.load(std::memory_order_acquire)) return -1;      // not recorded yet: the slow path decides
@@ -4398,6 +4452,11 @@ bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, boo
 {
     auto q = std::static_pointer_cast<D3D12Query>(query);
     if (!q || !q->ended || q->unplayed()) return false;
+    if (q->kind == QueryKind::Picture) {   // reads only memory of this query: any thread, after queryPoll said 1
+        if (queryPoll(query) != 1 || size != q->row * q->height || !out) return false;
+        for (uint32_t y = 0; y < q->height; ++y) std::memcpy(static_cast<uint8_t*>(out) + static_cast<size_t>(y) * q->row, q->map + static_cast<size_t>(y) * q->place.Footprint.RowPitch, q->row);
+        return true;
+    }
     // a query still in the open list would never finish, so it is sent even without the flush request
     if (!q->fence) execute();
     if (!q->fence || fence_->GetCompletedValue() < q->fence) return false;
@@ -4420,6 +4479,7 @@ bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, boo
     case QueryKind::Occlusion: data.value = sum(occlusionData_.Get(), q->slots); break;
     case QueryKind::Timestamp: data.value = sum(timestampData_.Get(), q->slots); break;
     case QueryKind::Event: data.value = 1; have = sizeof(BOOL); break;
+    case QueryKind::Picture: return false;   // answered above
     case QueryKind::TimestampDisjoint:
         check(queue_->GetTimestampFrequency(&data.value), "GetTimestampFrequency");
         have = sizeof data;

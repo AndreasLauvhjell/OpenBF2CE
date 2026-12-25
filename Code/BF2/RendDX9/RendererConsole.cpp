@@ -25,6 +25,7 @@
 #include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
+#include "../Geom/HiddenObjects.h"                     // openbf2.gfx.hideCovered [CHOSEN, not recovered]
 #include "TextureFit.h"
 #include <algorithm>
 #include <cstdlib>
@@ -1307,6 +1308,8 @@ int getAutoLodTriangles() { return ::dice::hfe::geom::meshdetail::minTriangles()
 void setAutoLodTriangles(int v) { ::dice::hfe::geom::meshdetail::minTriangles().store(v < 400 ? 400 : v); }
 int getTextureFit() { return ::dice::hfe::dx9rend::texturefit::setting().load(); }
 void setTextureFit(int v) { ::dice::hfe::dx9rend::texturefit::setting().store(v <= 0 ? 0 : v < 64 ? 1 : v); }
+int getHideCovered() { return ::dice::hfe::geom::hidden::setting().load(); }
+void setHideCovered(int v) { ::dice::hfe::geom::hidden::setting().store(v > 0 ? 1 : 0); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
@@ -1336,6 +1339,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLodTriangles", int, true, getAutoLodTrian
 // [CHOSEN, not recovered] Large textures: if the textures of a map do not fit in the memory of the card, the largest start with a smaller mip
 // (TextureFit.h). 0 = off, 1 = the room comes from the card, 64 or more = room in MB. Set it before the map loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.textureFit", int, true, getTextureFit(), setTextureFit, kRendererConsoleTag)
+// [CHOSEN, not recovered] Static objects that stand behind other things are not drawn (Geom/HiddenObjects.h). DX11 and DX12. 0 = off, 1 = on. Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hideCovered", int, true, getHideCovered(), setHideCovered, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

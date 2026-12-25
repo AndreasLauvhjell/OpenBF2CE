@@ -7,6 +7,7 @@
 #include "../Switch.h"
 #include "../../../Core/Mt/CoreGroup.h"   // openbf2.mt.domain 2 to 4: where the threads of the layer run
 #include "../../Gfx/Effect/FxBuild.h"
+#include "../DepthPicture.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "../fx/ShaderPack.h"
 #include "LinkAhead.h"
@@ -3009,6 +3010,8 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     backBuffer_ = autoDepth_ = nullptr;
     swapTexture_.reset();
     coarse_.forget();
+    depthPictures_.reset();
+    bf2gfx11::forgetDepthPictures();
     rates_.reset();
     passCacheValid_ = false;
 

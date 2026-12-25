@@ -213,7 +213,8 @@ struct Pipeline : Object {
     std::atomic<int> instancedState{ NotAsked };
     std::shared_ptr<Pipeline> depthOnly;   // draws only the depth; empty when this pipeline does not draw a solid thing, or the switch is off
 };
-enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
+enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint,
+                                 Picture };   // the pixels of a small texture for the processor, some frames later: Device::createPictureQuery, CommandList::readTexture
 // [CHOSEN, not recovered] issued/played: an Event query is reused (the engine's fence ring). Its End is only played on the submit thread, later than the draw thread records it,
 // and until then the backend still holds the answer of the round before ("done"). issued is raised when End is recorded (CommandList::endQuery), played when the backend
 // plays it; unplayed() is true in between, and every answer is "not done" then. A recorded End that is never played (a list dropped by a reset) stops counting after 2 s.
@@ -373,6 +374,9 @@ public:
     void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
     void beginQuery(const QueryRef& query); // not for Event and Timestamp
     void endQuery(const QueryRef& query);
+    // [CHOSEN, not recovered] Copies `texture` (one level, one sample) into a query of createPictureQuery with the same size and format. Nobody waits: Device::queryPoll tells when the
+    // graphics card is done, then Device::queryData gives the rows without gaps. Ends an open pass.
+    void readTexture(const QueryRef& query, const TextureRef& texture);
 
     // Backend access.
     const std::vector<uint8_t>& data() const { return data_; }
@@ -475,6 +479,7 @@ public:
     virtual bool takeSubmitTimes(SubmitTimes& out) { (void)out; return false; }
     virtual void sendHeld() {}
     virtual QueryRef createQuery(QueryKind kind) = 0;
+    virtual QueryRef createPictureQuery(uint32_t width, uint32_t height, Format format) { (void)width; (void)height; (void)format; return nullptr; }   // QueryKind::Picture
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.
     virtual bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) = 0;

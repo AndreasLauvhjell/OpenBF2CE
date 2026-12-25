@@ -240,6 +240,8 @@ set SOURCES=^
  "%BF2%\Geom\GeometryTemplateManager.cpp" ^
  "%BF2%\Geom\MeshTemplate.cpp" ^
  "%BF2%\Geom\MeshDetail.cpp" ^
+ "%BF2%\Geom\HiddenObjects.cpp" ^
+ "%BF2%\Geom\HiddenCover.cpp" ^
  "%BF2%\Geom\MeshSimplify.cpp" ^
  "%BF2%\Geom\StaticMeshTemplate.cpp" ^
  "%BF2%\Geom\SkinnedMeshTemplate.cpp" ^
@@ -369,6 +371,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
  "%BF2%\Platform\Gfx11\d9\LinkAhead.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9CoarseShading.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9DepthPicture.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^

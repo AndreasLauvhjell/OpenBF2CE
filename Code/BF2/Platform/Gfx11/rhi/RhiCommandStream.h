@@ -11,7 +11,7 @@ enum : uint8_t {
     OpBeginPass, OpEndPass, OpViewport, OpScissor, OpClear, OpPipeline, OpStencilReference, OpBlendFactor,
     OpVertexBuffer, OpIndexBuffer, OpConstants, OpTexture, OpSampler, OpDraw, OpDrawIndexed, OpUpdateBuffer,
     OpUpdateTexture, OpCopyTexture, OpBeginQuery, OpEndQuery, OpDispatch, OpDrawIndexedIndirect, OpDrawIndexedInstanced,
-    OpConstantsAt, OpDispatchTextures, OpForeign
+    OpConstantsAt, OpDispatchTextures, OpForeign, OpReadTexture
 };
 
 // Objects are stored as indices into CommandList::objects(); -1 is "none".
@@ -31,6 +31,7 @@ struct ConstantsAt { uint8_t stage; uint32_t slot, size; uint64_t gpu; const voi
 struct Draw { uint32_t count, first; int32_t baseVertex; };
 struct UpdateBuffer { int32_t object; uint32_t offset, discard; };
 struct UpdateTexture { int32_t object; Region region; uint32_t rowPitch, slicePitch; };
+struct ReadTexture { int32_t query, texture; };
 struct CopyTexture { int32_t destination, source; Region to, from; };
 struct Dispatch { int32_t pipeline; int32_t srv[MaxComputeSrv], uav[MaxComputeUav]; uint32_t groups[3], constantCount; };   // the constants follow as payload
 struct DispatchTextures { int32_t pipeline; int32_t read[MaxComputeTextures], write[MaxComputeImages]; uint32_t writeLevel[MaxComputeImages], groups[3], constantSize[2]; };   // both blocks follow as payload
@@ -88,6 +89,8 @@ struct CommandSink {
     virtual void copyTexture(Texture* destination, const Region& to, Texture* source, const Region& from) = 0;
     virtual void beginQuery(Query* query) = 0;
     virtual void endQuery(Query* query) = 0;
+    // The two real backends override it. For the scanners it is the end of a query like any other.
+    virtual void readTexture(Query* query, Texture* texture) { (void)texture; endQuery(query); }
     // Backends without compute never get here: their device refuses Storage buffers and compute pipelines. The default says so once instead of dropping the command silently.
     virtual void dispatch(Pipeline* pipeline, Buffer* const* srv, Buffer* const* uav, const uint32_t* constants, uint32_t constantCount, const uint32_t groups[3]);
     virtual void dispatchTextures(const TextureDispatch& dispatch);
