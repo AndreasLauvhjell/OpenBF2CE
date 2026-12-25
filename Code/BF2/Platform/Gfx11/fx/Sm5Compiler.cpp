@@ -47,12 +47,18 @@ const UINT kQuickFlags = kCompileFlags | D3DCOMPILE_SKIP_OPTIMIZATION;
 // card too (the byte code says so), may not join or reorder two sums. The effects of the original game were never compiled strictly by D3DX. Without it a
 // large pixel shader has 9 % fewer instructions, and its compile takes a quarter less time. A colour can differ in its last bits. Vertex shaders stay strict: two passes
 // must put a vertex at the same depth. The flags are part of the names in the store and in the shader pack, so both kinds can lie side by side.
-bool fastMath()
+// 2 = the compiler also keeps more branches of the text as branches (D3DCOMPILE_PREFER_FLOW_CONTROL), where it would work out both sides and take one.
+int fastMath()
 {
-    static const bool on = [] { const char* const v = std::getenv("BF2_SHADER_FASTMATH"); return v && v[0] == '1'; }();
-    return on;
+    static const int mode = [] { const char* const v = std::getenv("BF2_SHADER_FASTMATH"); return v && (v[0] == '1' || v[0] == '2') ? v[0] - '0' : 0; }();
+    return mode;
 }
-UINT fullFlags(uint32_t stage) { return stage != bf2fx::VertexShader && fastMath() ? kCompileFlags & ~static_cast<UINT>(D3DCOMPILE_IEEE_STRICTNESS) : kCompileFlags; }
+UINT fullFlags(uint32_t stage)
+{
+    if (stage == bf2fx::VertexShader || !fastMath())
+        return kCompileFlags;
+    return (kCompileFlags & ~static_cast<UINT>(D3DCOMPILE_IEEE_STRICTNESS)) | (fastMath() == 2 ? static_cast<UINT>(D3DCOMPILE_PREFER_FLOW_CONTROL) : 0u);
+}
 
 // BF2_SHADER_QUICK: 0 = the optimiser runs for every shader; 1 = not for the pixel shader of an effect as it
 // stands in the text, which is only read for its constants and samplers and never drawn with (Sm5Link.h), nor for a link that
@@ -403,7 +409,7 @@ std::string builtLine(const std::string& text, bool quick)
         b = (b ^ c) * 1099511628211ull;
     }
     char line[40];
-    std::snprintf(line, sizeof line, "%016llx%016llx%c", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b), quick ? 'q' : fastMath() ? 'f' : 'o');
+    std::snprintf(line, sizeof line, "%016llx%016llx%c", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b), quick ? 'q' : fastMath() == 2 ? 'b' : fastMath() ? 'f' : 'o');
     return line;
 }
 
