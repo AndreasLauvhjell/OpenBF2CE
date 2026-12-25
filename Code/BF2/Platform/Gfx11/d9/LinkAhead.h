@@ -32,6 +32,8 @@ void linkAhead(const bf2fx::Description& effect);
 // True when the link is ready; `code` is a copy. False: the caller compiles it, a queued job for it is dropped.
 bool takeLinked(const std::shared_ptr<const PixelSource>& source, const std::string& layout, const PostProcess& post,
                 bf2fx::Bytes& code);
+// The link that a draw had to make itself after takeLinked said no, with its time. For the log.
+void noteLateLink(const PixelSource& source, const PostProcess& post, unsigned ms);
 // Level change: forgets everything that is queued or ready.
 void linkAheadReset();
 // Ends the threads after the shader they work on. The next linkAhead starts new ones. The device calls it when it goes away.
