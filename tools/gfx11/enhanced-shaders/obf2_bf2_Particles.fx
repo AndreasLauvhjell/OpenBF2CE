@@ -52,6 +52,15 @@ float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 	#define OBF2_SMOKESHAPE(input)
 	#define OBF2_FIRE(input)
 #endif
+#if OBF2_TIER >= 2015 && OBF2_SM5
+#include "shaders/OpenBF2_SmokeLamps.hlsli"
+	// What vsParticleFewLamps hands to psParticleHighFewLamps, besides VS_PARTICLE_OUTPUT
+#if OBF2_REALISM
+	#define OBF2_LAMPS_PASSED(how) how float3 obf2Middle : TEXCOORD11, how float3 obf2Right : TEXCOORD12, how float3 obf2Up : TEXCOORD13, how float3 obf2Rim : TEXCOORD14
+#else
+	#define OBF2_LAMPS_PASSED(how) how float3 obf2Middle : TEXCOORD11
+#endif
+#endif
   
 // UNIFORM INPUTS
 // constant array
@@ -193,6 +202,22 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 	return Out;
 }
 
+#if OBF2_TIER >= 2015 && OBF2_SM5
+// Switch smokeLightFast: the light of the lamps at a few places of the picture, for psParticleHighFewLamps
+VS_PARTICLE_OUTPUT vsParticleFewLamps(appdata input, uniform mat4x4 myWV, uniform mat4x4 myWP, uniform TemplateParameters templ[10], OBF2_LAMPS_PASSED(out))
+{
+	VS_PARTICLE_OUTPUT Out = vsParticle(input, myWV, myWP, templ);
+	float3 obf2View = mul(vec4(Out.OBF2WPos.xyz, 1), myWV).xyz;
+	float obf2Turn = frac(input.randomSizeAlphaAndIntensityBlendFactor.x * 91.7);
+#if OBF2_REALISM
+	OBF2_SmokeLampsVertex(Out.OBF2WPos, obf2View, myWP, Out.lightFactorAndAlphaBlend.a * Out.lightFactorAndAlphaBlend.b, obf2Turn, obf2Middle, obf2Right, obf2Up, obf2Rim);
+#else
+	OBF2_SmokeLampsVertex(Out.OBF2WPos, obf2View, myWP, Out.lightFactorAndAlphaBlend.a * Out.lightFactorAndAlphaBlend.b, obf2Turn, obf2Middle);
+#endif
+	return Out;
+}
+#endif
+
 
 #define LOW 
 //#define MED
@@ -288,7 +313,8 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 	return color;	
 }
 
-vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
+// few = the light of the lamps comes from the vertex shader (obf2Lamps), else it is searched here.
+vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float3 obf2Lamps, bool few)
 {
 	vec4 tDiffuse = tex2D( diffuseSampler, input.texCoords0);  
 	vec4 tDiffuse2 = tex2D( diffuseSampler2, input.texCoords1);
@@ -299,14 +325,15 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 #if OBF2_REALISM && OBF2_SM5
 	// The light of lamps, fires and explosions comes on top of sun and sky. Before, it was multiplied with them, so a fire hardly lit the smoke in the shade of a house, and black smoke shone like white smoke.
 	float3 obf2Light = calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a) * OBF2_SUNNY(input, tLut.a);
-	[branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002)
+	if (few) obf2Light += obf2Lamps * input.lightFactorAndAlphaBlend.a;
+	else [branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002)
 		obf2Light += OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz + OBF2_SmokeSide(input.OBF2Ball, input.OBF2Clip) * (0.5 * input.OBF2WPos.w), float3(0, 0, 0), input.OBF2Clip) * input.lightFactorAndAlphaBlend.a;
 	color.rgb *= 2*input.color.rgb * obf2Light;
 #else
 	color.rgb *=  calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a);
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// Many dynamic lights on a lit particle: tint = 2*colour + light*factor (0 light = retail). Scatter term (normal 0), see OpenBF2_ManyLightsTex.hlsli.
-	float3 obf2Ml = OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz, float3(0, 0, 0), input.OBF2Clip) * input.lightFactorAndAlphaBlend.a;
+	float3 obf2Ml = (few ? obf2Lamps : OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz, float3(0, 0, 0), input.OBF2Clip)) * input.lightFactorAndAlphaBlend.a;
 #else
 	const float3 obf2Ml = 0;
 #endif
@@ -324,6 +351,19 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 			
 	return color;	
 }
+
+vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR { return obf2ParticleHigh(input, 0, false); }
+
+#if OBF2_TIER >= 2015 && OBF2_SM5
+vec4 psParticleHighFewLamps(VS_PARTICLE_OUTPUT input, OBF2_LAMPS_PASSED(in)) : COLOR
+{
+#if OBF2_REALISM
+	return obf2ParticleHigh(input, OBF2_SmokeLamps(input.OBF2Ball, obf2Middle, obf2Right, obf2Up, obf2Rim), true);
+#else
+	return obf2ParticleHigh(input, obf2Middle, true);
+#endif
+}
+#endif
 
 vec4 psParticleShowFill(VS_PARTICLE_OUTPUT input) : COLOR
 {
@@ -426,6 +466,31 @@ technique ParticleHigh
 		PixelShader = compile LOWPSMODEL psParticleHigh();		
 	}
 }
+
+#if OBF2_TIER >= 2015 && OBF2_SM5
+// Switch smokeLightFast (ParticleRendererGpu.inl chooses it)
+technique ParticleHighFewLamps
+<
+>
+{
+	pass p0
+	{
+		CullMode = NONE;
+		ZEnable = TRUE;
+		ZFunc = LESSEQUAL;
+		ZWriteEnable = FALSE;
+		StencilEnable = FALSE;
+		StencilFunc = ALWAYS;
+		StencilPass = ZERO;
+		AlphaTestEnable = TRUE;
+		AlphaRef = <alphaPixelTestRef>;
+		AlphaBlendEnable = TRUE;
+				 
+ 		VertexShader = compile vs_1_1 vsParticleFewLamps(viewMat, projMat, tParameters);
+		PixelShader = compile LOWPSMODEL psParticleHighFewLamps();		
+	}
+}
+#endif
 
 technique ParticleShowFill
 <

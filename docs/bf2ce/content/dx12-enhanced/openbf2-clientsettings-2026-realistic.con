@@ -180,6 +180,8 @@ rem Dust from wheels and tracks rolls and has a light and a dark side. It hides 
 openbf2.gfx.enhanced.wheelDust 1
 rem Large smoke (smoke grenades, smoke launchers, fires) rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.
 openbf2.gfx.enhanced.smokeShape 1
+rem Only for speed: lamps and fires light smoke at a few places of each picture and not in each pixel. Nearly the same picture. 0 or 1. Default 0.
+openbf2.gfx.enhanced.smokeLightFast 0
 rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelSmoke 1
 rem While you aim the front sight is sharp and the weapon gets softer towards the eye. 0 to 2. Default 0 = off, 1 = as a real eye.

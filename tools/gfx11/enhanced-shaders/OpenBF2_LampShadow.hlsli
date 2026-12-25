@@ -13,6 +13,9 @@ static float obf2LampSize = 0.0;
 // Metres before a leaf or a trunk that throw no shadow on it: its own crown, which moves in the wind while the picture stands still. The caller sets it for plants, 0 = a surface.
 static float obf2LampLift = 0.0;
 
+// The turn of the places that a soft shadow reads, 0..1. Below 0 = from the place in the world, another one for each pixel. The caller sets it where one place stands for many pixels (OpenBF2_SmokeLamps.hlsli).
+static float obf2LampTurn = -1.0;
+
 // Metres that the mesh on the screen can lie inside the one in the picture: that is the finest one, and a round tank farther away has flat sides. The caller sets it from the distance to the camera.
 static float obf2LampSimpler = 0.0;
 float obf2SimplerAt(float metres) { return 0.12 * smoothstep(12.0, 45.0, metres); }       // as obf2SunMapSimpler
@@ -123,7 +126,7 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 		float search = min(obf2LampSize * texels * 3.0 / reach, widest);                       // finds a wall that stands a quarter of the way from the light, or farther
 		if (search > 1.0)
 		{
-			float turn = 6.2832 * frac(sin(dot(frac(worldPos * 7.31), float3(12.9898, 78.233, 37.719))) * 43758.5453);      // fixed to the place in the world: it does not swim
+			float turn = 6.2832 * (obf2LampTurn >= 0.0 ? obf2LampTurn : frac(sin(dot(frac(worldPos * 7.31), float3(12.9898, 78.233, 37.719))) * 43758.5453));      // fixed to the place in the world: it does not swim
 			float wide = search, soft = -1.0;
 			[loop] for (int turnNo = 0; turnNo < 2; ++turnNo)                                        // first 12 places to find the wall, then 24 in the width of the half shade
 			{

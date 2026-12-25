@@ -84,6 +84,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.wheelDust 0..1` | 0 | Dust from wheels and tracks rolls and has a light and a dark side. |
 | `openbf2.gfx.enhanced.smokeShape 0..1` | 0 | The same for smoke grenades, smoke launchers and other large smoke. |
+| `openbf2.gfx.enhanced.smokeLightFast 0\|1` | 0 | Only for speed: lamps and fires light smoke at a few places of each picture and not in each pixel. Nearly the same picture. Needs effects on High. |
 | `openbf2.gfx.enhanced.barrelSmoke 0..1` | 0 | A thin line of smoke from the barrel of an overheated weapon. The original game has none. MSAA off. |
 | `openbf2.gfx.enhanced.sightBlur 0..2` | 0 | While you aim the front sight is sharp and the weapon gets softer towards the eye. 1 = as a real eye, 0 = off. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |

@@ -212,6 +212,14 @@ static void psmParticleTechnique(unsigned char* renderer, bool additive)
     static const char* const additiveNames[] = { "ParticleShowFill", "AdditiveLow", "AdditiveHigh", "AdditiveHigh" };
     if (manager->m_shaderQuality <= 3)
     {
+        // [CHOSEN, not recovered] openbf2.gfx.enhanced.smokeLightFast: the technique that works out the light of the lamps in the vertex shader (OpenBF2_SmokeLamps.hlsli), where the shader file has it.
+        static const std::string fewLamps("ParticleHighFewLamps");
+        if (!additive && manager->m_shaderQuality == 3 && ::bf2gfx11::enhanced::get().smokeLightFast.load(std::memory_order_relaxed)
+            && dx9rend::effectHasTechnique(psmSpriteField<void*>(renderer, 0x1DD0), fewLamps))
+        {
+            dx9rend::effectSetTechniqueByName(psmSpriteField<void*>(renderer, 0x1DD0), fewLamps);
+            return;
+        }
         const std::string technique((additive ? additiveNames : sortedNames)[manager->m_shaderQuality]);
         dx9rend::effectSetTechniqueByName(psmSpriteField<void*>(renderer, 0x1DD0), technique);
     }

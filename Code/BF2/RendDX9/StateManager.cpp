@@ -867,6 +867,14 @@ int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned 
 // AddRef/Releases D3D objects here - their IUnknown slots 1/2 line up with the wrapper convention.
 int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture)
 {
+    // [CHOSEN, not recovered] A texture of a vertex shader (D3DVERTEXTEXTURESAMPLER0 = 257 and up) has no mirror and goes straight to the device, as in smSetSamplerState. Retail has no such
+    // shader and would write past the array here.
+    if (stage >= sizeof(self->textures.cells) / sizeof(self->textures.cells[0]))
+    {
+        ::bf2d9::noteStateWrite();
+        self->device->SetTexture(stage, static_cast<IDirect3DBaseTexture9*>(texture));
+        return 0;
+    }
     blockSet(&self->textures, stage, reinterpret_cast<StateValue>(texture));
     return 0;
 }
