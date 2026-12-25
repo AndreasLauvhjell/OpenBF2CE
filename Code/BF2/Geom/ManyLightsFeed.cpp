@@ -72,7 +72,8 @@ const float kSameFire = 2.5f;              // metres between the light of the fl
 // The size of the light of a flame, a shot or an explosion: the length of its direction.
 float sizeOf(const ::bf2gfx11::lights::SceneLight& light) { const float* const d = light.direction; return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); }
 
-// The light of flames: EnhancedFlames.cpp marks it with a number that no cone has.
+// The light of flames: EnhancedFlames.cpp marks it with a number that no cone has. This one says that the fire sits in a car (OBF2_BesideThing in OpenBF2_ManyLightsTex.hlsli).
+const float kFireInCar = -3.25f;
 bool isFire(const ::bf2gfx11::lights::SceneLight& light) { return light.spotScale > 0.0f && light.spotCosOuter < -2.0f && light.spotCosOuter > -3.5f; }
 
 // A lamp with a direction takes the place of its light in the light map. The length of the direction says how much of it (OpenBF2_ManyLightsTex.hlsli), so both fade together.
@@ -209,7 +210,12 @@ void manyLightsFrame()
     static EnhancedFlamePlace flamePlace;              // game thread, as the rest here
     const EnhancedFlamePlace::Clock::time_point frameTime = EnhancedFlamePlace::Clock::now();
     for (Item& it : items)
-        if (isFire(it.light)) it.free = flamePlace.comeOut(it.key, it.light.position, std::sqrt(sizeOf(it.light)), frameTime);
+    {
+        if (!isFire(it.light)) continue;
+        const EnhancedFlamePlace::Stand stand = flamePlace.comeOut(it.key, it.light.position, std::sqrt(sizeOf(it.light)), frameTime);
+        it.free = stand == EnhancedFlamePlace::kFree;
+        if (stand == EnhancedFlamePlace::kInCar) it.light.spotCosOuter = kFireInCar;
+    }
     flamePlace.tidy(frameTime);
     // The effect of a fire has a small light of the original game too, one point somewhere in the thing that burns. It goes to the light of the flames and takes the shadow of that one: from two places they gave
     // two shadows. It keeps its colour and reach, for the light of the flames alone is weaker than both.
@@ -228,6 +234,7 @@ void manyLightsFrame()
             it.atFlame = true;
             it.free = flame.free;
             it.flame = flame.light;
+            if (flame.light.spotCosOuter == kFireInCar && !(it.light.spotScale > 0.0f)) it.light.spotScale = -1.0f;      // a point light: the shader reads the rest only when this is above 0
             it.flameRange = flame.range;
             it.flameKey = flame.key;
             break;

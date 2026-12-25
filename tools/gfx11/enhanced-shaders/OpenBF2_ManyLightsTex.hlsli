@@ -32,6 +32,10 @@ float4 OBF2_FetchLampShadow(float light) { return obf2FetchList(light, 1.0); }  
 float4 OBF2_FetchMasks(float tile, float part) { return obf2FetchList(tile * 4.0 + fmod(part, 4.0), 2.0 + floor(part * 0.25)); }
 
 #include "shaders/OpenBF2_LampShadow.hlsli"
+
+// A fire in a car (Geom/EnhancedFlamePlace.h): its light comes out of the windows, over the doors. up = how steep the light stands over this place, 0 = level, 1 = straight above. Dark under the car, full
+// light about a metre beside it. The mesh of a wreck often has no floor, and then its picture alone let hard patches of light through to the ground.
+float OBF2_BesideThing(float up) { return 1.0 - smoothstep(0.50, 0.75, up); }
 // A shader for solid surfaces defines OBF2_LAMPCONTACT before it includes this file (switch lampContact). It costs one sampler where the shader has no mirrors.
 #if defined(OBF2_LAMPCONTACT) && OBF2_REALISM && OBF2_TIER >= 2026
 #define OBF2_CONTACT 1
@@ -142,6 +146,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				float3 outside = 0;                                  // of a fire in a window, on the wall round the window
 				bool isBurst = false;
 				obf2LampSize = isFlash ? 0.06 : 0.15;                 // a shot, a bulb with its shade. With 0.06 the boards of a hut threw thin dark lines over 15 metres of water (Dragon Valley)
+				if (b.w < -0.5) amount *= OBF2_BesideThing(dir.y);        // the light that the effect of a burning car has from the original game
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
@@ -183,6 +188,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						}
 						lamp = b.xyz * (window * window * light / balls);
 						if (!isBurst) lamp *= OBF2_FLAME_LIGHT;
+						if (!isBurst && d.w < -3.1) lamp *= OBF2_BesideThing(dir.y);
 						// A fire in a window: its middle is in the room or in the opening, so the wall stops its light to the wall's own outside. But the flames come out. When the middle lies less than its own size
 						// behind the plane of the wall AND nothing stands between it and a place outside (straight out: only an opening lets that through), the part that is outside lights the wall.
 						// A fire behind a closed wall still gives nothing. Only walls of houses: people and vehicles would get light round their own corners.

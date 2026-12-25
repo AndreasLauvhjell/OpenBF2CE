@@ -3,7 +3,8 @@
 // The effect of a fire often sits IN the thing that burns: in the end wall of a cabin, under a bonnet, in the bed of a lorry. On the screen that does not matter, the thing hides the inner half of the
 // flames. But a light there shines out through the floor, the windows and every face that the mesh does not have, and throws hard rectangles on the ground.
 // So the light goes to the part of the flames that is outside: rays from outside towards the middle of the fire find the wall that hides it and which side of that wall sees the sky. A fire that no wall
-// hides stays where it is. One that is deep inside (seats of a car) stays too, and keeps its rule in EnhancedLampShadow.cpp: the thing round it stops no light.
+// hides stays where it is. One in a car stays too: its flames come out of all windows. It keeps its rule in EnhancedLampShadow.cpp, the doors and the roof round it stop no light, and the shader leaves the
+// ground under the car dark (OBF2_BesideThing in OpenBF2_ManyLightsTex.hlsli). A light over the roof had all the ground round the car in the shadow of the roof (the red pickup on Jalalabad).
 #pragma once
 #include "../Core/Ids.h"
 #include "../Game/Objects/IObject.h"
@@ -25,11 +26,13 @@ class EnhancedFlamePlace
 public:
     typedef std::chrono::steady_clock Clock;
 
-    /// Game thread. Moves `place` (the middle of the flames) out of the thing that burns; size = metres from the middle to the edge of the flames. True when the light stands free: then everything round it
-    /// throws its shadow, also the thing that burns.
-    bool comeOut(std::uintptr_t key, float (&place)[3], float size, Clock::time_point now)
+    /// What the light of a fire stands in. kFree: everything round it throws its shadow, also the thing that burns. kInCar: in something as small as a car, with walls and a roof.
+    enum Stand { kHidden, kFree, kInCar };
+
+    /// Game thread. Moves `place` (the middle of the flames) out of the thing that burns; size = metres from the middle to the edge of the flames.
+    Stand comeOut(std::uintptr_t key, float (&place)[3], float size, Clock::time_point now)
     {
-        if (!objectManager) return false;
+        if (!objectManager) return kHidden;
         Known& known = m_known[key];
         const Vec3 middle = { place[0], place[1], place[2] };
         const Vec3 way = minus(middle, known.middle);
@@ -44,12 +47,12 @@ public:
             known.middle = middle;
             known.time = now;
             known.asked = true;
-            known.free = look(middle, (std::min)((std::max)(size, 0.35f), 1.0f), known.off);
+            known.stand = look(middle, (std::min)((std::max)(size, 0.35f), 1.0f), known.off);
             const Vec3 change = minus(known.off, before);
             if (!moved && dot(change, change) < 0.04f) known.off = before;                 // no new shadow picture for some centimetres
         }
         place[0] += known.off.x; place[1] += known.off.y; place[2] += known.off.z;
-        return known.free;
+        return known.stand;
     }
 
     /// Once per frame: forgets fires that are gone.
@@ -64,8 +67,10 @@ private:
     static constexpr float kAgain = 2.0f;           // seconds
     static constexpr float kFar = 25.0f;            // metres: what is farther away hides no sky
     enum { kSky = 13, kOpen = 5, kBetter = 3 };     // rays to the sky; so many free ones are an open place (a wall takes half of them); so many more must a place have to be worth the way
+    static constexpr float kCarRadius = 3.6f;       // metres: a ball round the largest thing that counts as a car
+    static constexpr float kCarHalf = 2.6f;         // metres from a fire in a car to a place outside
 
-    struct Known { Vec3 middle = { 0.0f, 0.0f, 0.0f }, off = { 0.0f, 0.0f, 0.0f }; Clock::time_point time, seen; bool asked = false, free = false; };
+    struct Known { Vec3 middle = { 0.0f, 0.0f, 0.0f }, off = { 0.0f, 0.0f, 0.0f }; Clock::time_point time, seen; bool asked = false; Stand stand = kHidden; };
     std::unordered_map<std::uintptr_t, Known> m_known;
     bool m_busy = false;                            // a fire was asked again in this frame
 
@@ -83,12 +88,37 @@ private:
     static Vec3  along(const Vec3& from, const Vec3& way, float metres) { const Vec3 out = { from.x + way.x * metres, from.y + way.y * metres, from.z + way.z * metres }; return out; }
 
     // The first face that looks towards `from`. Soldiers do not count: they run past.
-    static bool meets(const Vec3& from, const Vec3& to, bool first, Vec3& point, Vec3& normal)
+    static bool meets(const Vec3& from, const Vec3& to, bool first, Vec3& point, Vec3& normal, world::IObject** what = 0)
     {
         Solid solid;
         world::IObject* object = 0;
         int part = 0;
-        return reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(object, point, normal, part, from, minus(to, from), &solid, true, first, false, false, world::CID_SoldierTemplate);
+        const bool met = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(object, point, normal, part, from, minus(to, from), &solid, true, first, false, false, world::CID_SoldierTemplate);
+        if (what) *what = met ? object : 0;
+        return met;
+    }
+
+    // Something as small as a car stands between the fire and a place `metres` from it.
+    static bool carBetween(const Vec3& middle, const Vec3& way, float metres)
+    {
+        Vec3 point, normal;
+        world::IObject* object = 0;
+        return meets(along(middle, way, metres), middle, false, point, normal, &object) && object && object->getVisualBoundingRadius() <= kCarRadius;
+    }
+
+    // The fire sits in a car: a roof over it, and walls on both sides along two or more of four lines. A fire on the bed of a lorry, beside a car or in a room does not.
+    static bool inCar(const Vec3& middle)
+    {
+        const Vec3 up = { 0.0f, 1.0f, 0.0f };
+        if (!carBetween(middle, up, kCarHalf)) return false;
+        int closed = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            const float turn = 0.7854f * static_cast<float>(i) + 0.3f;
+            const Vec3 one = { std::cos(turn), 0.0f, std::sin(turn) }, other = { -one.x, 0.0f, -one.z };
+            if (carBetween(middle, one, kCarHalf) && carBetween(middle, other, kCarHalf)) ++closed;
+        }
+        return closed >= 2;
     }
 
     // Of kSky directions: how many see the sky from here. The rays come from outside, because a collision mesh has no inner faces: from within a wall they would all get out.
@@ -105,10 +135,11 @@ private:
         return open;
     }
 
-    static bool look(const Vec3& middle, float size, Vec3& off)
+    static Stand look(const Vec3& middle, float size, Vec3& off)
     {
         off.x = off.y = off.z = 0.0f;
-        const float farthest = 1.2f * size, roof = (std::max)(farthest, 1.1f);      // flames rise: those of a burning seat come out over the roof
+        if (inCar(middle)) return kInCar;
+        const float farthest = 1.2f * size, roof = (std::max)(farthest, 1.1f);      // flames rise
         int best = sky(middle);
         Vec3 there = middle;
         if (best < kSky - 1)                        // else nothing is near
@@ -143,7 +174,7 @@ private:
             there = along(there, way, std::sqrt(dot(rest, rest)) - clear);
         }
         off = minus(there, middle);
-        return best >= kOpen;
+        return best >= kOpen ? kFree : kHidden;
     }
 };
 
