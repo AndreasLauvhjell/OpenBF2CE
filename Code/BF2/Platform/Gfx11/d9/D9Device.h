@@ -436,7 +436,7 @@ public:
     uint8_t* frameAlloc(size_t bytes) { return arena_->allocBlock(bytes); }   // constant blocks
     // A block the effect may keep using at the next apply: written in this chunk or the one before.
     bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.readable(); }
-    bool frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
+    bool frameTakeBlock(FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
     // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
     // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
     // (wait until the queue is empty) or gpuMutex() (one list at a time).

@@ -476,10 +476,10 @@
     bool frameBlockUsable(const PlanShader& ps, bool contextSlot) {
         if (contextSlot) return true;
         bf2d9::Device* const fm = bf2d9::frameMemDevice(dev());
-        if (!fm) return true;
         const bf2d9::FrameBlock& b = ps.vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->frameBlock
                                                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->frameBlock;
-        return fm->frameBlockFresh(b);
+        // The draw thread while contexts record has no frame memory to pack into. A block from before is then not a source that lasts: the next frames would find it gone (zeros). Packed again into the vector.
+        return fm ? fm->frameBlockFresh(b) : !b.size;
     }
 #endif
 

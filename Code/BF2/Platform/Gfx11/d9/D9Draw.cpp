@@ -1310,14 +1310,17 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
 
 // Draw thread: copies what the translation of this draw reads and records where in the list it goes. Returns false when nothing was recorded.
 // BF2_DX_FRAMEMEM: points the packet at a facade block (this job's epoch), or copies a still readable older block into the job arena; false = stale, the caller falls back to the vector.
-bool Device::frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& size)
+bool Device::frameTakeBlock(FrameBlock& b, const uint8_t*& ptr, uint32_t& size)
 {
     if (b.readable()) {   // the memory is still there (header and generation match), on this device or another
         if (arena_ && b.header == arena_->header()) { ptr = b.data; size = b.size; return true; }   // in the arena of this job: the packet points at it
-        uint8_t* const c = frameAlloc(b.size); std::memcpy(c, b.data, b.size); ptr = c; size = b.size; return true;
+        uint8_t* const c = frameAlloc(b.size); std::memcpy(c, b.data, b.size); ptr = c; size = b.size;
+        b = frameMake(c, b.size);   // the shader goes on with the copy: a long row of draws without a commit must not outlive the first block
+        return true;
     }
     static uint64_t expired = 0;   // must stay 0 in a good run: any other number means a wrong picture
-    if (++expired == 1 || expired % 1000 == 0) std::fprintf(stderr, "[DX frame memory] EXPIRED constant block #%llu (generation %llu): zero block used\n", (unsigned long long)expired, (unsigned long long)b.generation);
+    if (++expired == 1 || expired % 1000 == 0) std::fprintf(stderr, "[DX frame memory] EXPIRED constant block #%llu (generation %llu, %u bytes, contexts %s, epoch %llu of %llu): zero block used\n", (unsigned long long)expired,
+        (unsigned long long)b.generation, b.size, contextsRecording() ? "recording" : "closed", (unsigned long long)b.epoch, (unsigned long long)frameEpoch_);
     uint8_t* const z = frameAlloc(b.size); std::memset(z, 0, b.size); ptr = z; size = b.size; return true;
 }
 
