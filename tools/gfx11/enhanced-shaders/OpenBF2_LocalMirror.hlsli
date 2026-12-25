@@ -45,6 +45,7 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 
 // One entry of the list of a cell: i = 0..3
 float4 obf2MirrorEntry(float2 at, float i) { return tex2Dlod(OBF2MirrorAtlasSampler, float4((float2(4.0 * at.x + i, at.y) + 0.5) * OBF2LocalMirror[1].zw, 0, 0)); }
+float4 obf2MirrorNumbers(float2 at) { return float4(obf2MirrorEntry(at, 0.0).w, obf2MirrorEntry(at, 1.0).w, obf2MirrorEntry(at, 2.0).w, obf2MirrorEntry(at, 3.0).w); }
 // 1 when a list has this picture
 float obf2MirrorHas(float4 numbers, float number) { return any(abs(numbers - number) < 0.5) ? 1.0 : 0.0; }
 
@@ -83,15 +84,17 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 	float2 inCell = spot - cell, side = float2(inCell.x < 0.5 ? -1.0 : 1.0, inCell.y < 0.5 ? -1.0 : 1.0);
 	float2 other2 = saturate(0.5 - (0.5 - abs(inCell - 0.5)) / OBF2_LOCAL_BORDER);
 	// Near a border the same picture can stand in several lists: it is looked at once, with the sum of its shares. For that only the numbers of the pictures are needed beforehand, and away from
-	// a border not even them. (No array with a changing index: a graphics card keeps such an array in memory.)
-	float4 numbers[4], parts = float4((1.0 - other2.x) * (1.0 - other2.y), other2.x * (1.0 - other2.y), (1.0 - other2.x) * other2.y, other2.x * other2.y);
-	[unroll] for (int e = 0; e < 4; ++e)
+	// a border not even them. (No arrays here: the compiler keeps them in memory.)
+	bool2 here = cell + side >= 0.0 && cell + side < OBF2LocalMirror[1].xy;       // the cells beside it can lie outside of the level
+	float2 own = 1.0 - other2;
+	float4 parts = float4(own.x * own.y, here.x ? other2.x * own.y : 0.0, here.y ? own.x * other2.y : 0.0, here.x && here.y ? other2.x * other2.y : 0.0);
+	float4 numbers0 = float4(-1.0, -1.0, -1.0, -1.0), numbers1 = numbers0, numbers2 = numbers0, numbers3 = numbers0;
+	[branch] if (parts.x < 1.0)
 	{
-		numbers[e] = float4(-1.0, -1.0, -1.0, -1.0);
-		float2 next2 = cell + side * float2(e == 1 || e == 3 ? 1.0 : 0.0, e > 1 ? 1.0 : 0.0);
-		if (any(next2 < 0.0) || any(next2 >= OBF2LocalMirror[1].xy)) parts[e] = 0.0;
-		[branch] if (parts[0] < 1.0 && parts[e] > 0.0)
-			numbers[e] = float4(obf2MirrorEntry(next2, 0.0).w, obf2MirrorEntry(next2, 1.0).w, obf2MirrorEntry(next2, 2.0).w, obf2MirrorEntry(next2, 3.0).w);
+		numbers0 = obf2MirrorNumbers(cell);
+		[branch] if (parts.y > 0.0) numbers1 = obf2MirrorNumbers(cell + float2(side.x, 0.0));
+		[branch] if (parts.z > 0.0) numbers2 = obf2MirrorNumbers(cell + float2(0.0, side.y));
+		[branch] if (parts.w > 0.0) numbers3 = obf2MirrorNumbers(cell + side);
 	}
 
 	// The best two of them. The third one is taken off, so a picture comes and goes at zero and leaves no edge.
@@ -107,10 +110,10 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		{
 			float4 entry = obf2MirrorEntry(at, i);
 			if (entry.w < -0.5) break;                                        // the best ones come first
-			float4 there = float4(obf2MirrorHas(numbers[0], entry.w), obf2MirrorHas(numbers[1], entry.w), obf2MirrorHas(numbers[2], entry.w), obf2MirrorHas(numbers[3], entry.w));     // lists that know it
+			float4 there = float4(obf2MirrorHas(numbers0, entry.w), obf2MirrorHas(numbers1, entry.w), obf2MirrorHas(numbers2, entry.w), obf2MirrorHas(numbers3, entry.w));     // lists that know it
 			if (dot(there, float4(c > 0 ? 1.0 : 0.0, c > 1 ? 1.0 : 0.0, c > 2 ? 1.0 : 0.0, 0.0)) > 0.5) continue;       // it was looked at in the list of a cell before
 			float4 now = float4(place - middle - entry.xyz, floor(entry.w + 0.5));
-			float metres = length(now.xyz), worth = (parts[0] < 1.0 ? dot(parts, there) : part) / (1.0 + metres * metres / 144.0);
+			float metres = length(now.xyz), worth = (parts.x < 1.0 ? dot(parts, there) : part) / (1.0 + metres * metres / 144.0);
 			if (worth <= third && saturate(60.0 * worth) <= known) continue;      // it can only get less below, and changes nothing then
 			float wall = obf2MirrorRead(now.w, now.xyz, 1.0).a;
 			worth *= saturate(0.5 + (wall - metres) / (0.25 + 0.03 * metres));     // a wall stands between them
