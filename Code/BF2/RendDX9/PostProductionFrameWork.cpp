@@ -1844,6 +1844,7 @@ struct GlareLevels
 {
     static const int kCount = 5;
     EngineTexture* level[kCount] = { 0, 0, 0, 0, 0 };
+    EngineTexture* sum = 0;                             // all five in one, as large as the first; 0 = the last draw reads the five
     int width = 0, height = 0;                          // of the picture they were made for
 
     bool prepare(const EngineTexture& picture)
@@ -1853,9 +1854,11 @@ struct GlareLevels
             return level[kCount - 1] != 0;              // after a failure not again before the size changes
         for (EngineTexture*& t : level)
             if (t) textureReleaseRef(t);                // nulls the slot
+        if (sum) textureReleaseRef(sum);
         width = w; height = h;
         int rows = (std::min)(360, h), columns = (std::max)(1, (w * rows + h / 2) / h);
         const int oldManaged = textureManagerSwapManaged(0);
+        sum = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(columns), static_cast<unsigned int>(rows), D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
         for (EngineTexture*& t : level)
         {
             t = static_cast<EngineTexture*>(textureManagerCreateEmpty(static_cast<unsigned int>(columns), static_cast<unsigned int>(rows), D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
@@ -1872,7 +1875,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
 {
     static Effect* effect = 0;
     static GlareLevels levels;
-    static bool tried = false;
+    static bool tried = false, joins = false;                                           // joins: the zip has the draw that adds the five pictures of the glare
     static EngineTexture* pixel[2] = { 0, 0 };                                          // the value of this frame and of the frame before
     static EngineTexture* grid[2] = { 0, 0 };                                           // localExposure: 48 x 27 places in 16 layers side by side, as in openbf2_exposure.fx
     static bool gridTried = false;
@@ -1887,6 +1890,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         tried = true;
         if (effectSourceExists("shaders/openbf2_exposure.fx"))   // a missing file would open the retail "not found" retry dialog
             effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_exposure"));
+        joins = effect && effectHasTechnique(effect, "OpenBF2GlareJoin");
         const int oldManaged = textureManagerSwapManaged(0);
         for (EngineTexture*& p : pixel)
             p = static_cast<EngineTexture*>(textureManagerCreateEmpty(1, 1, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
@@ -1962,7 +1966,7 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     static const char* const kLevelNames[GlareLevels::kCount] = { "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" };
     ShaderParameter* const glareParams = effectGetShaderParameterBorrowedTyped(effect, std::string("GLAREPARAMS"));
     glare = glare && levels.prepare(*picture);
-    float spread[4] = { 0.0f, 0.0f, 0.0f, 0.0f };                                       // size of a texel that is drawn, -, strength (0 = no glare)
+    float spread[4] = { 0.0f, 0.0f, 0.0f, 0.0f };                                       // size of a texel that is drawn, 1 = the five pictures are one, strength (0 = no glare)
     if (glare)
     {
         float sizes[12] = {};                                                           // three rows of four
@@ -1984,6 +1988,15 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
         effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZES"))->setValue(sizes, 0);
         effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZESFAR"))->setValue(sizes + 4, 0);
         effectGetShaderParameterBorrowedTyped(effect, std::string("GLARESIZESLAST"))->setValue(sizes + 8, 0);
+        if (joins && levels.sum)                                                        // one more small draw, and the full-size one has 4 reads for the glare in place of 20
+        {
+            spread[0] = 1.0f / sizes[0];
+            spread[1] = 1.0f / sizes[1];
+            glareParams->setValue(spread, 0);
+            draw(levels.sum, "OpenBF2GlareJoin");
+            effectGetShaderParameterBorrowedTyped(effect, std::string(kLevelNames[0]))->setValue(levels.sum, 0);
+            spread[2] = 1.0f;
+        }
         spread[3] = ::bf2gfx11::enhanced::get().glareStrength.load(std::memory_order_relaxed);
     }
     glareParams->setValue(spread, 0);

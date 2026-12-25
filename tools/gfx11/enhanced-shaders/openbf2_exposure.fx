@@ -13,6 +13,7 @@
 // and as high as the one before, make these rings; together they follow the formula within 10 %. Only what is brighter than the screen can show is spread: the rest happens in the eye of the player anyway,
 // and dark places beside a bright sky stay as dark as they were. So the sun, a glint on metal and a door seen from a dark room glow, a white wall does not.
 //   3. OpenBF2GlareFirst, OpenBF2GlareNext   the five small pictures, LIGHT (not gamma), after the exposure
+//      OpenBF2GlareJoin                      their sum, as large as the largest of them. So the full-size draw reads one small picture with 4 reads, not five with 20
 //
 // Each part of the picture for itself (openbf2.gfx.enhanced.localExposure). One exposure for the whole picture cannot show a dark shed and the sunny street outside its door. The eye can: it looks from one
 // to the other. So the brightness of the surroundings of a pixel is measured, a very bright part gets a little darker and a very dark part a little lighter, and the detail inside each part stays. A
@@ -25,7 +26,7 @@
 // Inputs by SEMANTIC:
 //   TEXLAYER0 scene copy   TEXLAYER1 the pixel of the last frame
 //   TEXLAYER2 to 6 the five small pictures of the glare      TEXLAYER7 the grid      LOCALPARAMS x = strength of localExposure, 0 = off, y = how bright the level is meant to be (1 = a day, 0.29 = the dim morning of Clean Sweep)
-//   GLAREPARAMS  xy = size of a texel of the picture that is drawn (0..1), w = strength, 0 = no glare      GLARESIZES, GLARESIZESFAR, GLARESIZESLAST  width and height of the five in texels
+//   GLAREPARAMS  xy = size of a texel of the picture that is drawn (0..1), z = 1: TEXLAYER2 is the sum of the five (OpenBF2GlareJoin), 0: a program without that draw, w = strength, 0 = no glare      GLARESIZES, GLARESIZESFAR, GLARESIZESLAST  width and height of the five in texels
 //   EXPOSUREPARAMS  x = share of the way to the new value for getting used to the dark, y = the same for bright light (1 = at once), z = 1 the scene is a float target, w = strength 0..1
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -166,10 +167,47 @@ void glareRead(float2 uv, float2 size, out float4 at, out float2 part)
 	part = w0 + w1;
 	at = float4((base - 0.5 + w1 / part) / size, (base + 1.5 + w3 / (1.0 - part)) / size);
 }
-#define OBF2_GLARE_READ(map, size, result) \
-	{ float4 at; float2 part; glareRead(i.Tex, size, at, part); \
+#define OBF2_GLARE_READ(map, size, uv, result) \
+	{ float4 at; float2 part; glareRead(uv, size, at, part); \
 	  result = lerp(lerp(tex2Dlod(map, float4(at.zw, 0, 0)).rgb, tex2Dlod(map, float4(at.xw, 0, 0)).rgb, part.x), \
 	                lerp(tex2Dlod(map, float4(at.zy, 0, 0)).rgb, tex2Dlod(map, float4(at.xy, 0, 0)).rgb, part.x), part.y); }
+
+// The light of all rings at a place of the screen. joined = the first picture holds the sum of the five.
+float3 glareAll(float2 uv, bool joined)
+{
+	float3 far, near;
+	[branch] if (joined)
+		OBF2_GLARE_READ(GlareSampler0, GlareSizes.xy, uv, far)
+	else
+	{
+		OBF2_GLARE_READ(GlareSampler4, GlareSizesLast.xy, uv, far)
+		[branch] if (max(far.r, max(far.g, far.b)) > 0.0)                                     // the widest one holds everything that glows near here: none, none in the others
+		{
+			OBF2_GLARE_READ(GlareSampler3, GlareSizesFar.zw, uv, near) far += near;
+			OBF2_GLARE_READ(GlareSampler2, GlareSizesFar.xy, uv, near) far += near;
+			OBF2_GLARE_READ(GlareSampler1, GlareSizes.zw, uv, near) far += near;
+			OBF2_GLARE_READ(GlareSampler0, GlareSizes.xy, uv, near) far += near;
+		}
+	}
+	return far;
+}
+
+// The sum of the five, in the size of the first one. That one goes in as it is, because the full-size draw makes it soft. The others are at least three times as coarse, so the second soft read
+// changes them by next to nothing.
+float4 glareJoinPS(VS_OUT i) : COLOR
+{
+	float2 middle = glareMiddle(i.Tex);
+	float3 far, near;
+	OBF2_GLARE_READ(GlareSampler4, GlareSizesLast.xy, middle, far)
+	[branch] if (max(far.r, max(far.g, far.b)) > 0.0)
+	{
+		OBF2_GLARE_READ(GlareSampler3, GlareSizesFar.zw, middle, near) far += near;
+		OBF2_GLARE_READ(GlareSampler2, GlareSizesFar.xy, middle, near) far += near;
+		OBF2_GLARE_READ(GlareSampler1, GlareSizes.zw, middle, near) far += near;
+		far += tex2Dlod(GlareSampler0, float4(middle, 0, 0)).rgb;
+	}
+	return float4(far, 1.0);
+}
 
 // The grid of localExposure. Brightness as a logarithm of the light, in stops.
 static const float2 kLocalPlaces = float2(48.0, 27.0);
@@ -242,16 +280,9 @@ float4 applyPS(VS_OUT i) : COLOR
 	c *= exposure;
 	[branch] if (GlareParams.w > 0.0)
 	{
-		float3 far, near;
-		OBF2_GLARE_READ(GlareSampler4, GlareSizesLast.xy, far)
-		[branch] if (max(far.r, max(far.g, far.b)) > 0.0)                                     // the widest one holds everything that glows near here: none, none in the others
-		{
-			OBF2_GLARE_READ(GlareSampler3, GlareSizesFar.zw, near) far += near;
-			OBF2_GLARE_READ(GlareSampler2, GlareSizesFar.xy, near) far += near;
-			OBF2_GLARE_READ(GlareSampler1, GlareSizes.zw, near) far += near;
-			OBF2_GLARE_READ(GlareSampler0, GlareSizes.xy, near) far += near;
+		float3 far = glareAll(i.Tex, GlareParams.z > 0.5);
+		[branch] if (max(far.r, max(far.g, far.b)) > 0.0)
 			c = pow(pow(c, 2.2) + far * (OBF2_GLARE_SHARE * GlareParams.w), 1.0 / 2.2);
-		}
 	}
 	// Up to the knee nothing changes. Above it the brightest channel bends softly towards 1 and the two others go along, so a bright colour keeps its hue; very bright light turns white, as on film.
 	// When the eye opens in a dark room the bend starts earlier, so the street outside the door gets bright but keeps its houses.
@@ -324,6 +355,17 @@ technique OpenBF2GlareNext
 	{
 		VertexShader = compile vs_2_0 exposureVS();
 		PixelShader  = compile ps_3_0 glareNextPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+technique OpenBF2GlareJoin
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 exposureVS();
+		PixelShader  = compile ps_3_0 glareJoinPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
