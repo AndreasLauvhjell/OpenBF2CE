@@ -1,6 +1,11 @@
-// [CHOSEN, not recovered] OpenBF2 mod: effect compilation on d3dx9_43.dll.
+// [CHOSEN, not recovered] OpenBF2 mod: effect compilation on the D3DX files that are there.
 //
-// RendDX9.dll binds d3dx9_43.dll (Code/Build/renddx9.cmd, Code/RendDX9Abi/D3dx9_43.def). Its
+// With Direct3D 9 the renderer uses the files of the original game: d3dx9_24.dll compiles the Ra effects and d3dx9_25.dll does all
+// the rest (bf2gfx11::d3dxGeneration() == 25, D3dxDispatch.cpp). Then every function below makes the call of the original game, once: no second
+// compiler, no /Gec. Failures are still logged. The rest of this comment is about d3dx9_43.dll, which is used when one of the
+// two files is missing or with BF2_DX9_D3DX=43. The folder of the compiled effects has the compiler in its name (cacheTag).
+//
+// d3dx9_43.dll's
 // D3DXCreateEffectCompiler compiles the whole effect up front through d3dcompiler_43.dll and rejects
 // ps_1_x targets, which most retail .fx files contain. With D3DXSHADER_USE_LEGACY_D3DX9_31_DLL
 // (0x10000) d3dx9_43.dll forwards D3DXCreateEffectCompiler and D3DXCreateEffect to d3dx9_31.dll,
@@ -38,6 +43,9 @@
 
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,12 +66,31 @@ enum Compiler
 {
     CompilerNone = 0,
     Compiler43   = 1,
-    Compiler31   = 2
+    Compiler31   = 2,
+    Compiler25   = 3,
+    Compiler24   = 4
 };
 
 inline const char* compilerName(int compiler)
 {
-    return compiler == Compiler43 ? "d3dx9_43" : compiler == Compiler31 ? "d3dx9_31" : "none";
+    return compiler == Compiler43 ? "d3dx9_43" : compiler == Compiler31 ? "d3dx9_31"
+         : compiler == Compiler25 ? "d3dx9_25" : compiler == Compiler24 ? "d3dx9_24" : "none";
+}
+
+// True when Direct3D 9 runs on d3dx9_24.dll and d3dx9_25.dll, the files of the original game.
+inline bool originalD3dx()
+{
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    return ::bf2gfx11::d3dxGeneration() == 25;
+#else
+    return false;
+#endif
+}
+
+// The compiler behind the plain D3DX names.
+inline int mainCompiler()
+{
+    return originalD3dx() ? Compiler25 : Compiler43;
 }
 
 // Distinct [SHADERFAIL] lines written before the log stops listing them.
@@ -181,7 +208,7 @@ inline bool legacy31Enabled()
         const char* const value = getenv("BF2_SHADER_31_FALLBACK");
         enabled = (value && value[0] == '0') ? 0 : 1;
     }
-    return enabled != 0 && pureSwitches().legacy31 != 0;
+    return enabled != 0 && pureSwitches().legacy31 != 0 && !originalD3dx();     // the flag for d3dx9_31 is unknown to d3dx9_25
 #else
     return false;
 #endif
@@ -191,9 +218,29 @@ inline bool legacy31Enabled()
 inline DWORD withPureFlags(DWORD flags)
 {
 #if defined(_WIN32)
-    return pureSwitches().gec ? (flags | kBackwardsCompatibility) : flags;
+    return pureSwitches().gec && !originalD3dx() ? (flags | kBackwardsCompatibility) : flags;
 #else
     return flags;
+#endif
+}
+
+// The part of the cache folder's name that says how the effects in it were compiled, so that a file is never used with another
+// compiler or other switches: "_d24" or "_d43", and the switches that are not at their default. Empty with DX11 and DX12, whose
+// folder has its own name.
+inline std::string cacheTag()
+{
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    if (::bf2gfx11::active())
+        return std::string();
+    const PureSwitches& on = pureSwitches();
+    std::string tag = originalD3dx() ? "_d24" : "_d43";
+    if (!originalD3dx() && !legacy31Enabled()) tag += "n31";
+    if (!originalD3dx() && on.gec) tag += "gec";
+    if (on.skipPs1x) tag += "no1x";
+    if (on.sm3) tag += "sm3";
+    return tag;
+#else
+    return std::string();
 #endif
 }
 
@@ -416,6 +463,26 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
                                                   : context.name.c_str();
     const char* const profile = context.profile.c_str();
 
+#if defined(BF2_GFX_DX11)
+    if (originalD3dx())
+    {
+        // The call of the original game (PE 0x1003C610): D3DXCreateEffectCompiler of d3dx9_24.dll.
+        typedef HRESULT (WINAPI* Create)(LPCSTR, UINT, const D3DXMACRO*, LPD3DXINCLUDE, DWORD, LPD3DXEFFECTCOMPILER*, LPD3DXBUFFER*);
+        ID3DXBuffer* messages = 0;
+        const HRESULT result = reinterpret_cast<Create>(::bf2gfx11::d3dx24CreateEffectCompiler())(
+            source, sourceLength, defines, include, flags, compilerOut, &messages);
+        if (SUCCEEDED(result))
+            context.lastCompiler = Compiler24;
+        else
+            logShaderFail(name, profile, "CreateEffectCompiler", Compiler24, result, messages);
+        if (errorsOut)
+            *errorsOut = messages;
+        else
+            releaseAndClear(&messages);
+        return result;
+    }
+#endif
+
     // [CHOSEN, not recovered] legacyOnly: Ra permutations include RaCommon.fx, whose half global
     // d3dx9_43 refuses at CompileEffect (X3650), so they never go through d3dx9_43's compiler.
     const bool legacyOnly = context.legacyOnly && legacy31Enabled();
@@ -523,7 +590,7 @@ inline HRESULT createLegacyEffectCompiler(LPCSTR source, UINT sourceLength,
                                                 errorsOut);
     if (FAILED(hr))
         logShaderFail(label ? label : "(dfx effect)", "", "CreateEffectCompiler",
-                      legacy ? Compiler31 : Compiler43, hr,
+                      legacy ? Compiler31 : mainCompiler(), hr,
                       errorsOut ? *errorsOut : 0);
     return hr;
 #else
@@ -622,7 +689,7 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
     }
     char firstLine[200];
     firstErrorLine(firstErrors, firstLine, sizeof(firstLine));
-    logShaderFail(label, "", "CreateEffect", Compiler43, hr, firstErrors);
+    logShaderFail(label, "", "CreateEffect", mainCompiler(), hr, firstErrors);
     if (!legacy31Enabled())
     {
         if (errorsOut)

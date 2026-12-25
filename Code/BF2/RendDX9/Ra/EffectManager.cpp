@@ -13,7 +13,7 @@
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"   // dice::hfe::fileManager - the +0x38 getFileInfo probe
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
-#include "../D3dxCompile.h"         // OpenBF2 mod: d3dx9_43 compile with d3dx9_31 fallback
+#include "../D3dxCompile.h"         // OpenBF2 mod: which D3DX compiles
 #if defined(_WIN32)
 #include <dxerr9.h>
 #endif
@@ -1606,8 +1606,8 @@ long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
 }
 #else
 // [CHOSEN, not recovered] OpenBF2 mod: retail binds d3dx9_24.dll here at run time (dword_1023E108 /
-// dword_1023E10C) to avoid an April 2005 compiler recursion. The mod compiles on d3dx9_43.dll with
-// the d3dx9_31 fallback (D3dxCompile.h), neither of which has that defect.
+// dword_1023E10C) to avoid an April 2005 compiler recursion. createEffectCompiler does the same when the DLLs of the original
+// game are there; else it compiles on d3dx9_43.dll with the d3dx9_31 fallback (D3dxCompile.h), neither of which has that defect.
 long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
                             const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
                             ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
@@ -1948,6 +1948,13 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         cachePath += suffix;
         if (::bf2gfx11::active() && ::getenv("BF2_DX_NOPROFILETABLE") == 0)
             cachePath += "_pt1";            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache
+#if defined(_WIN32)
+        cachePath += d3dxcompile::cacheTag();   // [CHOSEN, not recovered] the compiler and its switches, Direct3D 9 only
+#if defined(BF2_GFX_DX11)
+        static const bool told = (::renddx9abi::logf("[D3DX] %s", ::bf2gfx11::d3dxGenerationText()), true);
+        (void)told;
+#endif
+#endif
     }
     cachePath += "/";
     {

@@ -1,4 +1,4 @@
-// Generated: the other D3DX functions of D3dx9_43.def, each to d3dx9_43.dll (D3D9) or to the portable code (D3D11).
+// Generated: the other D3DX functions of D3dx9_43.def, each to the D3DX file of Direct3D 9 (d3dxGeneration) or to the portable code (D3D11).
 
 decltype(D3DXComputeBoundingBox) bf2d9_D3DXComputeBoundingBox;
 HRESULT WINAPI D3DXComputeBoundingBox(const D3DXVECTOR3* first, DWORD n, DWORD stride, D3DXVECTOR3* lo, D3DXVECTOR3* hi)

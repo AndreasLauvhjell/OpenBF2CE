@@ -676,6 +676,11 @@ before using them.
 
 ### OpenBF2 mod: RendDX9 on d3dx9_43
 
+Since 2026-12-25 `RendDX9.dll` imports no D3DX file. `Platform/Gfx11/d9/D3dxDispatch.cpp` loads one at the start of
+Direct3D 9: `d3dx9_24.dll` (compiler of the Ra effects) with `d3dx9_25.dll` (all other calls) as retail does, or `d3dx9_43.dll`
+when one of the two is missing or with `BF2_DX9_D3DX=43`. With the first set `D3dxCompile.h` makes the retail call once and has no fallback. The points below are about
+`d3dx9_43.dll`. The cache folder of the effects has the set in its name (`_d24`, `_d43`).
+
 `[CHOSEN, not recovered]` (branch `mod/d3dx9-43`). `RendDX9.dll` imports and delay-loads
 `d3dx9_43.dll` (June 2010) instead of `d3dx9_25.dll`. `renddx9.cmd` always uses the fallback,
 with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds `d3dx9_25.dll`.
@@ -713,8 +718,8 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   logged once as `[WARMUP-MISS]`. `BF2_SHADER_WARMUP=0` turns it off. Windows renderer only.
   On the DX11/DX12 layer the same effects are first built on several threads (`BF2_SHADER_THREADS`, 0 = off),
   and the loop then finds them finished (`docs/bf2ce/dx11-dx12-renderer.md`, "Shader compiling").
-- **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
-  `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
+- **Runtime.** `BF2Render::init` asks for one whole set: `d3dx9_24.dll` and `d3dx9_25.dll`, or `d3dx9_43.dll`,
+  `d3dcompiler_43.dll` and `d3dx9_31.dll`. All are part of the DirectX End-User Runtime.
 
 ## Editor
 

@@ -1517,7 +1517,7 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     }
 #endif
 
-    // [CHOSEN, not recovered] OpenBF2 mod: d3dx9_43 first, d3dx9_31 for what it refuses (D3dxCompile.h).
+    // [CHOSEN, not recovered] OpenBF2 mod: d3dx9_25, or d3dx9_43 with d3dx9_31 for what it refuses (D3dxCompile.h).
     const long hr = d3dxcompile::createEffectFromSource(
         static_cast<IDirect3DDevice9*>(device), file.data, file.size,
         reinterpret_cast<const D3DXMACRO*>(macros.data()), static_cast<ID3DXInclude*>(include),

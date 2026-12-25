@@ -70,38 +70,29 @@ namespace {
 // way the delay-load helper will (the same name and search order) and keeps it loaded, so the
 // plugins bind this module. Without it the renderer cannot start: one message box, then the process
 // ends with code 1.
-// [CHOSEN, not recovered] OpenBF2 mod: RendDX9.dll delay-loads d3dx9_43.dll instead, and compiles
-// effects the June 2010 compiler rejects through d3dx9_31.dll; d3dcompiler_43.dll is the compiler
-// d3dx9_43.dll itself loads. TextureAtlasBuilder.dll keeps d3dx9_25.dll. All four ship with the
-// DirectX End-User Runtime.
+// [CHOSEN, not recovered] OpenBF2 mod: RendDX9.dll takes one of two sets (D3dxDispatch.cpp, d3dxGeneration): d3dx9_24.dll with
+// d3dx9_25.dll as the original game, or d3dx9_43.dll with d3dcompiler_43.dll, the compiler it loads itself, and d3dx9_31.dll for the
+// effects that compiler rejects. One whole set is enough. All five ship with the DirectX End-User Runtime.
 void requireD3dxRuntime()
 {
-    static const char* const kRuntimeDlls[] = {
-        "d3dx9_43.dll", "d3dcompiler_43.dll", "d3dx9_31.dll", "d3dx9_25.dll"
-    };
-    // [CHOSEN, not recovered] BF2_DX9_LEGACY31=0 (the start bat of a pure d3dx9_43 run, D3dxCompile.h): d3dx9_31
-    // is not needed, so a machine without it still starts. The console switch openbf2.dx9.legacy31 cannot
-    // change this check, which runs before the console exists.
+    // [CHOSEN, not recovered] BF2_DX9_LEGACY31=0 (a pure d3dx9_43 run, D3dxCompile.h): d3dx9_31 is not needed. The console switch
+    // openbf2.dx9.legacy31 cannot change this check, which runs before the console exists.
     const char* const legacy31Env = ::getenv("BF2_DX9_LEGACY31");
     const bool needLegacy31 = !(legacy31Env && legacy31Env[0] == '0');
-    for (unsigned int i = 0; i < sizeof(kRuntimeDlls) / sizeof(kRuntimeDlls[0]); ++i)
-    {
-        if (!needLegacy31 && ::strcmp(kRuntimeDlls[i], "d3dx9_31.dll") == 0)
-            continue;
-        if (::LoadLibraryA(kRuntimeDlls[i]))
-            continue;
-        char text[256];
-        ::wsprintfA(text,
+    if (::LoadLibraryA("d3dx9_24.dll") && ::LoadLibraryA("d3dx9_25.dll"))
+        return;
+    if (::LoadLibraryA("d3dx9_43.dll") && ::LoadLibraryA("d3dcompiler_43.dll")
+        && (!needLegacy31 || ::LoadLibraryA("d3dx9_31.dll")))
+        return;
 #if defined(_WIN64)
-                    "The DirectX 9 runtime (%s, 64-bit) is missing; run the OpenBF2 installer "
+    const char* const text = "The 64-bit DirectX 9 runtime is missing. OpenBF2 needs d3dx9_24.dll and d3dx9_25.dll, "
 #else
-                    "The DirectX 9 runtime (%s, 32-bit) is missing; run the OpenBF2 installer "
+    const char* const text = "The 32-bit DirectX 9 runtime is missing. OpenBF2 needs d3dx9_24.dll and d3dx9_25.dll, "
 #endif
-                    "or the Microsoft DirectX End-User Runtime.",
-                    kRuntimeDlls[i]);
-        ::MessageBoxA(0, text, "OpenBF2", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
-        ::ExitProcess(1);
-    }
+                             "or d3dx9_43.dll, d3dcompiler_43.dll and d3dx9_31.dll. Run the OpenBF2 installer or the "
+                             "Microsoft DirectX End-User Runtime.";
+    ::MessageBoxA(0, text, "OpenBF2", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    ::ExitProcess(1);
 }
 } // namespace
 #endif
