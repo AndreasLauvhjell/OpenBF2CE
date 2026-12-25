@@ -2617,7 +2617,8 @@ void streamTouchGeometry(Renderer* renderer);
 // stamps that are good for m_dword748 (10) frames, so it runs every 4th frame, and at once when the camera jumped
 // more than 5 m or turned more than about 10 degrees since the last scan.
 // openbf2.mt.streamClock: 30 times a second instead of every 4th frame, so that a high frame rate does not buy more scans.
-bool streamScanDue(const float* cameraMatrix)
+// `ask`: only the answer; the scan stays due for the next call.
+bool streamScanDue(const float* cameraMatrix, bool ask)
 {
     static int framesSince = 0;
     static long long lastScan = 0;
@@ -2639,6 +2640,8 @@ bool streamScanDue(const float* cameraMatrix)
     {
         return false;
     }
+    if (ask)
+        return true;
     framesSince = 0;
     lastScan = now;
     for (int i = 0; i < 3; ++i)
@@ -2659,7 +2662,7 @@ void Renderer::geometryStreamTick()
     void* view = getRenderViewDup();
     Frustum* const vf = static_cast<Frustum*>(viewGetFrustumPtr(view));
     const float* vfMatrix = vf->m_transformation.m;                         // frustum +0x174
-    if (!streamScanDue(vfMatrix))
+    if (!streamScanDue(vfMatrix, false))
         return;
     playListsWaitOlder(0);      // BF2_DX_CTXFRAMELATE: contexts of the last draw may still use what is freed here
 
@@ -4703,15 +4706,27 @@ bool Renderer::renderFrame(double time, float deltaTime)
             FrameDrawLists* lists;
             ~HandOver() { if (lists && lists->handed.load(std::memory_order_acquire) == 0) lists->handed.store(-1, std::memory_order_release); }
         } handOver = { 0 };
+        bool besidePresent = false;
         if (listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ListAhead))
         {
             const bool drawDone = ::dice::hfe::mt::RenderThread::instance().finished();
             const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished() && ::dice::hfe::mt::RenderThread::hud().finished();
-            listAhead = drawDone && paintDone;
+            // =2: also beside the present and the fence of the draw before. That draw has left the game objects (waited for above), its records lie on the other side of the ring, and its present
+            // reads neither. The one thing that must stay behind the present is the scan that frees geometry: with a scan due the frame goes the normal way.
+            if (!drawDone && paintDone && tailOverlap && ::dice::hfe::mt::value(::dice::hfe::mt::ListAhead) >= 2)
+            {
+                const Frustum* const seen = static_cast<const Frustum*>(viewGetFrustumPtr(getRenderViewDup()));
+                besidePresent = !g_streamTickPending || m_streamBudget <= FLT_EPSILON || !streamScanDue(seen->m_transformation.m, true);
+                if (besidePresent)
+                    g_streamTickPending = false;        // asked for this frame: it must not come due after the list has been recorded
+            }
+            listAhead = (drawDone || besidePresent) && paintDone;
         }
         if (listAhead)
         {
-            ::dice::hfe::mt::RenderThread::instance().waitIdle();       // ended: takes over its error, if any
+            playListsWaitOlder(s_postedFrame);                          // as in the hand-over: contexts of the draw before the last one may still read these lists
+            if (!besidePresent)
+                ::dice::hfe::mt::RenderThread::instance().waitIdle();   // ended: takes over its error, if any
             ::dice::hfe::mt::RenderThread::extract().waitIdle();
             ::dice::hfe::mt::RenderThread::hud().waitIdle();
             pendingStreamTick();                                        // may free textures: before anything is recorded

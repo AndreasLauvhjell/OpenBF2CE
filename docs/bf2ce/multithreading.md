@@ -156,7 +156,7 @@ per switch is the comment block in `Code/BF2/Core/Mt/MtSwitches.h`; this table i
 | `grassList` | 1 | client, with shadowList: the undergrowth is built as a list of calls too, not with its simple shader |
 | `overgrowthList` | 1 | client, with shadowList: the overgrowth queues its plants when the lists are built, not during the draw |
 | `phaseEarly` | 0 | client: draw phase 2 is reported when the lists are finished, if the rest of the draw reads nothing that the game changes |
-| `listAhead` | 0 | client, with listJob: the shadow maps are built during the update stage already, when the draw before has ended by then |
+| `listAhead` | 0 | client, with listJob: the shadow maps are built during the update stage already, when the draw before has ended by then. 2 = also while the present and the fence of that draw still run (needs `tailOverlap`; not built, not run). The draw thread waits for the shadow list at the start of each frame: 0.22 of 2.8 ms on a laptop with six cores (Fushe Pass, 2005 shaders) |
 | `listStages` | 1 | client, with listJob: the draw waits for each list when it gets to it, not for all of them after the shadow maps |
 | `directParams` | 1 | client: the Ra shaders' parameters go to the registers they feed, not through the D3DX effect |
 | `fenceLimit` | 1 | client: the wait for the graphics card after a frame ends after 1 s without an answer, instead of never |
