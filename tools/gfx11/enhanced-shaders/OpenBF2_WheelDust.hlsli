@@ -14,26 +14,18 @@
 // Vertex shader: x = strength of the dust, y = strength of the smoke, from the parameters of the template.
 float2 OBF2_CloudKind(float4 lightColour) { return saturate(-lightColour.xy); }
 
-float obf2CloudRandom(float3 cell)
-{
-	float3 p = frac(cell * float3(0.1031, 0.1030, 0.0973));
-	p += dot(p, p.yzx + 33.33);
-	return frac((p.x + p.y) * p.z);
-}
+// The numbers at the grid points, 64 x 64, both channels 0..1: x = the number of this place, y = the number of the place 37 to the right and 17 down (Geom/EnhancedTextures.cpp, cloudNumbers). A step
+// in time or depth of 1 moves by (37, 17), so one read gives two neighbour layers. Working the numbers out here took 40 % of the smoke shader (lamps aside).
+texture OBF2CloudNumbers;
+sampler OBF2CloudNumbersSampler = sampler_state { Texture = (OBF2CloudNumbers); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = WRAP; AddressV = WRAP; };
 
-// Smooth values, mean 0, about -1..1. at.z = time
+// Smooth values, mean 0, about -1..1. at.z = time. Without the picture (all zero, an older program) the answer is 0: no billows.
 float obf2CloudHills(float3 at)
 {
 	float3 cell = floor(at), part = at - cell;
 	part = part * part * (3.0 - 2.0 * part);
-	float4 low, high;
-	low.x = obf2CloudRandom(cell);                     low.y = obf2CloudRandom(cell + float3(1, 0, 0));
-	low.z = obf2CloudRandom(cell + float3(0, 1, 0));   low.w = obf2CloudRandom(cell + float3(1, 1, 0));
-	high.x = obf2CloudRandom(cell + float3(0, 0, 1));  high.y = obf2CloudRandom(cell + float3(1, 0, 1));
-	high.z = obf2CloudRandom(cell + float3(0, 1, 1));  high.w = obf2CloudRandom(cell + float3(1, 1, 1));
-	float4 now = lerp(low, high, part.z);
-	float2 line2 = lerp(now.xz, now.yw, part.x);
-	return lerp(line2.x, line2.y, part.y) * 2.0 - 1.0;
+	float2 two = tex2Dlod(OBF2CloudNumbersSampler, float4((cell.xy + part.xy + cell.z * float2(37.0, 17.0) + 0.5) / 64.0, 0, 0)).xy;
+	return two.x + two.y > 0.0 ? lerp(two.x, two.y, part.z) * 2.0 - 1.0 : 0.0;
 }
 
 float obf2CloudBillows(float3 at)

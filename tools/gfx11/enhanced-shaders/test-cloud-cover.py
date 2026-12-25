@@ -4,11 +4,16 @@ import sys
 import numpy as np
 SMOKE, DUST, LIGHT, ROLL_SMOKE, ROLL_DUST = .40, .60, .32, 5., 2.       # OpenBF2_Strength.fxh
 
-def rnd(x, y, z):
-    x, y, z = np.modf(x * .1031)[0] % 1, np.modf(y * .1030)[0] % 1, np.modf(z * .0973)[0] % 1
-    d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33)
-    x, y, z = x + d, y + d, z + d
-    return ((x + y) * z) % 1
+def numbers():                           # cloudNumbers in Geom/EnhancedTextures.cpp
+    steps, mix = [i * 16 + 8 for i in range(4096)], 1
+    for i in range(4095, 0, -1):
+        mix = (mix * 1664525 + 1013904223) & 0xFFFFFFFF
+        k = (mix >> 16) % (i + 1)
+        steps[i], steps[k] = steps[k], steps[i]
+    return np.array(steps).reshape(64, 64) / 65535
+
+NUMBERS = numbers()
+def rnd(x, y, z): return NUMBERS[(y + 17 * z).astype(np.int64) & 63, (x + 37 * z).astype(np.int64) & 63]
 
 def hills(x, y, z):
     a, b, c = np.floor(x), np.floor(y), np.floor(z)
