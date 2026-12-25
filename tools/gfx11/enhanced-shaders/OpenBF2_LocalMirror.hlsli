@@ -43,6 +43,11 @@ float4 obf2MirrorRead(float number, float3 d, float level)
 	return tex2Dlod(OBF2MirrorAtlasSampler, float4(at * OBF2LocalMirror[1].zw, 0, 0));
 }
 
+// One entry of the list of a cell: i = 0..3
+float4 obf2MirrorEntry(float2 at, float i) { return tex2Dlod(OBF2MirrorAtlasSampler, float4((float2(4.0 * at.x + i, at.y) + 0.5) * OBF2LocalMirror[1].zw, 0, 0)); }
+// 1 when a list has this picture
+float obf2MirrorHas(float4 numbers, float number) { return any(abs(numbers - number) < 0.5) ? 1.0 : 0.0; }
+
 // Light in the direction dir from one picture. thing = 1 at a wall, 0 at the sky (its distance is 1000). from = the place, seen from the middle of the picture. a = 1 where the picture really sees the wall that is mirrored, near 0 where something hides it
 float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out float thing, out float metres)
 {
@@ -62,7 +67,9 @@ float4 obf2MirrorFrom(float number, float3 from, float3 dir, float level, out fl
 	}
 	float low = min(floor(level), 3.0), reach = length(to), miss = (wall - reach) / (0.3 + 0.1 * reach);
 	thing = saturate(3.0 - wall / 300.0);
-	return float4(lerp(obf2MirrorRead(number, to, low).rgb, obf2MirrorRead(number, to, low + 1.0).rgb, level - low), 1.0 / (1.0 + miss * miss));
+	float3 seen = obf2MirrorRead(number, to, low).rgb;
+	[branch] if (level > low) seen = lerp(seen, obf2MirrorRead(number, to, low + 1.0).rgb, level - low);      // glass and water: the sharp picture alone
+	return float4(seen, 1.0 / (1.0 + miss * miss));
 }
 
 // place = 0.4 m before the surface (surface + normal * 0.4: only that tells the two sides of a thin wall apart), dir = mirrored direction, length 1, both in the world. rough = roughness.
@@ -75,41 +82,43 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 	// Each cell has its own list, so at its border a picture came or went at once. Near the border the list of the cell beside it counts too, half and half on the line.
 	float2 inCell = spot - cell, side = float2(inCell.x < 0.5 ? -1.0 : 1.0, inCell.y < 0.5 ? -1.0 : 1.0);
 	float2 other2 = saturate(0.5 - (0.5 - abs(inCell - 0.5)) / OBF2_LOCAL_BORDER);
-	float4 list[16];                                                          // xyz = place from the middle of the picture, w = number
-	float share[16];                                                          // part of the lists that know it
-	int count = 0;
-	[unroll] for (int e = 0; e < 16; ++e) { list[e] = float4(0.0, 0.0, 0.0, -1.0); share[e] = 0.0; }
-	[loop] for (int c = 0; c < 4; ++c)
+	// Near a border the same picture can stand in several lists: it is looked at once, with the sum of its shares. For that only the numbers of the pictures are needed beforehand, and away from
+	// a border not even them. (No array with a changing index: a graphics card keeps such an array in memory.)
+	float4 numbers[4], parts = float4((1.0 - other2.x) * (1.0 - other2.y), other2.x * (1.0 - other2.y), (1.0 - other2.x) * other2.y, other2.x * other2.y);
+	[unroll] for (int e = 0; e < 4; ++e)
 	{
-		float2 step2 = float2(c == 1 || c == 3 ? 1.0 : 0.0, c > 1 ? 1.0 : 0.0), use = lerp(1.0 - other2, other2, step2), at = cell + side * step2;
-		float part = use.x * use.y;
-		if (part <= 0.0 || any(at < 0.0) || any(at >= OBF2LocalMirror[1].xy)) continue;
-		float3 middle = float3(OBF2LocalMirror[0].x + (at.x + 0.5) / OBF2LocalMirror[0].z, OBF2LocalMirror[3].w, OBF2LocalMirror[0].y + (at.y + 0.5) / OBF2LocalMirror[0].z);
-		[loop] for (int i = 0; i < 4; ++i)
-		{
-			float4 entry = tex2Dlod(OBF2MirrorAtlasSampler, float4((float2(4.0 * at.x + i, at.y) + 0.5) * OBF2LocalMirror[1].zw, 0, 0));
-			if (entry.w < -0.5) break;                                        // the best ones come first
-			entry.w = floor(entry.w + 0.5);
-			int k = 0;
-			[loop] while (k < count && abs(list[k].w - entry.w) > 0.5) ++k;
-			if (k == count) { list[k] = float4(place - middle - entry.xyz, entry.w); share[k] = 0.0; ++count; }
-			share[k] += part;
-		}
+		numbers[e] = float4(-1.0, -1.0, -1.0, -1.0);
+		float2 next2 = cell + side * float2(e == 1 || e == 3 ? 1.0 : 0.0, e > 1 ? 1.0 : 0.0);
+		if (any(next2 < 0.0) || any(next2 >= OBF2LocalMirror[1].xy)) parts[e] = 0.0;
+		[branch] if (parts[0] < 1.0 && parts[e] > 0.0)
+			numbers[e] = float4(obf2MirrorEntry(next2, 0.0).w, obf2MirrorEntry(next2, 1.0).w, obf2MirrorEntry(next2, 2.0).w, obf2MirrorEntry(next2, 3.0).w);
 	}
 
 	// The best two of them. The third one is taken off, so a picture comes and goes at zero and leaves no edge.
 	float4 first = float4(0.0, 0.0, 0.0, 0.0), second = first;
 	float best = 0.0, next = 0.0, third = 0.0, known = 0.0;
-	[loop] for (int j = 0; j < count; ++j)
+	[loop] for (int c = 0; c < 4; ++c)
 	{
-		float4 now = list[j];
-		float metres = length(now.xyz), worth = share[j] / (1.0 + metres * metres / 144.0);
-		float wall = obf2MirrorRead(now.w, now.xyz, 1.0).a;
-		worth *= saturate(0.5 + (wall - metres) / (0.25 + 0.03 * metres));     // a wall stands between them
-		known = max(known, saturate(60.0 * worth));                           // full up to 90 m
-		if (worth > best) { third = next; next = best; second = first; best = worth; first = now; }
-		else if (worth > next) { third = next; next = worth; second = now; }
-		else third = max(third, worth);
+		float2 step2 = float2(c == 1 || c == 3 ? 1.0 : 0.0, c > 1 ? 1.0 : 0.0), at = cell + side * step2;
+		float part = dot(parts, float4(c == 0 ? 1.0 : 0.0, c == 1 ? 1.0 : 0.0, c == 2 ? 1.0 : 0.0, c == 3 ? 1.0 : 0.0));
+		if (part <= 0.0) continue;
+		float3 middle = float3(OBF2LocalMirror[0].x + (at.x + 0.5) / OBF2LocalMirror[0].z, OBF2LocalMirror[3].w, OBF2LocalMirror[0].y + (at.y + 0.5) / OBF2LocalMirror[0].z);
+		[loop] for (int i = 0; i < 4; ++i)
+		{
+			float4 entry = obf2MirrorEntry(at, i);
+			if (entry.w < -0.5) break;                                        // the best ones come first
+			float4 there = float4(obf2MirrorHas(numbers[0], entry.w), obf2MirrorHas(numbers[1], entry.w), obf2MirrorHas(numbers[2], entry.w), obf2MirrorHas(numbers[3], entry.w));     // lists that know it
+			if (dot(there, float4(c > 0 ? 1.0 : 0.0, c > 1 ? 1.0 : 0.0, c > 2 ? 1.0 : 0.0, 0.0)) > 0.5) continue;       // it was looked at in the list of a cell before
+			float4 now = float4(place - middle - entry.xyz, floor(entry.w + 0.5));
+			float metres = length(now.xyz), worth = (parts[0] < 1.0 ? dot(parts, there) : part) / (1.0 + metres * metres / 144.0);
+			if (worth <= third && saturate(60.0 * worth) <= known) continue;      // it can only get less below, and changes nothing then
+			float wall = obf2MirrorRead(now.w, now.xyz, 1.0).a;
+			worth *= saturate(0.5 + (wall - metres) / (0.25 + 0.03 * metres));     // a wall stands between them
+			known = max(known, saturate(60.0 * worth));                           // full up to 90 m
+			if (worth > best) { third = next; next = best; second = first; best = worth; first = now; }
+			else if (worth > next) { third = next; next = worth; second = now; }
+			else third = max(third, worth);
+		}
 	}
 	if (known <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 	float level = clamp((rough - 0.1) / 0.225, 0.0, 4.0);
