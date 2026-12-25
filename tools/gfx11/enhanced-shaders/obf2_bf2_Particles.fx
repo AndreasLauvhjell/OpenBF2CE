@@ -18,6 +18,7 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 #include "shaders/OpenBF2_WheelDust.hlsli"
 #include "shaders/OpenBF2_SmokeAir.hlsli"
 #include "shaders/OpenBF2_LateFog.hlsli"
+#include "shaders/OpenBF2_SixWaySmoke.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_SoftSmoke.hlsli"
@@ -37,10 +38,13 @@ float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 	// Not for fire (light factor 0) and not for the empty corners of a picture.
 	#define OBF2_FIRE(input) [branch] if (OBF2SwitchState.z > 0.5 && input.lightFactorAndAlphaBlend.a < 0.05) \
 		color.rgb = OBF2_FireLight(color.rgb, tex2Dlod(diffuseSampler, float4(input.texCoords0, 0, 5)).rgb * input.color.rgb);
-	#define OBF2_SMOKESHAPE(input) [branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002) { \
+	#define OBF2_SMOKESHAPE(input) float2 obf2Ball = input.OBF2Ball; float4 obf2Slope = float4(ddx(input.texCoords0), ddy(input.texCoords0)); \
+	[branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002) { \
 		OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, input.OBF2WPos.w, OBF2_SoftSmokeBehind(input.OBF2Clip)); \
 		OBF2_SmokeBall(input.OBF2Ball, input.OBF2ToSun.xyz, input.OBF2ToSun.w); \
-		OBF2_SmokeRoom(input.OBF2Ball, input.OBF2Clip); }
+		[branch] if (OBF2SixOn > 0.5) OBF2_SixWaySmoke(input.texCoords0, input.texCoords1, obf2Slope, input.animBFactorAndLMapIntOffset.a, input.OBF2Air.zw, \
+			input.OBF2ToSun.xyz, input.OBF2ToSun.w, color.rgb, obf2Ball); \
+		OBF2_SmokeRoom(obf2Ball, input.OBF2Clip); }
 #else
 	#define OBF2_SUNNY(input, lit) OBF2_SmokeSun(input.OBF2Ball, input.OBF2ToSun, saturate((lit) + input.animBFactorAndLMapIntOffset.b), input.lightFactorAndAlphaBlend.a)
 	#define OBF2_SMOKESHAPE(input)
@@ -114,7 +118,7 @@ struct VS_PARTICLE_OUTPUT {
 #endif
 #if OBF2_REALISM && OBF2_SM5
 	float4 OBF2Fog : TEXCOORD8;   // OBF2_LateFogAt
-	float2 OBF2Air : TEXCOORD9;   // light on the dust in the air, another number for each picture
+	float4 OBF2Air : TEXCOORD9;   // light on the dust in the air, another number for each picture, sine and cosine of its turn
 	float4 OBF2Cloud : TEXCOORD10;   // OBF2_CloudKind, age 0..1, a number of the picture that never changes
 #endif
 	
@@ -181,6 +185,7 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
 	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
 	Out.Fog = OBF2_LateFogFixed(Out.Fog);
+	Out.OBF2Air.zw = rotation;
 	Out.OBF2Air.y = frac(dot(float3(input.randomSizeAlphaAndIntensityBlendFactor.x, uvOffsets.xy), float3(91.7, 37.3, 59.1)));
 	Out.OBF2Cloud = float4(OBF2_CloudKind(templ[input.ageFactorAndGraphIndex.y].m_lightColorAndRandomIntensity), saturate(input.ageFactorAndGraphIndex.x),
 	                       frac(dot(float2(input.randomSizeAlphaAndIntensityBlendFactor.x, input.intensityAndRandomIntensity.y), float2(91.7, 137.3))));
@@ -288,7 +293,7 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 	// The light of lamps, fires and explosions comes on top of sun and sky. Before, it was multiplied with them, so a fire hardly lit the smoke in the shade of a house, and black smoke shone like white smoke.
 	float3 obf2Light = calcParticleLighting(1, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a) * OBF2_SUNNY(input, 1);
 	[branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002)
-		obf2Light += OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz + OBF2_SmokeSide(input.OBF2Ball, input.OBF2Clip) * (0.5 * input.OBF2WPos.w), float3(0, 0, 0), input.OBF2Clip) * input.lightFactorAndAlphaBlend.a;
+		obf2Light += OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz + OBF2_SmokeSide(obf2Ball, input.OBF2Clip) * (0.5 * input.OBF2WPos.w), float3(0, 0, 0), input.OBF2Clip) * obf2SmokeOpen * input.lightFactorAndAlphaBlend.a;
 	color.rgb *= 2*input.color.rgb * obf2Light;
 #else
 	color.rgb *=  calcParticleLighting(1, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a);
@@ -313,8 +318,8 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 	return color;	
 }
 
-// few = the light of the lamps comes from the vertex shader (obf2Lamps), else it is searched here.
-vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float3 obf2Lamps, bool few)
+// few = the light of the lamps comes from the vertex shader (obf2Lamps: middle, right, up, rim), else it is searched here.
+vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float4x3 obf2Lamps, bool few)
 {
 	vec4 tDiffuse = tex2D( diffuseSampler, input.texCoords0);  
 	vec4 tDiffuse2 = tex2D( diffuseSampler2, input.texCoords1);
@@ -325,15 +330,15 @@ vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float3 obf2Lamps, bool few)
 #if OBF2_REALISM && OBF2_SM5
 	// The light of lamps, fires and explosions comes on top of sun and sky. Before, it was multiplied with them, so a fire hardly lit the smoke in the shade of a house, and black smoke shone like white smoke.
 	float3 obf2Light = calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a) * OBF2_SUNNY(input, tLut.a);
-	if (few) obf2Light += obf2Lamps * input.lightFactorAndAlphaBlend.a;
+	if (few) obf2Light += OBF2_SmokeLamps(obf2Ball, obf2Lamps[0], obf2Lamps[1], obf2Lamps[2], obf2Lamps[3]) * obf2SmokeOpen * input.lightFactorAndAlphaBlend.a;
 	else [branch] if (input.lightFactorAndAlphaBlend.a * input.lightFactorAndAlphaBlend.b * color.a > 0.002)
-		obf2Light += OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz + OBF2_SmokeSide(input.OBF2Ball, input.OBF2Clip) * (0.5 * input.OBF2WPos.w), float3(0, 0, 0), input.OBF2Clip) * input.lightFactorAndAlphaBlend.a;
+		obf2Light += OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz + OBF2_SmokeSide(obf2Ball, input.OBF2Clip) * (0.5 * input.OBF2WPos.w), float3(0, 0, 0), input.OBF2Clip) * obf2SmokeOpen * input.lightFactorAndAlphaBlend.a;
 	color.rgb *= 2*input.color.rgb * obf2Light;
 #else
 	color.rgb *=  calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a);
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// Many dynamic lights on a lit particle: tint = 2*colour + light*factor (0 light = retail). Scatter term (normal 0), see OpenBF2_ManyLightsTex.hlsli.
-	float3 obf2Ml = (few ? obf2Lamps : OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz, float3(0, 0, 0), input.OBF2Clip)) * input.lightFactorAndAlphaBlend.a;
+	float3 obf2Ml = (few ? obf2Lamps[0] : OBF2_ManyLightsAtWorld(input.OBF2WPos.xyz, float3(0, 0, 0), input.OBF2Clip)) * input.lightFactorAndAlphaBlend.a;
 #else
 	const float3 obf2Ml = 0;
 #endif
@@ -352,15 +357,15 @@ vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float3 obf2Lamps, bool few)
 	return color;	
 }
 
-vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR { return obf2ParticleHigh(input, 0, false); }
+vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR { return obf2ParticleHigh(input, (float4x3)0, false); }
 
 #if OBF2_TIER >= 2015 && OBF2_SM5
 vec4 psParticleHighFewLamps(VS_PARTICLE_OUTPUT input, OBF2_LAMPS_PASSED(in)) : COLOR
 {
 #if OBF2_REALISM
-	return obf2ParticleHigh(input, OBF2_SmokeLamps(input.OBF2Ball, obf2Middle, obf2Right, obf2Up, obf2Rim), true);
+	return obf2ParticleHigh(input, float4x3(obf2Middle, obf2Right, obf2Up, obf2Rim), true);
 #else
-	return obf2ParticleHigh(input, obf2Middle, true);
+	return obf2ParticleHigh(input, float4x3(obf2Middle, 0, 0, 0, 0, 0, 0, 0, 0, 0), true);
 #endif
 }
 #endif

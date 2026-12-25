@@ -277,6 +277,8 @@
 // ---- smoke, dust, fire (Particles) ----                           2005   2010   2015   2020   2026
 #define OBF2_SMOKE_SUN           OBF2_PICK(  0.0,   0.0,   0.0,   0.30,  0.50  )   // each puff is lit like a ball: lighter on the side of the sun, darker on the other side. The average over the puff is taken out, the alpha is never touched
 #define OBF2_SMOKE_BALL          0.80                                              // realistic only: how much each puff is a ball of its own. 0 = one light for the whole cloud, by the angle to the sun
+#define OBF2_SMOKE_SIX           4.5                                               // realistic only, switch sixWaySmoke: brightness of the light pictures (white wall = 1) to the unit of the ball, so that the mean stays
+#define OBF2_SMOKE_PAINTED       0.60                                              // ... how much of the light that is painted into the smoke pictures of the game goes away where there are light pictures
 #define OBF2_SMOKE_SUN_MOST      2.20                                              // realistic only: brightest edge of smoke against the sun (1 = smoke in full sun seen from the side)
 #define OBF2_CLOUD_DUST          0.60                                              // realistic only, switch wheelDust: how much thicker and thinner the billows in the dust of wheels are. The mean stays
 #define OBF2_CLOUD_SMOKE         0.40                                              // ... switch smokeShape: the same for large smoke. Less than in dust: a thin place is a place to look through
