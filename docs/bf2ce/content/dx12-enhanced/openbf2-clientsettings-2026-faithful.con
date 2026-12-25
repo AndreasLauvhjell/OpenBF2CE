@@ -6,6 +6,8 @@ rem What each line does: docs/bf2ce/dx12-enhanced.md.
 rem ---- Light ----
 rem All lights in the picture on all surfaces. 0 or 1. Default 0.
 openbf2.gfx.enhanced.manyLights 1
+rem Lamps of the map light forward in a wide cone and not the wall behind them. 0 or 1. Default 0.
+openbf2.gfx.enhanced.lampDirection 1
 rem Explosions and fires give light. 0 or 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.effectLights 1
 rem Flames light what is round them and flicker with their animation. 0 to 4, 1 = usual strength. Default 0. Needs manyLights.
@@ -34,6 +36,8 @@ rem Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fo
 openbf2.gfx.enhanced.hillShade 1
 rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). Default 4096.
 openbf2.gfx.enhanced.sunMapSize 4096
+rem Small sharp shadows of soldiers and vehicles on themselves and on the ground. 0 or 1. Needs sunMap 1. Default 0.
+openbf2.gfx.enhanced.thingShadows 1
 rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lampShadow -1
 rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Default 0. Needs lampShadow.
@@ -44,6 +48,8 @@ rem The edges of these shadows are as soft as the light is wide. 0 or 1. Default
 openbf2.gfx.enhanced.lampShadowSoft 1
 rem How fine. 128, 256 or 512 (0.2, 0.8 or 3 MB on the graphics card for each light). Default 256.
 openbf2.gfx.enhanced.lampShadowSize 256
+rem The last half metre of these shadows: boots, wheels and kerbs stand on the ground. 0 to 1. Default 0. Needs manyLights.
+openbf2.gfx.enhanced.lampContact 1
 rem The bright spot of a lamp of the map is seen this many times farther away. 1 to 8, 6 = 380 to 1140 m. Default 1.
 openbf2.gfx.enhanced.lampGlow 6
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
