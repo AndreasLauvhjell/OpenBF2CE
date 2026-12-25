@@ -96,17 +96,19 @@ float hiddenAt(float z) { return smoothstep(12.0, 25.0, z) * smoothstep(0.35, 0.
 // beside it, a bright strip with a hard edge along the picture. So the answer fades away where a side leaves the picture.
 float backgroundZ(float2 uv)
 {
-	float z = viewZ(uv);
-	float metre = 0.5 / (z * sqrt(dot(HazeRight.xyz, HazeRight.xyz)));                     // one metre at this distance, as a part of the picture width
+	float z = viewZ(uv), hidden = hiddenAt(z);
 	float back = z;
-	for (int i = 0; i < 2; ++i)
+	[branch] if (hidden > 0.0)                                                             // in plain sight a thing has only the air before it: no need to look at its sides
 	{
-		float2 side = float2(min(metre * (0.6 * exp2(float(i))), 0.25), 0.0);              // 0.6 and 1.2 metres
-		float both = min(viewZ(uv - side), viewZ(uv + side));
-		back = max(back, lerp(z, both, saturate((min(uv.x, 1.0 - uv.x) - side.x) * 40.0)));    // 40: the fade is a fortieth of the picture wide
+		float metre = 0.5 / (z * sqrt(dot(HazeRight.xyz, HazeRight.xyz)));                 // one metre at this distance, as a part of the picture width
+		for (int i = 0; i < 2; ++i)
+		{
+			float2 side = float2(min(metre * (0.6 * exp2(float(i))), 0.25), 0.0);          // 0.6 and 1.2 metres
+			float both = min(viewZ(uv - side), viewZ(uv + side));
+			back = max(back, lerp(z, both, saturate((min(uv.x, 1.0 - uv.x) - side.x) * 40.0)));      // 40: the fade is a fortieth of the picture wide
+		}
 	}
-	back = lerp(z, back, hiddenAt(z));                                                     // in plain sight a thing has only the air before it
-	return back;
+	return lerp(z, back, hidden);
 }
 
 float4 depthPS(VS_OUT i) : COLOR
@@ -282,6 +284,7 @@ float4 applyPS(VS_OUT i) : COLOR
 #include "shaders/OpenBF2_SunMap.hlsli"
 #include "shaders/OpenBF2_LampAir.hlsli"
 #include "shaders/OpenBF2_SkyMirror.hlsli"
+#define OBF2_FOGR_NOTHING 0.0004      // a step of the way with less fog or dust than this part of the picture asks for no sun
 #define OBF2_FOGR_LIT_MOST 1.25       // largest part of the sun that the target holds: a light place between two clouds has more than 1
 
 float2 groundAt(float2 place) { return tex2Dlod(GroundSampler, float4(place * FogvGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
@@ -297,6 +300,28 @@ float sunAt(float3 place, float height)
 	return lerp(groundAt(foot).x, 1.0, smoothstep(0.0, 16.0, up));
 }
 
+// Part of the sun that arrives at a place in the air. down = metres along the light to the terrain, height = of the terrain below. Each question is asked only where the answers before it leave it open:
+// inside the picture of the walls the map of the level is not needed, and in the shade nobody asks for clouds, hills or vehicles.
+float airSun(float3 place, float down, float height, bool things)
+{
+	float2 walls = OBF2_SunMapAir(place, down);
+	float sun = walls.x;
+	[branch] if (walls.y < 1.0)
+	{
+		float shaded = 1.0;                                                                // the ray traced map of the level where there is one, else sunAt
+		if (SunShadeSize.w > 0.5) shaded = OBF2_SunShadeAt(place);
+		else if (FogvGround.y > 0.5) shaded = sunAt(place, height);
+		sun = lerp(shaded, walls.x, walls.y);
+	}
+	[branch] if (sun > 0.0) sun = min(sun, OBF2_HillSun(place));
+	[branch] if (sun > 0.0)
+	{
+		sun *= OBF2_CloudShade(place);                                                     // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
+		if (things) sun *= OBF2_ThingAir(place);
+	}
+	return sun;
+}
+
 // Sun shafts (switch godRays). The dust above lies along the whole way through the fog, with a first step of several metres: a beam through a window or between two leaves fell between the steps. Here the
 // steps follow the dust itself, so most of them lie close to the camera, and each one counts the same. Returns the dust in the sun as a part of all the dust, for OBF2_DustOnScreen.
 float shaftsAt(float3 ray, float metres, float z, float jitter)
@@ -308,19 +333,17 @@ float shaftsAt(float3 ray, float metres, float z, float jitter)
 	{
 		float way = -OBF2_DUST_REACH * log(1.0 - all * (float(k) + jitter) / float(steps));  // metres
 		float3 place = ray * (way / metres) + FogvCamera.xyz;
-		float thick = clearAt(way / metres), shaded = 1.0, down = 1000.0;                       // behind fog no dust is seen
-		if (SunShadeSize.w > 0.5) shaded = OBF2_SunShadeAt(place);
+		float thick = clearAt(way / metres), height = 0.0, down = 1000.0;                       // behind fog no dust is seen
 		if (FogvGround.y > 0.5)
 		{
-			float height = groundAt(place.xz).y, up = max(place.y - height, 0.0);
-			if (SunShadeSize.w <= 0.5) shaded = sunAt(place, height);
+			height = groundAt(place.xz).y;
+			float up = max(place.y - height, 0.0);
 			down = up / max(HazeSun.y, 0.15);
 			float2 p = place.xz / OBF2_FOGR_MIST_SIZE + FogvCamera.w * float2(0.02, 0.01);
 			thick *= (1.0 + 0.35 * fogNoise(p) + 0.25 * fogNoise(p * 2.7 + 3.1)) * exp(-up / OBF2_DUST_HEIGHT);
 		}
-		float2 walls = OBF2_SunMapAir(place, down);
-		float sun = min(lerp(shaded, walls.x, walls.y), OBF2_HillSun(place));
-		[branch] if (sun > 0.0 && thick > 0.001) sun *= OBF2_CloudShade(place) * OBF2_ThingAir(place);
+		float sun = 0.0;
+		[branch] if (thick > 0.001) sun = airSun(place, down, height, true);
 		thickness += thick;
 		open += thick * sun;
 		openNear += thick * sun * (1.0 - smoothstep(40.0, 110.0, way));
@@ -354,38 +377,46 @@ float4 lightPS(VS_OUT i) : COLOR
 	float through = 1.0;                                                                   // light of the scene that gets through the extra fog
 	float before = clearAt(0.0), weights = 1e-5, lit = 1e-5;                               // no fog on the way: nothing shades it
 	float dust = 0.0, dustBefore = 1.0;                                                    // metres of dust in the sun on the way, counted less far away and high up
-	for (int k = 0; k < steps; ++k)
+	const bool shafts = OBF2_FOGR_RAYS, lightKnown = FogvRest5.w > 0.5, dusty = FogvRest20.w > 0.0;      // at night the fog has the colour of the map, and without dust nobody asks for it
+	[loop] for (int k = 0; k < steps; ++k)
 	{
 		float a = float(k) / float(steps), b = float(k + 1) / float(steps);
 		float za = end * a * sqrt(a), zb = end * b * sqrt(b);                              // short steps close to the camera
 		float along = lerp(za, zb, jitter);
 		float3 place = ray * along + FogvCamera.xyz;
-		float thick = 0.0, shaded = 1.0;                                                   // the ray traced map of the level where there is one, else sunAt
-		if (SunShadeSize.w > 0.5) shaded = OBF2_SunShadeAt(place);
+		float thick = 0.0, height = 0.0;
 		float down = 1000.0;                                                               // metres along the light to the terrain
-		if (FogvGround.y > 0.5)
+		const bool early = FogvGround.y > 0.5 && (mist > 0.0 || !shafts);                  // with godRays the dust comes from shaftsAt
+		[branch] if (early)
 		{
-			float height = groundAt(place.xz).y;
-			if (SunShadeSize.w <= 0.5) shaded = sunAt(place, height);
-			down = max(place.y - height, 0.0) / max(HazeSun.y, 0.15);
+			height = groundAt(place.xz).y;
 			float2 p = place.xz / OBF2_FOGR_MIST_SIZE + float2(drift, drift * 0.5);
 			float patch = saturate(0.5 + 0.35 * fogNoise(p) + 0.25 * fogNoise(p * 2.7 + 3.1));      // 0..1: thicker and thinner places, never below none
 			through *= exp(-mist * 2.0 * patch * exp(-max(place.y - height, 0.0) / OBF2_FOGR_MIST_HEIGHT) * (zb - za) * metres);
 			thick = (0.5 + patch) * exp(-max(place.y - height, 0.0) / OBF2_DUST_HEIGHT);       // 1 on average
 		}
-		float2 walls = OBF2_SunMapAir(place, down);
-		float sun = min(lerp(shaded, walls.x, walls.y), OBF2_HillSun(place)) * OBF2_CloudShade(place) * (OBF2_FOGR_RAYS ? OBF2_ThingAir(place) : 1.0);               // the same clouds as on the ground below (openbf2.gfx.enhanced.cloudShade); 1 = off
 		// The weight is what the fog takes away between the two places, so the sum is right for any number of steps.
 		float after = clearAt(zb) * through;
 		float amount = max(before - after, 0.0);
 		before = after;
-		weights += amount;
-		lit += amount * sun;
 		float dustAfter = exp(-zb * metres / OBF2_DUST_REACH);
-		dust += (dustBefore - dustAfter) * thick * sun * clearAt(along) * through;         // behind fog no dust is seen
+		float share = shafts || !dusty ? 0.0 : (dustBefore - dustAfter) * thick * clearAt(along) * through;      // behind fog no dust is seen
 		dustBefore = dustAfter;
+		// Before the fog begins, and where it lets nothing more through, a step has no part in the picture. All steps left out here together stay below half a step of the 255 of the screen.
+		bool foggy = lightKnown && amount > OBF2_FOGR_NOTHING;
+		[branch] if (foggy || share > OBF2_FOGR_NOTHING)
+		{
+			if (FogvGround.y > 0.5)
+			{
+				[branch] if (!early) height = groundAt(place.xz).y;
+				down = max(place.y - height, 0.0) / max(HazeSun.y, 0.15);
+			}
+			float sun = airSun(place, down, height, shafts);
+			if (foggy) { weights += amount; lit += amount * sun; }
+			dust += share * sun;
+		}
 	}
-	[branch] if (OBF2_FOGR_RAYS) dust = shaftsAt(ray, metres, z, jitter);
+	[branch] if (shafts && dusty) dust = shaftsAt(ray, metres, z, jitter);
 	// 8 bits are enough for the first two: the last draw takes the mean of 16 places. The square root keeps thin dust.
 	return float4(lit / weights / OBF2_FOGR_LIT_MOST, sqrt(saturate(dust / OBF2_FOGR_LIT_MOST)), pack16(through));
 }

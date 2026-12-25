@@ -980,21 +980,21 @@ bool enhancedDrawBounceLight()
     drawPass(effect, "OpenBF2BouncePrepare");
     setValue(effect, "TEXLAYER2", g_bounce[0]);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[1]);
-    drawPass(effect, "OpenBF2BounceLight");
+    { const EnhancedTimed part(PassBounceFind); drawPass(effect, "OpenBF2BounceLight"); }
     setValue(effect, "TEXLAYER3", g_bounce[1]);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[3]);
-    drawPass(effect, "OpenBF2BounceSmooth");
+    { const EnhancedTimed part(PassBounceSmooth); drawPass(effect, "OpenBF2BounceSmooth"); }
     setValue(effect, "TEXLAYER3", g_bounce[3]);
     setValue(effect, "TEXLAYER0", forSun);
     setValue(effect, "TEXLAYER6", ground);
     geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
-    drawPass(effect, "OpenBF2BounceSun");
+    { const EnhancedTimed part(PassBounceSun); drawPass(effect, "OpenBF2BounceSun"); }
     setValue(effect, "TEXLAYER0", ground);
     setValue(effect, "TEXLAYER4", g_bounce[2]);
     setValue(effect, "TEXLAYER5", g_texture);
     setValue(effect, "TEXLAYER6", forSun);
     postProductionPassSelect();
-    drawPass(effect, "OpenBF2BounceApply");
+    { const EnhancedTimed part(PassBounceApply); drawPass(effect, "OpenBF2BounceApply"); }
     postProductionPassDone();
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
@@ -1090,20 +1090,20 @@ void enhancedDrawVolumetricFog()
     setValue(effect, "TEXLAYER0", g_texture);
     stateManagerSetDepthStencilSurface(0);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[0]);
-    drawPass(effect, "OpenBF2FogDepth");
+    { const EnhancedTimed part(PassFogFind); drawPass(effect, "OpenBF2FogDepth"); }
     setValue(effect, "TEXLAYER2", g_fog[0]);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[1]);
-    drawPass(effect, "OpenBF2FogLight");
+    { const EnhancedTimed part(PassFogLight); drawPass(effect, "OpenBF2FogLight"); }
     setValue(effect, "TEXLAYER3", g_fog[1]);
     geom::lightManagerSetRenderTargetTexture(0, g_fog[2]);
-    drawPass(effect, "OpenBF2FogSmooth");
+    { const EnhancedTimed part(PassFogSmooth); drawPass(effect, "OpenBF2FogSmooth"); }
 
     EngineTexture* const scene = postProductionPassSource();
     if (isFullSize(scene, view))
     {
         setValue(effect, "TEXLAYER1", scene);
         setValue(effect, "TEXLAYER3", g_fog[2]);
-        drawPass(effect, "OpenBF2FogApply");
+        { const EnhancedTimed part(PassFogApply); drawPass(effect, "OpenBF2FogApply"); }
         postProductionPassDone();
     }
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5" })

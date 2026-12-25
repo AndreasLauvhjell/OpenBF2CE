@@ -22,7 +22,8 @@ extern void* g_rendererBase;          // RendDX9Init.cpp
 namespace {
 
 typedef std::chrono::steady_clock Clock;
-const char* const kNames[PassCount] = { "contact shadow", "depth without grass", "bounce light", "warm haze", "fog", "copy", "water source", "temporal", "depth of field", "heat haze", "shockwave", "exposure", "bloom", "polish", "sun map", "weapon depth", "ground for grass" };
+const char* const kNames[PassCount] = { "contact shadow", "depth without grass", "bounce light", "warm haze", "fog", "copy", "water source", "temporal", "depth of field", "heat haze", "shockwave", "exposure", "bloom", "polish", "sun map", "weapon depth", "ground for grass",
+                                         "(bounce find", "bounce smooth", "bounce sun", "bounce apply)", "(fog depth", "fog light", "fog smooth", "fog apply)" };
 constexpr int kFrames = 8;                      // the answers come one to three frames later
 constexpr int kParts = 192;                     // most parts of one frame: sections of Renderer::drawStage and render queues
 constexpr int kFirstPart = 2 + 2 * PassCount;
