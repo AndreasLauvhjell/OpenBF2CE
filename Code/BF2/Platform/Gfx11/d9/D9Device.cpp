@@ -1964,7 +1964,8 @@ void Device::syncGpu()
 void Device::enqueue(bool present, uint32_t interval)
 {
     if (!run_.check) run_.open = false;   // BF2_DX_DRAWRUN: the packet of an open run goes with this job (another thread may send the list between two records)
-    if (!owner_ && drawThreadId_.load(std::memory_order_relaxed) && !onDrawThread()) {
+    const bool foreign = !owner_ && !present && drawThreadId_.load(std::memory_order_relaxed) && !onDrawThread();
+    if (foreign) {
         static std::atomic<int> noted{0};
         if (noted.fetch_add(1) < 4) log("[dx] a thread that does not draw sends the list (thread %lu)", static_cast<unsigned long>(GetCurrentThreadId()));
     }
@@ -1999,10 +2000,13 @@ void Device::enqueue(bool present, uint32_t interval)
         recycleJob(*job);
         trimFree();
         if (frameMem_) {   // the arena of this chunk goes with the job
-            job->arena = std::move(arena_);
-            if (!spare_.empty()) { arena_ = std::move(spare_.front()); spare_.pop_front(); }
-            else arena_ = newArena();
-            ++frameEpoch_;
+            std::unique_ptr<FrameArena> next;
+            if (!spare_.empty()) { next = std::move(spare_.front()); spare_.pop_front(); }
+            else next = newArena();
+            // Another thread sends the list (it reads a texture back): the draw thread may be packing constants into arena_ in this moment, without the lock. So arena_ stays, and the job gets the empty
+            // one for its translation. The blocks that its packets name go with the next job of the draw thread, which is finished later than this one.
+            if (!foreign) { std::swap(next, arena_); ++frameEpoch_; }
+            job->arena = std::move(next);
         }
         job->items.swap(items_);
         job->passes.swap(passes_);
