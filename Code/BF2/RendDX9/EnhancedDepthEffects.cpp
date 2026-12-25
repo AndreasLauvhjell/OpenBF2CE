@@ -1605,6 +1605,7 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     input.tangentY = view.params[3];
     input.milliseconds = usable ? std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - state.when).count() : 16.0f;
     input.sharpness = ::bf2gfx11::enhanced::get().fsrSharpness.load(std::memory_order_relaxed);
+    input.builtIn = ::bf2gfx11::enhanced::get().fsr.load(std::memory_order_relaxed) == 2;
     input.reset = !usable;
     input.hdr = scene->format == D3DFMT_A16B16G16R16F;
     const bool done = selected && ::bf2gfx11::upscale(device, input);

@@ -1498,7 +1498,7 @@ void setGfx_temporalAA(bool v) { ::bf2gfx11::enhanced::settings().temporalAA.sto
 float getGfx_temporalScale() { return ::bf2gfx11::enhanced::settings().temporalScale.load(); }
 void setGfx_temporalScale(float v) { ::bf2gfx11::enhanced::settings().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
 int getGfx_fsr() { return ::bf2gfx11::enhanced::settings().fsr.load(); }
-void setGfx_fsr(int v) { ::bf2gfx11::enhanced::settings().fsr.store(v > 0 ? 1 : 0); }
+void setGfx_fsr(int v) { ::bf2gfx11::enhanced::settings().fsr.store(v > 0 ? (v < 2 ? 1 : 2) : 0); }
 float getGfx_fsrSharpness() { return ::bf2gfx11::enhanced::settings().fsrSharpness.load(); }
 void setGfx_fsrSharpness(float v) { ::bf2gfx11::enhanced::settings().fsrSharpness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_floatScene() { return ::bf2gfx11::enhanced::settings().floatScene.load() != 0; }

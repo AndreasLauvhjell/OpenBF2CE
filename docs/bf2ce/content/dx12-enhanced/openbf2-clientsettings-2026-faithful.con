@@ -150,7 +150,7 @@ rem While you aim the front sight is sharp and the weapon gets softer towards th
 openbf2.gfx.enhanced.sightBlur 1
 rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws the world in 2560 x 1440: many more frames per second.
 openbf2.gfx.enhanced.temporalScale 1
-rem AMD FSR 3.1 in place of temporalAA, DX12 only. 0 or 1. Default 0. New, not tried in the game yet.
+rem AMD FSR in place of temporalAA, DX12 only. 0 off, 1 FSR 4.1 if you have put the file of AMD beside the game (see the tutorial), else FSR 3.1, 2 always FSR 3.1. Default 0. New, not tried in the game yet.
 openbf2.gfx.enhanced.fsr 0
 rem How much FSR sharpens. 0 (nothing) to 1. Default 0.5.
 openbf2.gfx.enhanced.fsrSharpness 0.5
