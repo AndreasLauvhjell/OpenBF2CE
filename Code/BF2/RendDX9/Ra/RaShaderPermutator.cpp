@@ -10,7 +10,7 @@
 
 #include "../../../RendDX9Abi/BfMemory.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
-#include "../D3dxCompile.h"         // OpenBF2 mod: d3dx9_43 compile with d3dx9_31 fallback
+#include "../D3dxCompile.h"         // OpenBF2 mod: which D3DX compiles
 #include "../../../RendDX9Abi/EngineFile.h"
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
@@ -321,8 +321,8 @@ long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
 }
 #else
 // PE 0x1003C610. [CHOSEN, not recovered] OpenBF2 mod: retail binds d3dx9_24.dll here at run time
-// (dword_1023E108 / dword_1023E10C) to avoid an April 2005 compiler recursion. The mod compiles on
-// d3dx9_43.dll with the d3dx9_31 fallback (D3dxCompile.h), neither of which has that defect.
+// (dword_1023E108 / dword_1023E10C) to avoid an April 2005 compiler recursion. createEffectCompiler does the same when the DLLs
+// of the original game are there; else it uses d3dx9_43.dll with the d3dx9_31 fallback (D3dxCompile.h).
 long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
                           const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
                           ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)

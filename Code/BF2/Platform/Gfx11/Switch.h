@@ -17,6 +17,15 @@ const char* cardName();
 // <home>\cache\_shared\<dx11|dx12>, for all mods and shader sets together. Null or not usable: beside the game executable, as before.
 IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home = nullptr);
 
+// Direct3D 9 only: the D3DX that the renderer calls. 25 = the pair of the original game (d3dx9_24.dll compiles the mesh effects, d3dx9_25.dll does the rest), so the
+// compiled effects are the same as those of the original. 43 = d3dx9_43.dll with the compiler of d3dx9_31.dll, when a file of the pair is missing or with
+// BF2_DX9_D3DX=43 set before the start. The choice is made once and does not change. 0 with DX11 and DX12, which use no D3DX file.
+unsigned d3dxGeneration();
+// One line for the log: which D3DX runs and why.
+const char* d3dxGenerationText();
+// D3DXCreateEffectCompiler of d3dx9_24.dll. Null unless d3dxGeneration() is 25.
+void* d3dx24CreateEffectCompiler();
+
 // [TEMP] BF2_DX_DRAWSTATS=1: the engine names the kind of draw (the current QueueProfiler title) for the draw counter of the layer. Null = none. Thread local.
 void setDrawLabel(const char* label);
 

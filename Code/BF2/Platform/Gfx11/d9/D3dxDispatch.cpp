@@ -1,7 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: the D3DX functions that cannot work on the D3D9 layer with d3dx9_43.dll
 // (they produce or read D3D9 shader byte code), and the rest of D3dx9_43.def, so that Direct3D 11 loads no
 // d3dx9 DLL at all. The renderer's calls land here: with D3D9 they go on to
-// d3dx9_43.dll, with D3D11 to the layer and the portable code of Platform/Gfx/Metal/D3DX*.cpp.
+// d3dx9_25.dll or d3dx9_43.dll (d3dxGeneration), with D3D11 to the layer and the portable code of Platform/Gfx/Metal/D3DX*.cpp.
 #include <atomic>
 #include "D9Device.h"
 #include "D9.h"
@@ -101,16 +101,70 @@ IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home)
     return Direct3DCreate9(sdkVersion);
 }
 
+namespace {
+
+// [CHOSEN, not recovered] The D3DX files of Direct3D 9, chosen once. The original game compiles the effects of meshes with d3dx9_24.dll, because the compiler of
+// d3dx9_25.dll calls itself without end on some of them. So the old pair is used whole or not at all.
+struct D3dxFiles {
+    HMODULE     main = nullptr;         // d3dx9_25.dll or d3dx9_43.dll
+    void*       compiler24 = nullptr;   // D3DXCreateEffectCompiler of d3dx9_24.dll, with the old pair only
+    unsigned    generation = 0;
+    std::string text;
+
+    D3dxFiles()
+    {
+        if (active()) {
+            text = "no D3DX file, the renderer compiles for itself";
+            return;
+        }
+        char value[8] = {};
+        const DWORD n = GetEnvironmentVariableA("BF2_DX9_D3DX", value, sizeof value);
+        const bool wants43 = n == 2 && std::strcmp(value, "43") == 0;
+        if (wants43 && (main = LoadLibraryA("d3dx9_43.dll")) != nullptr) {
+            generation = 43;
+            text = "d3dx9_43.dll with the compiler of d3dx9_31.dll (BF2_DX9_D3DX=43)";
+            return;
+        }
+        const HMODULE old24 = LoadLibraryA("d3dx9_24.dll");
+        const HMODULE old25 = LoadLibraryA("d3dx9_25.dll");
+        compiler24 = old24 ? reinterpret_cast<void*>(GetProcAddress(old24, "D3DXCreateEffectCompiler")) : nullptr;
+        if (compiler24 && old25) {
+            main = old25;
+            generation = 25;
+            text = "d3dx9_25.dll and d3dx9_24.dll, as the original game";
+            if (wants43) text += " (BF2_DX9_D3DX=43, but d3dx9_43.dll is missing)";
+            return;
+        }
+        compiler24 = nullptr;
+        main = LoadLibraryA("d3dx9_43.dll");
+        generation = 43;
+        text = std::string("d3dx9_43.dll with the compiler of d3dx9_31.dll, because ") +
+               (old25 ? "d3dx9_24.dll" : old24 ? "d3dx9_25.dll" : "d3dx9_24.dll and d3dx9_25.dll") + " cannot be loaded";
+    }
+};
+
+const D3dxFiles& d3dxFiles()
+{
+    static const D3dxFiles files;
+    return files;
+}
+
+} // namespace
+
+unsigned d3dxGeneration() { return d3dxFiles().generation; }
+const char* d3dxGenerationText() { return d3dxFiles().text.c_str(); }
+void* d3dx24CreateEffectCompiler() { return d3dxFiles().compiler24; }
+
 } // namespace bf2gfx11
 
 namespace {
 
 template<class F> F d3dx(const char* name)
 {
-    static const HMODULE dll = LoadLibraryA("d3dx9_43.dll");
+    const HMODULE dll = bf2gfx11::d3dxFiles().main;
     const F function = dll ? reinterpret_cast<F>(GetProcAddress(dll, name)) : nullptr;
     if (!function) {
-        bf2d9::log("d3dx9_43.dll: %s is missing", name);
+        bf2d9::log("d3dx9_%u.dll: %s is missing", bf2gfx11::d3dxGeneration(), name);
         std::abort();
     }
     return function;
