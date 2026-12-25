@@ -100,6 +100,7 @@ enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4
 
 inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::D32FS8; }
 inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || f == Format::D32FS8; }
+inline bool formatHasFewChannels(Format f) { return f == Format::R8 || f == Format::RG8 || f == Format::R16 || f == Format::RG16 || f == Format::R16F || f == Format::RG16F || f == Format::R32F || f == Format::RG32F; }
 inline bool formatIsReversedDepth(Format f) { return f == Format::D32FS8; }   // the one place that says which depth buffers hold near = 1
 // BF2_DX_REVDEPTH: what the layer turns round for a pass or pipeline whose depth format is reversed. Stencil compares are not depth compares: they stay.
 inline Compare reverseDepthCompare(Compare c)

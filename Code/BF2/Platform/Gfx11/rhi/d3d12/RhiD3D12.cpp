@@ -710,7 +710,7 @@ private:
     bool check(HRESULT hr, const char* what);
     bool createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize);
     ComPtr<ID3D12Resource> committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
-                                     D3D12_RESOURCE_STATES state, const char* what);
+                                     D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear = nullptr);
     Upload uploadBuffer(uint32_t size);
     Allocation allocate(uint32_t size, uint32_t alignment);
     void signal();
@@ -1367,12 +1367,12 @@ D3D12Device::~D3D12Device()
 }
 
 ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
-                                              D3D12_RESOURCE_STATES state, const char* what)
+                                              D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear)
 {
     D3D12_HEAP_PROPERTIES p = {};
     p.Type = heap;
     ComPtr<ID3D12Resource> out;
-    if (!check(device_->CreateCommittedResource(&p, D3D12_HEAP_FLAG_NONE, &desc, state, nullptr, IID_PPV_ARGS(&out)), what))
+    if (!check(device_->CreateCommittedResource(&p, D3D12_HEAP_FLAG_NONE, &desc, state, clear, IID_PPV_ARGS(&out)), what))
         return nullptr;
     wchar_t name[96]; // shown by the debug layer and by PIX
     std::swprintf(name, 96, L"%hs %llux%u heap %d", what, static_cast<unsigned long long>(desc.Width), desc.Height,
@@ -1843,7 +1843,20 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     if (desc.usage & UsageRenderTarget) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
     if (storage) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-    out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture");
+    // [CHOSEN, not recovered] Cards clear a target fast only to the colour or depth that is named here; to another value they write each pixel. The game clears depth to 1 with stencil 0, colours to
+    // black, and the light depth pictures (one or two channels) to 1. A clear to another value stays right. BF2_DX12_CLEARVALUE=0: name none, as before.
+    static const bool nameClear = [] { const char* const e = std::getenv("BF2_DX12_CLEARVALUE"); return !e || std::atoi(e) != 0; }();
+    D3D12_CLEAR_VALUE clear = {};
+    if (desc.usage & UsageDepthStencil) {
+        clear.Format = f.depth;
+        clear.DepthStencil.Depth = depthClearFor(1.0f, desc.format);
+    } else {
+        clear.Format = f.view;
+        const float value = formatHasFewChannels(desc.format) ? 1.0f : 0.0f;
+        for (float& c : clear.Color) c = value;
+    }
+    const bool target = (desc.usage & (UsageRenderTarget | UsageDepthStencil)) != 0;
+    out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture", nameClear && target ? &clear : nullptr);
     if (!out->resource) return nullptr;
 
     out->views = views_;
