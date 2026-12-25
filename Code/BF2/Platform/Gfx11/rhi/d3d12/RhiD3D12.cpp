@@ -169,6 +169,7 @@ FormatInfo formatInfo(Format f)
     case Format::D32F: return { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT, 4, false };
     case Format::D32FS8: return { DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 8, false };
     case Format::R32Uint: return { DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R32_UINT, none, 4, false };
+    case Format::R8Uint: return { DXGI_FORMAT_R8_UINT, DXGI_FORMAT_R8_UINT, none, 1, false };
     case Format::R16Snorm: return { DXGI_FORMAT_R16_SNORM, DXGI_FORMAT_R16_SNORM, none, 2, false };
     default: return { none, none, none, 0, false };
     }
@@ -572,6 +573,8 @@ public:
     }
     bool supportsCompute() const override { return computeRoot_ && drawIndirectSig_; }
     bool supportsTextureCompute() const override { return imageRoot_ && imageHeap_; }
+    uint32_t shadingRateTile() const override { return rateTile_; }
+    void takeCoarseDraws(unsigned long long& all, unsigned long long& coarse) override { all = rateDraws_.exchange(0); coarse = coarseDraws_.exchange(0); }
     PipelineRef createTextureComputePipeline(const void* bytecode, size_t size) override;
     bool supportsForeignWork() const override { return supportsTextureCompute(); }
     void* nativeDevice() override { return device_.Get(); }
@@ -888,6 +891,9 @@ private:
     PoolRef views_, targetViews_, depthViews_, samplers_;
     ComPtr<ID3D12RootSignature> imageRoot_;         // texture dispatches: b0, b1, a table of t0-t15 and u0-u7, two fixed samplers
     ComPtr<ID3D12DescriptorHeap> imageHeap_;        // their tables, a part for each frame slot. Null: the card cannot do it. Submit thread only
+    uint32_t rateTile_ = 0;                         // shadingRateTile()
+    bool rateDry_ = false;                          // BF2_DX12_COARSETILE
+    std::atomic<unsigned long long> rateDraws_{ 0 }, coarseDraws_{ 0 };
     bool imageLoads_ = false;                       // typed UAV load of the optional formats
     D3D12_CPU_DESCRIPTOR_HANDLE nullView_ = {}, nullImage_ = {}, nullSampler_ = {};
     uint32_t viewStep_ = 0, samplerStep_ = 0;
@@ -1107,6 +1113,11 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
     partialTables_ = SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) && options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2;
     imageLoads_ = options.TypedUAVLoadAdditionalFormats != FALSE;
+    D3D12_FEATURE_DATA_D3D12_OPTIONS6 rates = {};
+    if (SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS6, &rates, sizeof rates)) && rates.VariableShadingRateTier >= D3D12_VARIABLE_SHADING_RATE_TIER_2)
+        rateTile_ = rates.ShadingRateImageTileSize;
+    // Test bench: everything but the two calls of the card, on a computer whose card cannot do it.
+    if (const char* const forced = std::getenv("BF2_DX12_COARSETILE")) if (!rateTile_) { rateTile_ = static_cast<uint32_t>(std::max(0, std::atoi(forced))); rateDry_ = true; }
     DXGI_ADAPTER_DESC info = {};
     if (adapter) adapter.As(&adapter3_);
     if (adapter && SUCCEEDED(adapter->GetDesc(&info)))
@@ -1856,6 +1867,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         for (float& c : clear.Color) c = value;
     }
     const bool target = (desc.usage & (UsageRenderTarget | UsageDepthStencil)) != 0;
+    if ((desc.usage & UsageShadingRate) && rateTile_ && !rateDry_) out->rest = static_cast<D3D12_RESOURCE_STATES>(out->rest | D3D12_RESOURCE_STATE_SHADING_RATE_SOURCE);
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture", nameClear && target ? &clear : nullptr);
     if (!out->resource) return nullptr;
 
@@ -1956,7 +1968,7 @@ ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t si
     const uint8_t* bytes = static_cast<const uint8_t*>(bytecode);
     out->code.assign(bytes, bytes + size);
     out->bindings = reflectBindings(bytecode, size);
-    if (stage == Stage::Pixel && (depthFirstMode() || earlyDepthOn())) reflectCuts(bytecode, size, *out);
+    if (stage == Stage::Pixel && (rateTile_ || depthFirstMode() || earlyDepthOn())) reflectCuts(bytecode, size, *out);
     out->content[0] = key[0];
     out->content[1] = key[1];
     if (share) {
@@ -2748,6 +2760,45 @@ struct Replayer final : CommandSink {
     D3D12_CPU_DESCRIPTOR_HANDLE targets[MaxTargets] = {}, depth = {};
     bool inPass = false;
     bool depthReadOnlyNow = false;   // the open pass uses the read-only depth view
+    // PassDesc::shadingRate. A new native list has no picture and the fine rate.
+    ComPtr<ID3D12GraphicsCommandList5> rates;
+    Texture* rateSent = nullptr;
+    bool rateOn = false;
+    unsigned rateDraws = 0, coarseDraws = 0;
+    // Before each draw of a pass: the rate picture counts for this draw or it does not.
+    void setRate()
+    {
+        if (!pass.shadingRate) return;
+        const DrawFacts& f = bound->facts;
+        bool coarse = f.coarse;
+        if (coarse && f.gated) {   // above 1.5 the shader drops pixels, and it would drop whole blocks
+            const auto& k = constant[static_cast<int>(Stage::Pixel)][f.gateSlot < MaxConstantSlots ? f.gateSlot : 0];
+            float gate = 2.0f;
+            if (f.gateSlot < MaxConstantSlots && k.data && f.gateOffset + sizeof gate <= k.size) std::memcpy(&gate, k.data + f.gateOffset, sizeof gate);
+            coarse = gate <= 1.5f;
+        }
+        ++rateDraws;
+        if (coarse) ++coarseDraws;
+        sendRate(coarse);
+    }
+    void sendRate(bool on)
+    {
+        if (on == rateOn) return;
+        rateOn = on;
+        if (!rates) return;
+        const D3D12_SHADING_RATE_COMBINER how[D3D12_RS_SET_SHADING_RATE_COMBINER_COUNT] = { D3D12_SHADING_RATE_COMBINER_PASSTHROUGH, on ? D3D12_SHADING_RATE_COMBINER_OVERRIDE : D3D12_SHADING_RATE_COMBINER_PASSTHROUGH };
+        rates->RSSetShadingRate(D3D12_SHADING_RATE_1X1, how);
+    }
+    // After the targets of a pass are set.
+    void openRate()
+    {
+        if (!pass.shadingRate || device.rateDry_) { sendRate(false); return; }
+        if (!rates && FAILED(c->QueryInterface(IID_PPV_ARGS(&rates)))) { pass.shadingRate = nullptr; return; }
+        if (rateSent != pass.shadingRate) {
+            rateSent = pass.shadingRate;
+            rates->RSSetShadingRateImage(native(rateSent)->resource.Get());
+        }
+    }
 
     const D3D12Pipeline* bound = nullptr;
     struct { Buffer* buffer; uint32_t offset, stride; } streams[MaxStreams + 1] = {};
@@ -2944,6 +2995,10 @@ struct Replayer final : CommandSink {
         boundViewHeap = boundSamplerHeap = nullptr;   // the new list has no heaps yet
         if (view.Width > 0) viewDirty = true;   // a viewport that was never set stays unset
         if (inPass) c->OMSetRenderTargets(packedNow, targets, FALSE, depth.ptr ? &depth : nullptr);
+        rates.Reset();
+        rateSent = nullptr;
+        rateOn = false;
+        if (inPass) openRate();
         static std::atomic<unsigned> cuts{ 0 };
         if (cuts.fetch_add(1) == 0) std::fprintf(stderr, "bf2rhi: BF2_DX12_CUT: the command list is cut every %u draws\n", cutDraws());
     }
@@ -2990,6 +3045,7 @@ struct Replayer final : CommandSink {
         packedNow = packed;
         flushBarriers();
         c->OMSetRenderTargets(packed, targets, FALSE, depth.ptr ? &depth : nullptr);
+        openRate();
         for (uint32_t i = 0; i < count; ++i)
             if (targets[i].ptr && p.color[i].load == LoadOp::Clear)
                 c->ClearRenderTargetView(targets[i], p.color[i].clear, 0, nullptr);
@@ -2999,6 +3055,12 @@ struct Replayer final : CommandSink {
     void endPass() override
     {
         if (!inPass) return;
+        sendRate(false);   // the next replayer may go on in this native list, and it starts with the fine rate
+        if (rateDraws) {
+            device.rateDraws_.fetch_add(rateDraws, std::memory_order_relaxed);
+            device.coarseDraws_.fetch_add(coarseDraws, std::memory_order_relaxed);
+            rateDraws = coarseDraws = 0;
+        }
         transitionPass(false);
         inPass = false;
     }
@@ -3327,6 +3389,7 @@ struct Replayer final : CommandSink {
         }
         ++draws;
         if (!plan) ++device.draws_;
+        setRate();
         return true;
     }
 
@@ -3424,6 +3487,7 @@ struct Replayer final : CommandSink {
         }
         ++draws;
         if (!plan) ++device.draws_;
+        setRate();
         return true;
     }
 
@@ -3509,6 +3573,7 @@ struct Replayer final : CommandSink {
             }
         }
         ++device.draws_;
+        setRate();
         return true;
     }
 

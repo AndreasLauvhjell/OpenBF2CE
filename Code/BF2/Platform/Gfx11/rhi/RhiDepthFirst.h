@@ -43,6 +43,9 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
         f.gateOffset = desc.pixel->gateOffset;
     }
     f.depthWrite = desc.depth.test && desc.depth.write;
+    const BlendState& b = desc.blend;
+    const bool replaces = !b.enable || (b.src == Blend::One && b.dst == Blend::Zero && b.srcAlpha == Blend::One && b.dstAlpha == Blend::Zero && b.op == BlendOp::Add && b.opAlpha == BlendOp::Add);
+    f.coarse = f.depthWrite && replaces && !b.alphaToCoverage && desc.samples <= 1 && desc.pixel && desc.pixel->cuts != ShaderCuts::Always;
     if (!depthFirstMode()) return;
     f.known = true;
     f.depthTest = desc.depth.test;
@@ -50,8 +53,6 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
     f.compare = desc.depth.compare;
     for (int i = 0; i < 4; ++i) if (desc.colorFormats[i] != Format::Unknown && (desc.blend.writeMask[i] & 8)) f.writesAlpha = true;
     if (!f.depthWrite || f.stencil || (f.compare != Compare::Less && f.compare != Compare::LessEqual) || !desc.vertex || !desc.pixel || desc.depthFormat == Format::Unknown) return;
-    const BlendState& b = desc.blend;
-    const bool replaces = !b.enable || (b.src == Blend::One && b.dst == Blend::Zero && b.srcAlpha == Blend::One && b.dstAlpha == Blend::Zero && b.op == BlendOp::Add && b.opAlpha == BlendOp::Add);
     if (!replaces || b.alphaToCoverage || desc.raster.fill != Fill::Solid || desc.vertex->bindings.textures) return;
     const bool holes = desc.pixel->cuts == ShaderCuts::Always;
     if (holes && !(depthFirstCut() && desc.pixel->colourOnly)) return;

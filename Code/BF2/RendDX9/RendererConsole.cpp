@@ -24,6 +24,7 @@
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "D3dxCompile.h"   // openbf2.dx9.* switches [CHOSEN, not recovered]
 #include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
+#include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1293,6 +1294,8 @@ bool getDx9FailLog() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().
 void setDx9FailLog(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().failLog = v ? 1 : 0; }
 bool getDx9SkipPs1x() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().skipPs1x != 0; }
 void setDx9SkipPs1x(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().skipPs1x = v ? 1 : 0; }
+int getCoarseShading() { return ::bf2d9::coarseShading().load(); }
+void setCoarseShading(int v) { ::bf2d9::coarseShading().store(v < 0 ? 0 : v > 3 ? 3 : v); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
@@ -1654,6 +1657,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.floatScene", bool, true, getGfx_floa
 // [CHOSEN, not recovered] Use the shader sets of the mod (ShaderSet.h). Read when a level loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.useModShaders", bool, true, ::dice::hfe::dx9rend::shaderset::enabled(),
                               ::dice::hfe::dx9rend::shaderset::setEnabled, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] DX12: one colour for two or four pixels where the picture is even (D9CoarseShading.h). 0 = off, 1 to 3 = more and more. Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseShading", int, true, getCoarseShading(), setCoarseShading, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
