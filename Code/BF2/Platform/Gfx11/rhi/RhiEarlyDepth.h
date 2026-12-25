@@ -248,6 +248,7 @@ inline void useEarlyDepth(CommandList& list)
         case OpBeginQuery: case OpEndQuery: arguments = sizeof(Bind); break;
         case OpDispatch: arguments = sizeof(Dispatch); break;
         case OpDispatchTextures: arguments = sizeof(DispatchTextures); break;
+        case OpForeign: arguments = sizeof(Foreign); break;
         case OpPipeline: {
             arguments = sizeof(Bind);
             finish();

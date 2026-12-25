@@ -236,6 +236,21 @@ struct ComputeTextureBindings {
     const void* constants[2] = { nullptr, nullptr };
     uint32_t constantSize[2] = { 0, 0 };
 };
+// [CHOSEN, not recovered] Work that code outside this layer records with the native API, in its place among the commands of a list (CommandList::foreign, D3D12 only): a library of a graphics card
+// maker that wants the native command list. The object is made once and may be recorded in each frame.
+struct ForeignWork : Object {
+    // `device` = ID3D12Device*, `list` = ID3D12GraphicsCommandList* (open, no pass), `textures` = ID3D12Resource* or null, in the order of the call. Textures to read come and go in
+    // PIXEL_SHADER_RESOURCE | NON_PIXEL_SHADER_RESOURCE, textures to write in UNORDERED_ACCESS. Heaps, root signature, pipeline and targets may be changed: the layer sets its own again.
+    // Runs on the submit thread, once each time it was recorded, later than the recording: `values` is a copy of the bytes given then. It must not close, reset or submit the list.
+    virtual void record(void* device, void* list, void* const* read, void* const* write, const void* values, uint32_t size) = 0;
+};
+enum : uint32_t { MaxForeignRead = 8, MaxForeignWrite = 4, MaxForeignValues = 1024 };
+struct ForeignCall {
+    std::shared_ptr<ForeignWork> work;
+    TextureRef read[MaxForeignRead], write[MaxForeignWrite];   // write: UsageStorage
+    const void* values = nullptr;
+    uint32_t size = 0;
+};
 // One record of DrawIndexedIndirect arguments, as D3D12_DRAW_INDEXED_ARGUMENTS.
 struct DrawIndexedArguments { uint32_t indexCount, instanceCount, firstIndex; int32_t baseVertex; uint32_t firstInstance; };
 
@@ -321,6 +336,7 @@ public:
     void dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
     // The same with textures (see ComputeTextureBindings). The pipeline must come from Device::createTextureComputePipeline.
     void dispatchTextures(const PipelineRef& pipeline, const ComputeTextureBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
+    void foreign(const ForeignCall& call);   // see ForeignWork. Ends an open pass
     // maxCount DrawIndexedArguments records from a Storage buffer, drawn with the bound pipeline, vertex and index buffers (inside a pass).
     void drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount);
     // BF2_DX_INSTANCE: one indexed draw of `instances` instances (SV_InstanceID 0..instances-1; no instance-rate stream, no firstInstance).
@@ -389,6 +405,9 @@ public:
     virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
     // Compute with textures. False also when the card cannot read back every format it can write (typed UAV load), which image filters such as an upscaler need.
     virtual bool supportsTextureCompute() const { return false; }
+    virtual bool supportsForeignWork() const { return false; }   // CommandList::foreign
+    // The native device (ID3D12Device*), for code that makes its own objects before it records with ForeignWork. Null where that is not supported.
+    virtual void* nativeDevice() { return nullptr; }
     virtual PipelineRef createTextureComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
 
     // [CHOSEN, not recovered] BF2_DX_CBDIRECT. Memory the draw thread writes like any other and shaders read in place as constant buffers. Null: the backend has none (D3D11), the caller uses

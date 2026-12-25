@@ -316,6 +316,7 @@ private:
             }
             case OpDispatch: { Dispatch a; read(a); why = "a compute shader"; return false; }
             case OpDispatchTextures: { DispatchTextures a; read(a); why = "a compute shader"; return false; }
+            case OpForeign: { Foreign a; read(a); why = "work of another library"; return false; }
             case OpBeginQuery: { Bind a; read(a); why = "a count of pixels"; return false; }
             case OpEndQuery: { Bind a; read(a); break; }
             default: why = "an unknown command"; return false;
