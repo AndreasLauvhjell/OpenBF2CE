@@ -2770,13 +2770,14 @@ struct Replayer final : CommandSink {
     {
         if (!pass.shadingRate) return;
         const DrawFacts& f = bound->facts;
-        bool coarse = f.coarse;
+        bool coarse = f.coarse && pass.rateSolid;
         if (coarse && f.gated) {   // above 1.5 the shader drops pixels, and it would drop whole blocks
             const auto& k = constant[static_cast<int>(Stage::Pixel)][f.gateSlot < MaxConstantSlots ? f.gateSlot : 0];
             float gate = 2.0f;
             if (f.gateSlot < MaxConstantSlots && k.data && f.gateOffset + sizeof gate <= k.size) std::memcpy(&gate, k.data + f.gateOffset, sizeof gate);
             coarse = gate <= 1.5f;
         }
+        coarse = coarse || (f.coarseSmoke && pass.rateSmoke);
         ++rateDraws;
         if (coarse) ++coarseDraws;
         sendRate(coarse);

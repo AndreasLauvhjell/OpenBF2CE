@@ -150,6 +150,7 @@ struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
     ShaderCuts cuts = ShaderCuts::Always;
+    bool smoke = false;               // it works out the light on smoke and dust (OpenBF2_SmokeLight.hlsli)
     bool colourOnly = false;          // it was read, and its outputs are SV_Target alone: no depth, no coverage
     uint32_t gateSlot = 0, gateOffset = 0;
     uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
@@ -188,6 +189,7 @@ struct PipelineSource {
 struct DrawFacts {
     bool known = false, depthTest = false, depthWrite = false, stencil = false, gated = false;
     bool coarse = false;   // a solid thing that drops no pixel while its gate is off: PassDesc::shadingRate may count for it
+    bool coarseSmoke = false;   // smoke and dust of the 2026 shaders: the same
     bool writesAlpha = false, keepsAlpha = false;   // some target gets alpha / the solid pixel leaves the alpha that is there (a target without alpha, or alpha masked)
     Compare compare = Compare::Always;
     uint32_t gateSlot = 0, gateOffset = 0;
@@ -309,8 +311,9 @@ struct PassDesc {
     // single-sample depth texture created with both UsageDepthStencil and UsageSampled; a backend that cannot ignores it (the texture then reads as zero).
     bool depthReadOnly = false;
     // [CHOSEN, not recovered] Coarse shading: one R8Uint value for each square of Device::shadingRateTile() pixels, 0 = each pixel has its own colour, 1 = one colour for two pixels above each
-    // other, 4 = for two beside each other, 5 = for 2 x 2 (D3D12_SHADING_RATE). It counts only for pipelines with DrawFacts::coarse; the edges of a triangle stay exact. Empty: all fine.
+    // other, 4 = for two beside each other, 5 = for 2 x 2 (D3D12_SHADING_RATE). It counts only for pipelines with DrawFacts::coarse (shadingRateSolid) or coarseSmoke (shadingRateSmoke); the edges of a triangle stay exact. Empty: all fine.
     TextureRef shadingRate;
+    bool shadingRateSolid = false, shadingRateSmoke = false;
 };
 
 class CommandList {

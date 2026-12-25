@@ -68,11 +68,15 @@ bool countDiscards(const void* bytecode, size_t size, unsigned& all, unsigned& i
 void reflectCuts(const void* bytecode, size_t size, Shader& shader)
 {
     shader.cuts = ShaderCuts::Always;
-    unsigned all = 0, inside = 0;
-    if (!countDiscards(bytecode, size, all, inside)) return;
     Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
     D3D11_SHADER_DESC desc;
     if (FAILED(D3DReflect(bytecode, size, __uuidof(ID3D11ShaderReflection), reinterpret_cast<void**>(reflection.GetAddressOf()))) || FAILED(reflection->GetDesc(&desc))) return;
+    // Only OpenBF2_SmokeLight.hlsli has this constant: the size of the view for the light on smoke and dust.
+    D3D11_SHADER_VARIABLE_DESC pattern = {};
+    ID3D11ShaderReflectionVariable* const air = reflection->GetVariableByName("OBF2AirPattern");
+    shader.smoke = air && SUCCEEDED(air->GetDesc(&pattern)) && (pattern.uFlags & D3D_SVF_USED);
+    unsigned all = 0, inside = 0;
+    if (!countDiscards(bytecode, size, all, inside)) return;
     for (UINT i = 0; i < desc.OutputParameters; ++i) {
         D3D11_SIGNATURE_PARAMETER_DESC p = {};
         // a depth or a coverage: SV_Target is the only system value that leaves the pixel where it is
