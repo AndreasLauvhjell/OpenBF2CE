@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: one immutable pipeline per distinct PipelineDesc (a D3D12 PSO each).
 #pragma once
 #include "Rhi.h"
+#include "RhiEarlyDepth.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -42,6 +43,7 @@ private:
     void finish(const std::string& key, const PipelineRef& ref);         // empty: it could not be made, that is not cached
     size_t nextSweep_ = 512, sweeps_ = 0, lastBefore_ = 0, dropped_ = 0;
     std::unordered_map<std::string, Entry> pipelines_;
+    EarlyDepthMaker early_;                       // BF2_DX_EARLYDEPTH
 };
 
 } // namespace bf2rhi

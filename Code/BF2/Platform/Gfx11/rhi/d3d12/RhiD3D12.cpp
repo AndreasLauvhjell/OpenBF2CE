@@ -12,6 +12,7 @@
 #include "../RhiReplay.h"
 #include "../RhiPipelineAhead.h"
 #include "../RhiDepthFirst.h"
+#include "../RhiEarlyDepth.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include "../../SelfCheck.h"
@@ -430,7 +431,7 @@ struct D3D12Texture : Texture {
             for (const auto& h : depthsReadOnly) depthViews->give(h);
     }
 };
-struct D3D12Shader : Shader { std::vector<uint8_t> code; };
+struct D3D12Shader : Shader { std::vector<uint8_t> code; const std::vector<uint8_t>* byteCode() const override { return &code; } };
 
 // [CHOSEN, not recovered] BF2_DX12_VIEWKEEP=1 (off by default, needs the tables of BF2_DX12_FASTBIND): the texture tables stay in ONE shader visible heap from frame to frame. A draw that uses textures some
 // earlier draw used, in any frame, binds the table that is there. Before, every frame copied the descriptors of every draw again, and each frame had heaps of its own. A table is found by the serial
@@ -1844,7 +1845,7 @@ ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t si
     const uint8_t* bytes = static_cast<const uint8_t*>(bytecode);
     out->code.assign(bytes, bytes + size);
     out->bindings = reflectBindings(bytecode, size);
-    if (stage == Stage::Pixel && depthFirstMode()) reflectCuts(bytecode, size, *out);
+    if (stage == Stage::Pixel && (depthFirstMode() || earlyDepthOn())) reflectCuts(bytecode, size, *out);
     out->content[0] = key[0];
     out->content[1] = key[1];
     if (share) {

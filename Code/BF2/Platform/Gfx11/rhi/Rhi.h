@@ -147,6 +147,8 @@ struct Shader : Object {
     bool colourOnly = false;          // it was read, and its outputs are SV_Target alone: no depth, no coverage
     uint32_t gateSlot = 0, gateOffset = 0;
     uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
+    std::shared_ptr<Shader> early;    // BF2_DX_EARLYDEPTH: the same with the depth test in front. EarlyDepthMaker's thread only
+    virtual const std::vector<uint8_t>* byteCode() const { return nullptr; }
 };
 using BufferRef = std::shared_ptr<Buffer>;
 using TextureRef = std::shared_ptr<Texture>;
@@ -183,6 +185,8 @@ struct Pipeline : Object {
     uint32_t samples = 1;
     ShaderBindings vertexBindings, pixelBindings;
     DrawFacts facts;
+    std::shared_ptr<Pipeline> early;       // BF2_DX_EARLYDEPTH (RhiEarlyDepth.h): the same with the depth test in front of the pixel shader, for draws whose gate is off. Read it only after earlyReady
+    std::atomic<bool> earlyReady{ false };
     std::shared_ptr<Pipeline> depthOnly;   // draws only the depth; empty when this pipeline does not draw a solid thing, or the switch is off
 };
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
@@ -318,6 +322,8 @@ public:
     const std::vector<uint8_t>& data() const { return data_; }
     size_t memory() const { return data_.capacity() + objects_.capacity() * sizeof(objects_[0]); }
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
+    // Puts another object into the argument at byte `at` of data() (RhiEarlyDepth.h).
+    void exchangeObject(size_t at, const std::shared_ptr<Object>& object);
     // Moves the references to the end of `out`: no reference count changes. The list must be reset before it is used again.
     void giveObjects(std::vector<std::shared_ptr<Object>>& out)
     {

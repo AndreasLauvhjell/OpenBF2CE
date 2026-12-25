@@ -2480,6 +2480,8 @@ void Device::expand(Job& job, bool standalone)
     }
     copyTo(bytes.size());
     out->setInPass(job.list.inPass());
+    bf2rhi::useEarlyDepth(job.expanded);
+    for (auto& part : job.parts) bf2rhi::useEarlyDepth(*part);
     if (!scope_) emitList_ = &list_;
     for (size_t i = 0; i < job.packetCount; ++i) {
         DrawPacket& k = job.packets[i];

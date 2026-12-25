@@ -119,12 +119,15 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
 PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc)
 {
     if (ahead_)
-        if (PipelineRef ready = ahead_->take(desc)) { addDepthTwin(device, desc, *ready); return ready; }
+        if (PipelineRef ready = ahead_->take(desc)) { addDepthTwin(device, desc, *ready); early_.add(device, desc, ready); return ready; }
     const auto start = std::chrono::steady_clock::now();
     const SlowStep step("making a pipeline in a draw");
     PipelineRef out = device.createPipeline(desc);
     if (ahead_ && out) ahead_->made(desc, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
-    if (out) addDepthTwin(device, desc, *out);
+    if (out) {
+        addDepthTwin(device, desc, *out);
+        early_.add(device, desc, out);
+    }
     return out;
 }
 
