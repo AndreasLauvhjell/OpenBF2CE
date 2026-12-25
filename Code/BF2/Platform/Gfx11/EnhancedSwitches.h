@@ -87,8 +87,8 @@ struct Switches {
     std::atomic<float> waterWake{0.0f};            // 0..1: boats leave foam and bow waves on the water (needs water 1; Geom/EnhancedWake.h, OpenBF2_WaterWake.hlsli)
     std::atomic<float> wheelDust{0.0f};            // 0..1: dust of wheels and tracks looks like a cloud and not like round pictures, 2026 realistic (OpenBF2_WheelDust.hlsli)
     std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
-    std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, 2026 realistic (Geom/BarrelSmoke.h). The original has none
-    std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, 2026 realistic (Geom/BarrelSmoke.h). The original has none
+    std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
+    std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
     std::atomic<float> vehicleShade{0.0f};         // 0..1: the ground under and beside a vehicle gets less light of the sky. Part of bounceLight, 2026 realistic (Geom/EnhancedVehicleShade.h)
     std::atomic<int> grassShape{0};        // grass: eight shapes for each tuft and scattered places, so that no polygons and rows show. The same number of tufts and triangles, the same height (Geom/EnhancedGrass.h)
@@ -97,8 +97,8 @@ struct Switches {
     std::atomic<int> groundTiling{0};      // the ground without a pattern that repeats: textures of the list common/groundpattern.csv are moved in cells, large light and dark patches, ragged edges between layers (tier 2020 and up)
     std::atomic<float> farRelief{0.0f};            // 0..1: gullies on slopes and mountains far away, also on the hills round the level. Only light (tier 2020 and up)
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
-    std::atomic<float> flameLight{0.0f};           // the flames of the map light what is round them and flicker as their pictures do. 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
-    std::atomic<float> realFlash{0.0f};            // shots, explosions and launches give as much light, for as long and in the colour, as real ones (Geom/EnhancedRealFlash.h). 1 = the usual strength, 0..4 (only with the zip "2026 realistic", needs manyLights)
+    std::atomic<float> flameLight{0.0f};           // the flames of the map light what is round them and flicker as their pictures do. 1 = the usual strength, 0..4 (only with a zip of 2026, needs manyLights)
+    std::atomic<float> realFlash{0.0f};            // shots, explosions and launches give as much light, for as long and in the colour, as real ones (Geom/EnhancedRealFlash.h). 1 = the usual strength, 0..4 (only with a zip of 2026, needs manyLights)
     std::atomic<int> fireSize{1};                 // the light of flames, shots and explosions has the size of the flame. 0 = each is a ball of 1 m, to compare (needs flameLight or realFlash)
     std::atomic<float> lampGlow{1.0f};             // the glow of a lamp of the map is seen this many times farther away, 1 = as in the original, 1..8
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with the zip "2026 realistic", needs manyLights)
@@ -119,7 +119,7 @@ struct Switches {
     std::atomic<int> glare{0};             // the sun is a real, very bright disc, and light that is too bright for the screen spreads as in the eye (only with the zip "2026 realistic"; takes the place of bloom)
     std::atomic<float> glareStrength{1.0f};        // ... 1 = as measured for the eye, 0..2
     std::atomic<int> depthLift{0};         // less flicker where a window frame, a sign or dirt lies on a wall (tier 2020 and up). Read when a level loads; off works at once
-    std::atomic<int> lodFade{0};           // houses and vehicles change softly to their simpler mesh and back, in 0.3 seconds, and keep the same shading at each distance (only with the zip "2026 realistic")
+    std::atomic<int> lodFade{0};           // houses and vehicles change softly to their simpler mesh and back, in 0.3 seconds, and keep the same shading at each distance (only with a zip of 2026)
     std::atomic<int> timing{0};            // writes how long the graphics card needs for each pass into the renderer log, once per second
     std::atomic<int> temporalAA{0};        // smooth edges over time (openbf2_taa.fx)
     std::atomic<float> temporalScale{1.0f};     // ... size of the world picture, 0.5..1 of the width and height of the screen. Below 1 the frames together make a full-size picture; HUD and text always have full size

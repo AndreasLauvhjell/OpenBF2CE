@@ -2,7 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "BarrelSmoke.h"
 #include "HeatHazeSources.h"
-#include "EnhancedShaderRedirect.h"                 // enhancedTierRealism
+#include "EnhancedShaderRedirect.h"                 // enhancedTierYear
 #include "../Core/EnhancedFxEvents.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -64,7 +64,7 @@ void barrelSmokePump()
 {
     namespace P = ::dice::hfe::enhancedfx;
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-    const bool smoke = on.barrelSmoke.load(std::memory_order_relaxed) > 0.0f && enhancedTierRealism() != 0;
+    const bool smoke = on.barrelSmoke.load(std::memory_order_relaxed) > 0.0f && enhancedTierYear() >= 2026;
     const bool air = on.heatHaze.load(std::memory_order_relaxed) != 0 && on.heatHazeBarrel.load(std::memory_order_relaxed) != 0;
     const bool wanted = ::bf2gfx11::active() && (smoke || air || on.barrelGlow.load(std::memory_order_relaxed) > 0.0f);
     static bool was = false;

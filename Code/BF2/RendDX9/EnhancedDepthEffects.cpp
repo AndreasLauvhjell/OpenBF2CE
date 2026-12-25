@@ -441,8 +441,8 @@ bool contactWanted()                           // the short shadows of lamps go 
 }
 bool streetWanted() { return thingsMirror() || wetWanted() || contactWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
-bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
-bool glowWanted() { return ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
+bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2026; }
+bool glowWanted() { return ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2026; }
 bool shockWanted() { return switchedOn(::bf2gfx11::enhanced::get().shockwave) && geom::enhancedTierYear() >= 2020; }
 bool airWanted() { return switchedOn(::bf2gfx11::enhanced::get().heatHaze) && geom::enhancedTierYear() >= 2020; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }

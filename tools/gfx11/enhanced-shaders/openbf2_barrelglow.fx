@@ -1,4 +1,4 @@
-// OpenBF2: the metal of a barrel that is too hot glows dull red (openbf2.gfx.enhanced.barrelGlow, "2026 realistic", off by default). Own code. The original game has no such glow.
+// OpenBF2: the metal of a barrel that is too hot glows dull red (openbf2.gfx.enhanced.barrelGlow, both zips of 2026, off by default). Own code. The original game has no such glow.
 //
 // A pixel glows when its place in the world lies on the barrel: the depth gives the place, Geom/BarrelSmoke.cpp the line of the barrel. Steel at 550 degrees is hardly brighter than a dark room, so
 // the glow is added only where the picture is dark. It gives no light to anything else.

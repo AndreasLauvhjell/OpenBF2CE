@@ -2,7 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedRealFlash.h"
 #include "EffectFlashLights.h"
-#include "EnhancedShaderRedirect.h"            // enhancedTierRealism
+#include "EnhancedShaderRedirect.h"            // enhancedTierYear
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
 #include <cmath>
@@ -168,7 +168,7 @@ float meanFade(float from, float to, float fade, float whole)
 bool enhancedRealFlashWanted()
 {
     const auto& on = ::bf2gfx11::enhanced::get();
-    return on.realFlash.load(std::memory_order_relaxed) > 0.0f && on.manyLights.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0;
+    return on.realFlash.load(std::memory_order_relaxed) > 0.0f && on.manyLights.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026;
 }
 
 void enhancedRealFlashFrame(double now)

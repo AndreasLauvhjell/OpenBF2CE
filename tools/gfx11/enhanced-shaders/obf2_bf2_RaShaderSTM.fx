@@ -54,7 +54,7 @@ float4 OBF2SunDirection;       // from the sun to the scene, world space
 #include "shaders/OpenBF2_CloseDetail.hlsli"
 #include "shaders/OpenBF2_DepthLift.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
-#if OBF2_REALISM && OBF2_SM5
+#if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_LodFade.hlsli"   // switch lodFade
 #endif
 #if OBF2_SHARP_SUN
@@ -1043,7 +1043,7 @@ obf2WallColour(VS_OUT indata)
 
 vec4 psStaticMesh(VS_OUT indata) : COLOR
 {
-#if OBF2_REALISM && OBF2_SM5
+#if OBF2_SHARP_SUN && OBF2_SM5
 	OBF2_LodFadeCut(indata.OBF2Clip, OBF2SoftShadowParams.zw);      // switch lodFade
 #endif
 	vec4 colour = obf2WallColour(indata);

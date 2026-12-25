@@ -2,7 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedFlames.h"
 #include "EffectFlashLights.h"
-#include "EnhancedShaderRedirect.h"            // enhancedTierRealism
+#include "EnhancedShaderRedirect.h"            // enhancedTierYear
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
 #include <cmath>
@@ -83,7 +83,7 @@ char low(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; 
 bool enhancedFlamesWanted()
 {
     const auto& on = ::bf2gfx11::enhanced::get();
-    return on.flameLight.load(std::memory_order_relaxed) > 0.0f && on.manyLights.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0;
+    return on.flameLight.load(std::memory_order_relaxed) > 0.0f && on.manyLights.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026;
 }
 
 const FlameTexture* enhancedFlameTexture(const char* name)

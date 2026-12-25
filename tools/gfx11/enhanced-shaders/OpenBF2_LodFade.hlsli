@@ -1,5 +1,5 @@
-// OpenBF2: a soft change between two levels of detail (switch openbf2.gfx.enhanced.lodFade, zip "2026 realistic"). Own code. The other side is Geom/EnhancedLodFade.h.
-// Include only inside `#if OBF2_REALISM && OBF2_SM5`.
+// OpenBF2: a soft change between two levels of detail (switch openbf2.gfx.enhanced.lodFade, both zips of 2026). Own code. The other side is Geom/EnhancedLodFade.h.
+// Include only inside `#if OBF2_SHARP_SUN && OBF2_SM5`.
 //
 // Both meshes are drawn for 0.3 seconds. The new one takes more and more pixels, the old one has the rest, so no pixel is empty and none has two.
 //   OBF2LodFade : per draw. w = 1 all pixels (nearly always), 2 the new mesh, 3 the old one   z = part of the change that is over   x = 1: the pixels are given out the other way round

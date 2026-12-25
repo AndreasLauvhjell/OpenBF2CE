@@ -1,17 +1,25 @@
 rem All effects for the zip openbf2_shaders_2026_faithful_client.zip (DX11/DX12, MSAA off). The picture stays as bright as the original.
 rem Copy the lines into mods/<your mod>/settings/openbf2-clientsettings.con.
-rem Not tested as a whole yet (2026-12-23). A line with "rem " in front does nothing.
+rem Not tested as a whole yet (2026-12-25). What is not in this list changes the light of the map and is only for "2026 realistic". A line with "rem " in front does nothing.
 rem What each line does: docs/bf2ce/dx12-enhanced.md.
 
 rem ---- Light ----
-rem Up to 256 lights on all surfaces. 0 or 1. Default 0.
+rem All lights in the picture on all surfaces. 0 or 1. Default 0.
 openbf2.gfx.enhanced.manyLights 1
 rem Explosions and fires give light. 0 or 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.effectLights 1
+rem Flames light what is round them and flicker with their animation. 0 to 4, 1 = usual strength. Default 0. Needs manyLights.
+openbf2.gfx.enhanced.flameLight 1
+rem Shots, explosions and rocket launches give the light of real ones: strength, colour and time. 0 to 4, 1 = usual strength. Default 0. Needs manyLights and effectLights or weaponLights.
+openbf2.gfx.enhanced.realFlash 1
+rem The light of flames, shots and explosions has the size of the flame, and that of a fire its shape too. 0 = each is a ball of 1 m, 1 = real size. Default 1. Needs flameLight or realFlash.
+openbf2.gfx.enhanced.fireSize 1
 rem Shots of ordinary weapons give light: the largest number of lights at one time, the nearest weapons first, your own is always the first. 0 to 256, 256 = no limit. Default 0 = off. Try 8. Needs manyLights.
 openbf2.gfx.enhanced.weaponLights 0
 rem The same for tracers. 0 to 256, 256 = no limit. Default 0 = off. Try 6. Needs manyLights.
 openbf2.gfx.enhanced.tracerLights 0
+rem Most lights in one picture. 1 to 1024. Default 1024 = no limit.
+openbf2.gfx.enhanced.lightLimit 1024
 rem Softer edge of each light. 0 or 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lightFalloff 1
 rem Soft dark shade where things touch. 0 or 1. Default 0.
@@ -30,6 +38,10 @@ rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number 
 openbf2.gfx.enhanced.lampShadow -1
 rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Default 0. Needs lampShadow.
 openbf2.gfx.enhanced.lampShadowMoving -1
+rem Explosions, shots, rockets, headlights and new fires too, at once. -1 = all, 0 = off, a number = at most so many new pictures in one frame. Default 0. Needs lampShadow.
+openbf2.gfx.enhanced.lampShadowQuick -1
+rem The edges of these shadows are as soft as the light is wide. 0 or 1. Default 0. Needs lampShadow.
+openbf2.gfx.enhanced.lampShadowSoft 1
 rem How fine. 128, 256 or 512 (0.2, 0.8 or 3 MB on the graphics card for each light). Default 256.
 openbf2.gfx.enhanced.lampShadowSize 256
 rem The bright spot of a lamp of the map is seen this many times farther away. 1 to 8, 6 = 380 to 1140 m. Default 1.
@@ -52,6 +64,12 @@ openbf2.gfx.enhanced.volumetricFog 1
 rem ---- Surfaces ----
 rem Roughness and metal of walls and vehicles. 0 or 1. Default 0. Needs the zip with objects/surface.csv.
 openbf2.gfx.enhanced.surface 1
+rem No glittering pixels on metal, glass, walls and water far away. 0 to 1. Default 0.
+openbf2.gfx.enhanced.specularAA 1
+rem Light on the dents and grips of hand weapons and wrecks. 0 or 1. Default 0. Needs the zip with objects/modelnormals.csv.
+openbf2.gfx.enhanced.modelNormals 1
+rem Flat ends of sandbag walls look round (table objects/roundends.csv).
+openbf2.gfx.enhanced.roundEnds 1
 rem Depth in walls and ground. 0 or 1. Default 0. Needs the zip with the height maps.
 openbf2.gfx.enhanced.parallax 1
 rem How deep. 0 to 4. Default 1 = the true height.
@@ -78,6 +96,8 @@ rem Water gets darker with its depth and ends softly on the bank. 0 or 1. Defaul
 openbf2.gfx.enhanced.waterDepthColor 1
 rem Waves break on the shore and leave foam. 0 to 1, default 0. Needs water 1.
 openbf2.gfx.enhanced.waterFoam 1
+rem Boats leave foam and waves behind them. 0 to 1, default 0. Needs water 1.
+openbf2.gfx.enhanced.waterWake 1
 
 rem ---- Ground ----
 rem Ground without a pattern that repeats. Needs common/groundpattern.csv for the textures that may be moved. 0 or 1. Default 0.
@@ -85,11 +105,17 @@ openbf2.gfx.enhanced.groundTiling 1
 rem Puddles mirror the sky and the houses, and the mud round them is wet. 0 to 1. Default 0.
 openbf2.gfx.enhanced.wetGround 1
 rem Light and shade on the stones of rock. 0 to 2. Default 0.
-openbf2.gfx.enhanced.rockRelief 0.6
+openbf2.gfx.enhanced.rockRelief 1
+rem Gullies in light and shade on slopes and mountains far away, also on the hills round the level. 0 to 1. Default 0.
+openbf2.gfx.enhanced.farRelief 1
 
 rem ---- Plants and effects ----
 rem Grass without visible triangles and rows. As much grass and as high as before. 0 or 1. Default 0.
 openbf2.gfx.enhanced.grassShape 1
+rem Free-standing tufts of grass in place of wide cards. Read when a map is loaded. As much grass and as high as before. 0 or 1. Default 0.
+openbf2.gfx.enhanced.grassTufts 1
+rem Grass shade with ssao and bounceLight. 0, 1 or 2. Default 1.
+openbf2.gfx.enhanced.grassShade 1
 rem The foot of the grass takes the colour of the ground. 0 to 1. Default 0.
 openbf2.gfx.enhanced.grassBlend 1
 rem Plants and water react to rotors, low jets and explosions. Nearly still without a wind on the map. 0 or 1. Default 0.
@@ -98,12 +124,24 @@ rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1
 rem Hot air over explosions and fires. 0 or 1. Default 0.
 openbf2.gfx.enhanced.heatHaze 1
+rem Hot air over the barrel of a weapon that has fired much. 0 or 1. Default 0. Needs heatHaze 1.
+openbf2.gfx.enhanced.heatHazeBarrel 1
+rem Hot air behind the engines of helicopters, jets and tanks. 0 or 1. Default 0. Needs heatHaze 1.
+openbf2.gfx.enhanced.heatHazeExhaust 1
+rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.
+openbf2.gfx.enhanced.barrelSmoke 1
+rem The barrel of a weapon that is too hot glows dull red in the dark. The original game has no such glow. 0 to 1. Default 0.
+openbf2.gfx.enhanced.barrelGlow 1
 rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
 
 rem ---- Edges and speed ----
 rem Smooth edges over time, less flicker. 0 or 1. Default 0. MSAA must be off in the video settings.
 openbf2.gfx.enhanced.temporalAA 1
+rem Houses and vehicles change softly to their simpler shape at a distance. 0 or 1. Default 0.
+openbf2.gfx.enhanced.lodFade 1
+rem While you aim the front sight is sharp and the weapon gets softer towards the eye. 0 to 2. Default 0 = off, 1 = as a real eye.
+openbf2.gfx.enhanced.sightBlur 1
 rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws the world in 2560 x 1440: many more frames per second.
 openbf2.gfx.enhanced.temporalScale 1
 rem Light sharpening and less banding. 0 or 1. Default 0. Turn the sharpening of the graphics driver off.

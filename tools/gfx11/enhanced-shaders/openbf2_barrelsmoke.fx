@@ -1,4 +1,4 @@
-// OpenBF2: a thin line of smoke from the barrel of an overheated weapon (openbf2.gfx.enhanced.barrelSmoke, "2026 realistic", off by default). Own code. The original game has no such smoke.
+// OpenBF2: a thin line of smoke from the barrel of an overheated weapon (openbf2.gfx.enhanced.barrelSmoke, both zips of 2026, off by default). Own code. The original game has no such smoke.
 //
 // One draw after the last effect of the scene and before the first person weapon, so the weapon in the hands lies over its own smoke. The lines come from Geom/BarrelSmoke.cpp as points in the
 // picture; the smoke is never thicker than OBF2_BARREL_ALPHA, so nobody can hide in it.

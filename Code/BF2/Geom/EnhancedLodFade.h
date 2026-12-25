@@ -7,7 +7,7 @@
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../RendDX9/Ra/RaShader.h"
-#include "EnhancedShaderRedirect.h"     // enhancedTierRealism
+#include "EnhancedShaderRedirect.h"     // enhancedTierYear
 #include <atomic>
 
 namespace dice { namespace hfe { namespace geom {
@@ -17,7 +17,7 @@ class EnhancedLodFade
 public:
     static bool on()
     {
-        return ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().lodFade.load(std::memory_order_relaxed) != 0 && enhancedTierRealism() != 0;
+        return ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().lodFade.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026;
     }
 
     /// Call it at every draw with the level that was chosen. Returns the level that goes away and must be drawn too, or -1. All draws of one frame get the same answer.
