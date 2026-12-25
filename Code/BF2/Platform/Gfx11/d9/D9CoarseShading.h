@@ -21,21 +21,26 @@ std::atomic<int>& coarseSmoke();
 // The same for water: its shader is as heavy as that of a wall, and calm water or a flat mirror of the bank has little detail. Glitter and foam stay fine. Its level counts last.
 std::atomic<int>& coarseWater();
 
+// A target with a depth picture was drawn into. The largest one that has nearly the size of the back buffer is the picture of the world: look() takes it from here. Any thread.
+void coarseTargetSeen(uint32_t width, uint32_t height);
+
 // Of the device that presents. Its thread only.
 class CoarseShading {
 public:
     // At the end of a frame, outside a pass: records the two draws that look at `picture`. False: off, or not possible.
+    // The target that the world is drawn into (coarseTargetSeen) can be larger than the picture: when Windows makes a window smaller than the resolution that was asked for, the back buffer has
+    // the size of the window and the world keeps the resolution.
     bool look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const bf2rhi::TextureRef& picture);
-    // The rates for the next frame, for a target of the size of the picture. Empty: all fine.
+    // The rates for the next frame, for a target of the size of the world. Empty: all fine.
     const bf2rhi::TextureRef& rates() const { return rates_; }
     uint8_t kinds() const { return kinds_; }  // bf2rhi::CoarseKind: what they count for
-    void forget() { *this = CoarseShading(); }
+    void forget();
 
 private:
-    bool prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height);
+    bool prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height, uint32_t targetWidth, uint32_t targetHeight);
     bf2rhi::PipelineRef measure_, choose_;
     bf2rhi::TextureRef differences_, made_, rates_;
-    uint32_t width_ = 0, height_ = 0, tile_ = 0, frame_ = 0;
+    uint32_t width_ = 0, height_ = 0, targetWidth_ = 0, targetHeight_ = 0, tile_ = 0, frame_ = 0;
     uint8_t kinds_ = 0;
     bool failed_ = false;
 };

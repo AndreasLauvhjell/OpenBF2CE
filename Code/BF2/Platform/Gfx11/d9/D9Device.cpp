@@ -2774,6 +2774,10 @@ bf2rhi::PassDesc Device::targetPass() const
         pass.colorCount = i + 1;
     }
     if (depth_.image) pass.depth = depth_.image->texture;
+    if (pass.depth && pass.colorCount == 1 && pass.color[0].texture && !pass.color[0].level) {   // openbf2.gfx.coarseShading: which target is the world
+        const bf2rhi::Texture& t = *pass.color[0].texture;
+        if (t.samples == 1 && !t.cube) coarseTargetSeen(t.width, t.height);
+    }
     if (rates_ && pass.depth && pass.colorCount == 1 && pass.color[0].texture && !pass.color[0].level) {   // openbf2.gfx.coarseShading: the picture of the world, by its size
         const uint32_t tile = gpuRef_->shadingRateTile();
         const bf2rhi::Texture& t = *pass.color[0].texture;
