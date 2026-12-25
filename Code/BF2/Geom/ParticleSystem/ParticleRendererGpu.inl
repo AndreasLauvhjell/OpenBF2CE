@@ -250,6 +250,18 @@ static void psmCountParticleDraw(unsigned int counter)
     ++reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_drawCounters[counter];
 }
 
+// The texture of the next particles, and the light pictures that belong to it (openbf2.gfx.enhanced.sixWaySmoke).
+static void psmSortedParticleTexture(unsigned char* renderer, void* texture)
+{
+    psmParticleParameter(renderer, 0x1DEC)->setValue(texture, 0);
+    if (!g_psmSixWay[0] || !g_psmSixWay[1] || !g_psmSixWay[2])
+        return;
+    const sixway::Pictures* const pictures = sixway::find(texture);
+    g_psmSixWay[0]->setValue(pictures ? pictures->a : 0, 0);
+    g_psmSixWay[1]->setValue(pictures ? pictures->b : 0, 0);
+    g_psmSixWay[2]->setFloat(pictures ? 1.0f : 0.0f);
+}
+
 // Texture/state switches flush the current vertices. A batch-boundary
 // blend mismatch writes the OLD blend into the particle; this shipped quirk is intentional.
 static bool psmDrawSortedParticles(unsigned char* renderer, float target)
@@ -263,7 +275,7 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
     bool additive = blend != 0;
     psmParticleBlend(additive);
     void* texture = psmRecordPointer<void*>(firstParticle, 0);
-    psmParticleParameter(renderer, 0x1DEC)->setValue(texture, 0);
+    psmSortedParticleTexture(renderer, texture);
     const unsigned int count = remaining;
     unsigned int batchEnd = psmBatchSortedParticles(renderer, 0, count);
     psmParticleTechnique(renderer, false);
@@ -289,7 +301,7 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
             batchEnd = psmBatchSortedParticles(renderer, done, count);
             if (psmRecordPointer<void*>(particle, 0) != texture)
             {
-                psmParticleParameter(renderer, 0x1DEC)->setValue(psmRecordPointer<void*>(particle, 0), 0);
+                psmSortedParticleTexture(renderer, psmRecordPointer<void*>(particle, 0));
                 texture = psmRecordPointer<void*>(particle, 0);
             }
             if (psmDrawField<unsigned short>(particle, 0x90) != blend)
@@ -312,7 +324,7 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
             if (!output) { psmParticleDrawDebug(759, "Failed to lock vbuffer"); return false; }
             if (textureChanged)
             {
-                psmParticleParameter(renderer, 0x1DEC)->setValue(psmRecordPointer<void*>(particle, 0), 0);
+                psmSortedParticleTexture(renderer, psmRecordPointer<void*>(particle, 0));
                 texture = psmRecordPointer<void*>(particle, 0);
             }
             if (blendChanged)

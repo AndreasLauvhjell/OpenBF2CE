@@ -136,6 +136,8 @@ rem Hot air behind the engines of helicopters, jets and tanks. 0 or 1. Default 0
 openbf2.gfx.enhanced.heatHazeExhaust 1
 rem Only for speed: lamps and fires light smoke at a few places of each picture and not in each pixel. Nearly the same picture. 0 or 1. Default 0.
 openbf2.gfx.enhanced.smokeLightFast 0
+rem Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. 2026 Realistic only. 0 or 1. Default 0.
+openbf2.gfx.enhanced.sixWaySmoke 0
 rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelSmoke 1
 rem The barrel of a weapon that is too hot glows dull red in the dark. The original game has no such glow. 0 to 1. Default 0.

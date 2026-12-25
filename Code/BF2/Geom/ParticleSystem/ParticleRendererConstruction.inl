@@ -234,6 +234,17 @@ static void psmConstructParticleRenderer(unsigned char* renderer)
                           psmSpriteField<short>(renderer, 0x1E16 + i * 4u));
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.enhanced.sixWaySmoke (SixWayPictures.h): the three parameters of Particles.fx that belong to it. A shader without them gets
+// parameters that take a value and do nothing.
+static dx9rend::ShaderParameter* g_psmSixWay[3] = { 0, 0, 0 };
+
+static void psmConstructSixWay(unsigned char* renderer)
+{
+    static const char* const names[3] = { "OBF2SixA", "OBF2SixB", "OBF2SixOn" };
+    for (unsigned int i = 0; i < 3; ++i)
+        g_psmSixWay[i] = dx9rend::effectGetShaderParameterTyped(psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0), std::string(names[i]));
+}
+
 // PE 0x101750E0
 static void psmConstructMeshParticleRenderer(unsigned char* renderer)
 {

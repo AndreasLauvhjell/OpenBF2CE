@@ -93,6 +93,8 @@ struct Switches {
     std::atomic<float> wheelDust{0.0f};            // 0..1: dust of wheels and tracks looks like a cloud and not like round pictures, 2026 realistic (OpenBF2_WheelDust.hlsli)
     std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
     std::atomic<int> smokeLightFast{0};           // 0/1: only for speed. The light of lamps, fires and explosions on smoke and dust is worked out at five places of each picture (one in "2026 faithful"), not in each pixel. Needs effects on High
+    std::atomic<int> sixWaySmoke{0};              // 0/1: smoke with the light pictures X_6a.dds and X_6b.dds gets light and shade on its lumps from the real direction of the light, 2026 realistic
+                                                  // (Geom/ParticleSystem/SixWayPictures.h, tools/gfx11/six-way-smoke). It hides as much as before. Read when a level loads
     std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
@@ -233,6 +235,7 @@ inline Switches::Switches() {
     wheelDust = envFloat("BF2_GFX_ENHANCED_WHEELDUST", 0.0f);
     smokeShape = envFloat("BF2_GFX_ENHANCED_SMOKESHAPE", 0.0f);
     smokeLightFast = envInt("BF2_GFX_ENHANCED_SMOKELIGHTFAST", 0);
+    sixWaySmoke = envInt("BF2_GFX_ENHANCED_SIXWAYSMOKE", 0);
     barrelGlow = envFloat("BF2_GFX_ENHANCED_BARRELGLOW", 0.0f);
     barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
     smokeShade = envFloat("BF2_GFX_ENHANCED_SMOKESHADE", 0.0f);

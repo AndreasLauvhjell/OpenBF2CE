@@ -55,6 +55,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../LcgRandom.h"                          // lcgrandStep (PE 0x1009EF30)
 #include "../../Core/Mt/MtSwitches.h"                // render 4: waitForDraw
+#include "SixWayPictures.h"
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
@@ -1540,6 +1541,11 @@ void psmDestroyParticleRenderer(unsigned char* renderer)
     psmReleaseRendererParameter(psmSpriteField<dx9rend::ParameterOwner*>(renderer, 0x1DEC));
     psmReleaseRendererParameter(psmSpriteField<dx9rend::ParameterOwner*>(renderer, 0x1DE4));
     psmReleaseRendererParameter(psmSpriteField<dx9rend::ParameterOwner*>(renderer, 0x1DE8));
+    for (dx9rend::ShaderParameter*& parameter : g_psmSixWay)
+    {
+        psmReleaseRendererParameter(parameter);
+        parameter = 0;
+    }
     dx9rend::Effect* const effect = psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0);
     if (effect) dx9rend::effectRelease(effect);
     psmReleaseRendererParameter(psmSpriteField<dx9rend::ParameterOwner*>(renderer, 0x1DF0));
@@ -1604,6 +1610,7 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
     g_psmFlameKinds.clear();                                               // dx12-enhanced: its keys are the templates that end here
     enhancedFlamesClear();
     psmSmokeClear();
+    sixway::clear();
     g_psmMotorKinds.clear();
     enhancedfx::clearWheelKinds();
     enhancedRealFlashMotors(std::vector<RealMotor>());
@@ -1721,6 +1728,7 @@ void constructParticleSystemManager(ParticleSystemManager* self)
     // device listener; allocating the pools later is a separate operation.
     self->m_type0PoolBacking = 0;
     psmConstructParticleRenderer(self->m_particleSystemRenderer);
+    psmConstructSixWay(self->m_particleSystemRenderer);
     self->m_type0FreeList = 0;
     self->m_type0PoolCount = 0;
     self->m_type0LiveCount = 0;                                            // +0x5F28

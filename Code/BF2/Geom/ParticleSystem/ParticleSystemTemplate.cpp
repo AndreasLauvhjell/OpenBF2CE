@@ -15,6 +15,7 @@
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "../XpLightManager.h"
 #include "ParticleTemplateResources.h"
+#include "SixWayPictures.h"
 #include "ParticleRendererCallbacks.h"
 #include "../../Platform/X87Compat.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
@@ -437,6 +438,10 @@ void RD9_THUNK pt_s130(void* self RD9_THUNK_EDX, const ParticleHostString& sourc
         if (!particleTemplateLoadTexture(texture, region, resourceName,
                 "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Geom\\ParticleSystem\\ParticleSystemTemplate.cpp", 300))
             *dst = "";
+        else if (region)        // [CHOSEN, not recovered] openbf2.gfx.enhanced.sixWaySmoke: the light pictures of the page or of the texture
+            sixway::load(region->page, region->page ? region->page->name.substr(0, region->page->name.rfind('.')) : std::string());
+        else
+            sixway::load(texture, resourceName);
     }
 }
 
