@@ -46,6 +46,44 @@ std::string g_name;                             // level that was looked for, al
 const void* g_sky = 0;
 unsigned int g_counter = 0;
 
+// A whole number 0..2047 as a half float
+std::uint16_t halfOf(unsigned int number)
+{
+    if (!number) return 0;
+    unsigned int power = 0;
+    while (number >> (power + 1)) ++power;
+    return static_cast<std::uint16_t>(((power + 15) << 10) | ((number << (10 - power)) & 1023u));
+}
+
+// For each cell, which of the cells round it and itself have the same picture in their lists: bit 4 + x + 3 z, one value for each of the four pictures, 0 = no picture. The shader needs it near the border of a cell
+// (obf2MirrorKnown in OpenBF2_LocalMirror.hlsli) and compared the lists itself before, with 16 reads for each pixel.
+std::vector<std::uint16_t> whoElseKnows(const MirrorHead& head, const std::vector<unsigned char>& data)
+{
+    std::vector<std::uint16_t> known(static_cast<std::size_t>(head.width) * 4 * static_cast<std::size_t>(head.cellsZ), 0);
+    const auto number = [&](int x, int z, int i) {
+        std::uint16_t half;                     // no picture = below 0: the highest bit is set
+        std::memcpy(&half, data.data() + (static_cast<std::size_t>(z) * static_cast<std::size_t>(head.width) + static_cast<std::size_t>(x * kList + i)) * kTexel + 6, sizeof(half));
+        return half;
+    };
+    for (int z = 0; z < head.cellsZ; ++z)
+        for (int x = 0; x < head.cellsX; ++x)
+            for (int i = 0; i < kList; ++i)
+            {
+                const std::uint16_t own = number(x, z, i);
+                if (own & 0x8000u) continue;
+                unsigned int bits = 0;
+                for (int dz = -1; dz <= 1; ++dz)
+                    for (int dx = -1; dx <= 1; ++dx)
+                    {
+                        if (x + dx < 0 || z + dz < 0 || x + dx >= head.cellsX || z + dz >= head.cellsZ) continue;
+                        for (int j = 0; j < kList; ++j)
+                            if (number(x + dx, z + dz, j) == own) bits |= 1u << (4 + dx + 3 * dz);
+                    }
+                known[(static_cast<std::size_t>(z) * static_cast<std::size_t>(head.width) + static_cast<std::size_t>(x)) * 4 + static_cast<std::size_t>(i)] = halfOf(bits);
+            }
+    return known;
+}
+
 // 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault.
 const char* readMirrors(const std::string& path, const float* light, bool& found)
 {
@@ -60,7 +98,7 @@ const char* readMirrors(const std::string& path, const float* light, bool& found
     int column = 0;                             // the blurred pictures stand on each other, right of the sharp one
     for (int i = 1; i < kLevels; ++i) column += (head.size >> i) + 2;
     if (head.blockX < head.size + 2 + head.size / 2 + 2 || head.blockY < (std::max)(head.size + 2, column) || head.blockX > 4096 || head.blockY > 4096 || head.perRow * head.blockX > head.width ||
-        head.cellsZ + (head.places + head.perRow - 1) / head.perRow * head.blockY > head.height) return "bad size";
+        head.cellsZ + (head.places + head.perRow - 1) / head.perRow * head.blockY > head.height || head.height + head.cellsZ > 16384) return "bad size";
     const std::size_t row = static_cast<std::size_t>(head.width) * kTexel, bytes = row * static_cast<std::size_t>(head.height);
     if (static_cast<unsigned long long>(size) != sizeof(head) + static_cast<unsigned long long>(bytes)) return "cut off";
     const float* const numbers = &head.lowX;
@@ -72,13 +110,16 @@ const char* readMirrors(const std::string& path, const float* light, bool& found
     if (stream.read(data.data(), static_cast<unsigned int>(bytes)) != bytes) return "cut off";
 
     const int managed = dx9rend::textureManagerSwapManaged(0);
-    g_texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(head.width, head.height, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_DYNAMIC, 0));
+    g_texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(head.width, head.height + head.cellsZ, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_DYNAMIC, 0));
     dx9rend::textureManagerSwapManaged(managed);
     IDirect3DTexture9* const target = g_texture ? static_cast<IDirect3DTexture9*>(g_texture->baseTexture) : 0;
     D3DLOCKED_RECT rect;
     if (!target || FAILED(target->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return "no texture";
     for (int y = 0; y < head.height; ++y)
         std::memcpy(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(y) * rect.Pitch, data.data() + static_cast<std::size_t>(y) * row, row);
+    const std::vector<std::uint16_t> known = whoElseKnows(head, data);
+    for (int z = 0; z < head.cellsZ; ++z)       // below the pictures
+        std::memcpy(static_cast<unsigned char*>(rect.pBits) + static_cast<std::ptrdiff_t>(head.height + z) * rect.Pitch, known.data() + static_cast<std::size_t>(z) * static_cast<std::size_t>(head.width) * 4, row);
     target->UnlockRect(0);
     g_head = head;
     return 0;
@@ -111,8 +152,8 @@ const dx9rend::EngineTexture* enhancedMirrors(const float* light, float (&values
         }
     }
     if (!g_texture) return 0;
-    values[0] = g_head.lowX; values[1] = g_head.lowZ; values[2] = 1.0f / g_head.cell; values[3] = 1.0f;
-    values[4] = static_cast<float>(g_head.cellsX); values[5] = static_cast<float>(g_head.cellsZ); values[6] = 1.0f / static_cast<float>(g_head.width); values[7] = 1.0f / static_cast<float>(g_head.height);
+    values[0] = g_head.lowX; values[1] = g_head.lowZ; values[2] = 1.0f / g_head.cell; values[3] = static_cast<float>(g_head.height);       // the first row of whoElseKnows()
+    values[4] = static_cast<float>(g_head.cellsX); values[5] = static_cast<float>(g_head.cellsZ); values[6] = 1.0f / static_cast<float>(g_head.width); values[7] = 1.0f / static_cast<float>(g_head.height + g_head.cellsZ);
     values[8] = static_cast<float>(g_head.size); values[9] = static_cast<float>(g_head.perRow); values[10] = static_cast<float>(g_head.blockX); values[11] = static_cast<float>(g_head.blockY);
     for (int i = 0; i < 3; ++i) values[12 + i] = light[i] / g_head.sun[i];      // the white balance: the file was made with the numbers of the study
     values[15] = g_head.lowY;

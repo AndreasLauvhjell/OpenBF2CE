@@ -283,6 +283,9 @@ A picture is an octahedron laid flat with up in the middle (`obf2MirrorOct` in `
 of the sun. Alpha = distance in metres, 1000 = sky. In level k the light is
 blurred with the GGX lobe of roughness 0.1 + 0.225 * k. The distance is not blurred like that, it is the mean of 1 / distance over the texel: the shader asks it where the walls are.
 
+When the program loads the file it adds one row for each cell in z below the blocks (so the height and the cells in z together may be 16384 at most). A texel there belongs to one cell and has one value for each of its
+four pictures: which of the eight cells round it, and itself, have the same picture in their lists (bit 4 + x + 3 z, 0 = no picture). Near the border of a cell the shader needs this for each pixel.
+
 x comes first, then z, then the layer.
 
 The game thread writes plain data only. All Direct3D calls are made on the thread that draws.
