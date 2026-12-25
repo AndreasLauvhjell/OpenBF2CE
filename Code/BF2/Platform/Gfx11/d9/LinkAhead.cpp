@@ -39,14 +39,13 @@ struct Book {
     {
         if (read) return;
         read = true;
-        std::ifstream file(path());
-        std::string line, function;
-        while (std::getline(file, line)) {
+        storeLines("links.txt", [this](const std::string& line) {
             std::istringstream words(line);
+            std::string function;
             Post post;
             if (words >> function >> post.first >> post.second && post.first <= 8 && post.second <= 4)
                 byFunction[function].insert(post);
-        }
+        });
     }
 };
 Book& book() { static Book& b = *new Book; return b; }   // never destroyed: threads may still run when the process ends

@@ -7,6 +7,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "../BestAdapter.h"
 #include "../FlatStates.h"
 #include "../RhiReplay.h"
 #include "../RhiPipelineAhead.h"
@@ -1027,7 +1028,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     }
     ComPtr<IDXGIAdapter> adapter;
     if (desc.software) factory_->EnumWarpAdapter(IID_PPV_ARGS(&adapter));
-    else factory_->EnumAdapters(0, &adapter);
+    else adapter = bestAdapter(factory_.Get());
     const HRESULT hr = create(adapter.Get(), D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device),
                               reinterpret_cast<void**>(device_.GetAddressOf()));
     if (FAILED(hr)) {

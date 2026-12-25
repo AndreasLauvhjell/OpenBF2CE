@@ -3,6 +3,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "../BestAdapter.h"
 #include "../RhiReplay.h"
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
@@ -217,10 +218,18 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
     UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
     if (desc.debugLayer) flags |= D3D11_CREATE_DEVICE_DEBUG;
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
-    const D3D_DRIVER_TYPE type = desc.software ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
-    HRESULT hr = create(nullptr, type, nullptr, flags, levels, 2, D3D11_SDK_VERSION, &device_, nullptr, &context_);
+    ComPtr<IDXGIAdapter> card;
+    if (!desc.software) {
+        const HMODULE library = LoadLibraryW(L"dxgi.dll");
+        const auto createFactory = library ? reinterpret_cast<HRESULT(WINAPI*)(REFIID, void**)>(GetProcAddress(library, "CreateDXGIFactory1")) : nullptr;
+        ComPtr<IDXGIFactory1> factory;
+        if (createFactory && SUCCEEDED(createFactory(IID_PPV_ARGS(&factory)))) card = bestAdapter(factory.Get());
+    }
+    // D3D11 wants the type "unknown" with a chosen card
+    const D3D_DRIVER_TYPE type = desc.software ? D3D_DRIVER_TYPE_WARP : card ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE;
+    HRESULT hr = create(card.Get(), type, nullptr, flags, levels, 2, D3D11_SDK_VERSION, &device_, nullptr, &context_);
     if (hr == E_INVALIDARG)
-        hr = create(nullptr, type, nullptr, flags, levels + 1, 1, D3D11_SDK_VERSION, &device_, nullptr, &context_);
+        hr = create(card.Get(), type, nullptr, flags, levels + 1, 1, D3D11_SDK_VERSION, &device_, nullptr, &context_);
     if (FAILED(hr)) {
         check(hr, "D3D11CreateDevice");
         error = lastError();

@@ -9,6 +9,7 @@
 #include "../../Platform/Gfx11/Switch.h"
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
 #include "../../Platform/Gfx11/fx/ShaderLater.h"
+#include "../../Platform/Gfx11/fx/ShaderPack.h"
 #include "../../Platform/Gfx11/fx/Sm5Compiler.h"
 
 #include <d3dcompiler.h>
@@ -168,15 +169,7 @@ struct Text
 // Reads and extends one list file in the shader store, one entry per line.
 void readLines(const char* name, const std::function<void(const std::string&)>& take)
 {
-    std::ifstream file(bf2gfx11::shaderCacheFolder() + "\\" + name);
-    std::string line;
-    while (std::getline(file, line))
-    {
-        if (!line.empty() && line[line.size() - 1] == '\r')
-            line.erase(line.size() - 1);
-        if (!line.empty())
-            take(line);
-    }
+    bf2gfx11::storeLines(name, take);
 }
 void addLine(const char* name, const std::string& line)
 {
@@ -291,6 +284,8 @@ unsigned int __stdcall Rest::run(void* argument)
             rest.jobs.pop_front();
         }
         const BuildAnswer answer = buildText(job.text, linked, true);
+        if (answer == BuildDone)
+            bf2gfx11::noteEffectBuilt(job.text);
         // A failed one is done too: the store knows its bad shaders, and whoever asks for the effect gets the message.
         std::lock_guard<std::mutex> guard(rest.lock);
         ++(answer == BuildDone ? rest.built : rest.failed);
@@ -308,7 +303,7 @@ struct ShaderPrecompile::Pool
 {
     Pool(ID3DXInclude* engine, const Writer& write)
         : include(engine), writer(write), queuedBytes(0), open(0), closing(false), fpuControl(mt::currentFpuControl()), built(0),
-          dropped(0), linked(0), putBack(0), lastPump(::GetTickCount())
+          dropped(0), linked(0), putBack(0), known(0), lastPump(::GetTickCount())
     {
     }
 
@@ -349,6 +344,14 @@ struct ShaderPrecompile::Pool
                 }
                 std::string().swap(job.source);
             }
+            if (bf2gfx11::effectBuilt(job.text))     // the pack of the mod, or an earlier start with other settings
+            {
+                ++pool.known;
+                if (!job.path.empty())
+                    pool.give(pool.finished, job);
+                pool.close();
+                continue;
+            }
             if (job.rest != 0)
             {
                 pool.give(pool.later, job);
@@ -370,6 +373,7 @@ struct ShaderPrecompile::Pool
             else
             {
                 ++pool.built;
+                bf2gfx11::noteEffectBuilt(job.text);
                 if (!job.path.empty())
                     pool.give(pool.finished, job);
             }
@@ -450,7 +454,7 @@ struct ShaderPrecompile::Pool
     unsigned int open;                    // effects that a thread or the calling thread still has work with
     bool closing;
     unsigned int fpuControl;
-    std::atomic<unsigned int> built, dropped, linked, putBack;
+    std::atomic<unsigned int> built, dropped, linked, putBack, known;
     std::vector<HANDLE> threads;          // calling thread only
     DWORD lastPump;
 };
@@ -542,9 +546,9 @@ bool ShaderPrecompile::firstOnly()
 {
     static const bool wanted = [] {
         const char* const value = std::getenv("BF2_SHADER_FIRST");
-        return sizeof(void*) == 8 && value && std::atoi(value) != 0;      // the texts that wait need up to 100 MB
+        return sizeof(void*) == 8 && value && std::atoi(value) == 2;      // the texts that wait need up to 100 MB
     }();
-    return wanted && restThreads() != 0 && threadCount() != 0;
+    return wanted && restThreads() != 0 && threadCount() != 0 && !bf2gfx11::makesShaderPack();
 }
 
 namespace {
@@ -674,6 +678,7 @@ unsigned int ShaderPrecompile::built() const { return m_pool->built; }
 unsigned int ShaderPrecompile::dropped() const { return m_pool->dropped; }
 unsigned int ShaderPrecompile::linked() const { return m_pool->linked; }
 unsigned int ShaderPrecompile::putBack() const { return m_pool->putBack; }
+unsigned int ShaderPrecompile::known() const { return m_pool->known; }
 
 std::vector<std::string> ShaderPrecompile::remembered()
 {
