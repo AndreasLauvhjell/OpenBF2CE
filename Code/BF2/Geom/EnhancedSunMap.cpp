@@ -68,6 +68,8 @@ constexpr double kMiddleBorder = 8.0;              // metres at the edge of the 
 constexpr float kThingFar = 800.0f;                // metres from the camera: how far away a thing can be and still throw its shadow into them. Helicopters and jets with a low sun
 constexpr double kThingAhead = 0.6;                // the middle lies before the camera by this part of `half`, at most
 constexpr unsigned int kMostThings = 4096;         // texels on a side
+constexpr unsigned int kBlock = 8;                 // texels of a picture for one of its small picture (sunMapQuick). obf2SunMapFree in OpenBF2_SunMap.hlsli divides by it
+constexpr LONG kRoundRect = 16;                    // texels round the things that are made new with them: two blocks
 constexpr float kSmallPlant = 1.5f;                // metres, half the size of a plant. Smaller ones are not in the wide picture, where one texel is 19 cm
 constexpr double kReach = 1000.0;                  // metres before and behind the middle, along the light. A low sun throws long shadows
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
@@ -363,6 +365,14 @@ struct Picture                                     // draw thread only
     unsigned int            things = 0;            // texels on a side of the pictures with soldiers and vehicles. They lie below the others in `map`: two side by side, the last one below them. 0 = none
     dx9rend::EngineTexture* thingDepth = 0;        // drawn with the shadow passes of the game
     dx9rend::EngineTexture* thingTarget = 0;       // the same as metres along the light
+    dx9rend::EngineTexture* blocks = 0;            // openbf2.gfx.enhanced.sunMapQuick: the shortest way of the light in each 4 x 4 texels of a picture, between two draws
+    dx9rend::EngineTexture* stillNear = 0;         // ... in each 8 x 8 and 4 round them, of the picture in `target`
+    dx9rend::EngineTexture* thingNear = 0;         // ... of a picture with soldiers and vehicles, between two draws
+    bool                    quick = false;         // they were wanted when the textures were made
+    bool                    quickNow = false;      // ... and are used in this frame
+    bool                    smallIn[kRanges + kThings] = {};                     // the small picture in `map` belongs to the picture there
+    RECT                    thingRect[kThings] = {};                           // where that picture in `map` is not empty. Outside of it no thing stops the light
+    bool                    thingKnown[kThings] = { false, false, false };     // false = nothing was drawn there yet, so the whole picture is new
     unsigned int            failedSize = 0;
     unsigned int            drawing = 0;           // number of the picture in `target`, 0 = none
     unsigned int            draws = 0;
@@ -395,32 +405,7 @@ unsigned int wantedThings(unsigned int size)
     return ::bf2gfx11::enhanced::get().thingShadows.load(std::memory_order_relaxed) ? (std::min)(size, kMostThings) : 0u;
 }
 
-bool makeTextures(unsigned int size)
-{
-    const unsigned int things = wantedThings(size);
-    if (g_picture.size == size && g_picture.things == things) return !g_picture.drop;
-    if (g_picture.size) { g_picture.drop = true; return false; }               // another size: a new picture starts within some seconds
-    if (g_picture.failedSize == size) return false;
-    enhancedSunMapRelease();
-    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
-    const int managed = dx9rend::textureManagerSwapManaged(0);
-    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size + 2 * things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
-    g_picture.target = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
-    if (things)
-    {
-        g_picture.thingDepth = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things, things, D3DFMT_D24X8, 1, D3DUSAGE_DEPTHSTENCIL, 0));
-        g_picture.thingTarget = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things, things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
-    }
-    dx9rend::textureManagerSwapManaged(managed);
-    const bool good = g_picture.map && g_picture.target && device && (!things || (g_picture.thingDepth && g_picture.thingTarget))
-        && SUCCEEDED(device->CreateDepthStencilSurface(size, size, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &g_picture.depth, 0));
-    ::renddx9abi::logf("[enhanced light] sun map %ux%u, %.3f m for each texel near the camera, %.3f m farther away: %s", size, size, 2.0 * kRange[0].half / size, 2.0 * kRange[1].half / size,
-        good ? "made" : "FAILED, no sharp sun shadows");
-    if (good && things) ::renddx9abi::logf("[enhanced light] sun map: soldiers and vehicles in three more pictures %ux%u, %.4f, %.4f and %.4f m for each texel", things, things, 2.0 * kThingHalf[0] / things, 2.0 * kThingHalf[1] / things, 2.0 * kThingHalf[2] / things);
-    if (good) { g_picture.size = size; g_picture.things = things; }
-    else { enhancedSunMapRelease(); g_picture.failedSize = size; }
-    return good;
-}
+bool wantedQuick() { return ::bf2gfx11::enhanced::get().sunMapQuick.load(std::memory_order_relaxed) != 0; }
 
 dx9rend::Effect* sunMapEffect()
 {
@@ -433,6 +418,46 @@ dx9rend::Effect* sunMapEffect()
             effect = static_cast<dx9rend::Effect*>(dx9rend::shaderManagerGetEffect(dx9rend::g_shaderManager, "shaders/openbf2_sunmap"));
     }
     return effect;
+}
+
+bool makeTextures(unsigned int size)
+{
+    const unsigned int things = wantedThings(size);
+    if (g_picture.size == size && g_picture.things == things && (!things || !wantedQuick() || g_picture.quick)) return !g_picture.drop;
+    if (g_picture.size) { g_picture.drop = true; return false; }               // another size: a new picture starts within some seconds
+    if (g_picture.failedSize == size) return false;
+    enhancedSunMapRelease();
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    g_picture.map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size * kRanges, size + 2 * things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    g_picture.target = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size, size, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+    if (things)
+    {
+        g_picture.thingDepth = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things, things, D3DFMT_D24X8, 1, D3DUSAGE_DEPTHSTENCIL, 0));
+        g_picture.thingTarget = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things, things, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+        if (wantedQuick() && dx9rend::effectHasTechnique(sunMapEffect(), "OpenBF2SunNear"))
+        {
+            const unsigned int most = (std::max)(size, things);
+            g_picture.blocks = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(most / 4u, most / 4u, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+            g_picture.stillNear = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(size / kBlock, size / kBlock, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+            g_picture.thingNear = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(things / kBlock, things / kBlock, D3DFMT_R32F, 1, D3DUSAGE_RENDERTARGET, 0));
+        }
+    }
+    dx9rend::textureManagerSwapManaged(managed);
+    const bool good = g_picture.map && g_picture.target && device && (!things || (g_picture.thingDepth && g_picture.thingTarget))
+        && SUCCEEDED(device->CreateDepthStencilSurface(size, size, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &g_picture.depth, 0));
+    ::renddx9abi::logf("[enhanced light] sun map %ux%u, %.3f m for each texel near the camera, %.3f m farther away: %s", size, size, 2.0 * kRange[0].half / size, 2.0 * kRange[1].half / size,
+        good ? "made" : "FAILED, no sharp sun shadows");
+    if (good && things) ::renddx9abi::logf("[enhanced light] sun map: soldiers and vehicles in three more pictures %ux%u, %.4f, %.4f and %.4f m for each texel", things, things, 2.0 * kThingHalf[0] / things, 2.0 * kThingHalf[1] / things, 2.0 * kThingHalf[2] / things);
+    if (good)
+    {
+        g_picture.size = size;
+        g_picture.things = things;
+        g_picture.quick = things && wantedQuick();
+        if (g_picture.quick && !(g_picture.blocks && g_picture.stillNear && g_picture.thingNear)) ::renddx9abi::logf("[enhanced light] sun map: no small pictures (old openbf2_sunmap.fx or no memory), every place is searched");
+    }
+    else { enhancedSunMapRelease(); g_picture.failedSize = size; }
+    return good;
 }
 
 void fillValues(const Place& p, double half, unsigned int size, float* out)            // 16 numbers
@@ -489,19 +514,60 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
     holes->setValue(0, 0);                                                     // the effect keeps no reference
 }
 
-bool copyInto(const dx9rend::EngineTexture& picture, const dx9rend::EngineTexture& other, const RECT& place)
+bool copyInto(const dx9rend::EngineTexture& picture, const dx9rend::EngineTexture& other, const RECT& place, const RECT* part = 0)      // part = of `picture`, 0 = all of it
 {
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(dx9rend::renderDevice());
     IDirect3DSurface9* from = 0;
     IDirect3DSurface9* to = 0;
     const bool good = device && SUCCEEDED(static_cast<IDirect3DTexture9*>(picture.baseTexture)->GetSurfaceLevel(0, &from))
-        && SUCCEEDED(static_cast<IDirect3DTexture9*>(other.baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, 0, to, &place, D3DTEXF_NONE));
+        && SUCCEEDED(static_cast<IDirect3DTexture9*>(other.baseTexture)->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->StretchRect(from, part, to, &place, D3DTEXF_NONE));
     if (from) from->Release();
     if (to) to->Release();
     return good;
 }
 
-bool copyToMap(const dx9rend::EngineTexture& picture, const RECT& place) { return copyInto(picture, *g_picture.map, place); }
+bool copyToMap(const dx9rend::EngineTexture& picture, const RECT& place, const RECT* part = 0) { return copyInto(picture, *g_picture.map, place, part); }
+
+bool hasSmall() { return g_picture.blocks && g_picture.stillNear && g_picture.thingNear; }
+
+// Texel of `map` where the small picture `number` begins (0, 1 = still world, 2 to 4 = soldiers and vehicles). They lie right of the last picture with vehicles, four side by side, then the fifth.
+POINT smallCorner(unsigned int number)
+{
+    const LONG side = static_cast<LONG>(g_picture.size / kBlock);
+    const POINT corner = { static_cast<LONG>(g_picture.things) + side * static_cast<LONG>(number % 4u), static_cast<LONG>(g_picture.size + g_picture.things) + side * static_cast<LONG>(number / 4u) };
+    return corner;
+}
+
+// texels = that count, on a side of `from`, which can be larger
+void drawNear(dx9rend::Effect* effect, dx9rend::EngineTexture* from, unsigned int texels, dx9rend::EngineTexture* to, float step, float begin, const RECT& part)
+{
+    const float values[4] = { static_cast<float>(texels), step, begin, 1.0f / static_cast<float>(from->width) };
+    lightManagerSetRenderTargetTexture(0, to);
+    dx9rend::stateManagerSetDepthStencilSurface(0);
+    dx9rend::flushRenderTargetsSeam();                                         // sets the viewport and the scissor rectangle to the whole target
+    static_cast<IDirect3DDevice9*>(dx9rend::renderDevice())->SetScissorRect(&part);
+    dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2SunNear"));
+    dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("THINGSIZE"))->setValue(values, 0);
+    dx9rend::ShaderParameter* const source = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
+    source->setValue(from, 0);
+    dx9rend::effectBegin(effect);
+    dx9rend::effectBeginPass(effect, 0);
+    fsQuadDrawerDrawCurrentEffect(0u);
+    dx9rend::effectEnd(effect);
+    source->setValue(0, 0);                                                    // the effect keeps no reference
+}
+
+// The small picture of `picture`, whose texels in `part` are new. part begins and ends at whole blocks. Returns the blocks that are new now: all that reach into the part without its outermost blocks, which
+// are there only because their neighbours read them.
+RECT drawSmall(dx9rend::Effect* effect, dx9rend::EngineTexture* picture, unsigned int texels, dx9rend::EngineTexture* result, const RECT& part)
+{
+    const LONG block = static_cast<LONG>(kBlock), side = static_cast<LONG>(texels) / block;
+    const RECT quarter = { part.left / 4, part.top / 4, part.right / 4, part.bottom / 4 };
+    const RECT blocks = { part.left ? part.left / block + 1 : 0, part.top ? part.top / block + 1 : 0, part.right / block < side ? part.right / block - 1 : side, part.bottom / block < side ? part.bottom / block - 1 : side };
+    drawNear(effect, picture, texels, g_picture.blocks, 4.0f, 0.0f, quarter);
+    drawNear(effect, g_picture.blocks, texels / 4u, result, 2.0f, -1.0f, blocks);
+    return blocks;
+}
 
 // The finished picture of the still world: cables and thin poles get a minus sign (thinPS in openbf2_sunmap.fx). It is made in the target of the moving things, which is free until drawThings writes over
 // it. Without that target, or with another size, cables stay as dark as they are thick.
@@ -524,6 +590,28 @@ void markThin(const Slice& slice, dx9rend::Effect* effect)
     dx9rend::effectEnd(effect);
     from->setValue(0, 0);                                                      // the effect keeps no reference
     copyInto(*g_picture.thingTarget, *g_picture.target, whole);
+}
+
+// Where `inside` can be in a picture, with room round it, from one whole block to another. Empty (all 0) without things.
+RECT rectOf(const std::vector<const MovingCaster*>& inside, const Place& place, double half, LONG texels)
+{
+    RECT rect = {};
+    for (const MovingCaster* const caster : inside)
+    {
+        const double perMetre = texels / (2.0 * half), round = (caster->radius * 1.25 + 0.5) * perMetre + kRoundRect;      // more than the ball that the game itself culls with
+        const double x = (dot(place.right, caster->middle) - place.u + half) * perMetre, y = (half - dot(place.up, caster->middle) + place.v) * perMetre;
+        const auto inPicture = [texels](double at) { return static_cast<LONG>((std::min)((std::max)(at, 0.0), static_cast<double>(texels))); };
+        const LONG block = static_cast<LONG>(kBlock), left = inPicture(x - round) / block * block, top = inPicture(y - round) / block * block;
+        const LONG right = (inPicture(x + round) + block - 1) / block * block, bottom = (inPicture(y + round) + block - 1) / block * block;
+        if (left >= right || top >= bottom) continue;
+        const RECT one = { left, top, right, bottom };
+        if (rect.left >= rect.right) { rect = one; continue; }
+        rect.left = (std::min)(rect.left, one.left);
+        rect.top = (std::min)(rect.top, one.top);
+        rect.right = (std::max)(rect.right, one.right);
+        rect.bottom = (std::max)(rect.bottom, one.bottom);
+    }
+    return rect;
 }
 
 // World to the picture for the shadow passes of the game: the same place as sunMapVS in openbf2_sunmap.fx, and the depth is the share of the whole way.
@@ -582,6 +670,7 @@ void drawThings(dx9rend::Effect* effect)
     const LONG size = static_cast<LONG>(g_picture.size), texels = static_cast<LONG>(g_picture.things);
     const RECT whole = { 0, 0, texels, texels };
     const float scale[4] = { static_cast<float>(texels), 0.0f, 0.0f, 0.0f };
+    const bool quick = g_picture.quickNow && hasSmall();
     bool good = true;
     for (unsigned int i = 0; i < kThings; ++i)
     {
@@ -591,6 +680,21 @@ void drawThings(dx9rend::Effect* effect)
         inside.clear();
         for (const MovingCaster& caster : casters)
             if ((i != kWideThings || caster.radius >= kSmallThing) && reaches(caster.middle, caster.radius, place, kThingHalf[i])) inside.push_back(&caster);
+        // With sunMapQuick only the part where a thing is now or was in the last picture is made new
+        const RECT now = quick ? rectOf(inside, place, kThingHalf[i], texels) : whole;
+        RECT part = now;
+        if (!quick || !g_picture.thingKnown[i] || !g_picture.smallIn[kRanges + i]) part = whole;
+        else if (part.left >= part.right) part = g_picture.thingRect[i];
+        else if (g_picture.thingRect[i].left < g_picture.thingRect[i].right)
+        {
+            const RECT& before = g_picture.thingRect[i];
+            part.left = (std::min)(part.left, before.left);
+            part.top = (std::min)(part.top, before.top);
+            part.right = (std::max)(part.right, before.right);
+            part.bottom = (std::max)(part.bottom, before.bottom);
+        }
+        g_picture.thingRect[i] = now;
+        if (part.left >= part.right) continue;                                 // nothing there, now and before
         lightManagerSetRenderTargetTexture(0, g_picture.thingTarget);          // the shaders of the game can write a colour here too. It is written over below
         dx9rend::stateManagerSetDepthStencilSurface(depth);
         dx9rend::flushRenderTargetsSeam();                                     // sets the viewport to the whole picture
@@ -611,6 +715,7 @@ void drawThings(dx9rend::Effect* effect)
         }
         dx9rend::stateManagerSetDepthStencilSurface(g_picture.depth);          // thingDepth is read now
         dx9rend::flushRenderTargetsSeam();
+        device->SetScissorRect(&part);
         dx9rend::effectSetTechniqueByName(effect, std::string("OpenBF2SunThings"));
         dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("THINGSIZE"))->setValue(scale, 0);
         dx9rend::ShaderParameter* const from = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
@@ -621,8 +726,17 @@ void drawThings(dx9rend::Effect* effect)
         dx9rend::effectEnd(effect);
         from->setValue(0, 0);
         const LONG left = i == kWideThings ? 0 : texels * static_cast<LONG>(i), top = i == kWideThings ? size + texels : size;
-        const RECT part = { left, top, left + texels, top + texels };
-        good = copyToMap(*g_picture.thingTarget, part) && good;
+        const RECT to = { left + part.left, top + part.top, left + part.right, top + part.bottom };
+        g_picture.thingKnown[i] = copyToMap(*g_picture.thingTarget, to, &part);
+        good = g_picture.thingKnown[i] && good;
+        g_picture.smallIn[kRanges + i] = false;
+        if (quick)
+        {
+            const RECT blocks = drawSmall(effect, g_picture.thingDepth, g_picture.things, g_picture.thingNear, part);
+            const POINT corner = smallCorner(kRanges + i);
+            const RECT there = { corner.x + blocks.left, corner.y + blocks.top, corner.x + blocks.right, corner.y + blocks.bottom };
+            g_picture.smallIn[kRanges + i] = copyToMap(*g_picture.thingNear, there, &blocks);
+        }
     }
     depth->Release();
     g_picture.thingsDrawn = good;
@@ -683,6 +797,12 @@ void enhancedSunMapDraw()
         g_picture.draws += static_cast<unsigned int>(slice.draws.size());
         if (!slice.last) continue;
         markThin(slice, effect);
+        if (hasSmall())
+        {
+            const LONG texels = static_cast<LONG>(g_picture.size);
+            const RECT all = { 0, 0, texels, texels };
+            drawSmall(effect, g_picture.target, g_picture.size, g_picture.stillNear, all);
+        }
         g_picture.range = slice.range;
         g_picture.targetPlace = slice.place;
         g_picture.complete = true;
@@ -710,6 +830,14 @@ bool takeOver()
 {
     const LONG size = static_cast<LONG>(g_picture.size), left = size * static_cast<LONG>(g_picture.range);
     const RECT half = { left, 0, left + size, size };
+    g_picture.smallIn[g_picture.range] = false;
+    if (hasSmall())
+    {
+        const LONG side = size / static_cast<LONG>(kBlock);
+        const POINT corner = smallCorner(g_picture.range);
+        const RECT there = { corner.x, corner.y, corner.x + side, corner.y + side };
+        g_picture.smallIn[g_picture.range] = copyToMap(*g_picture.stillNear, there);
+    }
     return copyToMap(*g_picture.target, half);
 }
 
@@ -728,6 +856,7 @@ void thingPlaces(float* values)
     if (g_thingFrame)
     {
         g_thingFrame = false;
+        g_picture.quickNow = wantedQuick();
         if (g_picture.thingsWait) g_picture.thingsDrawn = false;               // the last frame did not draw them
         g_picture.thingEven = !g_picture.thingEven;
         for (unsigned int i = 0; i < kThings; ++i)
@@ -743,6 +872,15 @@ void thingPlaces(float* values)
     }
     if (!g_picture.thingsDrawn) return;
     for (unsigned int i = 0; i < kThings; ++i) fillValues(g_picture.thingPlace[i], kThingHalf[i], g_picture.things, values + 32 + 16 * i);
+    float* const corners = sizes + 4;                                            // obf2SunMapFree. All zero = every place is searched
+    if (!g_picture.quickNow || !hasSmall()) return;
+    for (unsigned int i = 0; i < kRanges + kThings; ++i)
+        if (!g_picture.smallIn[i] && (i >= kRanges || g_picture.ready[i])) return;
+    const POINT corner = smallCorner(0);
+    corners[0] = static_cast<float>(corner.x);
+    corners[1] = static_cast<float>(corner.y);
+    corners[2] = static_cast<float>(g_picture.size / kBlock);
+    corners[3] = 1.0f;
 }
 
 } // namespace
@@ -782,6 +920,9 @@ void enhancedSunMapRelease()
     if (g_picture.depth) g_picture.depth->Release();
     if (g_picture.thingDepth) dx9rend::textureReleaseRef(g_picture.thingDepth);
     if (g_picture.thingTarget) dx9rend::textureReleaseRef(g_picture.thingTarget);
+    if (g_picture.blocks) dx9rend::textureReleaseRef(g_picture.blocks);
+    if (g_picture.stillNear) dx9rend::textureReleaseRef(g_picture.stillNear);
+    if (g_picture.thingNear) dx9rend::textureReleaseRef(g_picture.thingNear);
     if (g_picture.size)                                                        // finished pictures go too, also one that the game thread still waits for
     {
         std::lock_guard<std::mutex> lock(g_mutex);

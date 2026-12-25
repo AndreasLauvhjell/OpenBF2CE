@@ -78,6 +78,7 @@ struct Switches {
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
     std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
     std::atomic<int> thingShadows{0};      // ... and two more pictures with soldiers and vehicles, made in each frame: handles and hatches throw a shadow on the vehicle itself, 0.6 cm for each texel near the camera
+    std::atomic<int> sunMapQuick{1};       // ... only for speed, the picture on the screen stays the same: places with nothing near are found with one read, and only the part with soldiers and vehicles is made new
     std::atomic<int> lampShadow{0};        // walls stop the light of lamps and fires: the most lights with a shadow picture, -1 = no limit, 0 = off (only with the zips of 2026, needs manyLights)
     std::atomic<int> lampShadowSoft{0};    // ... with an edge as soft as the light is wide
     std::atomic<int> lampShadowQuick{0};   // ... explosions, shots, rockets and fires too, at once: the most new pictures in one frame, -1 = no limit, 0 = off (needs lampShadow)
@@ -213,6 +214,7 @@ inline Switches::Switches() {
     hillShade = envFlag("BF2_GFX_ENHANCED_HILLSHADE");
     sunMapSize = envInt("BF2_GFX_ENHANCED_SUNMAPSIZE", 4096);
     thingShadows = envFlag("BF2_GFX_ENHANCED_THINGSHADOWS");
+    sunMapQuick = envInt("BF2_GFX_ENHANCED_SUNMAPQUICK", 1);
     lampShadow = envInt("BF2_GFX_ENHANCED_LAMPSHADOW", 0);
     lampShadowSoft = envInt("BF2_GFX_ENHANCED_LAMPSHADOWSOFT", 0);
     lampShadowQuick = envInt("BF2_GFX_ENHANCED_LAMPSHADOWQUICK", 0);

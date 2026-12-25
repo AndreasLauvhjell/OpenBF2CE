@@ -66,6 +66,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.hillShade 0\|1` | 0 | Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fog. Tier 2026. |
 | `openbf2.gfx.enhanced.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
 | `openbf2.gfx.enhanced.thingShadows 0\|1` | 0 | Small sharp shadows of soldiers and vehicles on themselves and on the ground within about 100 m. Needs `sunMap 1`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.sunMapQuick 0\|1` | 1 | Only for speed, the picture stays the same. 0 = to compare. |
 | `openbf2.gfx.enhanced.objectLight 0\|1` | 0 | New, finer light maps for walls, roofs and bridges. Tier 2026 realistic, needs the zip with the files. Read when a level loads. About 350 MB more memory on the graphics card. |
 | `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, and where pieces of a fence overlap. Set it before the level loads. Tier 2020+. |
 | `openbf2.gfx.enhanced.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |

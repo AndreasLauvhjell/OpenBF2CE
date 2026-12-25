@@ -35,7 +35,7 @@ void enhancedSunMapDraw();
 /// Any thread, before the buffers of a still mesh are freed: work that nobody has drawn yet is thrown away, and the picture starts again.
 void enhancedSunMapBuffersGo();
 
-constexpr unsigned int kSunMapFloats = 84;
+constexpr unsigned int kSunMapFloats = 88;
 /// Draw thread. The picture and the values of OBF2SunMap (OpenBF2_SunMap.hlsli); null and all zero while there is none.
 const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats]);
 /// Draw thread, changes nothing: true when the shaders of this frame have the sharp picture of the still world and those of soldiers and vehicles.

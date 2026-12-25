@@ -46,6 +46,21 @@ sampler ThingSampler = sampler_state { Texture = (ThingTex); MinFilter = POINT; 
 float4 thingVS(float4 pos : POSITION) : POSITION { return float4(pos.xy, 0, 1); }
 float4 thingPS(float4 pixel : VPOS) : COLOR { return tex2Dlod(ThingSampler, float4((floor(pixel.xy) + 0.5) / ThingSize.x, 0, 0)).r; }
 
+// How near the light is stopped at all, in blocks of texels, for obf2SunMapFree in OpenBF2_SunMap.hlsli. Two steps: first the shortest way in each 4 x 4 texels, then in 4 x 4 of those numbers that begin one
+// before the block. So a number of the second picture stands for its 8 x 8 texels and for 4 more on each side.
+//   THINGSIZE   x = texels on a side of the picture that is read, y = texels from one block to the next, z = where the block begins, w = 1 / texels on a side of the texture      TEXLAYER1   that picture
+float4 nearPS(float4 pixel : VPOS) : COLOR
+{
+	float2 first = floor(pixel.xy) * ThingSize.y + ThingSize.z;
+	float nearest = 1.0;
+	[loop] for (int k = 0; k < 16; ++k)
+	{
+		float2 cell = clamp(first + float2(k % 4, k / 4), 0.0, ThingSize.x - 1.0);
+		nearest = min(nearest, abs(tex2Dlod(ThingSampler, float4((cell + 0.5) * ThingSize.w, 0, 0)).r));      // below 0: a cable
+	}
+	return nearest;
+}
+
 // The finished picture of the still world: cables, wires and thin poles get a minus sign, so OBF2SunMap knows them. The levels draw them two to three times as thick as they are, and the picture cannot
 // be finer than a texel. A place is thin when the light passes on both sides of it and goes on for two metres or more, and when it is a part of a straight line. Leaves are no lines.
 //   THINGSIZE   x = texels on a side, y = metres of the whole way, z = the widest line in texels, w = metres per texel      TEXLAYER1   the picture
@@ -102,6 +117,17 @@ technique OpenBF2SunThin
 	}
 }
 
+technique OpenBF2SunNear
+{
+	pass Nearest
+	{
+		VertexShader = compile vs_3_0 thingVS();
+		PixelShader  = compile ps_3_0 nearPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; FogEnable = FALSE; StencilEnable = FALSE;
+		ScissorTestEnable = TRUE; ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
 technique OpenBF2SunThings
 {
 	pass Copy
@@ -109,7 +135,7 @@ technique OpenBF2SunThings
 		VertexShader = compile vs_3_0 thingVS();
 		PixelShader  = compile ps_3_0 thingPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; FogEnable = FALSE; StencilEnable = FALSE;
-		ScissorTestEnable = FALSE; ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+		ScissorTestEnable = TRUE; ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
 }
 
