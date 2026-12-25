@@ -367,7 +367,7 @@ static bool psmDrawAdditiveParticles(unsigned char* renderer, unsigned int targe
 {
     unsigned int particles;
     const bool fast = psmFastParticles();                   // [CHOSEN, not recovered] openbf2.gfx.particleFast
-    if (fast) psmGroupAdditive(groups, count);
+    if (fast && !target) psmGroupAdditive(groups, count);
     unsigned int batchEnd = psmBatchAdditiveParticles(renderer, 0, count, groups, particles);
     if (!particles) return false;
     unsigned char* instance = groups[0].instance;

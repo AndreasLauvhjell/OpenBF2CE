@@ -235,8 +235,11 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
 }
 
 // Additive pictures add up, in any order: the groups with one texture come together, in the order in which the textures first appear.
+// A list with an empty group (after a draw of only the far part, at water) stays as it is: the original draws nothing if such a group is the first.
 static void psmGroupAdditive(PsmDrawGroup* groups, unsigned int count)
 {
+    for (unsigned int i = 0; i < count; ++i)
+        if (!groups[i].count) return;
     for (unsigned int begin = 0; begin < count;)
     {
         void* const texture = psmParticleDescriptorTexture(psmInstanceA<unsigned char*>(groups[begin].instance, 0x2C));
