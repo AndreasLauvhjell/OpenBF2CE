@@ -34,8 +34,8 @@ void drawRunNote(DrawRunPart part, DrawRunWhy why);
 void drawRunCount(DrawRunPart part, unsigned int sequences, unsigned int draws, unsigned int changes);
 
 /// The recorded calls. Each answers false when the call has to be recorded as before (runs are off).
-/// Float values: `floats` is what the effect takes from `data` (order of SetFloatArray), `bytes` what the normal setter reads; `count` is the argument of setValue.
-bool drawRunFloats(DrawList& list, void* parameter, const void* data, std::size_t bytes, unsigned int floats, unsigned int count);
+/// Float values: `floats` is what the effect takes from `data` (order of SetFloatArray), `bytes` what the normal setter reads; `count` is the argument of setValue. `columns`: `data` has rows of four floats and the effect takes the first `columns` of each (0: no gaps).
+bool drawRunFloats(DrawList& list, void* parameter, const void* data, std::size_t bytes, unsigned int floats, unsigned int count, unsigned int columns);
 /// A setFloat call of a scalar parameter.
 bool drawRunFloat(DrawList& list, void* parameter, float value);
 /// A texture parameter; `texture` is the engine wrapper, kept as a pointer like in every recorded call.

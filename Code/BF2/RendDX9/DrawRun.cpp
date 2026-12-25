@@ -48,7 +48,7 @@ int drawRunMode(DrawRunPart) { return 0; }
 void drawRunNote(DrawRunPart, DrawRunWhy) {}
 void drawRunDetail(const char*, const char*) {}
 void drawRunCount(DrawRunPart, unsigned int, unsigned int, unsigned int) {}
-bool drawRunFloats(DrawList&, void*, const void*, std::size_t, unsigned int, unsigned int) { return false; }
+bool drawRunFloats(DrawList&, void*, const void*, std::size_t, unsigned int, unsigned int, unsigned int) { return false; }
 bool drawRunFloat(DrawList&, void*, float) { return false; }
 bool drawRunTexture(DrawList&, void*, const void*, unsigned int) { return false; }
 bool drawRunStream(DrawList&, void*, unsigned int) { return false; }
@@ -144,7 +144,7 @@ struct Op
     unsigned short size;        // with the data, in units of 8 bytes
     unsigned int   floats;      // Floats, Float: values the effect takes
     unsigned int   argument;    // Floats, Texture: the count argument of setValue; Stream: the stream
-    unsigned int   unused;
+    unsigned int   columns;     // Floats: the value has rows of four floats and the effect takes the first `columns` of each; 0: one float after the other
     void*          object;      // the parameter or the buffer wrapper
 };
 struct DrawArguments { unsigned int primCount, type; int baseVertex; unsigned int minIndex, numVertices, startIndex; };
@@ -377,7 +377,15 @@ private:
             const KnownParameter& k = known(op.object);
             if (!k.usable || k.where.texture || !remember(op))
                 return false;
-            const unsigned char* const values = static_cast<const unsigned char*>(opData(op));
+            const unsigned char* values = static_cast<const unsigned char*>(opData(op));
+            float packed[16];
+            if (op.columns)
+            {
+                const float* const rows = static_cast<const float*>(opData(op));
+                for (unsigned int i = 0; i < op.floats; ++i)
+                    packed[i] = rows[i / op.columns * 4u + i % op.columns];
+                values = reinterpret_cast<const unsigned char*>(packed);
+            }
             for (unsigned int i = 0; i < k.where.places; ++i)
             {
                 const bf2fastparams::RunParameter::Place& p = k.where.place[i];
@@ -539,7 +547,7 @@ Op* record(DrawList& list, Op::Kind kind, void* object, std::size_t dataBytes)
     Op* const op = static_cast<Op*>(room);
     op->kind = static_cast<unsigned short>(kind);
     op->size = static_cast<unsigned short>(size / 8u);
-    op->floats = op->argument = op->unused = 0;
+    op->floats = op->argument = op->columns = 0;
     op->object = object;
     return op;
 }
@@ -547,13 +555,14 @@ void* recordData(Op* op) { return reinterpret_cast<char*>(op) + kOpBytes; }
 
 } // anonymous namespace
 
-bool drawRunFloats(DrawList& list, void* parameter, const void* data, std::size_t bytes, unsigned int floats, unsigned int count)
+bool drawRunFloats(DrawList& list, void* parameter, const void* data, std::size_t bytes, unsigned int floats, unsigned int count, unsigned int columns)
 {
     if (!drawRunMode())
         return false;
     Op* const op = record(list, Op::Floats, parameter, bytes);
     op->floats = floats;
     op->argument = count;
+    op->columns = columns;
     std::memcpy(recordData(op), data, bytes);
     return true;
 }
