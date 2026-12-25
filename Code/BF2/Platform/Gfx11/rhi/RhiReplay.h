@@ -149,6 +149,20 @@ template<class Sink> bool replayInto(const CommandList& list, Sink& sink)
             sink.dispatchTextures(d);
             break;
         }
+        case OpForeign: {
+            Foreign a;
+            const uint32_t length = size;
+            const uint8_t* const payload = read(a);
+            Texture* reads[MaxForeignRead];
+            Texture* writes[MaxForeignWrite];
+            for (uint32_t i = 0; i < MaxForeignRead; ++i) reads[i] = texture(a.read[i]);
+            for (uint32_t i = 0; i < MaxForeignWrite; ++i) writes[i] = texture(a.write[i]);
+            alignas(16) uint8_t values[MaxForeignValues];   // the bytes in the list stand at any address
+            if (length) std::memcpy(values, payload, length);
+            inPass = false;
+            sink.foreign(static_cast<ForeignWork*>(object(a.work)), reads, writes, values, length);
+            break;
+        }
         case OpDrawIndexedInstanced: { DrawInstanced a; read(a); sink.drawIndexedInstanced(a.count, a.instances, a.first, a.baseVertex); break; }
         case OpDrawIndexedIndirect: { DrawIndirect a; read(a); sink.drawIndexedIndirect(buffer(a.object), a.offset, a.maxCount); break; }
         case OpBeginQuery:

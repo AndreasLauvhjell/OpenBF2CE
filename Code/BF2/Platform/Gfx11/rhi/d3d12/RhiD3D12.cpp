@@ -573,6 +573,8 @@ public:
     bool supportsCompute() const override { return computeRoot_ && drawIndirectSig_; }
     bool supportsTextureCompute() const override { return imageRoot_ && imageHeap_; }
     PipelineRef createTextureComputePipeline(const void* bytecode, size_t size) override;
+    bool supportsForeignWork() const override { return supportsTextureCompute(); }
+    void* nativeDevice() override { return device_.Get(); }
     PipelineRef createComputePipeline(const void* bytecode, size_t size) override;
     SamplerRef createSampler(const SamplerState& state) override;
     uint64_t frameNumber() const override { return frameNumber_; }
@@ -2558,6 +2560,7 @@ struct QueryScan final : CommandSink {
     void endQuery(Query*) override { found = true; }
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { found = true; }   // compute: the serial path
     void dispatchTextures(const TextureDispatch&) override { found = true; }
+    void foreign(ForeignWork*, Texture* const*, Texture* const*, const void*, uint32_t) override { found = true; }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { found = true; }
 };
 
@@ -2617,6 +2620,7 @@ struct AheadScan final : CommandSink {
     // BF2_DX12_COMPUTE: a list with compute is sent the usual way (it reads buffers other lists wrote)
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { fail(WhyCompute); }
     void dispatchTextures(const TextureDispatch&) override { fail(WhyCompute); }
+    void foreign(ForeignWork*, Texture* const*, Texture* const*, const void*, uint32_t) override { fail(WhyCompute); }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { fail(WhyCompute); }
 };
 
@@ -2651,6 +2655,7 @@ struct EventScan final : CommandSink {
     }
     void dispatch(Pipeline*, Buffer* const*, Buffer* const*, const uint32_t*, uint32_t, const uint32_t[3]) override { other = true; }
     void dispatchTextures(const TextureDispatch&) override { other = true; }
+    void foreign(ForeignWork*, Texture* const*, Texture* const*, const void*, uint32_t) override { other = true; }
     void drawIndexedIndirect(Buffer*, uint32_t, uint32_t) override { other = true; }
 };
 
@@ -3599,10 +3604,46 @@ struct Replayer final : CommandSink {
         c->Dispatch(d.groups[0], d.groups[1], d.groups[2]);
         for (uint32_t i = 0; i < MaxComputeImages; ++i)
             if (D3D12Texture* const t = written(i)) barrier(t->resource.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, t->rest, subresource(*t, 0, d.writeLevel[i]));
-        pipelineDirty = true;   // the next draw binds its pipeline and its own heaps again, on either path
+        forgetBound(false);
+    }
+
+    // After a dispatch or work of another library: the next draw binds its pipeline and heaps again, on either path. `all`: nothing that was set on the native list counts any more.
+    void forgetBound(bool all)
+    {
+        pipelineDirty = true;
         sentState = nullptr;
         device.heapsChanged_ = true;
         boundViewHeap = boundSamplerHeap = nullptr;
+        if (!all) return;
+        sentTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
+        sentScissor = -1;
+        buffersDirty = scissorDirty = rectChanged = stencilDirty = factorDirty = true;
+        viewDirty = view.Width > 0.0f;
+        texturesDirty[0] = texturesDirty[1] = samplersDirty[0] = samplersDirty[1] = true;
+        viewsValid[0] = viewsValid[1] = samplersValid[0] = samplersValid[1] = 0;
+        for (auto& stage : constant)
+            for (auto& k : stage) k.placed = 0;
+    }
+
+    void foreign(ForeignWork* work, Texture* const* read, Texture* const* write, const void* values, uint32_t size) override
+    {
+        if (!work || inPass) return;
+        const auto usable = [](Texture* t) { D3D12Texture* const n = native(t); return n && !n->swap ? n : nullptr; };
+        void* reads[MaxForeignRead] = {};
+        void* writes[MaxForeignWrite] = {};
+        for (uint32_t i = 0; i < MaxForeignRead; ++i)
+            if (D3D12Texture* const t = usable(read[i])) reads[i] = t->resource.Get();
+        const auto toWrite = [&](uint32_t i) { D3D12Texture* const t = usable(write[i]); return t && !t->images.empty() ? t : nullptr; };
+        for (uint32_t i = 0; i < MaxForeignWrite; ++i)
+            if (D3D12Texture* const t = toWrite(i)) {
+                writes[i] = t->resource.Get();
+                barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            }
+        flushBarriers();
+        work->record(device.device_.Get(), c, reads, writes, values, size);
+        for (uint32_t i = 0; i < MaxForeignWrite; ++i)
+            if (D3D12Texture* const t = toWrite(i)) barrier(t->resource.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, t->rest);
+        forgetBound(true);
     }
 
     void drawIndexedIndirect(Buffer* arguments, uint32_t offset, uint32_t maxCount) override

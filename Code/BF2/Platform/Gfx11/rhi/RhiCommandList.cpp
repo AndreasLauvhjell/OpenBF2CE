@@ -166,6 +166,16 @@ void CommandList::dispatchTextures(const PipelineRef& pipeline, const ComputeTex
     put(OpDispatchTextures, a, blocks, used);
 }
 
+void CommandList::foreign(const ForeignCall& call)
+{
+    endPass();
+    Foreign a = {};
+    a.work = keep(call.work);
+    for (uint32_t i = 0; i < MaxForeignRead; ++i) a.read[i] = keep(call.read[i]);
+    for (uint32_t i = 0; i < MaxForeignWrite; ++i) a.write[i] = keep(call.write[i]);
+    put(OpForeign, a, call.values, call.values ? std::min(call.size, static_cast<uint32_t>(MaxForeignValues)) : 0u);
+}
+
 void CommandList::drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex)
 {
     put(OpDrawIndexedInstanced, DrawInstanced{ indices, instances, firstIndex, baseVertex });

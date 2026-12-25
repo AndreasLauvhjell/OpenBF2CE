@@ -138,6 +138,16 @@ struct Checker final : CommandSink {
             for (uint32_t j = 0; j < i; ++j) require(d.write[j] != d.write[i] || d.writeLevel[j] != d.writeLevel[i], "a level is written through two places of one dispatch");
         }
     }
+    void foreign(ForeignWork* work, Texture* const* read, Texture* const* write, const void*, uint32_t) override
+    {
+        require(!inPass, "work of another library inside a pass");
+        require(work != nullptr, "work of another library without an object");
+        for (uint32_t i = 0; i < MaxForeignWrite; ++i) {
+            if (!write[i]) continue;
+            require((write[i]->usage & UsageStorage) != 0, "another library writes a texture without storage usage");
+            for (uint32_t j = 0; j < MaxForeignRead; ++j) require(read[j] != write[i], "another library reads and writes one texture");
+        }
+    }
     void drawIndexedIndirect(Buffer* a, uint32_t offset, uint32_t maxCount) override
     {
         checkDraw();
