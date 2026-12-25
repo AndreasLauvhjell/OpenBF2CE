@@ -32,7 +32,7 @@ bool openShaderPack(const std::string& path, std::string& error);
 
 // The entry of the store with this file name (32 hexadecimal digits and ".dxbc" or ".dxbc.bad"). Any thread.
 bool readPacked(const char* fileName, bf2fx::Bytes& data);
-// The lines of a list that the pack holds: links.txt, effects.txt, used.txt, built.txt. Any thread.
+// The lines of a list that the pack holds: links.txt, effects.txt, used.txt, built.txt, pipelines.txt (rhi/RhiPipelineAhead.h). Any thread.
 void packedLines(const char* list, const std::function<void(const std::string&)>& take);
 
 // BF2_SHADER_PACKMAKE is 1 or 2.
