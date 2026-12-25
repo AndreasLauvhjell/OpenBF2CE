@@ -294,7 +294,7 @@ float obf2SunMapThing(float stock, float3 world, float3 witness, float full, int
 // full = the most that the picture may lift it to.
 float OBF2_SunMapThing(float stock, float3 world, float3 witness, float full)
 {
-	if (!OBF2_SunMapOn()) return stock;
+	if (!OBF2_SunMapOn() || max(stock, full) <= 0.0) return stock;      // the light map has no sun here and the picture may not lift it: no search
 	float sharp = obf2SunMapKnown(world, 0), wide = obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), sun = stock;
 	if (sharp >= 1.0) wide = 0.0;
 	[loop] for (int i = 0; i < 2; ++i)               // the wide one first
@@ -375,6 +375,13 @@ float OBF2_ThingPlant(float moving, float3 world)
 	return lerp(rest, share, known);
 }
 
+// The same for a leaf or a blade of grass whose share of the sun without soldiers and vehicles is known already, `sun`. The caller multiplies the two, so where that is nothing no search is needed.
+float OBF2_ThingPlantIn(float sun, float moving, float3 world)
+{
+	[branch] if (sun > 0.0) moving = OBF2_ThingPlant(moving, world);
+	return moving;
+}
+
 // ... for a pixel whose interpolated clip position is known. Not inside a branch
 float OBF2_ThingPictures(float moving, float4 clip)
 {
@@ -387,6 +394,13 @@ float OBF2_ThingPicturesIn(float sun, float moving, float4 clip)
 {
 	float3 world = OBF2_SunMapWorld(clip), n = OBF2_SunMapNormal(clip), span = OBF2_SunMapSpan(world);
 	[branch] if (sun > 0.002) moving = OBF2_ThingPictures(moving, world, n, span);         // half a step of the 255 of the screen
+	return moving;
+}
+// ... only where `needed` is true. Not inside a branch
+float OBF2_ThingPicturesIf(bool needed, float moving, float4 clip)
+{
+	float3 world = OBF2_SunMapWorld(clip), n = OBF2_SunMapNormal(clip), span = OBF2_SunMapSpan(world);
+	[branch] if (needed) moving = OBF2_ThingPictures(moving, world, n, span);
 	return moving;
 }
 

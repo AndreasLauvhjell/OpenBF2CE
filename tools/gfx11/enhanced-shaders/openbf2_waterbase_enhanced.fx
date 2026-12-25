@@ -258,7 +258,7 @@ in OPENBF2_VS_OUT VsData
 	moving = getShadowFactor(ShadowMapSampler, VsData.TexShadow);
 #endif
 #if OBF2_SHARP_SUN
-	moving = OBF2_ThingPlant(moving, VsData.Position);           // switch thingShadows: boats, helicopters and soldiers on the water
+	moving = OBF2_ThingPlantIn(shadFac, moving, VsData.Position);      // switch thingShadows: boats, helicopters and soldiers on the water
 #endif
 	shadFac *= moving;
 	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));

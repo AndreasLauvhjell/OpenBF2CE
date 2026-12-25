@@ -411,24 +411,18 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.ShadowMat);
 #if OBF2_SHARP_SUN && OBF2_SM5
 	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.ShadowMat, dirShadow);      // switch softShadows: no teeth at the edge
-	#if !_POINTLIGHT_
-		obf2ThingSelf = 1.0;
-		dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // switch thingShadows
-	#endif
 #endif
 #else
 	scalar dirShadow = 1.0;
-#if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
-	obf2ThingSelf = 1.0;
-	dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // the game gives this soldier no shadow map, for example too far away: the pictures have the shadow
-#endif
 #endif
 
 #if _HASSHADOWOCCLUSION_
 	vec4 shadowOccMat = input.ShadowMat;
 	shadowOccMat.z = input.HalfVecAndOccShadow.w;
 	scalar dirOccShadow = getShadowFactor(ShadowOccluderMapSampler, shadowOccMat, NUMOCCLUSIONSAMPLES);
-	dirShadow *= dirOccShadow;
+	#if !(OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_)
+		dirShadow *= dirOccShadow;
+	#endif
 #endif
 
 #if (_USEHEMIMAP_ && !_USEPERPIXELHEMIMAP_) || (_USEHEMIMAP_ && !_HASNORMALMAP_)
@@ -450,7 +444,19 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun is darker when the soldier stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
 	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
-	dirShadow *= OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w);
+	#if _HASNORMALMAP_
+		const bool obf2Asked = dot3Light > 0.0 || specular > 0.0005;      // false: the sun gives nothing here, or less than a quarter of a step of the 255 of the screen
+	#else
+		const bool obf2Asked = any(input.DiffuseAndHemiLerp.rgb > 0.0) || any(input.Specular > 0.0);
+	#endif
+	const scalar obf2Level = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w, obf2Asked);
+	// Switch thingShadows, also where the game gives this soldier no shadow map, for example too far away. Where the level lets no sun through there is nothing to search for.
+	obf2ThingSelf = 1.0;
+	#if _HASSHADOWOCCLUSION_
+		dirShadow = OBF2_ThingPicturesIf(obf2Asked && obf2Level > 0.0, dirShadow, input.OBF2Clip) * dirOccShadow * obf2Level;
+	#else
+		dirShadow = OBF2_ThingPicturesIf(obf2Asked && obf2Level > 0.0, dirShadow, input.OBF2Clip) * obf2Level;
+	#endif
 #else
 	const scalar obf2Free = 1.0;
 #endif

@@ -175,7 +175,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #if OBF2_SHARP_SUN
 	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_THICK);      // shade of houses and of the leaves over it, 1 with the switch sunMap off
 	#if !_HASSHADOW_
-		obf2Open *= OBF2_ThingPlant(1.0, VsOut.OBF2World);                          // switch thingShadows: soldiers and vehicles
+		obf2Open *= OBF2_ThingPlantIn(obf2Open, 1.0, VsOut.OBF2World);                          // switch thingShadows: soldiers and vehicles
 		VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);
 	#endif
 #else
@@ -190,7 +190,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 
 #if _HASSHADOW_
 #if OBF2_SHARP_SUN
-	vertexColor.rgb *= OBF2_ThingPlant(getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, PSVERSION).x, VsOut.OBF2World) * obf2Open;      // switch thingShadows
+	vertexColor.rgb *= OBF2_ThingPlantIn(obf2Open, getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, PSVERSION).x, VsOut.OBF2World) * obf2Open;      // switch thingShadows
 #else
 	vertexColor.rgb *= getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, PSVERSION) * obf2Open;
 #endif

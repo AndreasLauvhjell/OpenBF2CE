@@ -1060,14 +1060,20 @@ bool enhancedDrawBounceLight()
     setValue(effect, "TEXLAYER3", g_bounce[3]);
     setValue(effect, "TEXLAYER0", forSun);
     setValue(effect, "TEXLAYER6", ground);
-    geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
-    { const EnhancedTimed part(PassBounceSun); drawPass(effect, "OpenBF2BounceSun"); }
+    // With the pictures of the sun this draw looks for grass only: what one depth has and the other one has not. The same depth twice = the sun is free everywhere (streets without grass, or grassShade 0).
+    const bool sunDrawn = pattern[3] < 0.5f || forSun != ground || !effectHasTechnique(effect, "OpenBF2BounceApplyOpen");      // no such technique: the zip is older than the program
+    if (sunDrawn)
+    {
+        const EnhancedTimed part(PassBounceSun);
+        geom::lightManagerSetRenderTargetTexture(0, g_bounce[2]);
+        drawPass(effect, "OpenBF2BounceSun");
+    }
     setValue(effect, "TEXLAYER0", ground);
     setValue(effect, "TEXLAYER4", g_bounce[2]);
     setValue(effect, "TEXLAYER5", g_texture);
     setValue(effect, "TEXLAYER6", forSun);
     postProductionPassSelect();
-    { const EnhancedTimed part(PassBounceApply); drawPass(effect, "OpenBF2BounceApply"); }
+    { const EnhancedTimed part(PassBounceApply); drawPass(effect, sunDrawn ? "OpenBF2BounceApply" : "OpenBF2BounceApplyOpen"); }
     postProductionPassDone();
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed

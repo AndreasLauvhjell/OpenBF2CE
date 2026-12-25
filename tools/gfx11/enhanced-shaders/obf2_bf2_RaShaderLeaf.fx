@@ -270,11 +270,11 @@ VS_OUTPUT basicVertexShader
 
 #if _HASSHADOW_
 // Share of the sun that soldiers and vehicles leave.
-float obf2LeafMoving(VS_OUTPUT VsOut)
+float obf2LeafMoving(VS_OUTPUT VsOut, float open)
 {
 	float moving = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20).x;
 #if OBF2_SUNMAP_LEAF
-	moving = OBF2_ThingPlant(moving, VsOut.OBF2World);               // switch thingShadows
+	moving = OBF2_ThingPlantIn(open, moving, VsOut.OBF2World);       // switch thingShadows
 #endif
 	return moving;
 }
@@ -296,7 +296,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #if OBF2_SUNMAP_LEAF
 	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_CrownDepth());       // 1 with the switch sunMap off
 	#if !_HASSHADOW_
-		obf2Open *= OBF2_ThingPlant(1.0, VsOut.OBF2World);                          // switch thingShadows: soldiers and vehicles
+		obf2Open *= OBF2_ThingPlantIn(obf2Open, 1.0, VsOut.OBF2World);              // switch thingShadows: soldiers and vehicles
 		VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);
 	#endif
 #else
@@ -316,7 +316,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	#else
 		vec3 obf2Sky = CEXP(OverGrowthAmbient.rgb);
 	#endif
-	float obf2Sunlit = obf2LeafMoving(VsOut) * obf2Open;
+	float obf2Sunlit = obf2LeafMoving(VsOut, obf2Open) * obf2Open;
 	if (obf2IsReal)
 	{
 		vec3 obf2SunFull = CEXP(Lights[0].color.rgb);
@@ -392,7 +392,7 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	if (!obf2IsReal)
 #endif
 	{
-	vertexColor.rgb *= obf2LeafMoving(VsOut) * obf2Open;
+	vertexColor.rgb *= obf2LeafMoving(VsOut, obf2Open) * obf2Open;
 #if defined(OVERGROWTH)
 	// Only our RaShaderLeafOGShadowed.fx comes here (PSVERSION 20, full light): texture * (sun * shadow + ambient), the stock LeafOG result at shadow factor 1.
 	vertexColor.rgb += CEXP(VsOut.BakedAmbient.rgb)/2;

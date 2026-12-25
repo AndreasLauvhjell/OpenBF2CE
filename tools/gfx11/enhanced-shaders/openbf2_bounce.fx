@@ -13,6 +13,7 @@
 //   2. OpenBF2BounceLight    half size, A16B16G16R16F: rgb = light that arrives from things near by, a = free part of the sky
 //   3. OpenBF2BounceSmooth   half size, A16B16G16R16F: draw 2 through a filter of 4 x 4 along the surface. At half size this costs a quarter of what it costs in the last draw
 //   4. OpenBF2BounceSun      full size, A8R8G8B8: r = sun that is not stopped by something close by, gba = distance. Full size, because the shadow of a blade of grass is thinner than two pixels
+//                            Left out when it can find nothing: BOUNCETIME w = 1 and no grass in this frame. OpenBF2BounceApplyOpen is draw 5 then
 //   5. OpenBF2BounceApply    full size: the light of the 2 x 2 places next to the pixel, the sun through a filter of 4 x 4, then the light of the pixel is changed
 // The game keeps no list of materials, so the light of a pixel is estimated from its brightness (OBF2_BOUNCE_TEXTURE). An error there makes the effect weaker or stronger, it does not make light
 // where there is none.
@@ -415,7 +416,7 @@ float throughSmoke(float3 p)
 	return lerp(1.0, exp(-max(thick, 0.0)), OBF2_SMOKE_SHADE * SmokeCount.y);
 }
 
-float4 applyPS(VS_OUT i) : COLOR
+float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left out, the sun is free everywhere
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
 	float2 uv = (pixel + 0.5) * FogvSize.xy;
@@ -463,7 +464,7 @@ float4 applyPS(VS_OUT i) : COLOR
 		}
 	}
 	light /= sum.y;
-	for (int v = -1; v <= 2; ++v)                                                          // 4 x 4 pixels: each start of the ray counts once
+	if (sunDrawn) for (int v = -1; v <= 2; ++v)                                            // 4 x 4 pixels: each start of the ray counts once
 	{
 		for (int u = -1; u <= 2; ++u)
 		{
@@ -476,7 +477,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	}
 	float trust = saturate(sum.y * 200.0) * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;      // 0: none of the four places lies on this surface
 	// Under clouds all the light comes from the sky, and the light maps are too coarse for the shade right in a corner: more of it then.
-	float free = lerp(1.0, sum.x / sum.y, trust * (VehicleCount.w > 0.5 ? lerp(OBF2_BOUNCE_AO_GREY, OBF2_BOUNCE_AO, VehicleCount.z) : OBF2_BOUNCE_AO)), sun = lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w);
+	float free = lerp(1.0, sum.x / sum.y, trust * (VehicleCount.w > 0.5 ? lerp(OBF2_BOUNCE_AO_GREY, OBF2_BOUNCE_AO, VehicleCount.z) : OBF2_BOUNCE_AO)), sun = sunDrawn ? lerp(1.0, sunSum.x / sunSum.y, saturate((fade.y - sunZ) / (fade.y - fade.x)) * sharedWith(sunZ, front) * BounceSky.w) : 1.0;
 	light *= trust * OBF2_BOUNCE_STRENGTH;
 	// Walls whose light maps know it already. A little stays, for vehicles and soldiers near them. Ground and flat roofs keep all: their light is worked out for points two metres apart.
 	float keep = 1.0 - BounceKnown.z * OBF2_BOUNCE_KNOWN * saturate(1.6 - 2.0 * abs(n.y));
@@ -510,6 +511,9 @@ float4 applyPS(VS_OUT i) : COLOR
 	surface *= min(pow(brighter, power) * pow(after / brighter, 1.0 / 2.2), 3.0);                 // contrast for the brightness only, as obf2Film (OpenBF2_RealLight.hlsli)
 	return float4(max(surface * clear + HazeFogColor.rgb * (1.0 - clear), 0.0), scene.a);        // light above white stays for the float scene; an 8-bit target cuts it itself
 }
+
+float4 applyPS(VS_OUT i) : COLOR { return applyWith(i, true); }
+float4 applyOpenPS(VS_OUT i) : COLOR { return applyWith(i, false); }
 
 technique OpenBF2KeepDepth
 {
@@ -572,6 +576,18 @@ technique OpenBF2BounceApply
 	{
 		VertexShader = compile vs_2_0 bounceVS();
 		PixelShader  = compile ps_3_0 applyPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+
+// Without draw 4, see its line at the top
+technique OpenBF2BounceApplyOpen
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 bounceVS();
+		PixelShader  = compile ps_3_0 applyOpenPS();
 		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}

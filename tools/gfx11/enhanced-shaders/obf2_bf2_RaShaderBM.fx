@@ -564,19 +564,19 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX]);
 #if OBF2_SHARP_SUN && OBF2_SM5
 	dirShadow = OBF2_ThingShadow(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX], dirShadow);      // switch softShadows: no teeth at the edge
-	#if !_POINTLIGHT_
-		obf2ThingSeat = 0.07;
-		obf2ThingSelf = 1.0;
-		dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // switch thingShadows
-	#endif
 #endif
 #else
 	scalar dirShadow = 1.f;
+#endif
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
+	// Switch thingShadows, also where the game gives this thing no shadow map, for example too far away. The search costs up to three pictures, so it comes further down, when it is known whether the sun
+	// gives this pixel anything. Only in "2026 faithful" a part without a hemi map needs it here: there it darkens the light from all sides too.
+	#define OBF2_THINGS_LATE (OBF2_REALISM || _HASPERPIXELLIGHTING_ || _USEHEMIMAP_)
 	obf2ThingSeat = 0.07;
 	obf2ThingSelf = 1.0;
-	dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);      // the game gives this thing no shadow map, for example too far away: the pictures have its shadow
-#endif
+	#if !OBF2_THINGS_LATE
+		dirShadow = OBF2_ThingPictures(dirShadow, input.OBF2Clip);
+	#endif
 #endif
 // A thing near the camera with a normal map, a height map and a GI or environment map has 17 samplers with this one. 16 is the limit, and the thing would not be drawn at all. The sun map (switch sunMap)
 // knows the houses round it better than this map of the original game, so these things go without it. Without sunMap they stand in the sun.
@@ -601,7 +601,10 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !_POINTLIGHT_
-	dirShadow *= OBF2_CloudShadeClip(input.OBF2Clip);   // cloud shadows
+	const scalar obf2Clouds = OBF2_CloudShadeClip(input.OBF2Clip);   // cloud shadows
+	#if !(OBF2_SHARP_SUN && OBF2_THINGS_LATE)
+		dirShadow *= obf2Clouds;
+	#endif
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun can be darker when the vehicle stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
@@ -609,7 +612,12 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#if !OBF2_REALISM
 		const scalar obf2FixedShade = dirShadow * dirOccShadow;         // what the original game darkens the light from all sides with
 	#endif
-	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free, Lights[0].specularColor.w);
+	#if _HASPERPIXELLIGHTING_
+		const bool obf2Asked = any(dot3Light.rgb > 0.0) || any(specular > 0.0005);      // false: the sun gives nothing here, or less than a quarter of a step of the 255 of the screen
+	#else
+		const bool obf2Asked = input.DiffuseLight.w > 0.0 || any(specular * obf2Free > 0.0005);
+	#endif
+	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free, Lights[0].specularColor.w, obf2Asked);
 	#if !_HASPERPIXELLIGHTING_ && !_USEHEMIMAP_
 		const scalar obf2Fixed = Lights[0].color.w;                     // light from all sides for a part without a hemi map. The vertex shader added it to the sun, but no shade takes it away
 		dot3Light = input.DiffuseLight.w * 2 * Lights[0].color.rgb;
@@ -623,6 +631,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_THINGRELIEF
 	dirOccShadow *= obf2Lit.x;       // small shadows of the relief
+#endif
+#if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_ && OBF2_THINGS_LATE
+	dirShadow = OBF2_ThingPicturesIf(obf2Asked && dirOccShadow > 0.0, dirShadow, input.OBF2Clip) * obf2Clouds;      // switch thingShadows: soldiers and vehicles, this one too
 #endif
 	// killing both spec and dot3 if we are in shadows
 	dot3Light *= dirShadow * dirOccShadow;

@@ -128,8 +128,8 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 	float shadow = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
 #if OBF2_SHARP_SUN
-	shadow = OBF2_ThingPlant(shadow, VsOut.OBF2World);                  // switch thingShadows: soldiers and vehicles
-	shadow *= OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR);      // switch sunMap: shade of houses and of the leaves over it
+	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR);      // switch sunMap: shade of houses and of the leaves over it
+	shadow = obf2Open * OBF2_ThingPlantIn(obf2Open, shadow, VsOut.OBF2World);      // switch thingShadows: soldiers and vehicles
 #endif
 	float3 color = diffuseMap.rgb * saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb);   // saturate as in the stock TrunkOG
 #if OBF2_REALISM && OBF2_SM5

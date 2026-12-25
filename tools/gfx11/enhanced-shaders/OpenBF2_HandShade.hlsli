@@ -79,7 +79,8 @@ float obf2HandMisfit(float3 place)
 }
 
 // x = share of the sun, y = share of the sky. clip = the interpolated clip position, toSun = direction to the sun in the world. Pixel shader only.
-float2 OBF2_HandShade(float4 clip, float3 toSun)
+// asked = false: nobody needs x.
+float2 OBF2_HandShade(float4 clip, float3 toSun, bool asked)
 {
 	float2 share = float2(1.0, 1.0);
 	float3 place = float3(clip.xy * OBF2HandShade.xy, clip.w), side = cross(ddx(place), ddy(place));
@@ -95,7 +96,8 @@ float2 OBF2_HandShade(float4 clip, float3 toSun)
 			                    dot(toSun, normalize(float3(OBF2ClipToWorld[0].y, OBF2ClipToWorld[1].y, OBF2ClipToWorld[2].y))),
 			                    dot(toSun, normalize(float3(OBF2ClipToWorld[0].z, OBF2ClipToWorld[1].z, OBF2ClipToWorld[2].z))));
 			float shift = frac(52.9829189 * frac(dot(floor(clip.xy / clip.w * 4096.0), float2(0.06711056, 0.00583715))));
-			share = float2(obf2HandSun(place, sun, shift), obf2HandSky(place, side, 0.0));
+			[branch] if (asked) share.x = obf2HandSun(place, sun, shift);
+			share.y = obf2HandSky(place, side, 0.0);
 			share = lerp(float2(1.0, 1.0), share, same * OBF2HandShade.z);
 		}
 	}

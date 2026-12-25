@@ -375,7 +375,7 @@ float4 PShader(
 	else
 		terrainShadow = 1;
 #if OBF2_SHARP_SUN
-	terrainShadow = OBF2_ThingPlant(terrainShadow.x, indata.OBF2WPos);      // switch thingShadows: soldiers and vehicles
+	terrainShadow = OBF2_ThingPlantIn(terrainLightMap.y, terrainShadow.x, indata.OBF2WPos);      // switch thingShadows: soldiers and vehicles
 #endif
 
 	vec3 pointColor;

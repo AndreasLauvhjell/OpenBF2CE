@@ -52,15 +52,17 @@ float obf2ThingSunLevel(float4 clip, float3 ground, float stock)
 
 // Share of the sun at this pixel, without the shadow that the thing throws on itself in the shadow map of the game. Call it before OBF2_RealLight: the weapon in your hands also hides the sky from its own
 // parts and from the hands (switch handShade), and that goes into obf2Relief.
-float OBF2_ThingSun(float4 clip, float3 ground, float stock, float hillEdge)
+// asked = false: the sun gives this pixel nothing (it looks away from the sun and has no highlight), so the answer does not matter: only what goes into obf2Relief is worked out.
+float OBF2_ThingSun(float4 clip, float3 ground, float stock, float hillEdge, bool asked)
 {
 	float hill = OBF2_HillThing(OBF2_SunMapWorld(clip), hillEdge);
+	float own = 1.0, level = 0.0;
 #if OBF2_REALISM
-	float2 hand = OBF2_HandShade(clip, -OBF2SunDirection.xyz);
+	float2 hand = OBF2_HandShade(clip, -OBF2SunDirection.xyz, asked);
 	obf2Relief *= hand.y;
-	return hand.x * min(obf2ThingSunLevel(clip, ground, stock), hill);
-#else
-	return min(obf2ThingSunLevel(clip, ground, stock), hill);
+	own = hand.x;
 #endif
+	[branch] if (asked && own * hill > 0.0) level = obf2ThingSunLevel(clip, ground, stock);      // behind a mountain or in the shade of the weapon itself no search
+	return own * min(level, hill);
 }
 #endif
