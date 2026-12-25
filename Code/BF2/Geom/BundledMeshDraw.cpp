@@ -15,6 +15,7 @@
 #include "EnhancedVehicleShade.h"
 #include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedWake.h"
+#include "MeshDetail.h"               // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "StaticMesh.h"
 #include "XpLightManager.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -240,6 +241,7 @@ void BundledMesh::draw(void*,void*,void*)
     updateLodSelection();
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
         for(unsigned int i=1;i<m_template->m_maxPartCount;++i)m_partTransforms[i]=m_partTransforms[0];
+    const meshdetail::Scope detail(m_template->m_detail,m_partTransforms,m_lodRecord ? m_lodRecord->partCount : 0u,m_fov!=-1.0f);   // openbf2.gfx.autoLod
 
     enhancedVehicleShadeNote(this,m_template,*m_partTransforms[0],m_template->m_partBounds[0],m_heightOverTerrain,m_underRoof!=0);      // [CHOSEN, not recovered] openbf2.gfx.enhanced.vehicleShade
     enhancedWakeNote(this,*m_partTransforms[0],m_template->m_partBounds[0]);                                  // [CHOSEN, not recovered] openbf2.gfx.enhanced.waterWake

@@ -1022,6 +1022,10 @@ cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\RaQuadPatchAdapter.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\BundledMeshHeight.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\MeshDetail.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\MeshSimplify.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\BundledMeshTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\BundledMeshMaterial.cpp"

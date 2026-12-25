@@ -32,6 +32,7 @@
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
 #include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedVehicleShade.h"             // [CHOSEN, not recovered] the shade of the sky round a soldier
+#include "MeshDetail.h"                       // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
@@ -1337,6 +1338,8 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
     }
 
     const unsigned int materials = static_cast<unsigned int>(m_lodMaterials->size());
+    const Mat4* const place = m_transform;
+    const meshdetail::Scope detail(t->m_detail, &place, 1u, m_fov != -1.0f);   // openbf2.gfx.autoLod
 
     for (unsigned int i = 0; i < materials; ++i)
     {
@@ -1352,14 +1355,16 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
             shaderParameterSetValue(state->texLayer0, material.textures.data()[0], 0);
         }
 
-        const unsigned int primitives = material.primitiveCount;          // +0x20
+        unsigned int primitives = material.primitiveCount;                // +0x20
+        unsigned int indexStart = material.indexStart;                    // +0x1C
+        detail.range(indexStart, primitives);
         dx9rend::rendererDrawIndexedPrimitive(
             primitives,
             t->m_primitiveType,                                          // template +0xAC
             static_cast<int>(material.vertexStart),                      // +0x18
             0,
             material.vertexCount,                                        // +0x24
-            material.indexStart);                                        // +0x1C
+            indexStart);
 
         skinnedMeshCountShadowPrimitives(primitives);                    // renderer stats +0x23C
     }
@@ -1690,6 +1695,9 @@ void SkinnedMesh::draw(void*, void*, void*)
     *reinterpret_cast<float*>(&m_objectParameters.tail220) = distance;
 
     updateLodSelection();
+
+    const Mat4* const place = m_transform;
+    const meshdetail::Scope detail(m_template->m_detail, &place, 1u, m_fov != -1.0f);   // openbf2.gfx.autoLod
 
     // The "cheap lighting" flag: past the light manager's threshold, or the renderer is in mode 2.
     *reinterpret_cast<unsigned char*>(&m_dword348) =

@@ -25,6 +25,7 @@
 #include "StaticMeshTemplate.h"
 #include "EnhancedSunMap.h"                // [CHOSEN, not recovered] enhancedSunMapBuffersGo
 #include "EnhancedLampShadow.h"            // [CHOSEN, not recovered] enhancedLampShadowBuffersGo
+#include "MeshDetail.h"              // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "StaticMesh.h"
 #include "../Core/StringUtil.h"      // eraseSubString (PE 0x10074BA0)
 
@@ -1973,6 +1974,7 @@ void StaticMeshTemplate::mergeShadowIndexRanges()
                         for (int k = 0; k < indexCount; ++k)
                             indices[material.m_indexStart + k] =
                                 static_cast<unsigned short>(indices[material.m_indexStart + k] + delta);
+                        meshdetail::shiftIndices(m_detail, material.m_indexStart, indices, delta);   // openbf2.gfx.autoLod
                         material.m_vertexStart = lod.vertexStart;
                     }
                 }

@@ -11,6 +11,7 @@
 #include "BundledMeshTemplate.h"
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
+#include "MeshDetail.h"               // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "StaticMesh.h"
 #include "StaticMeshRenderer.h"
 #include "XpLightManager.h"
@@ -486,6 +487,7 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
         dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,std::string("vpLightMat"))->setValue(&own->matrices[1],0);
         dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,std::string("vpLightTrapezMat"))->setValue(&own->matrices[2],0);
     }
+    const meshdetail::Scope detail(m_template->m_detail,m_partTransforms,lodRecord->partCount,m_fov!=-1.0f);   // openbf2.gfx.autoLod
     for(unsigned int i=0;i<materialCount;++i)
     {
         if(i>=lodMaterials->size())break;
@@ -493,12 +495,14 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
         // [CHOSEN, not recovered] The tracks of a tank have holes between their links (kind 2), and the original draws no shadow of such a part. Its shadow maps take a simpler mesh with closed tracks, but
         // our own pictures take the finest one: there each wheel threw a shadow of its own, with sunny ground under the track.
         if(material->m_kind==1 || (material->m_kind==2 && !(g_bundledShadowTracks && material->m_state && material->m_state->m_animated)))continue;
+        unsigned int indexStart=material->m_indexStart,primitives=material->m_primitiveCount;
+        detail.range(indexStart,primitives);
         g_bundledOneBoneSkinning->setMatrixPointerArray(reinterpret_cast<const void* const*>(m_partTransforms),lodRecord->partCount);
         // Keep the wrapper's declared argument order: primitive count, type, base,
         // minimum index, vertex count, then start index.
-        dx9rend::rendererDrawIndexedPrimitive(material->m_primitiveCount,m_template->m_primitiveType,
-            material->m_vertexStart,0,material->m_vertexCount,material->m_indexStart);
-        field<unsigned int>(dispatch<void*>(dx9rend::g_rendererBase,0x6C),0x24C)+=material->m_primitiveCount;
+        dx9rend::rendererDrawIndexedPrimitive(primitives,m_template->m_primitiveType,
+            material->m_vertexStart,0,material->m_vertexCount,indexStart);
+        field<unsigned int>(dispatch<void*>(dx9rend::g_rendererBase,0x6C),0x24C)+=primitives;
     }
     if(originalGeom!=shadowGeom)dispatch<void>(this,0x6C,originalGeom);
     if(originalLod!=shadowLod)dispatch<void>(this,0x78,originalGeom ? -1 : originalLod);
