@@ -432,12 +432,14 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
     if (list.calls() < minCalls)
     {
         if (ctxLog()) { ++g_owner.calls; ++g_owner.plainMin; }
+        playListWait(slot);     // the list of the frame before can still be recorded, by the same code
         list.play();
         return;
     }
     if (!roomForList())   // Q11: no free processor for one more recording thread: this thread plays the list, as with the switch off
     {
         if (ctxLog()) { ++g_owner.calls; ++g_owner.plainBusy; }
+        playListWait(slot);
         list.play();
         return;
     }
