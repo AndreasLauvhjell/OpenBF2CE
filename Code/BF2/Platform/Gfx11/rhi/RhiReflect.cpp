@@ -71,10 +71,13 @@ void reflectCuts(const void* bytecode, size_t size, Shader& shader)
     Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
     D3D11_SHADER_DESC desc;
     if (FAILED(D3DReflect(bytecode, size, __uuidof(ID3D11ShaderReflection), reinterpret_cast<void**>(reflection.GetAddressOf()))) || FAILED(reflection->GetDesc(&desc))) return;
-    // Only OpenBF2_SmokeLight.hlsli has this constant: the size of the view for the light on smoke and dust.
-    D3D11_SHADER_VARIABLE_DESC pattern = {};
-    ID3D11ShaderReflectionVariable* const air = reflection->GetVariableByName("OBF2AirPattern");
-    shader.smoke = air && SUCCEEDED(air->GetDesc(&pattern)) && (pattern.uFlags & D3D_SVF_USED);
+    // Constants that only one kind of shader has: OpenBF2_SmokeLight.hlsli and OpenBF2_WaterMirror.hlsli.
+    const auto uses = [&reflection](const char* name) {
+        D3D11_SHADER_VARIABLE_DESC found = {};
+        ID3D11ShaderReflectionVariable* const constant = reflection->GetVariableByName(name);
+        return constant && SUCCEEDED(constant->GetDesc(&found)) && (found.uFlags & D3D_SVF_USED);
+    };
+    shader.soft = uses("OBF2AirPattern") ? CoarseSmoke : uses("OBF2WaterMirror") ? CoarseWater : 0;
     unsigned all = 0, inside = 0;
     if (!countDiscards(bytecode, size, all, inside)) return;
     for (UINT i = 0; i < desc.OutputParameters; ++i) {

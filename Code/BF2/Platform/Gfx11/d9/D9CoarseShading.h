@@ -4,7 +4,7 @@
 // - After a frame two small compute draws look at the finished picture, as the player sees it: how much do neighbours differ in each square of 8 x 8 pixels, beside each other and above
 //   each other. The next frame uses one colour for two pixels beside each other, above each other, or for 2 x 2, where that is below the limit in the square and in the eight round it.
 // - Dark places need no rule of their own: there the differences on the screen are small. The finished picture has the exposure in it, so a dark hangar with an open eye counts as bright.
-// - Only solid things count (rhi: DrawFacts::coarse), and smoke behind its own switch. Leaves, grass, fences, glass, the HUD and every draw over the whole screen stay fine, and so do the edges of all triangles.
+// - Only solid things count (rhi: DrawFacts::coarse), and smoke and water, each behind its own switch. Leaves, grass, fences, glass, the HUD and every draw over the whole screen stay fine, and so do the edges of all triangles.
 // - One square of sixteen is drawn fine in each frame, in turn: detail that a coarse square cannot show is found again.
 // Cards: Radeon RX 6000, GeForce RTX 20, GTX 16, Arc and newer. The others, DX11 and a multisampled picture: nothing happens, and the log says so once.
 #pragma once
@@ -18,6 +18,8 @@ std::atomic<int>& coarseShading();
 // The same for smoke and dust of the 2026 shaders: each layer of a cloud works out light and shadow for each pixel, and a thick cloud has many layers and little detail. Both on: the level of
 // coarseShading counts for both, there is one picture.
 std::atomic<int>& coarseSmoke();
+// The same for water: its shader is as heavy as that of a wall, and calm water or a flat mirror of the bank has little detail. Glitter and foam stay fine. Its level counts last.
+std::atomic<int>& coarseWater();
 
 // Of the device that presents. Its thread only.
 class CoarseShading {
@@ -26,8 +28,7 @@ public:
     bool look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const bf2rhi::TextureRef& picture);
     // The rates for the next frame, for a target of the size of the picture. Empty: all fine.
     const bf2rhi::TextureRef& rates() const { return rates_; }
-    bool solid() const { return solid_; }     // ... count for solid things, for smoke
-    bool smoke() const { return smoke_; }
+    uint8_t kinds() const { return kinds_; }  // bf2rhi::CoarseKind: what they count for
     void forget() { *this = CoarseShading(); }
 
 private:
@@ -35,7 +36,8 @@ private:
     bf2rhi::PipelineRef measure_, choose_;
     bf2rhi::TextureRef differences_, made_, rates_;
     uint32_t width_ = 0, height_ = 0, tile_ = 0, frame_ = 0;
-    bool failed_ = false, solid_ = false, smoke_ = false;
+    uint8_t kinds_ = 0;
+    bool failed_ = false;
 };
 
 } // namespace bf2d9
