@@ -36,11 +36,16 @@ inline bool depthFirstCut()
 // Device-independent facts of a pipeline, and its twin that writes only depth. PipelineCache calls it for each pipeline that it makes.
 inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pipeline)
 {
-    if (!depthFirstMode()) return;
     DrawFacts& f = pipeline.facts;
+    if (desc.pixel && desc.pixel->cuts == ShaderCuts::Gated) {      // BF2_DX_EARLYDEPTH needs it for every pipeline
+        f.gated = true;
+        f.gateSlot = desc.pixel->gateSlot;
+        f.gateOffset = desc.pixel->gateOffset;
+    }
+    f.depthWrite = desc.depth.test && desc.depth.write;
+    if (!depthFirstMode()) return;
     f.known = true;
     f.depthTest = desc.depth.test;
-    f.depthWrite = desc.depth.test && desc.depth.write;
     f.stencil = desc.depth.stencil;
     f.compare = desc.depth.compare;
     for (int i = 0; i < 4; ++i) if (desc.colorFormats[i] != Format::Unknown && (desc.blend.writeMask[i] & 8)) f.writesAlpha = true;
@@ -66,9 +71,6 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
     for (Format& format : twin.colorFormats) format = Format::Unknown;
     twin.raster.depthBias += static_cast<float>(steps) / depthBiasScale(desc.depthFormat == Format::D16, formatIsFloatDepth(desc.depthFormat));
     pipeline.depthOnly = device.createPipeline(twin);
-    f.gated = desc.pixel->cuts == ShaderCuts::Gated;
-    f.gateSlot = desc.pixel->gateSlot;
-    f.gateOffset = desc.pixel->gateOffset;
 }
 
 class DepthFirst {

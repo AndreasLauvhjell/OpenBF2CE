@@ -44,6 +44,12 @@ int32_t CommandList::keep(const std::shared_ptr<Object>& object)
     return static_cast<int32_t>(at);
 }
 
+void CommandList::exchangeObject(size_t at, const std::shared_ptr<Object>& object)
+{
+    const int32_t index = keep(object);
+    std::memcpy(&data_[at], &index, sizeof index);
+}
+
 void CommandList::beginPass(const PassDesc& pass)
 {
     endPass();

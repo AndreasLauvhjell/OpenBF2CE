@@ -1765,7 +1765,7 @@ void Device::submitMain()
             };
             for (auto& j : batch) {
                 if (window && lists.size() >= std::max(batchMax, 8u)) sendLists();
-                if (!deferred_) { if (!j->list.empty()) { sendDepth(); lists.push_back(&j->list); } continue; }
+                if (!deferred_) { if (!j->list.empty()) { bf2rhi::useEarlyDepth(j->list); sendDepth(); lists.push_back(&j->list); } continue; }
                 if (!j->expanded.empty()) sendDepth();
                 if (j->recorded && !j->expanded.empty()) {   // BF2_DX12_CTXRECORD: already a native list, in its place in the order
                     sendLists();

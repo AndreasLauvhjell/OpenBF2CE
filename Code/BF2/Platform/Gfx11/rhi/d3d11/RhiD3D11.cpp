@@ -6,6 +6,7 @@
 #include "../BestAdapter.h"
 #include "../RhiReplay.h"
 #include "../RhiDepthFirst.h"
+#include "../RhiEarlyDepth.h"
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
@@ -101,6 +102,7 @@ struct D3D11Shader : Shader {
     ComPtr<ID3D11VertexShader> vertex;
     ComPtr<ID3D11PixelShader> pixel;
     std::vector<uint8_t> code;
+    const std::vector<uint8_t>* byteCode() const override { return &code; }
 };
 struct D3D11Pipeline : Pipeline {
     // The native shader objects, not the bf2rhi Shader: the pipeline cache watches the bf2rhi shaders to drop the pipelines of a map that is gone; a strong ShaderRef here would keep them alive for ever.
@@ -423,7 +425,7 @@ ShaderRef D3D11Device::createShader(Stage stage, const void* bytecode, size_t si
                                               : device_->CreatePixelShader(bytecode, size, nullptr, &out->pixel);
     if (!check(hr, "CreateShader")) return nullptr;
     out->bindings = reflectBindings(bytecode, size);
-    if (stage == Stage::Pixel && depthFirstMode()) reflectCuts(bytecode, size, *out);
+    if (stage == Stage::Pixel && (depthFirstMode() || earlyDepthOn())) reflectCuts(bytecode, size, *out);
     return out;
 }
 
