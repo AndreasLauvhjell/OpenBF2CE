@@ -26,6 +26,11 @@ static float obf2LocalKnown = 0.0;        // after OBF2_LocalMirror: how well th
 #define OBF2_LOCAL_FOG OBF2RealLight[1].rgb
 #endif
 
+// Can the thing that a picture gives be at this place of the world? 0 = no, 1 = yes or not known. Water asks the picture on the screen (OpenBF2_WaterMirror.hlsli). metres = from the surface to the place
+#ifndef OBF2_LOCAL_THERE
+#define OBF2_LOCAL_THERE(world, metres) 1.0
+#endif
+
 // A direction to -1..1: an octahedron laid flat, up in the middle, down in the corners
 float2 obf2MirrorOct(float3 d)
 {
@@ -143,12 +148,13 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		float thing, metres;
 		float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing, metres);
 		// From far away a post hides much of the sky behind it. There the picture must be sure of the point. Close to its middle it sees nearly what the surface sees, sure or not.
-		trust += part * max(one.a, 1.0 - smoothstep(10.0, 25.0, length(first.xyz)));
+		float there = OBF2_LOCAL_THERE(place + dir * metres, metres);
+		trust += part * there * max(one.a, 1.0 - smoothstep(10.0, 25.0, length(first.xyz)));
 		sure += part * one.a;
 		part *= max(one.a, saturate(2.0 * level - 1.0));      // a dull surface sees a wide part of the room: how sure ONE point is must not draw an edge there
 		sum += part;
 		// A ray that goes up only a little and meets something far away: a texel of the picture is 2 degrees high, so it holds the sea or the ground below the horizon too. Far water got dark teeth from that, one for each texel.
-		things += thing * part * (dir.y > 0.0 ? max(smoothstep(0.02, 0.07, dir.y), saturate(2.0 - metres / 60.0)) : 1.0);
+		things += thing * there * part * (dir.y > 0.0 ? max(smoothstep(0.02, 0.07, dir.y), saturate(2.0 - metres / 60.0)) : 1.0);
 		seen += lerp(OBF2_LOCAL_FOG, one.rgb * OBF2LocalMirror[3].rgb, lerp(1.0, OBF2_LOCAL_CLEAR(metres), thing)) * part;
 		if (next <= third) break;
 		part = next - third;

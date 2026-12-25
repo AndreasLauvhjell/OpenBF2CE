@@ -1892,8 +1892,9 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
             effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_exposure"));
         joins = effect && effectHasTechnique(effect, "OpenBF2GlareJoin");
         const int oldManaged = textureManagerSwapManaged(0);
+        // 32 bits: at 200 frames per second a step of the eye is less than one part in a thousand. Half floats lost it, and the eye stopped up to half a stop before the value it wanted.
         for (EngineTexture*& p : pixel)
-            p = static_cast<EngineTexture*>(textureManagerCreateEmpty(1, 1, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+            p = static_cast<EngineTexture*>(textureManagerCreateEmpty(1, 1, D3DFMT_A32B32G32R32F, 1, D3DUSAGE_RENDERTARGET, 0));
         textureManagerSwapManaged(oldManaged);
         ::renddx9abi::logf("[enhanced post] exposure %s", effect && pixel[0] && pixel[1] ? "ready" : "FAILED, not drawn");
     }

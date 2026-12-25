@@ -1,7 +1,7 @@
 // bf2ce-enhanced: the eye gets used to the light (openbf2.gfx.enhanced.exposure), for "2026 realistic" with realLight. Own code; the mean of the logarithm of the brightness is the common measure.
 //
 // With the light of the real sun and sky a dark shed is so dark that nobody would see anything in it. The eye opens there within seconds, and when you step out the street is too bright for a moment.
-//   1. OpenBF2ExposureMeasure  one pixel, A16B16G16R16F: reads the scene at 24 x 14 places, the middle counts most, and goes a step from the last value to the new one.
+//   1. OpenBF2ExposureMeasure  one pixel, A32B32G32R32F: reads the scene at 24 x 14 places, the middle counts most, and goes a step from the last value to the new one.
 //      It sorts the places by brightness and takes the mean of the logarithm from the 40th to the 95th percent, as film cameras weigh the bright parts. With the mean of everything, sandbags or
 //      a shady wall close to the eye opened the eye, and the sunny ground behind them turned white (Fushe Pass, 23.12).
 //   2. OpenBF2ExposureApply    full size: scene * exposure, then a soft shoulder in place of a hard white

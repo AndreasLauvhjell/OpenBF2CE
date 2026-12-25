@@ -24,6 +24,18 @@ float3 obf2MirrorAt(float3 start, float3 along, float metres)
 }
 
 #if OBF2_REALISM
+// Can something stand at this place, metres away from the water on the mirrored ray? 0 = no: the camera looks through the place and sees something far behind it, so there is only air. 1 = yes, or the place
+// is hidden or outside of the picture. For OBF2_LocalMirror: its pictures drew the posts of a boathouse as long streaks into the river, also where the camera sees that nothing stands (Songhua Stalemate).
+#define OBF2_LOCAL_THERE(world, metres) obf2MirrorThere(world, metres)
+float obf2MirrorThere(float3 world, float metres)
+{
+	if (OBF2WaterMirror[3].x <= 0.0) return 1.0;
+	float3 at = obf2MirrorAt(float3(dot(OBF2WaterMirror[0], float4(world, 1)), dot(OBF2WaterMirror[1], float4(world, 1)), dot(OBF2WaterMirror[2], float4(world, 1))), float3(0.0, 0.0, 0.0), 0.0);
+	if (at.z < 0.1 || any(abs(at.xy - 0.5) > 0.5)) return 1.0;
+	float air = tex2Dlod(OBF2WaterSourceSampler, float4(at.xy, 0, 0)).a - at.z;
+	return 1.0 - smoothstep(0.5, 1.0, air / (0.5 + 0.05 * metres));          // the pictures know the distance of a thing only roughly, more so far away
+}
+
 // The sky and all that is far away, for a ray that meets nothing: the colour of the picture where the ray leaves for. Without it a dark area with a hard edge lay on the river of Songhua: up to the edge the
 // ray met the bank and got its light fog, and beside it the ray went over the bank and got the sky without any fog. dir = the mirrored direction, length 1. Call it before all that puts near things into envcol.
 static float obf2FarKnown = 0.0;           // after OBF2_WaterFarColour: 1 = the picture shows a hill or a house there, not the sky. It is sharper than the pictures of the level
