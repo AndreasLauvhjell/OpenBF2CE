@@ -234,6 +234,16 @@ static void psmConstructParticleRenderer(unsigned char* renderer)
                           psmSpriteField<short>(renderer, 0x1E16 + i * 4u));
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.smokeLayers (RendDX9/SmokeLayers.h): two parameters of Particles.fx. A shader without them gets parameters that take a value and do nothing.
+static dx9rend::SmokeLayersParameters g_psmLayers = { 0, 0 };
+
+static void psmConstructLayers(unsigned char* renderer)
+{
+    dx9rend::Effect* const effect = psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0);
+    g_psmLayers.numbers = dx9rend::effectGetShaderParameterTyped(effect, std::string("OBF2SmokeLayers"));
+    g_psmLayers.map = dx9rend::effectGetShaderParameterTyped(effect, std::string("OBF2SmokeLayersMap"));
+}
+
 // PE 0x101750E0
 static void psmConstructMeshParticleRenderer(unsigned char* renderer)
 {

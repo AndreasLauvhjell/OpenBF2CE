@@ -16,6 +16,8 @@ namespace particles {
 inline std::atomic<int>& room() { static std::atomic<int> value(1); return value; }
 // openbf2.gfx.particleFast, 0 (default) or 1, live: the same picture with less work of the processor (ParticleRendererFast.inl).
 inline std::atomic<int>& fast() { static std::atomic<int> value(0); return value; }
+// openbf2.gfx.smokeLayers, 0 (default) or 1, live, DX11 and DX12: no light for pictures that lie hidden behind thick smoke (RendDX9/SmokeLayers.h).
+inline std::atomic<int>& layers() { static std::atomic<int> value(0); return value; }
 
 } } } } // namespace dice::hfe::geom::particles
 

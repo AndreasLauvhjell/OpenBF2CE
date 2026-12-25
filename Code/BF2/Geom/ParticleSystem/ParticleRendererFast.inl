@@ -49,12 +49,12 @@ static void psmSortFast(unsigned char** table, unsigned int count, unsigned int 
 
 #if defined(PSM_SSE2)
 // The bytes of psmWriteParticleVertices.
-static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char* particle, unsigned char* output)
+static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char* particle, unsigned char* output, float slice = 0.0f)
 {
     const float size = psmDrawField<float>(particle, 0xC);
     float minimumSize = psmDrawField<float>(particle, 8);
     if (size < minimumSize) minimumSize = size;
-    const float index = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[psmDrawField<unsigned short>(particle, 4)]));
+    const float index = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[psmDrawField<unsigned short>(particle, 4)])) + slice;
     const __m128 first = _mm_loadu_ps(&psmDrawField<float>(particle, 0x18));
     const __m128 second = _mm_move_ss(_mm_loadu_ps(&psmDrawField<float>(particle, 0x24)), _mm_set_ss(index));
     const float left = -1.0f - psmDrawField<float>(particle, 0x34), right = 1.0f - psmDrawField<float>(particle, 0x34);
@@ -87,11 +87,12 @@ static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char*
 
 static void psmParticleSoon(const void* particle) { _mm_prefetch(static_cast<const char*>(particle), _MM_HINT_T0); _mm_prefetch(static_cast<const char*>(particle) + 64, _MM_HINT_T0); }
 #else
-static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char* particle, unsigned char* output) { psmWriteParticleVertices(renderer, particle, output); }
+static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char* particle, unsigned char* output, float slice = 0.0f) { psmWriteParticleVertices(renderer, particle, output, slice); }
 static void psmParticleSoon(const void*) {}
 #endif
 
 enum { PsmGridAcross = 32, PsmGridDown = 16, PsmLookBack = 24 };
+enum { PsmSlices = 16, PsmLeastForLayers = 48 };          // openbf2.gfx.smokeLayers: as in OpenBF2_SmokeLayers.hlsli; with fewer pictures the measurement costs more than it saves
 
 struct PsmGridBox { int left, right, top, bottom; };    // squares, the last one included. right < left: not on the screen
 
@@ -179,16 +180,13 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
     }
 }
 
-// All sorted sprites of the prepared view. Only while the blend mode cannot change between them (m_forceSortedParticleType off).
-static bool psmDrawSortedParticlesFast(unsigned char* renderer)
+// Draws the sorted sprites of the prepared view, from far to near, with the technique that is set at the first draw (`technique`, 0 = the usual one). `layers`: the slice of each picture goes to the
+// vertex shader (OpenBF2_SmokeLayers.hlsli).
+static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, const std::string* technique, bool layers)
 {
     static std::vector<PsmTextureGroup> groups;         // used again: no memory for each frame
     static std::vector<int> next;
-    unsigned int& remaining = psmSpriteField<unsigned int>(renderer, 0x1C38);
-    const int startIndex = psmSpriteField<int>(renderer, 4);
-    unsigned char** const farthest = psmSpriteField<unsigned char**>(renderer, 0x18) + startIndex;
-    const unsigned int count = remaining;
-    psmParticleBlend(psmDrawField<unsigned short>(*farthest, 0x90) != 0);
+    unsigned char** const farthest = psmSpriteField<unsigned char**>(renderer, 0x18) + psmSpriteField<int>(renderer, 4);
     void* const effect = psmSpriteField<void*>(renderer, 0x1DD0);
     void* const buffer = psmSpriteField<void*>(renderer, 0x1DCC);
     void* texture = 0;
@@ -201,7 +199,8 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
         {
             texture = groups[0].texture;
             psmSortedParticleTexture(renderer, texture);
-            psmParticleTechnique(renderer, false);
+            if (technique) dx9rend::effectSetTechniqueByName(effect, *technique);
+            else psmParticleTechnique(renderer, false);
             dx9rend::effectBegin(effect);
             dx9rend::effectBeginPass(effect, 0);
         }
@@ -212,7 +211,9 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
             for (int i = group.first; i >= 0; i = next[i], output += 6 * 64)
             {
                 if (next[i] >= 0) psmParticleSoon(farthest[-static_cast<int>(done) - next[i]]);
-                psmWriteParticleVerticesFast(renderer, farthest[-static_cast<int>(done) - i], output);
+                const unsigned int nearer = count - 1u - done - static_cast<unsigned int>(i);      // so many pictures are nearer
+                const float slice = layers ? 16.0f * static_cast<float>(nearer * PsmSlices / count) : 0.0f;
+                psmWriteParticleVerticesFast(renderer, farthest[-static_cast<int>(done) - i], output, slice);
             }
         dx9rend::vertexBufferUnlock(buffer);
         for (const PsmTextureGroup& group : groups)
@@ -227,10 +228,48 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
         }
         done = end;
     }
+    dx9rend::effectEnd(effect);
+    return true;
+}
+
+// openbf2.gfx.smokeLayers, before the usual draw: how thick the smoke is, and from which slice on nobody sees the pictures.
+static bool psmMeasureLayers(unsigned char* renderer, unsigned int count)
+{
+    static const std::string measure("SmokeLayersMeasure"), find("SmokeLayersFind");
+    void* const effect = psmSpriteField<void*>(renderer, 0x1DD0);
+    if (count < PsmLeastForLayers || reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_shaderQuality != 3 || !g_psmLayers.numbers || !g_psmLayers.map
+        || !particles::layers().load(std::memory_order_relaxed) || !dx9rend::effectHasTechnique(effect, measure))
+        return false;
+    dx9rend::smokeLayersMeasure(g_psmLayers);
+    if (psmDrawSortedBatches(renderer, count, &measure, true))
+    {
+        dx9rend::smokeLayersFind(g_psmLayers);
+        dx9rend::effectSetTechniqueByName(effect, find);
+        dx9rend::effectBegin(effect);
+        dx9rend::effectBeginPass(effect, 0);
+        dx9rend::rendererDrawPrimitive(2, 4, psmSpriteField<unsigned int>(renderer, 0x5E14) - 6);     // the six vertices of the last picture
+        dx9rend::effectEnd(effect);
+    }
+    dx9rend::smokeLayersUse(g_psmLayers);
+    return true;
+}
+
+// All sorted sprites of the prepared view. Only while the blend mode cannot change between them (m_forceSortedParticleType off).
+static bool psmDrawSortedParticlesFast(unsigned char* renderer)
+{
+    unsigned int& remaining = psmSpriteField<unsigned int>(renderer, 0x1C38);
+    const int startIndex = psmSpriteField<int>(renderer, 4);
+    const unsigned int count = remaining;
+    const bool additive = psmDrawField<unsigned short>(psmSpriteField<unsigned char**>(renderer, 0x18)[startIndex], 0x90) != 0;
+    const bool layers = !additive && psmMeasureLayers(renderer, count);
+    psmParticleBlend(additive);
+    if (!psmDrawSortedBatches(renderer, count, 0, layers))
+        return false;
+    if (layers)
+        dx9rend::smokeLayersEnd(g_psmLayers);
     psmSpriteField<unsigned int>(renderer, 0x1C2C) += count;
     remaining = 0;
     psmSpriteField<int>(renderer, 4) = startIndex - static_cast<int>(count);
-    dx9rend::effectEnd(effect);
     return true;
 }
 

@@ -168,12 +168,13 @@ static unsigned int psmBatchAdditiveParticles(unsigned char* renderer, unsigned 
 
 // The identical six 64-byte vertex records in 1016FD50/101705F0. Packed signed UVs,
 // rotation pairs and asymmetric top/bottom size values are copied without reinterpretation.
-static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* particle, unsigned char* output)
+// `slice`: [CHOSEN, not recovered] openbf2.gfx.smokeLayers, added to the index of the template. 0 = as shipped.
+static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* particle, unsigned char* output, float slice = 0.0f)
 {
     float minimumSize = psmDrawField<float>(particle, 8);
     if (psmDrawField<float>(particle, 0xC) < minimumSize) minimumSize = psmDrawField<float>(particle, 0xC);
     const unsigned short id = psmDrawField<unsigned short>(particle, 4);
-    const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[id]));
+    const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[id])) + slice;
     const int corners[6][2] = { {-1,1}, {1,1}, {-1,-1}, {-1,-1}, {1,1}, {1,-1} };
     for (unsigned int i = 0; i < 6; ++i)
     {
@@ -242,8 +243,8 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
 {
     unsigned int& remaining = psmSpriteField<unsigned int>(renderer, 0x1C38);
     if (!remaining) return false;
-    // [CHOSEN, not recovered] openbf2.gfx.particleFast
-    if (psmFastParticles() && !(target > 0.0f) && !reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_forceSortedParticleType)
+    // [CHOSEN, not recovered] openbf2.gfx.particleFast, smokeLayers
+    if ((psmFastParticles() || particles::layers().load(std::memory_order_relaxed)) && !(target > 0.0f) && !reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_forceSortedParticleType)
         return psmDrawSortedParticlesFast(renderer);
     const int startIndex = psmSpriteField<int>(renderer, 4);
     unsigned char** table = psmSpriteField<unsigned char**>(renderer, 0x18);

@@ -95,6 +95,7 @@
 #include "ResourceTracker.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "PostProductionFrameWork.h"
+#include "SmokeLayers.h"
 #include "../GeomMisc/FSQuadDrawer.h"        // the top-down capture's copy and the overlay draw
 // RW-266: the host classes the frame loop dispatches into, typed - see hostCalls below.
 // System, WindManager and PlayerManager carry no STL across the calls made on them, so both flavours
@@ -1439,6 +1440,7 @@ void createRendererPathResources(Renderer* renderer)
 void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int path)
 {
     Renderer* const self = rendererFromRenderPathListener(listener);
+    dx9rend::smokeLayersRelease();
     self->m_currentRenderPath = path;                                      // +0x544
 
     RendDX9Base* const renderer = reinterpret_cast<RendDX9Base*>(self);
@@ -1455,6 +1457,7 @@ void RD9_THUNK renderer_renderPathActivated(void* listener RD9_THUNK_EDX, int pa
 // PE 0x100289D0
 void RD9_THUNK renderer_renderPathDeactivated(void* listener RD9_THUNK_EDX)
 {
+    dx9rend::smokeLayersRelease();
     releaseRendererPathResources(rendererFromRenderPathListener(listener));
 }
 
@@ -1552,6 +1555,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
 {
     Renderer* const renderer = rendererFromDeviceLostListener(listener);
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
+    dx9rend::smokeLayersRelease();
     releaseRendererPathResources(renderer);
 }
 
@@ -2951,6 +2955,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
     const StageFrameScope stageFrameScope;   // [TEMP] BF2_STAGETIMES
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
         const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
+        smokeLayersBeginFrame();                           // openbf2.gfx.smokeLayers
         stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
