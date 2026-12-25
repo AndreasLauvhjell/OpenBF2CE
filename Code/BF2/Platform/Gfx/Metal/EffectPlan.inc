@@ -89,6 +89,8 @@
 
     static bool planEnabled() { return passPlanEnabled(); }
     static bool planChecking() { static const bool on = std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
+    // [TEMP] BF2_DX_DRAWRUNLOG=1 names the passes without a plan too: each of their applies takes the slow walk. RETIRE-WHEN: BF2_DX_DRAWRUN is on by default
+    static bool planLogging() { static const bool on = planChecking() || std::getenv("BF2_DX_DRAWRUNLOG") != nullptr; return on; }
 
     // [CHOSEN, not recovered] The sampler parameter that a pass state names, null when the state is anything else. BF2_DX_PLANSAMPLERREF=0 keeps such passes on the old walk.
     const bf2fx::Value* planNamedSampler(const bf2fx::Value& v) const {
@@ -313,7 +315,9 @@
         if (plan.state == 0) {
             std::string why;
             plan.state = planBuild(plan, why) ? 1 : 2;
-            if (planChecking()) {
+            if (planLogging()) {
+                static std::mutex once;             // drawing contexts plan their own copies
+                std::lock_guard<std::mutex> guard(once);
                 static std::set<std::string> seen;
                 static unsigned usable = 0, unusable = 0;
                 (plan.state == 1 ? usable : unusable)++;
@@ -361,8 +365,7 @@
             plan->serial = planSerial();
             const char* why = "";
             plan->runs = planTakesRuns(*plan, why) ? 1 : 2;
-            static const bool log = planChecking() || std::getenv("BF2_DX_DRAWRUNLOG") != nullptr;   // [TEMP] RETIRE-WHEN: BF2_DX_DRAWRUN is on by default
-            if (log && plan->runs == 2)
+            if (planLogging() && plan->runs == 2)
                 std::fprintf(stderr, "[DRAWRUN] technique %s pass %d takes no runs: %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str(), live().active, why);
         }
         if (plan->runs != 1) return false;
@@ -769,7 +772,8 @@
     HRESULT apply(bool commit) {
         if (!planEnabled() || recording || broken || live().current < 0 || live().active < 0) return applyOld(commit);
         ensureShaders();   // a deferred native build must be finished before a plan can name its device shaders
-        PassPlan* plan = planFor();
+        PassPlan* plan = nullptr;
+        try { plan = planFor(); } catch (const bf2fx::Refused&) { return D3DERR_INVALIDCALL; }   // a constant that has no number (a `dword` in a pixel shader)
         if (!plan) {
 #if defined(BF2_FX_FACADE_D3D11)
             ++bf2d9::perfStats().effectOldApplies;
