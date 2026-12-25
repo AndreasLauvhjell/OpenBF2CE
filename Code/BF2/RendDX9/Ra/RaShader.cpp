@@ -20,6 +20,9 @@
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
 
+#include <chrono>
+#include <cstdlib>
+#include <map>
 #include <mutex>
 #include <new>
 #include <stdarg.h>
@@ -641,6 +644,41 @@ bool fileManagerResolves(const std::string& path)
 
     ::dice::hfe::io::FileInfo info;
     return ::dice::hfe::fileManager->getFileInfo(hostPath, info);
+}
+
+// [CHOSEN, not recovered] A shader that is not in the shader files is not remembered by the table, so code that asks for it in every frame (a zip without the newer shaders)
+// looked through the archives and the disk in every frame: about 0.3 ms on an i5-8400, on the thread that builds the draw lists. A name that was missing 32 times is
+// looked for once per second from then on. The first 32 questions are answered as before, so a file that comes with the archives of a level is found while the level loads.
+// BF2_SHADER_MISSCACHE=0 turns this off.
+bool raShaderFileThere(const std::string& path)
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_SHADER_MISSCACHE"); return !e || std::atoi(e) != 0; }();
+    if (!on)
+        return fileManagerResolves(path);
+    typedef std::chrono::steady_clock Clock;
+    struct Missing { unsigned int times = 0; Clock::time_point asked; };
+    static std::mutex lock;
+    static std::map<std::string, Missing> missing;
+    const Clock::time_point now = Clock::now();
+    {
+        const std::lock_guard<std::mutex> guard(lock);
+        const std::map<std::string, Missing>::iterator known = missing.find(path);
+        if (known != missing.end() && known->second.times >= 32u && now - known->second.asked < std::chrono::seconds(1))
+            return false;
+    }
+    const bool there = fileManagerResolves(path);           // without the lock: this can take long
+    const std::lock_guard<std::mutex> guard(lock);
+    if (there)
+        missing.erase(path);
+    else
+    {
+        Missing& entry = missing[path];
+        ++entry.times;
+        entry.asked = now;
+        if (entry.times == 32u)
+            ::renddx9abi::logf("[shaders] %s is not in the shader files and is asked for again and again: looked for once per second from now on", path.c_str());
+    }
+    return there;
 }
 
 // sub_10075110, case-insensitive find, reproduced here rather than reached because
@@ -1820,7 +1858,7 @@ RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool
         std::string path("shaders/rashader");
         path += lowered;
         path += ".fx";
-        if (!fileManagerResolves(path))
+        if (!raShaderFileThere(path))
             return 0;
     }
 
