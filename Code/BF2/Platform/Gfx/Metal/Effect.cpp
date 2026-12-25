@@ -1819,7 +1819,7 @@ public:
         if (bf2d9::Device* const fm = bf2d9::frameMemDevice(dev())) {   // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: pack straight into the job's arena; the packet will point at it
             const std::uint32_t bytes = bf2gfx11::constantBufferSize(shader);
             if (!bytes) { constantStamps.erase(shader.object); return; }   // an asm block reads the device registers
-            std::uint8_t* const block = fm->frameAlloc(bytes);
+            std::uint8_t* const block = fm->frameAlloc(bytes, vertex);
             bf2gfx11::packConstantBufferInto(shader, r.f, block);
             const bf2d9::FrameBlock fb = fm->frameMake(block, bytes);
             if (vertex) {

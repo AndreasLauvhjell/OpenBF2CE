@@ -94,18 +94,6 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
 // inPlay: a draw needs it now or soon. Unless BF2_SHADER_QUICK is 0 or 2, a shader that the store does not have is then made without the optimiser, and the optimised one later.
 // onlyComplete: false, without a compile, when an input of the pixel function is missing in `varyings`.
 
-// [CHOSEN, not recovered] BF2_DX_INSTANCE: a vertex shader variant for instanced draws. The effect source of the vertex shader is compiled again with a second entry "bf2_vs_inst"
-// (same parameters plus SV_InstanceID) that assigns the global uniforms which differ between the draws of a group from a constant array (cbuffer OBF2Inst : register(b3), float4
-// bf2_inst[]), then calls the original entry. `diffRows` = rows (16 bytes) of $Globals whose bytes differ between the draws. Only float scalars, vectors and plain matrices can be
-// assigned; anything else (struct, array, int, bool) makes it fail with a reason, and the draws stay plain. `rows` = the rows stored per instance (whole rows of every affected
-// variable), in the order of the array; maxInstances = how many instances fit one draw (array size / rows.size()).
-struct InstanceVariant {
-    bf2fx::Bytes code;
-    std::vector<uint32_t> rows;
-    uint32_t maxInstances = 0;
-};
-bool buildInstancedVertex(const PixelSource& source, const bf2fx::Bytes& original, const std::vector<uint32_t>& diffRows, InstanceVariant& out, std::string& error);
-
 // First bytes of a compiled effect of this layer (what CompileEffect returns and the .cfx files hold); the preprocessed text follows.
 extern const char kEffectEnvelope[8];
 
@@ -120,15 +108,12 @@ public:
     // Recompiles the pixel shader `pixel` (a blob this backend made) so that its inputs match `vertex`.
     bool link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error);
     std::shared_ptr<const PixelSource> source(const bf2fx::Bytes& pixel) const;
-    // BF2_DX_INSTANCE: the effect source of a vertex shader this backend compiled (kept only when the switch is on); null for others.
-    std::shared_ptr<const PixelSource> vertexSource(const bf2fx::Bytes& vertex) const;
 
 private:
     bool linkInstead(const std::shared_ptr<const PixelSource>& source, bf2fx::Bytes& bytecode);
     bool compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                     std::string& error);
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> pixels_;
-    std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> vertexes_;   // BF2_DX_INSTANCE
     bf2fx::Bytes lastVertex_;                          // the vertex shader made last: in an effect it stands before the pixel shader of its pass
     std::shared_ptr<const std::string> text_;
     std::shared_ptr<TextDeclarations> declarations_;   // of text_

@@ -1434,7 +1434,7 @@ void Device::contextPiece()
         for (auto& entry : constantSlots_) {
             ContextConstants& slot = entry.second;
             if (slot.held && slot.fsize && slot.fdata) {
-                uint8_t* const copy = frameAlloc(slot.fsize);
+                uint8_t* const copy = frameAlloc(slot.fsize, false);
                 std::memcpy(copy, slot.fdata, slot.fsize);
                 slot.fdata = copy;
             }
