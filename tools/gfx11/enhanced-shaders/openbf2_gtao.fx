@@ -68,6 +68,7 @@ sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; 
 sampler SceneSampler = sampler_state { Texture = (SceneTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler FrontSampler = sampler_state { Texture = (FrontTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler OcclusionSampler = sampler_state { Texture = (OcclusionTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler OpenSampler = sampler_state { Texture = (OcclusionTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT gtaoVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
@@ -176,6 +177,17 @@ float4 gtaoPS(VS_OUT i) : COLOR
 
 float4 keepPS(VS_OUT i) : COLOR { return tex2Dlod(DepthSampler, float4(i.Tex, 0, 0)).r; }
 
+// Is every texel of the 5 x 5 window open, so that the filter would find a value below OBF2_GTAO_IGNORE and leave the picture as it is? Nine reads between the texels see all 25.
+// No texel is above 1, so when the mean of four is above 1 - IGNORE / 4, each of them is above 1 - IGNORE.
+bool allOpen(float2 centre)
+{
+	float least = 1.0;
+	[unroll] for (int y = 0; y < 3; ++y)
+		[unroll] for (int x = 0; x < 3; ++x)
+			least = min(least, tex2Dlod(OpenSampler, float4((centre + float2(x == 0 ? -1.0 : (float)x, y == 0 ? -1.0 : (float)y)) * GtaoDepth.zw, 0, 0)).r);
+	return least > 1.0 - 0.2 * OBF2_GTAO_IGNORE;
+}
+
 float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / GtaoParams.xy);
@@ -184,11 +196,12 @@ float4 applyPS(VS_OUT i) : COLOR
 	float raw = rawDepth(uv);
 	float z = linearZ(raw);                                         // of the ground, a wall, a trunk ...
 	if (z >= OBF2_GTAO_FADE_END) return scene;
+	float2 centre = floor(pixel / OBF2_GTAO_SCALE);
+	[branch] if (allOpen(centre)) return scene;                     // open ground and most of a wall
 	float front = linearZ(tex2Dlod(FrontSampler, float4(uv, 0, 0)).r);      // ... and of the grass before it. The same number where there is none
 	float2 slope;
 	float3 nrm;
 	surfacePlane(uv, raw, viewPos(uv, z), slope, nrm);
-	float2 centre = floor(pixel / OBF2_GTAO_SCALE);
 	float tolerance = 0.03 + 0.01 * z;                              // metres off the plane of this pixel
 	float2 sum = float2(1e-4, 1e-4);                                // no neighbour on the same surface: no darkening
 	// Every cell of the 4 x 4 pattern counts once, and the middle of the window is this pixel. At half size a pixel lies either on a pixel of the target (then 5 samples,

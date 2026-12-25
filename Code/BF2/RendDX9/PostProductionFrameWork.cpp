@@ -2013,17 +2013,44 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
 }
 
 // [CHOSEN, not recovered] dx12-enhanced: soft bloom (openbf2.gfx.enhanced.bloom): one pass over the whole picture, same mechanism as drawPolish.
-// Cost on the draw thread: one full-screen draw; no extra render targets, no readback.
-// The effect is optional (tier zip 2015+); missing = no pass. Parameters by semantic: TEXLAYER0, BLOOMPARAMS, BLOOMSHAPE. [CHOSEN] numbers, to tune on pictures.
+// Before it two draws with one texel for each 32 x 32 pixels tell where nothing bright is near, so the full-screen draw reads its rings only where they find something. Same picture. No readback.
+// The effect is optional (tier zip 2015+); missing = no pass. Parameters by semantic: TEXLAYER0, TEXLAYER1, BLOOMPARAMS, BLOOMSHAPE. [CHOSEN] numbers, to tune on pictures.
+struct BloomCells
+{
+    static const unsigned int kPixels = 32;             // OBF2_BLOOM_CELL in openbf2_bloom.fx
+    EngineTexture* map[2] = { 0, 0 };                   // the brightest pixel of each cell, and the brightest cell in reach
+    unsigned int width = 0, height = 0;                 // of the picture they were made for
+
+    bool prepare(const EngineTexture& picture)
+    {
+        if (picture.width == width && picture.height == height)
+            return map[1] != 0;                         // after a failure not again before the size changes
+        for (EngineTexture*& t : map)
+            if (t) textureReleaseRef(t);                // nulls the slot
+        width = picture.width; height = picture.height;
+        const int oldManaged = textureManagerSwapManaged(0);
+        for (EngineTexture*& t : map)
+        {
+            t = static_cast<EngineTexture*>(textureManagerCreateEmpty((width + kPixels - 1u) / kPixels, (height + kPixels - 1u) / kPixels, D3DFMT_A16B16G16R16F, 1, D3DUSAGE_RENDERTARGET, 0));
+            if (!t) break;
+        }
+        textureManagerSwapManaged(oldManaged);
+        ::renddx9abi::logf("[enhanced post] bloom cells for %ux%u %s", width, height, map[1] ? "ready" : "FAILED, every pixel is searched");
+        return map[1] != 0;
+    }
+};
+
 void drawBloom(PostProductionOwner*)
 {
     static Effect* bloomEffect = 0;
-    static bool tried = false;
+    static BloomCells cells;
+    static bool tried = false, hasCells = false;        // hasCells: the zip has the two small draws
     if (!tried)
     {
         tried = true;
         if (effectSourceExists("shaders/openbf2_bloom.fx"))        // a missing file would open the retail "not found" retry dialog
             bloomEffect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, "shaders/openbf2_bloom"));
+        hasCells = bloomEffect && effectHasTechnique(bloomEffect, "OpenBF2BloomNear");
     }
     if (!bloomEffect)
         return;
@@ -2056,14 +2083,34 @@ void drawBloom(PostProductionOwner*)
         enhancedRestoreTarget(saved);
         return;
     }
-    effectSetTechniqueByName(bloomEffect, std::string("OpenBF2Bloom"));
-    effectBegin(bloomEffect);
+    const auto draw = [&](const char* technique)
+    {
+        effectSetTechniqueByName(bloomEffect, std::string(technique));
+        effectBegin(bloomEffect);
+        effectBeginPass(bloomEffect, 0);
+        geom::fsQuadDrawerDrawCurrentEffect(0u);
+        effectEnd(bloomEffect);
+    };
     effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
     effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("BLOOMPARAMS"))->setValue(params, 0);
+    const bool useCells = hasCells && picture->width == static_cast<unsigned int>(viewport[2]) && picture->height == static_cast<unsigned int>(viewport[3]) && cells.prepare(*picture);
+    if (useCells)
+    {
+        ShaderParameter* const map = effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER1"));
+        stateManagerSetDepthStencilSurface(0);          // larger than the targets here
+        geom::lightManagerSetRenderTargetTexture(0, cells.map[0]);
+        draw("OpenBF2BloomCells");
+        map->setValue(cells.map[0], 0);
+        geom::lightManagerSetRenderTargetTexture(0, cells.map[1]);
+        draw("OpenBF2BloomNear");
+        map->setValue(cells.map[1], 0);
+        shape[3] = 1.0f;
+        postProductionPassSelect();
+    }
     effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("BLOOMSHAPE"))->setValue(shape, 0);
-    effectBeginPass(bloomEffect, 0);
-    geom::fsQuadDrawerDrawCurrentEffect(0u);
-    effectEnd(bloomEffect);
+    draw("OpenBF2Bloom");
+    if (useCells)
+        effectGetShaderParameterBorrowedTyped(bloomEffect, std::string("TEXLAYER1"))->setValue(0, 0);
     enhancedPassDone(bloomEffect);
     stateManagerPop();
     enhancedRestoreTarget(saved);
