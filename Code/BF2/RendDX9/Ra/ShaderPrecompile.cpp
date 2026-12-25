@@ -600,7 +600,7 @@ unsigned long long ShaderPrecompile::restId(const std::string& path, unsigned lo
     // The two switches that decide which shaders an effect gets in the store.
     const char* const quick = std::getenv("BF2_SHADER_QUICK");
     const char* const share = std::getenv("BF2_SHADER_SHARE");
-    const std::string text = path + "|" + restLine(content) + "|" + (quick ? quick : "") + "|" + (share ? share : "");
+    const std::string text = path + "|" + restLine(content) + "|" + (quick ? quick : "3") + "|" + (share ? share : "");
     unsigned long long hash = 14695981039346656037ull;
     for (std::size_t i = 0; i < text.size(); ++i)
         hash = (hash ^ static_cast<unsigned char>(text[i])) * 1099511628211ull;

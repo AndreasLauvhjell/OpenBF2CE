@@ -622,10 +622,13 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     PixelShader::Linked& out = pixel.linked[key];
     bf2fx::Bytes code;
     std::string error;
-    if (!bf2gfx11::takeLinked(pixel.source, vertex.layout, post, code) &&
-        !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
-        log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
-        return nullptr;
+    if (!bf2gfx11::takeLinked(pixel.source, vertex.layout, post, code)) {
+        const ULONGLONG started = GetTickCount64();
+        if (!bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error, false, true)) {
+            log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
+            return nullptr;
+        }
+        bf2gfx11::noteLateLink(*pixel.source, post, static_cast<unsigned>(GetTickCount64() - started));
     }
     bf2gfx11::noteLink(*pixel.source, post);
     out.shader = gpuRef_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());

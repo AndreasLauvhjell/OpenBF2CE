@@ -76,7 +76,8 @@ struct PixelSource {
 };
 // Any thread.
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
-                     bf2fx::Bytes& linked, std::string& error, bool onlyComplete = false);
+                     bf2fx::Bytes& linked, std::string& error, bool onlyComplete = false, bool inPlay = false);
+// inPlay: a draw needs it now or soon. Unless BF2_SHADER_QUICK is 0 or 2, a shader that the store does not have is then made without the optimiser, and the optimised one later.
 // onlyComplete: false, without a compile, when an input of the pixel function is missing in `varyings`.
 
 // [CHOSEN, not recovered] BF2_DX_INSTANCE: a vertex shader variant for instanced draws. The effect source of the vertex shader is compiled again with a second entry "bf2_vs_inst"

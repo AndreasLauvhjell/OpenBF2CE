@@ -43,15 +43,16 @@ const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPIL
 // enhanced static mesh shader: 4.4 to 5.2 s against 1.2 to 1.5 s). Constants, samplers and registers come out the same.
 const UINT kQuickFlags = kCompileFlags | D3DCOMPILE_SKIP_OPTIMIZATION;
 
-// BF2_SHADER_QUICK: 0 = the optimiser runs for every shader; 1 (default) = not for the pixel shader of an effect as it
-// stands in the text, which is only read for its constants and samplers and never drawn with (Sm5Link.h); 2 = not for the
-// linked pixel shaders either: a short first start, and the graphics driver alone optimises them; 3 = as 2, and the
+// BF2_SHADER_QUICK: 0 = the optimiser runs for every shader; 1 = not for the pixel shader of an effect as it
+// stands in the text, which is only read for its constants and samplers and never drawn with (Sm5Link.h), nor for a link that
+// a draw waits for (its optimised form is made later, as with 3); 2 = not for the
+// linked pixel shaders either: a short first start, and the graphics driver alone optimises them; 3 (default) = as 2, and the
 // optimised shaders are made while the game runs, for the next level or start (ShaderLater.h).
 int quickMode()
 {
     static const int mode = [] {
         const char* const v = std::getenv("BF2_SHADER_QUICK");
-        const int wanted = v && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : 1;
+        const int wanted = v && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : 3;
         return makesShaderPack() ? 1 : wanted;      // a pack holds optimised shaders
     }();
     return mode;
@@ -579,10 +580,11 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
-                     bf2fx::Bytes& linked, std::string& error, bool onlyComplete)
+                     bf2fx::Bytes& linked, std::string& error, bool onlyComplete, bool inPlay)
 {
     const bf2fx::ShaderJob& job = source.job;
-    const unsigned how = (quickMode() >= 2 ? CompileQuick : CompileFull) | (quickMode() == 3 ? CompileLater : 0u) | (onlyComplete ? CompileOrLeave : 0u);
+    const bool soon = inPlay && quickMode() == 1 && !makesShaderPack();   // the optimiser needs up to 15 s for one large shader: a frame must not wait for that
+    const unsigned how = (quickMode() >= 2 || soon ? CompileQuick : CompileFull) | (quickMode() == 3 || soon ? CompileLater : 0u) | (onlyComplete ? CompileOrLeave : 0u);
     if (!job.asmText.empty()) {
         bf2fx::Bytes d3d9;
         std::string hlsl;

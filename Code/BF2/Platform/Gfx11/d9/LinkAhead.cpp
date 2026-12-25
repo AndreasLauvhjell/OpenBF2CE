@@ -140,7 +140,7 @@ struct Pool {
     std::vector<HANDLE> threads;
     std::shared_ptr<bool> stop;                  // one flag per set of threads, so that a new set cannot revive an old one
     std::atomic<bool> paused{false};
-    std::atomic<unsigned> used{0}, late{0}, failed{0};
+    std::atomic<unsigned> used{0}, late{0}, failed{0}, lateMs{0}, longestMs{0};
     bf2rhi::PipelineAhead* ahead = nullptr;      // BF2_DX12_PIPEAHEAD, as `prepare`
     std::function<void(const bf2fx::Bytes&, const bf2fx::Bytes&)> prepare;
 
@@ -160,7 +160,7 @@ struct Pool {
             const auto code = std::make_shared<bf2fx::Bytes>();
             std::string error;
             bool ok = false;
-            try { ok = linkPixelShader(*entry->source, entry->outputs, entry->post, *code, error); }
+            try { ok = linkPixelShader(*entry->source, entry->outputs, entry->post, *code, error, false, true); }
             catch (...) {}                       // out of memory: the draw tries again and reports
             lock.lock();
             const auto again = entries.find(key);
@@ -342,14 +342,26 @@ bool takeLinked(const std::shared_ptr<const PixelSource>& source, const std::str
     return true;
 }
 
+void noteLateLink(const PixelSource& source, const PostProcess& post, unsigned ms)
+{
+    Pool& p = pool();
+    p.lateMs += ms;
+    unsigned longest = p.longestMs.load();
+    while (ms > longest && !p.longestMs.compare_exchange_weak(longest, ms)) {}
+    static std::atomic<unsigned> noted{0};
+    if (ms >= 250 && noted.fetch_add(1) < 60)
+        bf2d9::log("shader link in the draw: %s %s, alpha test %u, fog %u: %u ms", source.job.profile.c_str(), source.job.function.c_str(), static_cast<unsigned>(post.alphaFunc),
+                   static_cast<unsigned>(post.fog), ms);
+}
+
 void linkAheadReset()
 {
     Pool& p = pool();
     std::lock_guard<std::mutex> lock(p.mutex);
     if (p.used || p.late)
-        bf2d9::log("shader links since the last level: %u ready before the draw, %u made in the draw, %u failed ahead",
-                   p.used.load(), p.late.load(), p.failed.load());
-    p.used = 0; p.late = 0; p.failed = 0;
+        bf2d9::log("shader links since the last level: %u ready before the draw, %u made in the draw (%u ms together, the longest %u ms), %u failed ahead",
+                   p.used.load(), p.late.load(), p.lateMs.load(), p.longestMs.load(), p.failed.load());
+    p.used = 0; p.late = 0; p.failed = 0; p.lateMs = 0; p.longestMs = 0;
     if (p.ahead) {
         const bf2rhi::PipelineAhead::Counts c = p.ahead->counts();
         if (c.used || c.inDraw)
