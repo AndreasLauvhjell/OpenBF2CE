@@ -328,6 +328,8 @@ vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float4x3 obf2Lamps, bool few)
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactorAndLMapIntOffset.a);
 	OBF2_SMOKESHAPE(input);
 #if OBF2_REALISM && OBF2_SM5
+	// Nothing to see here: the corners of the picture and the holes in it. The blend adds nothing for alpha 0, so the picture is the same without the work below.
+	[branch] if (color.a * input.lightFactorAndAlphaBlend.b <= 0.0) return vec4(0, 0, 0, 0);
 	// The light of lamps, fires and explosions comes on top of sun and sky. Before, it was multiplied with them, so a fire hardly lit the smoke in the shade of a house, and black smoke shone like white smoke.
 	float3 obf2Light = calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a) * OBF2_SUNNY(input, tLut.a);
 	if (few) obf2Light += OBF2_SmokeLamps(obf2Ball, obf2Lamps[0], obf2Lamps[1], obf2Lamps[2], obf2Lamps[3]) * obf2SmokeOpen * input.lightFactorAndAlphaBlend.a;
