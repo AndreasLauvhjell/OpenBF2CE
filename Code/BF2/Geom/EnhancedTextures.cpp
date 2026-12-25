@@ -38,6 +38,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -66,11 +67,11 @@ struct Values
     float sun[4] = { 0.0f, -1.0f, 0.0f, 0.0f };
     float params[4] = { 0, 0, 0, 0 };           // all zero = many lights off
     float rows[12] = {};
-    IDirect3DBaseTexture9* lights = 0;          // borrowed from g_view; the effects hold their own reference
+    IDirect3DBaseTexture9* lights = 0;          // borrowed from g_view, like all textures here; g_kept holds a reference on each
     float lampShadow[4] = { 0, 0, 0, 0 };       // all zero = lamps shine through walls (OpenBF2_LampShadow.hlsli)
     IDirect3DBaseTexture9* lampShadowMap = 0;   // borrowed from EnhancedLampShadow.cpp, which lets it go only in fillValues
     float mirror[4] = { 0, 0, 0, 0 };           // all zero = switch off or no map
-    IDirect3DBaseTexture9* mirrorCube = 0;      // g_values holds a reference (the level can free its map between two views); 0 = switch off or no map
+    IDirect3DBaseTexture9* mirrorCube = 0;      // the level can free its map between two views; 0 = switch off or no map
     float soft[4] = { 0, 0, 0, 0 };             // all zero = switch off or no readable depth
     IDirect3DBaseTexture9* depth = 0;           // borrowed from EnhancedDepthEffects.cpp, which makes or frees it only just before BeginView
     float cloud[4] = { 0, 0, 0, 0 };            // all zero = no cloud shadows
@@ -141,7 +142,8 @@ const unsigned char* valueOf(const Values& v, const Field& field) { return reint
 struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; bf2fastparams::Api* api; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
-    IDirect3DTexture9* lights = 0;
+    IDirect3DTexture9* lights[2] = { 0, 0 };   // of this frame and of the one before, which a drawing context can still read
+    unsigned newest = 0;
     unsigned long long frameNumber = 0;
     unsigned liveSerial = 0;
     unsigned long long used = 0;   // BeginView counter, for replacing the oldest
@@ -155,6 +157,25 @@ std::unordered_map<ID3DXEffect*, Attached> g_ra;
 bool g_raWanted = false;                // at least one Ra effect declares one of our names
 Values g_values;                        // written by the draw thread in BeginView
 std::atomic<unsigned> g_serial{ 1 };    // = g_values.serial, to be read without g_mutex
+
+// g_values as they were published, with a reference on each texture. The draw thread lets the old ones go, so a texture that its maker has freed lives as long as somebody can still set it.
+struct Kept
+{
+    Values values;
+    explicit Kept(const Values& v) : values(v) { eachMap([](IDirect3DBaseTexture9* map) { map->AddRef(); }); }
+    ~Kept() { eachMap([](IDirect3DBaseTexture9* map) { map->Release(); }); }
+private:
+    Kept(const Kept&);
+    Kept& operator=(const Kept&);
+    template <class Do> void eachMap(Do what)
+    {
+        for (const Field& field : kFields)
+            if (!field.count)
+                if (IDirect3DBaseTexture9* const map = *reinterpret_cast<IDirect3DBaseTexture9* const*>(valueOf(values, field))) what(map);
+    }
+};
+std::shared_ptr<const Kept>& g_kept = *new std::shared_ptr<const Kept>;     // of g_values, under g_mutex. Never destroyed: at the end of the process the device is gone before
+thread_local const Values* t_values = 0;    // a list that plays on a worker: the values of its frame (enhancedTexturesUseValues). 0 = g_values
 std::atomic<unsigned> g_raAge{ 1 };     // grows when the Ra effects are released: a new effect can get the address of an old one
 ViewSet g_view[kViews];
 unsigned long long g_tick = 0;
@@ -191,6 +212,7 @@ bool findHandles(ID3DXEffect* effect, Attached& a)
 void setValues(Attached& a, const Values& v)
 {
     if (a.serial == v.serial) return;
+    if (a.serial > v.serial) a.serial = 0;      // it holds the values of a later frame, and `changed` does not say what was different before: everything
     for (const Field& field : kFields)
     {
         if (!a.handle[field.slot] || (a.serial != 0 && v.changed[field.slot] <= a.serial)) continue;       // serial 0 = the first use: it gets everything
@@ -263,7 +285,8 @@ ViewSet& slotFor(unsigned width, unsigned height)
         if (v.width == width && v.height == height) return v;
         if (v.used < oldest->used) oldest = &v;
     }
-    if (oldest->lights) { oldest->lights->Release(); oldest->lights = 0; }
+    for (IDirect3DTexture9*& lights : oldest->lights)
+        if (lights) { lights->Release(); lights = 0; }
     oldest->width = width; oldest->height = height; oldest->frameNumber = 0;
     return *oldest;
 }
@@ -297,10 +320,11 @@ void enhancedTexturesApplyRa(ID3DXEffect* effect)
     // that does not know it gets every value.
     static const bool s_copies = std::getenv("BF2_DX_CTXEFFECT") && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
     const unsigned age = g_raAge.load(std::memory_order_acquire);
-    if (seen.effect == effect && seen.age == age && (s_copies ? (seen.api ? seen.api->valueMark() : 0u) : seen.serial) == g_serial.load(std::memory_order_acquire)) return;
+    if (seen.effect == effect && seen.age == age && (s_copies ? (seen.api ? seen.api->valueMark() : 0u) : seen.serial) == (t_values ? t_values->serial : g_serial.load(std::memory_order_acquire))) return;
     bool firstUse = false;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
+        const Values& values = t_values ? *t_values : g_values;
         std::unordered_map<ID3DXEffect*, Attached>::iterator it = g_ra.find(effect);
         if (it == g_ra.end())
         {
@@ -311,14 +335,29 @@ void enhancedTexturesApplyRa(ID3DXEffect* effect)
         }
         bf2fastparams::Api* const api = it->second.api;
         if (s_copies) it->second.serial = api ? api->valueMark() : 0;
-        setValues(it->second, g_values);                    // compares one number when nothing is new; without our names it only stores that number
-        if (s_copies && api) api->setValueMark(g_values.serial);
+        setValues(it->second, values);                      // compares one number when nothing is new; without our names it only stores that number
+        if (s_copies && api) api->setValueMark(values.serial);
         seen.api = api;
         seen.effect = effect;
-        seen.serial = g_values.serial;
+        seen.serial = values.serial;
         seen.age = age;
     }
     if (firstUse) enhancedNoteEffect(effect, "Ra");           // has a lock of its own and may read the tier file: not under g_mutex
+}
+
+std::shared_ptr<const void> enhancedTexturesValuesNow()
+{
+    static const bool on = [] { const char* const e = std::getenv("BF2_DX_FRAMEVALUES"); return !e || e[0] != '0'; }();
+    if (!on || !enhancedRaOverridesMounted()) return std::shared_ptr<const void>();
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_kept ? std::shared_ptr<const void>(g_kept, &g_kept->values) : std::shared_ptr<const void>();
+}
+
+const void* enhancedTexturesUseValues(const void* values)
+{
+    const void* const before = t_values;
+    t_values = static_cast<const Values*>(values);
+    return before;
 }
 
 void enhancedTexturesForgetRa()
@@ -548,9 +587,11 @@ bool sendLights(ViewSet& set)
     L::TextureData data;
     if (!L::packTextureData(g_frame, view, data)) return false;
     enhancedLightTiles(g_frame, data);
+    const unsigned to = g_frame.number != set.frameNumber ? set.newest ^ 1u : set.newest;     // the same frame again (enhancedTexturesLampsDrawn): the same texture
     for (unsigned i = 0; i < data.lightCount; ++i)
         enhancedLampShadowLive(reinterpret_cast<float (&)[4]>(*data.shadow(i)), reinterpret_cast<float (&)[4]>(*data.shadow(L::kTexMaxLights + i)));
-    if (!upload(set.lights, data)) return false;
+    if (!upload(set.lights[to], data)) return false;
+    set.newest = to;
     set.frameNumber = g_frame.number;
     set.liveSerial = live;
     return true;
@@ -567,8 +608,8 @@ void fillLights(Values& v, unsigned width, unsigned height)
     ViewSet& set = slotFor(frame.viewWidth, frame.viewHeight);
     set.used = ++g_tick;
     if (!sendLights(set)) return;
-    if (!set.lights || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
-    v.lights = set.lights;
+    if (!set.lights[set.newest] || !clipToWorldRows(frame.viewProj, v.rows)) { std::memset(v.rows, 0, sizeof(v.rows)); return; }
+    v.lights = set.lights[set.newest];
     g_frameSet = &set;
     v.params[0] = ::bf2gfx11::enhanced::get().lampFog.load(std::memory_order_relaxed) && dx9rend::enhancedFogDrawsView() ? 2.0f : 1.0f;      // 2 = the fog and the water show the lights in the air too
     v.params[1] = static_cast<float>(frame.viewWidth);
@@ -576,8 +617,8 @@ void fillLights(Values& v, unsigned width, unsigned height)
     v.params[3] = ::bf2gfx11::enhanced::get().lightFalloff.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
 }
 
-// Makes `now` the values of this view. Under g_mutex. False when nothing is new.
-bool publish(Values& now)
+// Makes `now` the values of this view. Under g_mutex. False when nothing is new. `old` gets the values of before: let it go after g_mutex, that can free textures.
+bool publish(Values& now, std::shared_ptr<const Kept>& old)
 {
     bool any = false;
     now.serial = g_values.serial + 1;
@@ -588,6 +629,8 @@ bool publish(Values& now)
         any = any || !same;
     }
     if (!any) return false;
+    old = std::make_shared<const Kept>(now);
+    old.swap(g_kept);
     g_values = now;
     g_serial.store(now.serial, std::memory_order_release);
     return true;
@@ -605,18 +648,13 @@ void enhancedTexturesBeginView(unsigned width, unsigned height)
     }
     Values now;
     fillValues(now, width, height);                         // creates and fills textures: not under g_mutex (it uses only draw thread data)
-    IDirect3DBaseTexture9* old = 0;
+    std::shared_ptr<const Kept> old;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        IDirect3DBaseTexture9* const before = g_values.mirrorCube;
-        if (publish(now))
-        {
-            if (now.mirrorCube) now.mirrorCube->AddRef();
-            old = before;
-        }
+        publish(now, old);
         for (Attached& a : g_attached) setValues(a, g_values);
     }
-    if (old) old->Release();                                // can free the texture: not under g_mutex
+    old.reset();                                            // can free a texture: not under g_mutex
     enhancedTexturesAirPattern(0.5f, 0.5f, width, height);
 }
 
@@ -628,8 +666,9 @@ void enhancedTexturesLampsDrawn()
     std::memset(now.lampShadow, 0, sizeof(now.lampShadow));
     const dx9rend::EngineTexture* const map = enhancedLampShadow(now.lampShadow);
     now.lampShadowMap = map ? map->baseTexture : 0;
+    std::shared_ptr<const Kept> old;                        // goes after the lock
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!wantedLocked() || !publish(now)) return;           // new only when the pictures got more room
+    if (!wantedLocked() || !publish(now, old)) return;      // new only when the pictures got more room
     for (Attached& a : g_attached) setValues(a, g_values);
 }
 

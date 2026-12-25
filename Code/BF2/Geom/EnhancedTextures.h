@@ -22,6 +22,8 @@
 // upload call inside enhancedTexturesBeginView. Do not add a D3D call anywhere else.
 #pragma once
 
+#include <memory>
+
 struct ID3DXEffect;
 
 namespace dice { namespace hfe { namespace geom {
@@ -34,6 +36,12 @@ void enhancedTexturesDetach(ID3DXEffect* effect);
 // them. Cost: stock shaders one atomic read per begin; with overrides one lock, one hash lookup and one compare per begin, and up to seven Set calls when a value
 // changed (every frame with many lights on, never with many lights off). Nothing per draw.
 void enhancedTexturesApplyRa(ID3DXEffect* effect);
+// openbf2.mt.drawContexts: with BF2_DX_CTXFRAMELATE a list of a frame can still be recorded on a worker when the draw thread already gives the shaders the values of the next frame. The roads and the
+// trees of that list then got the camera, the shadows and the lamps of the next frame, and in the moment in which a map is changed for a larger one also a texture that was already freed.
+// So a list takes the values of its own frame with it. ValuesNow, draw thread only: the newest values; the holder keeps them, and a reference on
+// their textures, alive, and lets them go on the draw thread too. UseValues: the calling thread uses `values` (0 = the newest ones) until the next call; returns what it used before. BF2_DX_FRAMEVALUES=0 turns it off: always the newest.
+std::shared_ptr<const void> enhancedTexturesValuesNow();
+const void* enhancedTexturesUseValues(const void* values);
 // Before Ra::EffectManager releases its effects (resetEffects, destructor).
 void enhancedTexturesForgetRa();
 

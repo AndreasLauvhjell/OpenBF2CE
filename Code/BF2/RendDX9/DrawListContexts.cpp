@@ -9,6 +9,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -17,6 +18,7 @@
 #include <chrono>
 #include "RendDX9Base.h"
 #include "../Platform/Gfx11/Switch.h"
+#include "../Geom/EnhancedTextures.h"
 
 namespace dice {
 namespace hfe {
@@ -55,6 +57,7 @@ struct Worker
     unsigned                slot = 0;
     unsigned                frame = 0;      // playListsBeginFrame: the frame of the list it was given last
     std::vector<uint32_t>   states;         // the render states of the draw thread at the call (written while the worker is idle)
+    std::shared_ptr<const void> shared;     // what the enhanced shaders get in the frame of the list (enhancedTexturesValuesNow). Changed by the draw thread only, while the worker is idle
     std::vector<double>     constants;      // world lists: the shader constants of the draw thread at the call
     // [TEMP] per-list counters (BF2_DX_CTXLOG=1): lists, draw packets and record time on the worker; printed every 300 lists
     unsigned long long      lists = 0, draws = 0, ticks = 0;
@@ -318,12 +321,14 @@ void playOne(Worker* const w, std::vector<double>& mine, bool helper)
     const DrawList* list = 0;
     void* context = 0;
     DrawThreadState state{};
+    const void* shared = 0;
     {
         std::unique_lock<std::mutex> lock(w->mutex);
         w->posted.wait(lock, workerSpinUs(), [w] { return w->list != 0; });
         list = w->list;
         context = w->context;
         state = w->state;
+        shared = w->shared.get();
     }
     if (!helper) ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleContext);     // openbf2.mt.domain 4
     ::bf2gfx11::contextBind(context, 0);
@@ -339,6 +344,13 @@ void playOne(Worker* const w, std::vector<double>& mine, bool helper)
             struct EffectSide { EffectSide() { effectContextStateEnter(); } ~EffectSide() { effectContextStateLeave(); } } effectSide;   // [CHOSEN, not recovered] per-thread technique and pass state of the effect wrappers
             DrawThreadState threadCopy = state; threadCopy.worker = true;
             const DrawThreadStateScope threadState(threadCopy);   // the values of the thread that handed the list over, restored also when the list throws
+
+            struct SharedValues
+            {
+                const void* before;
+                explicit SharedValues(const void* now) : before(::dice::hfe::geom::enhancedTexturesUseValues(now)) {}
+                ~SharedValues() { ::dice::hfe::geom::enhancedTexturesUseValues(before); }
+            } sharedValues(shared);
 
             { std::lock_guard<std::mutex> lock(w->mutex); mine.swap(w->constants); }
             if (mine.empty())
@@ -471,12 +483,14 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
         g_worker[slot] = slotWorker;
     }
     Worker& w = *slotWorker;
+    std::shared_ptr<const void> shared = ::dice::hfe::geom::enhancedTexturesValuesNow();      // the values of the list before go at the end, not under the lock
     {
         std::lock_guard<std::mutex> lock(w.mutex);
         w.context = context;
         w.state = drawThreadStateCaptureOwn(w.views);
         stateManagerSnapshotRenderStates(w.states);
         if (world) RaConstantsImage::snapshot(w.constants); else w.constants.clear();
+        w.shared.swap(shared);
         w.list = &list;
         w.frame = g_frame;
         w.busy = true;
