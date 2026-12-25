@@ -268,6 +268,23 @@ static void sameValueCount(bool same) {
     if(n==1) std::fprintf(stderr,"[SAMEVALUE check] on (mode 2: counts identical writes, every write is still noted)\n");
     if(n%200000==0) std::fprintf(stderr,"[SAMEVALUE check] %llu writes, %llu identical\n",n,identical.load());
 }
+// [CHOSEN, not recovered] Writes n packed words into rows of four words, `columns` of them used in each row, and answers whether one of them was another value.
+// The rows of all elements of a parameter follow each other, so one pointer walks through them. Before, the place of every word was found with two 64 bit divisions:
+// up to 90 clocks each on Intel processors before the 10th Core generation, where the setters took 6.7 % of the draw thread (i5-8400).
+// A row that is equal is not written, as before: several threads may read it.
+template<class Get> static inline bool storeRows(uint32_t* row,uint32_t columns,size_t n,Get get) {
+    bool changed=false;
+    size_t i=0;
+    if(columns==4) for(;i+4<=n;i+=4,row+=4) {
+        const uint32_t a=get(i),b=get(i+1),c=get(i+2),d=get(i+3);
+        if(((row[0]^a)|(row[1]^b)|(row[2]^c)|(row[3]^d))!=0) {row[0]=a;row[1]=b;row[2]=c;row[3]=d;changed=true;}
+    }
+    for(;i<n;row+=4) for(uint32_t c=0;c<columns && i<n;++c,++i) {
+        const uint32_t w=get(i);
+        if(row[c]!=w) {row[c]=w;changed=true;}
+    }
+    return changed;
+}
 // Typed scalar/array/vector/matrix access. D3DX9_25 refuses it on a whole struct or struct
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
@@ -287,14 +304,10 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];
             const int same=sameValueMode();
             if(!same) noteWrite(h.parameter);
-            bool changed=false;
-            for(size_t i=0;i<n;++i) {
-                const size_t e=first+i/per,rc=i%per;
-                const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
-                uint32_t w;std::memcpy(&w,p+i*4,4);
-                const uint32_t nw=(type==t.type && type!=Bool)?w:word(number(w,type),t.type);   // Float to Float, Int to Int: the word as it is, no trip through double (a Bool is made 0 or 1)
-                if(dst[slot]!=nw) {dst[slot]=nw;changed=true;}
-            }
+            uint32_t* const rows=dst.data()+size_t(first)*t.rows*4;
+            const bool changed=type==t.type && type!=Bool        // Float to Float, Int to Int: the word as it is, no trip through double (a Bool is made 0 or 1)
+                ?storeRows(rows,t.columns,n,[p](size_t i){uint32_t w;std::memcpy(&w,p+i*4,4);return w;})
+                :storeRows(rows,t.columns,n,[p,type,&t](size_t i){uint32_t w;std::memcpy(&w,p+i*4,4);return word(number(w,type),t.type);});
             if(same==1) {if(changed) noteWrite(h.parameter);}
             else if(same==2) {noteWrite(h.parameter);sameValueCount(!changed);}
             return true;
@@ -331,13 +344,7 @@ bool Runtime::setFloatsDirect(uint32_t parameter,const float* data,size_t n) {
     if(!per || n>count || ((size_t(elements(t)-1)*t.rows+t.rows-1)*4+t.columns-1)>=dst.size()) return false;
     const int same=sameValueMode();
     if(!same) noteWrite(parameter);
-    bool changed=false;
-    for(size_t i=0;i<n;++i) {
-        const size_t e=i/per,rc=i%per;
-        uint32_t& slot=dst[(e*t.rows+rc/t.columns)*4+rc%t.columns];
-        uint32_t w;std::memcpy(&w,&data[i],4);
-        if(slot!=w) {slot=w;changed=true;}
-    }
+    const bool changed=storeRows(dst.data(),t.columns,n,[data](size_t i){uint32_t w;std::memcpy(&w,data+i,4);return w;});
     if(same==1) {if(changed) noteWrite(parameter);}
     else if(same==2) {noteWrite(parameter);sameValueCount(!changed);}
     return true;
