@@ -844,9 +844,15 @@ void textureComputeSelfCheck(bf2rhi::Device& gpu)
 }
 } // namespace
 
+static std::weak_ptr<bf2rhi::Device::Health> watchedHealth(const std::shared_ptr<bf2rhi::Device::Health>* set);
+
 Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
 {
     gpuRef_ = gpu_.get();
+    if (gpu_) {     // the watchdog of present() asks about the newest device, also when it is made again
+        const std::shared_ptr<bf2rhi::Device::Health> health = gpu_->health();
+        watchedHealth(&health);
+    }
     if (computeLevel() >= 1 && gpu_) {
         if (!gpu_->supportsCompute()) std::fprintf(stderr, "bf2rhi: BF2_DX12_COMPUTE=%d refused: this backend has no compute (D3D12 only); the features that need it stay off\n", computeLevel());
         else if (computeLevel() >= 2) { computeSelfCheck(*gpu_); textureComputeSelfCheck(*gpu_); }
@@ -3060,9 +3066,7 @@ void Device::dumpFrameIfAsked()
     g_presentCount.fetch_add(1);
     {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s, then how the graphics card is doing (Device::health; no lock of the game is held)
         g_lastPresentTick.store(GetTickCount64());
-        static const bool started = [this] {
-            const std::shared_ptr<bf2rhi::Device::Health> health = gpuRef_->health();
-            watchedHealth(&health);
+        static const bool started = [] {
             std::thread([] {
                 for (;;) {
                     Sleep(5000);

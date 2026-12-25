@@ -47,6 +47,7 @@
 #include <mutex>
 #include <atomic>
 #include <stdexcept>
+#include <thread>
 #include <stddef.h>
 #include <stdlib.h>
 #include "DrawListContexts.h"   // Q2: playList, playListWait
@@ -56,6 +57,7 @@
 #include <new>
 #include "../Core/PerfCache.h"
 #include "../Core/Mt/MtSwitches.h"   // openbf2.mt.packet
+#include "../Core/Mt/MtThread.h"     // cpuRelax
 #include "../Core/Mt/JobPool.h"      // openbf2.mt.objectJobs
 #include "../Core/Mt/RenderThread.h"   // shutdown before the image unloads
 
@@ -2106,9 +2108,13 @@ void RenderQueue::drawWalkNear()
                     // sweeps and flushes. A worker that plays a list must not touch them; the entry (a draw with starving streams: content error) is dropped there, once logged.
                     if (::bf2gfx11::onContextThread())
                     {
-                        static std::atomic<bool> s_logged(false);
-                        if (!s_logged.exchange(true))
-                            ::renddx9abi::logf("[ctx] a draw with starving streams was dropped in a context worker (the fallback queue belongs to the draw thread)");
+                        static std::atomic<unsigned int> s_dropped(0);
+                        static std::atomic<unsigned int> s_nextLine(1);
+                        const unsigned int dropped = s_dropped.fetch_add(1) + 1;
+                        unsigned int line = s_nextLine.load();
+                        if (dropped >= line && s_nextLine.compare_exchange_strong(line, line * 10))      // the 1st, 10th, 100th ...
+                            ::renddx9abi::logf("[ctx] %u draw(s) with starving streams dropped in context workers, this one in the shader %s (the fallback queue belongs to the draw thread)",
+                                               dropped, e->shader ? e->shader->m_name.c_str() : "(none)");
                         items = &entriesNow()[0];
                         continue;
                     }
@@ -2903,11 +2909,37 @@ std::mutex& entryGrowthMutex()
     static std::mutex mutex;
     return mutex;
 }
+
+// [CHOSEN, not recovered] BF2_DX_LISTSPLIT=3: one thread records the terrain, whose water cells take entries, while another one records the plants, which take entries from the same pool. Without a
+// lock both got the same entry: the shader of one with the material of the other (starving streams, the draw is lost), and one texture reference released by two threads.
+// Held for a few instructions, except when the pool grows.
+class EntryPoolLock
+{
+public:
+    explicit EntryPoolLock(std::atomic<bool>* flag) : m_flag(flag)
+    {
+        for (unsigned int spin = 0; m_flag && m_flag->exchange(true, std::memory_order_acquire); ++spin)
+        {
+            if (spin < 2000)
+                ::dice::hfe::mt::cpuRelax();
+            else
+                std::this_thread::yield();
+        }
+    }
+    ~EntryPoolLock() { if (m_flag) m_flag->store(false, std::memory_order_release); }
+
+private:
+    EntryPoolLock(const EntryPoolLock&);
+    EntryPoolLock& operator=(const EntryPoolLock&);
+    std::atomic<bool>* m_flag;
+};
+std::atomic<bool> g_entryPoolBusy[2];       // one per ring side
 } // anonymous namespace
 
 RenderQueueEntry* renderEntryPoolAcquire()
 {
-    RenderEntryPool* pool = passJobsPool();
+    RenderEntryPool* pool = passJobsPool();         // a pass job has a pool of its own
+    const EntryPoolLock poolLock(pool ? 0 : &g_entryPoolBusy[t_ringSide & 1u]);
     if (!pool)
         pool = static_cast<RenderEntryPool*>(
             (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool);

@@ -1578,7 +1578,9 @@ int* RaShader::shaderVersion()
 {
     if (!m_effect)
     {
-        slot04();
+        const RaShaderTableLock tableLock;                         // openbf2.mt.shaderTableLock: one build at a time, as in begin()
+        if (!m_effect)
+            slot04();
         if (!m_effect)
         {
             m_byte134 = 1;
@@ -1846,9 +1848,10 @@ bool RaShader::build()
     }
 
     // Publish the built flag and serial before the local vector is destroyed on return.
+    // [CHOSEN, not recovered] the serial goes first (retail: the flag): it is the key of the declaration caches, and another thread draws as soon as it sees the flag.
+    m_buildSerial = static_cast<int>(g_raShaderBuildSerial++);           // dword_1023F078
     std::atomic_thread_fence(std::memory_order_release);   // open point N6: every member the build wrote is visible before the flag
     m_built       = 1;                                                   // +0x170
-    m_buildSerial = static_cast<int>(g_raShaderBuildSerial++);           // dword_1023F078
 
     return true;
 }
