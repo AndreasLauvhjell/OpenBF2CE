@@ -11,6 +11,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "MeshTemplate.h"
+#include "MeshDetail.h"               // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../RendDX9/RendDX9Math.h"   // rendmath::unitScale (sub_1007B220)
 
 #include "../../RendDX9Abi/BfMemory.h"
@@ -262,6 +263,7 @@ MeshTemplate::MeshTemplate()
     m_indexBuffer       = 0;
     m_vertexDeclaration = 0;
     m_u2                = 8;
+    m_detail            = 0;
 }
 
 
@@ -281,6 +283,8 @@ void MeshTemplate::destroyMembers()
         dx9rend::indexBufferRelease(m_indexBuffer);
     if (m_vertexDeclaration)
         dx9rend::vertexDeclarationRelease(m_vertexDeclaration);
+    meshdetail::destroy(m_detail);          // openbf2.gfx.autoLod [CHOSEN, not recovered]
+    m_detail = 0;
 
     // ~_Tree: erase [begin(), end()) (sub_100EBD80), then free the header.
     m_materialValues.~MaterialValueMap();

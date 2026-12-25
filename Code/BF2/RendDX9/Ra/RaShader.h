@@ -402,6 +402,10 @@ struct RenderQueueEntry
                                                     //         walk stamps the queue's shared key here
                                                     //         (raHashString of "draw_1p") and
                                                     //         RaShader::begin selects the technique
+    // [CHOSEN, not recovered] openbf2.gfx.autoLod (Geom/MeshDetail.h): the part of the index buffer to draw in place of the
+    // one that the material names. Both are read only if detailPrimitives is not 0.
+    unsigned int               detailStart;
+    unsigned int               detailPrimitives;
 };
 
 #if defined(_M_IX86)

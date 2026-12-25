@@ -16,6 +16,7 @@
 #include "../RendDX9/RendDX9Base.h"        // resourceManagerIsReady
 #include "SkinnedMesh.h"                   // the 0x598 instance this factory builds
 #include "SkinnedMeshTemplate.h"
+#include "MeshDetail.h"                   // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../GeomMisc/Debug.h"
 
 #include <new>
@@ -1092,6 +1093,21 @@ int SkinnedMeshTemplate::getLodPrimitiveCount(unsigned int lod)
 // undeclared changed nothing. Written anyway, so the slot table stops lying.
 void SkinnedMeshTemplate::mergeMaterials()
 {
+    // [CHOSEN, not recovered] openbf2.gfx.autoLod
+    if (!(meshdetail::allowedPixels().load(std::memory_order_relaxed) > 0.0f))
+        return;
+    std::vector<meshdetail::Range> ranges;
+    unsigned int lodNumber = 0;
+    for (std::size_t g = 0; g < m_materials.size(); ++g)
+        for (std::size_t l = 0; l < m_materials[g].size(); ++l, ++lodNumber)
+            for (std::size_t m = 0; m < m_materials[g][l].size(); ++m)
+            {
+                const SkinnedMeshMaterial& material = m_materials[g][l][m];
+                const meshdetail::Range range = { material.indexStart, material.primitiveCount, material.vertexStart, material.vertexCount, lodNumber,
+                                                  material.isAlpha != 0 };
+                ranges.push_back(range);
+            }
+    meshdetail::build(*this, ranges);
 }
 
 

@@ -12,6 +12,7 @@
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
 #include "BundledMeshTemplate.h"
+#include "MeshDetail.h"               // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "StaticMesh.h"
 #include "XpLightManager.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -236,6 +237,7 @@ void BundledMesh::draw(void*,void*,void*)
     updateLodSelection();
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
         for(unsigned int i=1;i<m_template->m_maxPartCount;++i)m_partTransforms[i]=m_partTransforms[0];
+    const meshdetail::Scope detail(m_template->m_detail,m_partTransforms,m_lodRecord ? m_lodRecord->partCount : 0u,m_fov!=-1.0f);   // openbf2.gfx.autoLod
 
     float hemiFactor=1.0f,ambientScale=1.0f,fadeTarget=1.0f;
     bool inside=false;

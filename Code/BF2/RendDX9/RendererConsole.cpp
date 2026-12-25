@@ -24,6 +24,7 @@
 #include "D3dxCompile.h"   // openbf2.dx9.* switches [CHOSEN, not recovered]
 #include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
+#include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1299,6 +1300,10 @@ int getCoarseSmoke() { return ::bf2d9::coarseSmoke().load(); }
 void setCoarseSmoke(int v) { ::bf2d9::coarseSmoke().store(v < 0 ? 0 : v > 3 ? 3 : v); }
 int getCoarseWater() { return ::bf2d9::coarseWater().load(); }
 void setCoarseWater(int v) { ::bf2d9::coarseWater().store(v < 0 ? 0 : v > 3 ? 3 : v); }
+float getAutoLod() { return ::dice::hfe::geom::meshdetail::allowedPixels().load(); }
+void setAutoLod(float v) { ::dice::hfe::geom::meshdetail::allowedPixels().store(v > 0.0f ? v < 16.0f ? v : 16.0f : 0.0f); }
+int getAutoLodTriangles() { return ::dice::hfe::geom::meshdetail::minTriangles().load(); }
+void setAutoLodTriangles(int v) { ::dice::hfe::geom::meshdetail::minTriangles().store(v < 400 ? 400 : v); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
@@ -1319,6 +1324,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseShading", int, true, getCoarseShading()
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseSmoke", int, true, getCoarseSmoke(), setCoarseSmoke, kRendererConsoleTag)
 // The same for water. Its level counts only when the two others are off.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseWater", int, true, getCoarseWater(), setCoarseWater, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] Heavy models: coarser index lists where the triangles are too small to see (Geom/MeshDetail.h). The largest
+// error in pixels, 0.5 is a good value, 0 = off. Set it before the map loads; then it can be changed at any time.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLod", float, true, getAutoLod(), setAutoLod, kRendererConsoleTag)
+// A material with fewer triangles than this keeps its full list. Read when a mesh loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLodTriangles", int, true, getAutoLodTriangles(), setAutoLodTriangles, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

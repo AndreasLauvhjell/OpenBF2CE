@@ -238,6 +238,8 @@ set SOURCES=^
  "%BF2%\Geom\ModuleGeom.cpp" ^
  "%BF2%\Geom\GeometryTemplateManager.cpp" ^
  "%BF2%\Geom\MeshTemplate.cpp" ^
+ "%BF2%\Geom\MeshDetail.cpp" ^
+ "%BF2%\Geom\MeshSimplify.cpp" ^
  "%BF2%\Geom\StaticMeshTemplate.cpp" ^
  "%BF2%\Geom\SkinnedMeshTemplate.cpp" ^
  "%BF2%\Geom\SkinnedMesh.cpp" ^

@@ -26,6 +26,7 @@
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/Ra/RaShader.h"   // the twenty vertex-element descriptors
 #include "StaticMeshTemplate.h"
+#include "MeshDetail.h"                 // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Game/Main/IVideoOptions.h"   // setupTechnique reads getQuality(2)
 #include "../GeomMisc/Debug.h"
 
@@ -1212,6 +1213,23 @@ const float kMinCompressExtent = 0.00000011920929f;
 // PE 0x10117410: slot +0xC8.
 void StaticMeshTemplate::buildVertexBuffers()
 {
+    // [CHOSEN, not recovered] openbf2.gfx.autoLod
+    if (!m_isRoad && !m_isWater && !m_isVegetation && meshdetail::allowedPixels().load(std::memory_order_relaxed) > 0.0f)
+    {
+        std::vector<meshdetail::Range> ranges;
+        unsigned int lodNumber = 0;
+        for (std::size_t g = 0; g < m_materials.size(); ++g)
+            for (std::size_t l = 0; l < m_materials[g].size(); ++l, ++lodNumber)
+                for (std::size_t m = 0; m < m_materials[g][l].size(); ++m)
+                {
+                    const StaticMeshMaterial& material = m_materials[g][l][m];
+                    const meshdetail::Range range = { material.m_indexStart, material.m_primitiveCount, material.m_vertexStart,
+                                                      material.m_vertexCount, lodNumber, material.m_alphaMode != 0u };
+                    ranges.push_back(range);
+                }
+        meshdetail::build(*this, ranges);
+    }
+
     // the declaration wrapper's D3D object (retail wrapper +0x08), and GetDeclaration is
     // slot +0x10 of IDirect3DVertexDeclaration9.
     D3DVERTEXELEMENT9 elements[256];

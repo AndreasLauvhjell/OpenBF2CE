@@ -56,6 +56,7 @@
 #endif
 #include <new>
 #include "../Core/PerfCache.h"
+#include "../Geom/MeshDetail.h"     // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/MtSwitches.h"   // openbf2.mt.packet
 #include "../Core/Mt/MtThread.h"     // cpuRelax
 #include "../Core/Mt/JobPool.h"      // openbf2.mt.objectJobs
@@ -2885,6 +2886,8 @@ RenderQueueEntry* renderQueueEntryConstruct(void* storage)
     Ra::raLightArrayParametersConstruct(&e->lightArray);
     e->shader             = 0;
     e->techniqueKey       = 0;
+    e->detailStart        = 0;
+    e->detailPrimitives   = 0;
 
     void* const record = ::renddx9abi::engineAlloc(sizeof(Ra::RaLightRecord));
     e->lightArray.lights.value = record ? Ra::raLightRecordConstruct(record) : 0;
@@ -2953,6 +2956,7 @@ RenderQueueEntry* renderEntryPoolAcquire()
     RenderQueueEntry* const entry = entries[pool->next];
     entry->lighting.tail10C = 0;
     entry->techniqueKey     = 0;
+    entry->detailPrimitives = 0;
     ++pool->next;
     return entries[pool->next - 1];
 }
@@ -2973,6 +2977,7 @@ void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPer
     else
         queue = static_cast<RenderQueue*>(entry->shader->queue());
 
+    geom::meshdetail::apply(entry);     // openbf2.gfx.autoLod
     queue->add(entry);     // through the queue's vtable slot +0x04 in the shipped code
 }
 
@@ -2980,6 +2985,7 @@ void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPer
 // by index, through its add slot.
 void renderQueueAddToSlot(unsigned int slotIndex, RenderQueueEntry* entry)
 {
+    geom::meshdetail::apply(entry);     // openbf2.gfx.autoLod
     static_cast<RenderQueueTable*>(g_renderQueues)->queue(slotIndex)->add(entry);
 }
 

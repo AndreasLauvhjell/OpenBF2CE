@@ -147,6 +147,8 @@ static_assert(sizeof(GeometryTemplate) == 0x0C, "GeometryTemplate prefix is 12 b
 // Shared mesh readers and resources; IConsoleSaveable must remain the second base at +0x0C.
 // The packed material values are a map<unsigned int, float> keyed (geom, lod, material).
 // Slot +0xAC preloads resources and stamps the frame; it does not release them.
+struct MeshDetail;
+
 class MeshTemplate : public GeometryTemplate, public ::dice::hfe::io::IConsoleSaveable
 {
 public:
@@ -253,6 +255,7 @@ public:
     unsigned int        m_u2;                // +0xBC
     int                 m_maxSkip3pLods;     // +0xC0
     int                 m_maxSkipWreckLods;  // +0xC4
+    struct MeshDetail*  m_detail;            // [CHOSEN, not recovered] openbf2.gfx.autoLod: coarser index lists (MeshDetail.h); 0 = none
 };
 
 } // namespace geom

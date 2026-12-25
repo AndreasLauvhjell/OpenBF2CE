@@ -1493,7 +1493,8 @@ void RaShader::draw(RenderQueueEntry* entry)
     void* const material = entry->material;
     void** const slots = *static_cast<void***>(material);
 
-    const int primitiveCount = reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material);
+    const int primitiveCount = entry->detailPrimitives ? static_cast<int>(entry->detailPrimitives)     // openbf2.gfx.autoLod
+                                                       : reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material);
     (void)reinterpret_cast<IntSlotFn>(slots[0x08 / 4])(material);
     if (!primitiveCount)
         return;
@@ -1502,7 +1503,7 @@ void RaShader::draw(RenderQueueEntry* entry)
         stateManagerPreDrawApply();
     }
 
-    const int startIndex  = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material)
+    const int startIndex  = (entry->detailPrimitives ? static_cast<int>(entry->detailStart) : reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material))
                           + static_cast<int>(entry->lighting.tail10C);
     const int numVertices = reinterpret_cast<IntSlotFn>(slots[0x08 / 4])(material);
     const int minIndex    = reinterpret_cast<IntSlotFn>(slots[0x1C / 4])(material);
@@ -1561,10 +1562,11 @@ DrawRunAnswer RaShader::runDraw(RenderQueueEntry* templates, RenderQueueEntry* e
     // As draw().
     void* const material = entry->material;
     void** const slots = *static_cast<void***>(material);
-    const int primitives = reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material);
+    const int primitives = entry->detailPrimitives ? static_cast<int>(entry->detailPrimitives) : reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material);
     if (!primitives)
         return raDrawRunEnd(0, 0, 0, 0);
-    const int startIndex = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material) + static_cast<int>(entry->lighting.tail10C);
+    const int startIndex = (entry->detailPrimitives ? static_cast<int>(entry->detailStart) : reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material))
+                         + static_cast<int>(entry->lighting.tail10C);
     const int baseVertex = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
     const int type       = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
     return raDrawRunEnd(static_cast<unsigned int>(primitives), static_cast<unsigned int>(type), baseVertex, static_cast<unsigned int>(startIndex));

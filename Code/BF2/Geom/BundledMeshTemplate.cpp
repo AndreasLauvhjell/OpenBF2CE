@@ -13,6 +13,7 @@
 #include "BundledMesh.h"
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
+#include "MeshDetail.h"                 // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -418,6 +419,23 @@ void BundledMeshTemplate::mergeMaterials() {} //shipped ret
 // PE 0x100E79A0
 void BundledMeshTemplate::buildVertexBuffers()
 {
+    // [CHOSEN, not recovered] openbf2.gfx.autoLod
+    if(meshdetail::allowedPixels().load(std::memory_order_relaxed)>0.0f)
+    {
+        std::vector<meshdetail::Range> ranges;
+        unsigned int lodNumber=0;
+        for(std::size_t g=0;g<m_materials.size();++g)
+            for(std::size_t l=0;l<m_materials[g].size();++l,++lodNumber)
+                for(std::size_t i=0;i<m_materials[g][l].size();++i)
+                {
+                    const BundledMeshMaterial* const m=m_materials[g][l][i];
+                    if(!m) continue;
+                    const meshdetail::Range range={m->m_indexStart,m->m_primitiveCount,m->m_vertexStart,m->m_vertexCount,lodNumber,
+                                                    m->m_kind!=0};     // glass and alpha test keep their full lists
+                    ranges.push_back(range);
+                }
+        meshdetail::build(*this,ranges);
+    }
     const bool compressed=getCompressVertexData(); bool hasUv1=false,hasTangent=false;
     if(compressed)
     {

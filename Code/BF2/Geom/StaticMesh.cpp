@@ -41,6 +41,7 @@
 #include "LightmapGeneration/ILightSampleable.h"  // the +0x30 table's interface (ILightSampling)
 #include "LightmapGeneration/MeshLightSampling.h" // the sampler createLightSampler makes
 #include "BoxCorners.h"                       // the eight-corner material box test
+#include "MeshDetail.h"                       // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
@@ -2143,6 +2144,8 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
     (void)renderView;
     (void)occluder;
     (void)flag;
+    const Mat4* const place = m_transform;
+    const meshdetail::Scope detail(static_cast<StaticMeshTemplate*>(m_template)->m_detail, &place, 1u, false);   // openbf2.gfx.autoLod
     if (dx9rend::rendererIsExpansionPack())                                   // +0xAC
         staticMeshDrawExpansion(this);
     else
@@ -3590,6 +3593,35 @@ void staticMeshCountShadowPrimitives(unsigned int primitives)
     *reinterpret_cast<unsigned int*>(stats + 0x25C) += primitives;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.autoLod. The merged shadow draw runs over the index lists of all materials at once. If
+// one of them has a coarser list for this distance, the materials are drawn one by one. False = nothing is drawn here.
+bool staticMeshDrawMergedDetail(const meshdetail::Scope& detail, const StaticMeshMaterialList& materials, const StaticMeshLod& lod,
+                                unsigned int primitiveType)
+{
+    if (!detail.active())
+        return false;
+    unsigned int end = 0;
+    bool coarser = false;
+    for (std::size_t i = 0; i < materials.size(); ++i)
+    {
+        unsigned int start = materials[i].m_indexStart, primitives = materials[i].m_primitiveCount;
+        if (start != end || materials[i].m_vertexStart != lod.vertexStart)
+            return false;                                       // the merged draw starts at index 0 and leaves nothing out
+        end += 3u * primitives;
+        coarser = detail.range(start, primitives) || coarser;
+    }
+    if (!coarser)
+        return false;
+    for (std::size_t i = 0; i < materials.size(); ++i)
+    {
+        unsigned int start = materials[i].m_indexStart, primitives = materials[i].m_primitiveCount;
+        detail.range(start, primitives);
+        dx9rend::rendererDrawIndexedPrimitive(primitives, primitiveType, static_cast<int>(lod.vertexStart), 0, lod.mergedVertexCount, start);
+        staticMeshCountShadowPrimitives(primitives);
+    }
+    return true;
+}
+
 // `mov eax, [effect+8]; call [[eax]+104h]` - ID3DXEffect::CommitChanges on the wrapper's D3DX
 // effect.  The wrapper's +0x08 is the interface pointer. The only caller, drawShadowMap, has
 // already dereferenced the effect in its parameter lookups, so it is non-null here.
@@ -3740,6 +3772,8 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
     dx9rend::indexBufferBind(t->m_indexBuffer);
     dx9rend::vertexDeclarationBind(t->m_compressVertexData ? smr->m_decl34 : smr->m_decl2C);
 
+    const Mat4* const place = m_transform;
+    const meshdetail::Scope detail(t->m_detail, &place, 1u, false);        // openbf2.gfx.autoLod
     const int mergeLimit = g_LightManager->getShadowMergeLodLimit();       // +0x2D8
     bool drawLastLodMaterial = false;
     bool done = false;
@@ -3755,11 +3789,14 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
                 dx9rend::indexBufferBind(t->m_indexBuffer);
                 dx9rend::vertexDeclarationBind(
                     t->m_compressVertexData ? smr->m_decl34 : smr->m_decl2C);
+                if (!staticMeshDrawMergedDetail(detail, *m_dword310, *lodRecord, t->m_primitiveType))   // openbf2.gfx.autoLod
+                {
                 dx9rend::rendererDrawIndexedPrimitive(
                     lodRecord->mergedPrimitiveCount, t->m_primitiveType,
                     static_cast<int>(lodRecord->vertexStart), 0,
                     lodRecord->mergedVertexCount, 0);
                 staticMeshCountShadowPrimitives(lodRecord->mergedPrimitiveCount);   // +0x60 here
+                }
                 done = true;
             }
             else
@@ -3825,13 +3862,16 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
                 }
 
                 StaticMeshMaterial* const typed = material;
+                unsigned int indexStart = static_cast<unsigned int>(typed->getIndexStart());           // +0x20
+                unsigned int primitives = static_cast<unsigned int>(typed->getPrimitiveCount());       // +0x10
+                detail.range(indexStart, primitives);                          // openbf2.gfx.autoLod
                 dx9rend::rendererDrawIndexedPrimitive(
-                    static_cast<unsigned int>(typed->getPrimitiveCount()),     // +0x10
+                    primitives,
                     static_cast<unsigned int>(typed->getDword1F0()),           // +0x14
                     typed->getVertexStart(),                                   // +0x18
                     static_cast<unsigned int>(typed->slot_0x1C()),             // +0x1C
                     static_cast<unsigned int>(typed->getVertexCount()),        // +0x08
-                    static_cast<unsigned int>(typed->getIndexStart()));        // +0x20
+                    indexStart);
                 staticMeshCountShadowPrimitives(lodRecord->primitiveCount);
             }
         }
@@ -3847,10 +3887,13 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
         const unsigned int alphaMode = material->m_alphaMode;
         if (alphaMode != 2u && alphaMode != 1u)
         {
+            unsigned int indexStart = material->m_indexStart;
+            unsigned int primitives = material->m_primitiveCount;
+            detail.range(indexStart, primitives);                              // openbf2.gfx.autoLod
             dx9rend::rendererDrawIndexedPrimitive(
-                material->m_primitiveCount, t->m_primitiveType,
+                primitives, t->m_primitiveType,
                 static_cast<int>(material->m_vertexStart), 0,
-                material->m_vertexCount, material->m_indexStart);
+                material->m_vertexCount, indexStart);
             staticMeshCountShadowPrimitives(lastRecord->primitiveCount);
         }
     }
