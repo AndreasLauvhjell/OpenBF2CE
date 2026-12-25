@@ -147,6 +147,25 @@ void CommandList::dispatch(const PipelineRef& pipeline, const ComputeBindings& b
     put(OpDispatch, a, bindings.constants, a.constantCount * 4);
 }
 
+void CommandList::dispatchTextures(const PipelineRef& pipeline, const ComputeTextureBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+{
+    endPass();
+    DispatchTextures a = {};
+    a.pipeline = keep(pipeline);
+    for (uint32_t i = 0; i < MaxComputeTextures; ++i) a.read[i] = keep(bindings.read[i]);
+    for (uint32_t i = 0; i < MaxComputeImages; ++i) { a.write[i] = keep(bindings.write[i]); a.writeLevel[i] = bindings.writeLevel[i]; }
+    a.groups[0] = groupsX; a.groups[1] = groupsY; a.groups[2] = groupsZ;
+    uint8_t blocks[2 * MaxComputeBlock];
+    uint32_t used = 0;
+    for (uint32_t i = 0; i < 2; ++i) {
+        if (!bindings.constants[i]) continue;
+        a.constantSize[i] = std::min(bindings.constantSize[i], static_cast<uint32_t>(MaxComputeBlock));
+        std::memcpy(blocks + used, bindings.constants[i], a.constantSize[i]);
+        used += a.constantSize[i];
+    }
+    put(OpDispatchTextures, a, blocks, used);
+}
+
 void CommandList::drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t baseVertex)
 {
     put(OpDrawIndexedInstanced, DrawInstanced{ indices, instances, firstIndex, baseVertex });

@@ -124,6 +124,20 @@ struct Checker final : CommandSink {
         }
         for (uint32_t j = 0; j < MaxComputeSrv; ++j) require(!srv[j] || srv[j]->kind == BufferKind::Storage, "compute buffer is not a Storage buffer");
     }
+    void dispatchTextures(const TextureDispatch& d) override
+    {
+        require(!inPass, "dispatch inside a pass");
+        require(d.pipeline && d.pipeline->textureCompute, "texture dispatch without a texture compute pipeline");
+        for (uint32_t i = 0; i < 3; ++i) require(d.groups[i] && d.groups[i] <= 65535, "dispatch group count out of range");
+        for (uint32_t i = 0; i < MaxComputeTextures; ++i) require(!d.read[i] || (d.read[i]->usage & UsageSampled), "a dispatch reads a texture without sampled usage");
+        for (uint32_t i = 0; i < MaxComputeImages; ++i) {
+            if (!d.write[i]) continue;
+            require((d.write[i]->usage & UsageStorage) != 0, "a dispatch writes a texture without storage usage");
+            require(d.writeLevel[i] < d.write[i]->levels, "a dispatch writes a level the texture does not have");
+            for (uint32_t j = 0; j < MaxComputeTextures; ++j) require(d.read[j] != d.write[i], "a texture is read and written by one dispatch");
+            for (uint32_t j = 0; j < i; ++j) require(d.write[j] != d.write[i] || d.writeLevel[j] != d.writeLevel[i], "a level is written through two places of one dispatch");
+        }
+    }
     void drawIndexedIndirect(Buffer* a, uint32_t offset, uint32_t maxCount) override
     {
         checkDraw();

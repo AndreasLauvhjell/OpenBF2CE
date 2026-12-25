@@ -27,7 +27,9 @@ enum class Format : uint8_t {
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
     D32FS8,   // BF2_DX_REVDEPTH: D32_FLOAT_S8X24, the world depth buffer when depth is reversed (1 near, 0 far); see Core/DepthMode.h
     // vertex attribute formats
-    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N
+    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N,
+    // textures a compute shader writes (UsageStorage) or a table it reads
+    R32Uint, R16Snorm
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -93,7 +95,8 @@ struct Object {
 struct HostMemory : Object { uint8_t* cpu = nullptr; uint64_t gpu = 0; uint32_t size = 0; };
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
-enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
+enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8,
+                 UsageStorage = 16 };   // a compute shader writes it (Device::supportsTextureCompute); single-sample 2D textures only
 
 inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::D32FS8; }
 inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || f == Format::D32FS8; }
@@ -180,6 +183,7 @@ struct DrawFacts {
 };
 struct Pipeline : Object {
     bool compute = false;   // made by createComputePipeline: only CommandList::dispatch takes it
+    bool textureCompute = false;   // made by createTextureComputePipeline: only CommandList::dispatchTextures takes it
     Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;
@@ -221,6 +225,16 @@ struct ComputeBindings {
     BufferRef srv[MaxComputeSrv], uav[MaxComputeUav];
     const uint32_t* constants = nullptr;
     uint32_t constantCount = 0;
+};
+// [CHOSEN, not recovered] A dispatch that reads and writes textures (D3D12). Its root signature is fixed: constants b0 and b1 (copied, at most MaxComputeBlock bytes each), Texture2D t0-t15,
+// RWTexture2D u0-u7 (one level each), samplers s0 = point clamp and s1 = linear clamp. A texture may not be read and written by the same dispatch. An empty place reads as zero, and a
+// write to it is dropped. Depth textures are read as one float. A dispatch is outside a pass, and the next command sees what it wrote.
+enum : uint32_t { MaxComputeTextures = 16, MaxComputeImages = 8, MaxComputeBlock = 1024 };
+struct ComputeTextureBindings {
+    TextureRef read[MaxComputeTextures], write[MaxComputeImages];
+    uint32_t writeLevel[MaxComputeImages] = {};
+    const void* constants[2] = { nullptr, nullptr };
+    uint32_t constantSize[2] = { 0, 0 };
 };
 // One record of DrawIndexedIndirect arguments, as D3D12_DRAW_INDEXED_ARGUMENTS.
 struct DrawIndexedArguments { uint32_t indexCount, instanceCount, firstIndex; int32_t baseVertex; uint32_t firstInstance; };
@@ -305,6 +319,8 @@ public:
     void setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler);
     // Compute (see ComputeBindings). The pipeline must come from Device::createComputePipeline. Ends an open pass.
     void dispatch(const PipelineRef& pipeline, const ComputeBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
+    // The same with textures (see ComputeTextureBindings). The pipeline must come from Device::createTextureComputePipeline.
+    void dispatchTextures(const PipelineRef& pipeline, const ComputeTextureBindings& bindings, uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ);
     // maxCount DrawIndexedArguments records from a Storage buffer, drawn with the bound pipeline, vertex and index buffers (inside a pass).
     void drawIndexedIndirect(const BufferRef& arguments, uint32_t offset, uint32_t maxCount);
     // BF2_DX_INSTANCE: one indexed draw of `instances` instances (SV_InstanceID 0..instances-1; no instance-rate stream, no firstInstance).
@@ -371,6 +387,9 @@ public:
     virtual bool compilesPipelines() const { return false; }   // createPipeline compiles the shaders for the graphics card: worth doing ahead (RhiPipelineAhead.h)
     virtual bool supportsCompute() const { return false; }
     virtual PipelineRef createComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
+    // Compute with textures. False also when the card cannot read back every format it can write (typed UAV load), which image filters such as an upscaler need.
+    virtual bool supportsTextureCompute() const { return false; }
+    virtual PipelineRef createTextureComputePipeline(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
 
     // [CHOSEN, not recovered] BF2_DX_CBDIRECT. Memory the draw thread writes like any other and shaders read in place as constant buffers. Null: the backend has none (D3D11), the caller uses
     // ordinary memory. Any thread. Dropping the last reference is safe at any time; writing over data that a submitted list names is not before ticketDone().
