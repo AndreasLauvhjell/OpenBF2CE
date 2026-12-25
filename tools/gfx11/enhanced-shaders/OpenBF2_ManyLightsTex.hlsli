@@ -65,6 +65,11 @@ float3 obf2LampsShown(float3 light)
 	return pow(day + light, 1.0 / 2.2) - pow(day, 1.0 / 2.2);
 }
 
+// Below this, all weak lights of a pixel together, nobody sees whether a wall stands before a light: a surface shows at most twice of it, and the eye in a dark room makes it at most 7 times brighter
+// (OBF2_EXPOSURE_MOST and localExposure). With half of the light the fault stays under half a step of 255. Leaves show
+// it up to 5 times, but no tree stands in a dark room. The end of the reach of each lamp and each fire lies below it, and most of what lies behind a lamp.
+#define OBF2_LIGHT_UNSEEN 0.00025
+
 // Smoke, dust and grass have no side of their own, so they take the same share of the light from everywhere. But a field of grass gets no more light than its ground: a fire beside it lights it at a flat angle, and the blades
 // stand in the shade of each other. With 0.6 the grass round a fire was twice as bright as the ground, bright yellow on Songhua and orange on Wake. The grass shader sets obf2ScatterField.
 static float obf2ScatterField = 0.0;
@@ -92,6 +97,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 	if (head.w < 0.5) return 0;                                      // no light published for this view: skip every mask fetch
 	float2 tile = min(floor(pixelXY / head.z), head.xy - 1.0);
 	float tileIndex = tile.y * head.x + tile.x;
+	float unseen = 0.0;                                              // what all the lights that are too weak to be seen give together here
 	float3 sum = 0, flash = 0, lamps = 0, burst = 0;                            // flash = the part of explosions and fires, limited at the end; burst = the same on the scale of real light
 #ifdef OBF2_CONTACT
 	// The two lights that give most here, for lampContact: number + 1, below 0 for the scale of real light, and what they gave. Where they are is read again at the end: what waits in this loop takes room for
@@ -226,7 +232,11 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 #ifdef OBF2_CONTACT
 				bool front = dot(normal, dir) > 0.03;
 #endif
-				plain *= OBF2_LampShadow(id, worldPos, normal);           // last: it reads four texels
+				float faint = max(plain.r, max(plain.g, plain.b)) * (real ? 1.6 : 1.0);
+				float open = 0.5;                                     // too weak to be seen: half of it, without a search for its shadow
+				[branch] if (faint + unseen >= OBF2_LIGHT_UNSEEN) { open = OBF2_LampShadow(id, worldPos, normal); faint = 0.0; }      // last: it reads 4 to 40 texels
+				unseen += faint;
+				plain *= open;
 				if (isBurst) burst += plain;
 				else if (real) lamps += max(plain, outside);
 				else if (isFlash) flash += plain;
