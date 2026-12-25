@@ -527,8 +527,28 @@ using BufferStates = FlatStates<ID3D12Resource, D3D12_RESOURCE_STATES>;
 
 struct Allocation { ID3D12Resource* resource = nullptr; uint32_t offset = 0; uint8_t* cpu = nullptr; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; };
 
+// Device::health: what the card finished, and whether Windows took it away.
+struct D3D12Health final : Device::Health {
+    ComPtr<ID3D12Device> device;
+    ComPtr<ID3D12Fence> fence;
+    std::atomic<uint64_t> sent{ 0 };
+    std::string text() override
+    {
+        const HRESULT removed = device->GetDeviceRemovedReason();
+        const uint64_t done = fence->GetCompletedValue();   // UINT64_MAX after the device was removed
+        const char* const name = removed == DXGI_ERROR_DEVICE_HUNG ? " (hung: work it could not finish)" : removed == DXGI_ERROR_DEVICE_REMOVED ? " (gone from the system)" :
+                                 removed == DXGI_ERROR_DEVICE_RESET ? " (reset by Windows)" : removed == DXGI_ERROR_DRIVER_INTERNAL_ERROR ? " (fault inside the driver)" : "";
+        char out[200];
+        if (FAILED(removed)) std::snprintf(out, sizeof out, "the graphics card was removed: 0x%08lx%s", static_cast<unsigned long>(removed), name);
+        else std::snprintf(out, sizeof out, "the graphics card is there and finished %llu of %llu pieces of work%s", static_cast<unsigned long long>(done),
+                           static_cast<unsigned long long>(sent.load()), done < sent.load() ? ": it stands still or works on one" : ": it waits for the game");
+        return out;
+    }
+};
+
 class D3D12Device final : public Device {
 public:
+    std::shared_ptr<Health> health() override { return health_; }
     ~D3D12Device() override;
     bool init(const DeviceDesc& desc, std::string& error);
     void startQueueThread(const DeviceDesc& desc);   // BF2_DX12_QUEUETHREAD, after init
@@ -858,6 +878,7 @@ private:
     Frame frames_[MaxFrameSlots];
     std::atomic<uint64_t> frameNumber_{ 0 };
     ComPtr<ID3D12RootSignature> root_;
+    std::shared_ptr<D3D12Health> health_;
     ComPtr<ID3D12RootSignature> computeRoot_;       // BF2_DX12_COMPUTE: b0 = 16 root constants, t0-t3 root SRV, u0-u3 root UAV
     ComPtr<ID3D12CommandSignature> drawIndirectSig_; // one DrawIndexedArguments per record
     GraveyardRef graveyard_ = std::make_shared<Graveyard>();
@@ -1115,6 +1136,9 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         error = lastError();
         return false;
     }
+    health_ = std::make_shared<D3D12Health>();
+    health_->device = device_;
+    health_->fence = fence_;
     event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     for (Frame& f : frames_)
         if (!check(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&f.allocator)),
@@ -1580,6 +1604,7 @@ void D3D12Device::signal()
 {
     countSignals_.fetch_add(1, std::memory_order_relaxed);
     ++signalled_;
+    health_->sent.store(signalled_, std::memory_order_relaxed);
     if (queueThread_.active()) {
         GpuQueueThread::Op& op = queueThread_.next();
         op.kind = GpuQueueThread::Op::Signal;
@@ -1595,7 +1620,9 @@ void D3D12Device::wait(uint64_t value)
 {
     if (!value || fence_->GetCompletedValue() >= value) return;
     TimeInto time(timeWait_);
-    if (SUCCEEDED(fence_->SetEventOnCompletion(value, event_))) WaitForSingleObject(event_, 10000);
+    if (FAILED(fence_->SetEventOnCompletion(value, event_)) || WaitForSingleObject(event_, 10000) != WAIT_TIMEOUT) return;
+    static std::atomic<unsigned> told{ 0 };
+    if (told.fetch_add(1) < 4) std::fprintf(stderr, "bf2rhi: waited 10 s for the graphics card in vain: %s\n", health_->text().c_str());
 }
 
 void D3D12Device::waitIdle()
