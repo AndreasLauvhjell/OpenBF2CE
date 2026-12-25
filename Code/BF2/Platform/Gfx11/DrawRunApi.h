@@ -37,8 +37,8 @@ public:
     // (vertex, pixel; size 0 = the shader has none). `shader`: the vertex and pixel shader (IUnknown) that draw must have used. `draws`: how many may follow at most.
     // `check`: BF2_DX_DRAWRUN=2, records are compared and not drawn.
     virtual bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) = 0;
-    // Memory that lives as long as the packet (the job arena).
-    virtual unsigned char* runMemory(unsigned bytes) = 0;
+    // Memory for a constant block that lives as long as the packet (the job arena). `vertex`: a block for the vertex shader.
+    virtual unsigned char* runMemory(unsigned bytes, bool vertex) = 0;
     // Records one draw. False: nothing was recorded, take the normal path (the run is full, a vertex buffer needs a conversion first, another primitive type, a buffer or texture was written since the first draw ...).
     virtual bool runDraw(const Draw& draw) = 0;
     // check only: the normal path has drawn the same draw; compares its packet with what the records say.

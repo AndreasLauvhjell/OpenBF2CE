@@ -151,6 +151,8 @@ struct Shader : Object {
     uint32_t gateSlot = 0, gateOffset = 0;
     uint64_t content[2] = { 0, 0 };   // the checksum of the byte code (RhiPipelineAhead.h: shaderChecksum), 0 = none
     std::shared_ptr<Shader> early;    // BF2_DX_EARLYDEPTH: the same with the depth test in front. EarlyDepthMaker's thread only
+    std::shared_ptr<Shader> instanced;   // BF2_DX_INSTANCE (RhiInstanced.h): the same for a group of draws, whose constants stand instancedRows apart. InstanceMaker's thread only
+    uint32_t instancedRows = 0;
     virtual const std::vector<uint8_t>* byteCode() const { return nullptr; }
 };
 using BufferRef = std::shared_ptr<Buffer>;
@@ -174,6 +176,11 @@ struct PipelineDesc {
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;             // sample count of the pass the pipeline draws into
 };
+// BF2_DX_INSTANCE: what a pipeline was made from. The shaders of the description are empty: these two do not keep them.
+struct PipelineSource {
+    PipelineDesc desc;
+    std::weak_ptr<Shader> vertex, pixel;
+};
 // BF2_DX_DEPTHFIRST: what a pipeline does with the depth, and with which constant its pixel shader starts to drop pixels.
 struct DrawFacts {
     bool known = false, depthTest = false, depthWrite = false, stencil = false, gated = false;
@@ -191,6 +198,12 @@ struct Pipeline : Object {
     DrawFacts facts;
     std::shared_ptr<Pipeline> early;       // BF2_DX_EARLYDEPTH (RhiEarlyDepth.h): the same with the depth test in front of the pixel shader, for draws whose gate is off. Read it only after earlyReady
     std::atomic<bool> earlyReady{ false };
+    // BF2_DX_INSTANCE (RhiInstanced.h): the same for a group of draws. Read `instanced` and its rows only when the state is Ready
+    enum : int { NotAsked, Asked, Ready, Never };
+    std::shared_ptr<PipelineSource> source;   // what it was made from; empty when the switch is off
+    std::shared_ptr<Pipeline> instanced;
+    uint32_t instancedRows = 0;
+    std::atomic<int> instancedState{ NotAsked };
     std::shared_ptr<Pipeline> depthOnly;   // draws only the depth; empty when this pipeline does not draw a solid thing, or the switch is off
 };
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };

@@ -534,11 +534,11 @@
                 if (!stamp) { stamp = 1; for (const std::uint32_t p : ps.params) stamp = std::max(stamp, live().runtime.parameterVersion(p)); }
                 std::uint8_t* image;
                 if (fm) {
-                    image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
+                    image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()), ps.vertex);
                     std::memcpy(image, ps.base.data(), ps.base.size());
                     frameBlock = fm->frameMake(image, static_cast<std::uint32_t>(ps.base.size()));
                 } else if (cm) {
-                    image = cm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
+                    image = cm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()), ps.vertex);
                     std::memcpy(image, ps.base.data(), ps.base.size());
                     slot->fdata = image; slot->fsize = static_cast<std::uint32_t>(ps.base.size());
                 } else {

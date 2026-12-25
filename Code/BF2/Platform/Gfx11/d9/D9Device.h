@@ -68,6 +68,17 @@ public:
     uint8_t* alloc(size_t bytes) { return take(bytes, 64); }
     // A block that a constant buffer slot may point at: the GPU wants multiples of 256.
     uint8_t* allocBlock(size_t bytes) { return take(bytes, gpu_ ? 256 : 64); }
+    // The vertex constants of draws that follow each other. BF2_DX_INSTANCE: they stand one right behind the other, so that a group of draws can read them as one array; everything else goes elsewhere.
+    uint8_t* allocVertexBlock(size_t bytes)
+    {
+        const size_t need = (bytes + 255) & ~size_t(255);
+        if (!gpu_ || !bf2rhi::instanceGroup() || need > kLane / 4) return allocBlock(bytes);
+        if (laneLeft_ < need) { lane_ = allocBlock(kLane); laneLeft_ = kLane; }
+        uint8_t* const at = lane_;
+        lane_ += need;
+        laneLeft_ -= need;
+        return at;
+    }
     // True when `at` lies in this arena. `gpu`: its address for shaders, 0 when the page is ordinary memory.
     bool locate(const uint8_t* at, uint64_t& gpu) const
     {
@@ -82,10 +93,12 @@ public:
         header_->generation.fetch_add(1, std::memory_order_acq_rel);   // before the memory is touched: every block of this arena stops being readable
         for (Page& p : pages_) { if (poison) std::memset(p.base, 0xDD, p.used); p.used = 0; }
         cursor_ = 0;
+        lane_ = nullptr;
+        laneLeft_ = 0;
     }
     size_t capacity() const { size_t n = 0; for (const Page& p : pages_) n += p.size; return n; }
 private:
-    static const size_t kPage = size_t(256) * 1024;
+    static const size_t kPage = size_t(256) * 1024, kLane = size_t(32) * 1024;
     struct Page { std::unique_ptr<uint8_t[]> mem; std::shared_ptr<bf2rhi::HostMemory> host; uint8_t* base = nullptr; size_t size = 0, used = 0; };
     uint8_t* take(size_t bytes, size_t alignment)   // alignment: a power of two
     {
@@ -113,20 +126,9 @@ private:
     bf2rhi::Device* gpu_;
     std::vector<Page> pages_;
     size_t cursor_ = 0;
+    uint8_t* lane_ = nullptr;      // allocVertexBlock: the rest of its piece
+    size_t laneLeft_ = 0;
     ArenaHeader* header_;
-};
-
-// BF2_DX_INSTANCE: the instanced variant of one vertex shader, compiled on a helper thread. state: 0 building, 1 ready, 2 failed (error says why).
-struct InstanceBuild {
-    std::atomic<int> state{ 0 };
-    bf2gfx11::InstanceVariant variant;
-    std::string error;
-};
-// What translateDraw needs to draw a group of equal draws as one: the variant shader, the per-instance rows (instances * rows * 16 bytes) and the instance count.
-struct InstanceDraw {
-    bf2rhi::ShaderRef shader;
-    const uint8_t* rows = nullptr;
-    uint32_t bytes = 0, instances = 0;
 };
 
 // Moves when a vertex or pixel shader goes away: what threads remember about shaders by address (Device::linkShared) is not valid any more.
@@ -135,13 +137,6 @@ inline std::atomic<uint32_t>& shadersGone() { static std::atomic<uint32_t> n{ 1 
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
     ~VertexShader() override { shadersGone().fetch_add(1, std::memory_order_acq_rel); }
-    std::shared_ptr<const bf2gfx11::PixelSource> source;   // BF2_DX_INSTANCE: the effect source (null: not kept)
-    std::mutex instMutex;                     // the fields below
-    std::vector<uint32_t> instRows;           // the rows of $Globals that differed between draws of a group so far (only grows)
-    std::shared_ptr<InstanceBuild> instBuild;
-    bf2rhi::ShaderRef instShader;
-    uint32_t instRebuilds = 0;
-    bool instNever = false;
     const uint64_t serial = nextSerial();
     FrameBlock frameBlock;                    // BF2_DX_FRAMEMEM: the block the effect packed last (size 0: use `constants`)
     bf2fx::Bytes code;                        // DXBC
@@ -269,9 +264,6 @@ private:
 void compiledMemory(size_t& count, size_t& bytes);   // BF2_DX_MEMLOG: the registry of compiled shaders (byte code only)
 void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
 bool findCompiled(const DWORD* function, bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource>& source);
-// BF2_DX_INSTANCE: the effect source of vertex shaders (kept apart from the list above, which D3DXGetShaderVersion reads: a source there would change its answer for a vertex shader).
-void registerCompiledVertex(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
-std::shared_ptr<const bf2gfx11::PixelSource> findCompiledVertex(const bf2fx::Bytes& code);
 
 class Direct3D final : public Com<Stub_IDirect3D9, IDirect3D9> {
 public:
@@ -409,7 +401,7 @@ class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9>, public
 public:
     // BF2_DX_DRAWRUN, see DrawRunApi.h
     bool runOpen(unsigned draws, bool check, const void* const shader[2], const unsigned char* block[2], unsigned size[2]) override;
-    unsigned char* runMemory(unsigned bytes) override { return arena_->allocBlock(bytes); }
+    unsigned char* runMemory(unsigned bytes, bool vertex) override { return frameAlloc(bytes, vertex); }
     bool runDraw(const bf2drawrun::Draw& draw) override;
     bool runCompare() override;
     Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
@@ -434,10 +426,10 @@ public:
     uint64_t frameCount() const { return (owner_ ? owner_->frameCount_ : frameCount_).load(std::memory_order_relaxed); }
     // The block the effect just packed at `block` (in this device's arena).
     FrameBlock frameMake(const uint8_t* block, uint32_t bytes) const { FrameBlock b; b.data = block; b.size = bytes; b.epoch = frameEpoch_; b.header = arena_->header(); b.generation = arena_->generation(); return b; }
-    uint8_t* frameAlloc(size_t bytes) { return arena_->allocBlock(bytes); }   // constant blocks
+    uint8_t* frameAlloc(size_t bytes, bool vertex) { return vertex ? arena_->allocVertexBlock(bytes) : arena_->allocBlock(bytes); }   // constant blocks
     // A block the effect may keep using at the next apply: written in this chunk or the one before.
     bool frameBlockFresh(const FrameBlock& b) const { return b.size != 0 && b.epoch + 1 >= frameEpoch_ && b.readable(); }
-    bool frameTakeBlock(FrameBlock& b, const uint8_t*& ptr, uint32_t& size);
+    bool frameTakeBlock(FrameBlock& b, const uint8_t*& ptr, uint32_t& size, bool vertex);
     // Submit thread (BF2_DX_ASYNCSUBMIT=1 turns it on): flush()/Present() hand the recorded list to it, so the draw thread does not
     // wait for the D3D11 replay and the swap chain present. Every use of the context from another thread goes through syncGpu()
     // (wait until the queue is empty) or gpuMutex() (one list at a time).
@@ -819,10 +811,7 @@ private:
     bf2rhi::CommandList* translateRun(Job& job, size_t first, size_t last, bf2rhi::CommandList* out);
     bool captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post);
     bool translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, const std::vector<bf2rhi::TextureRef>& texRefs, const std::vector<bf2rhi::BufferRef>& bufRefs,
-                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps, const InstanceDraw* instance = nullptr);
-    // BF2_DX_INSTANCE: looks at the draw items from `first` on; when it and its equal neighbours differ only in vertex constants it translates them as one instanced draw and returns how many
-    // items it used (>= 2), else it does nothing and returns 1.
-    size_t instanceRun(Job& job, size_t first, size_t itemCount, bf2rhi::CommandList& out);
+                       const std::vector<RenderSnap>& renderSnaps, const std::vector<SamplerSnap>& samplerSnaps);
     void expand(Job& job, bool standalone = false);
     // [CHOSEN, not recovered] Q9 (BF2_DX_CTXEXPAND=1): called on the thread that recorded a context, as owner_->expandStandalone(job): translates the job into job.expanded with an own emitted state, pass and
     // list (the TranslateScope of the PARALLELX workers), starting from a full state as every expand() does. The owner and the translate thread then only play it. Needs xActive_ (the shared caches lock).

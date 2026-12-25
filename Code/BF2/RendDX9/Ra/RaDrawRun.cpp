@@ -300,7 +300,7 @@ private:
             return;
         if (!m_own[pixel])          // the block of the draw before stays as it is
         {
-            m_own[pixel] = m_recorder->runMemory(m_layout.bytes[pixel]);
+            m_own[pixel] = m_recorder->runMemory(m_layout.bytes[pixel], !pixel);
             std::memcpy(m_own[pixel], m_block[pixel], m_layout.bytes[pixel]);
             m_block[pixel] = m_own[pixel];
         }
