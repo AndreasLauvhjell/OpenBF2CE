@@ -200,7 +200,7 @@ bool textureAttach(EngineTexture* tex, IDirect3DBaseTexture9* d3d, const unsigne
     tex->totalBytes = 0;
     for (unsigned int i = 0; i < tex->mipLevels; ++i)
     {
-        tex->totalBytes += static_cast<unsigned int>(h * w * d * bpp / 8);
+        tex->totalBytes += static_cast<unsigned int>(static_cast<long long>(h) * w * d * bpp / 8);
         h >>= 1;
         w >>= 1;
         if (d > 1)

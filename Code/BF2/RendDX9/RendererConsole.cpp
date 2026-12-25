@@ -25,6 +25,7 @@
 #include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
+#include "TextureFit.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1304,6 +1305,8 @@ float getAutoLod() { return ::dice::hfe::geom::meshdetail::allowedPixels().load(
 void setAutoLod(float v) { ::dice::hfe::geom::meshdetail::allowedPixels().store(v > 0.0f ? v < 16.0f ? v : 16.0f : 0.0f); }
 int getAutoLodTriangles() { return ::dice::hfe::geom::meshdetail::minTriangles().load(); }
 void setAutoLodTriangles(int v) { ::dice::hfe::geom::meshdetail::minTriangles().store(v < 400 ? 400 : v); }
+int getTextureFit() { return ::dice::hfe::dx9rend::texturefit::setting().load(); }
+void setTextureFit(int v) { ::dice::hfe::dx9rend::texturefit::setting().store(v <= 0 ? 0 : v < 64 ? 1 : v); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
@@ -1330,6 +1333,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseWater", int, true, getCoarseWater(), se
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLod", float, true, getAutoLod(), setAutoLod, kRendererConsoleTag)
 // A material with fewer triangles than this keeps its full list. Read when a mesh loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLodTriangles", int, true, getAutoLodTriangles(), setAutoLodTriangles, kRendererConsoleTag)
+// [CHOSEN, not recovered] Large textures: if the textures of a map do not fit in the memory of the card, the largest start with a smaller mip
+// (TextureFit.h). 0 = off, 1 = the room comes from the card, 64 or more = room in MB. Set it before the map loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.textureFit", int, true, getTextureFit(), setTextureFit, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
