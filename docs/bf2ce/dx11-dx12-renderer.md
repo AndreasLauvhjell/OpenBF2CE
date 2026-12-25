@@ -207,6 +207,8 @@ The renderer log says what happened: `[WARMUP] N shader thread(s): ...` after a 
 Each of these costs time. Do not read frame rates from a run that has one on.
 `BF2_DX_PERF=1` (per-frame cost lines), `BF2_STAGETIMES=1` (time and, since the last commit, device call counts per part of the frame), `BF2_DX_INPUTLAT=1`, `BF2_DX_FRAMETIMES=<file>`, `BF2_DX_SAMPLE=1` (thread sampler), `BF2_DX_GPUTIME=1` (graphics card time), `BF2_RENDDX9_LOG=<file>`, `BF2_GFX_DX12_DEBUG=1`, `BF2_GFX_DX12_GBV=1` (debug layer, GPU validation), `BF2_GFX_DX12_DRED=1` (device removed report; since the last commit it names the command list and the memory at the fault), `BF2_DX12_SYNC=1` (run every list to its end), `BF2_DX_LOCKFPS=<n>` (frame cap for tests), `BF2_DX_UAFMARK` (poison released objects).
 
+`BF2_MEMGUARD=1` (off by default, all renderers, `Code/RendDX9Abi/MemGuard.h`) finds the code that damages the heap. Windows reports "heap corruption" (0xC0000374) at a later allocation, often on a thread that has nothing to do with it. With the switch each block of `RendDX9.dll` has known bytes behind its end, and freed blocks are filled and kept for a while. The log then has a line `[memguard] WRITTEN PAST THE END` or `WRITTEN AFTER FREE` with the size of the block and the callers as module+offset, for the symbol files of the build. It costs time and up to 256 MB: never use it for FPS rows.
+
 ### Other switches (fault finding and old paths)
 All off unless the text says otherwise; most are marked `[TEMP]` in the code and will go.
 
