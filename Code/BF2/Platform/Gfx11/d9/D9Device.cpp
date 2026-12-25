@@ -1963,6 +1963,11 @@ void Device::syncGpu()
 // Moves the recorded list to the submit thread; at most two frames wait there.
 void Device::enqueue(bool present, uint32_t interval)
 {
+    if (!run_.check) run_.open = false;   // BF2_DX_DRAWRUN: the packet of an open run goes with this job (another thread may send the list between two records)
+    if (!owner_ && drawThreadId_.load(std::memory_order_relaxed) && !onDrawThread()) {
+        static std::atomic<int> noted{0};
+        if (noted.fetch_add(1) < 4) log("[dx] a thread that does not draw sends the list (thread %lu)", static_cast<unsigned long>(GetCurrentThreadId()));
+    }
     std::unique_ptr<Job> job;
     // Recording contexts are open: the queue may be stuck behind the place of one that is still recording, and that context may need the shared device lock that the caller (Present,
     // sealForContext) holds. So the lock is let go while this thread waits for room or a frame slot, and taken again before the queue lock is free (order: shared, then queue).
@@ -3745,6 +3750,8 @@ DWORD Query::GetDataSize()
 HRESULT Query::Issue(DWORD flags)
 {
     if (!query) return D3D_OK; // TIMESTAMPFREQ
+    // The owner's list has other writers: a texture or buffer that another thread unlocks records its upload there. Two writers at once tear the command bytes and the memory behind them.
+    D9_DEVICE_LOCK();
     if (flags & D3DISSUE_BEGIN) { device->active().commands().beginQuery(query); device->active().noteQuery(true); }
     if (flags & D3DISSUE_END) { device->active().commands().endQuery(query); device->active().noteQuery(false); }
     flushed = false;
