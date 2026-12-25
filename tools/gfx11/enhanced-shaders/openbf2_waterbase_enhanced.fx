@@ -225,8 +225,8 @@ in OPENBF2_VS_OUT VsData
 			[branch] if (asks > 0.004)
 			{
 				float4 here = OBF2_LocalMirror(VsData.Position + float3(0.0, 0.4, 0.0), way, OBF2_SpecRough(0.1, rippled));
-				// Not here.a: where no picture is sure of the point, the ray still meets the bridge. The sky came in there, as white torn patches in the water under it.
-				envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), obf2LocalKnown * obf2LocalThing * unseen * OBF2RealLight[0].w);
+				// Not here.a: where no picture is sure of the point, the ray still meets the bridge. The sky came in there, as white torn patches in the water under it. obf2LocalTrust takes away what is only drawn long: the thin posts of the boathouse on Songhua gave streaks over the whole river.
+				envcol = lerp(envcol, obf2Lum(white) * obf2Film(here.rgb), obf2LocalKnown * obf2LocalThing * obf2LocalTrust * unseen * OBF2RealLight[0].w);
 			}
 			obf2LocalKnown = max(obf2LocalKnown, 1.0 - asks);       // what the picture on the screen shows is known too
 		}

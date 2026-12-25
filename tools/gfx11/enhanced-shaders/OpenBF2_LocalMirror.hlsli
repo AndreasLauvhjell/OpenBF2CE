@@ -17,6 +17,7 @@ texture OBF2MirrorAtlas;
 sampler OBF2MirrorAtlasSampler = sampler_state { Texture = (OBF2MirrorAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2LocalMirror[4];
 static float obf2LocalThing = 0.0;        // after OBF2_LocalMirror: 1 = the ray meets a wall or the ground, 0 = the sky, and what is far away and lies on the horizon
+static float obf2LocalTrust = 0.0;        // after OBF2_LocalMirror: 1 = the thing that the ray meets is really there, 0 = it is only drawn long by a picture that stands far away
 static float obf2LocalKnown = 0.0;        // after OBF2_LocalMirror: how well the pictures know this place, also where no picture is sure of the point that the ray meets
 
 // The pictures hold no fog. Without it a hill on the far side of a misty river stood dark and clear in glass and water. metres = from the surface to the wall. 1 = no fog. The fog gives the light of the sky.
@@ -135,12 +136,14 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 	}
 	if (known <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 	float level = clamp((rough - 0.1) / 0.225, 0.0, 4.0);
-	float part = best - third + 1e-6, all = part + next - third, sum = 0.0, sure = 0.0, things = 0.0;      // the second one counts from zero on here too
+	float part = best - third + 1e-6, all = part + next - third, sum = 0.0, sure = 0.0, things = 0.0, trust = 0.0;      // the second one counts from zero on here too
 	float3 seen = float3(0.0, 0.0, 0.0);
 	[loop] for (int w = 0; w < 2; ++w)
 	{
 		float thing, metres;
 		float4 one = obf2MirrorFrom(first.w, first.xyz, dir, level, thing, metres);
+		// From far away a post hides much of the sky behind it. There the picture must be sure of the point. Close to its middle it sees nearly what the surface sees, sure or not.
+		trust += part * max(one.a, 1.0 - smoothstep(10.0, 25.0, length(first.xyz)));
 		sure += part * one.a;
 		part *= max(one.a, saturate(2.0 * level - 1.0));      // a dull surface sees a wide part of the room: how sure ONE point is must not draw an edge there
 		sum += part;
@@ -152,6 +155,7 @@ float4 OBF2_LocalMirror(float3 place, float3 dir, float rough)
 		first = second;
 	}
 	obf2LocalThing = things / sum;
+	obf2LocalTrust = trust / all;
 	obf2LocalKnown = known;
 	// A dull surface (a floor) keeps the blurred picture where no point is sure: the open sky in its place drew pale streaks along the edge of a hangar opening.
 	return float4(seen / sum, known * max(saturate(3.0 * sure / all), saturate(2.0 * level - 1.0)));
