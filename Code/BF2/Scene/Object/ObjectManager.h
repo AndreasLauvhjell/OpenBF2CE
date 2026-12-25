@@ -303,6 +303,8 @@ public:
     // Non-virtual members the recovered bodies call. declared only.
     // Their absence from the vtable is not an accident: nothing outside this class calls them.
     void drawStats();
+    // [CHOSEN, not recovered] True while objects wait for destroyObjects. Game thread.
+    bool hasObjectsToDestroy() const { return !m_currentDestroyList->empty(); }
     void addObjectToCuller(IObject* object);
     void updateObjectInCuller(IObject* object);
     void removeObjectFromCuller(IObject* object);
