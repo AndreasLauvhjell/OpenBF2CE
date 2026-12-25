@@ -185,7 +185,7 @@ bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
     GeometryTemplateRegistry* const registry = static_cast<IGeometryTemplateManager*>(g_GeometryTemplateManager)->getTemplateRegistry();
     const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
     const Place& place = g_walk.made[g_walk.range].place;
-    const double half = kRange[g_walk.range].half;
+    const double half = kRange[g_walk.range].half, texel = 2.0 * half / g_walk.made[g_walk.range].size;
     const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
     GeometryTemplateRegistry::const_iterator at = g_walk.name.empty() ? registry->begin() : registry->lower_bound(g_walk.name);
     for (; at != registry->end(); ++at)
@@ -202,7 +202,7 @@ bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
             g_walk.mesh = *object;
             const StaticMesh& it = **object;
             if (it.m_ofOverGrowth) continue;                                   // lent to a tree that the camera sees now. walkPlants takes all trees
-            if (it.m_transform && reaches(mesh.m_bounds, *it.m_transform, place, half)) addMaterials(mesh, it.getGeomIndex(), *it.m_transform, renderer, out);
+            if (it.m_transform && reaches(mesh.m_bounds, *it.m_transform, place, half)) addMaterials(mesh, it.getGeomIndex(), *it.m_transform, renderer, out, texel);
         }
     }
     return true;
@@ -216,7 +216,7 @@ bool walkPlants(std::vector<Draw>& out, unsigned int& visits)
     if (!plants || !plants->m_enabled || !plants->m_loaded || !plants->m_patches) return true;
     const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
     const Place& place = g_walk.made[g_walk.range].place;
-    const double half = kRange[g_walk.range].half;
+    const double half = kRange[g_walk.range].half, texel = 2.0 * half / g_walk.made[g_walk.range].size;
     const int patches = plants->m_patchCountX * plants->m_patchCountZ;
     for (; g_walk.patch < patches; ++g_walk.patch, g_walk.plant = 0)
     {
@@ -236,7 +236,7 @@ bool walkPlants(std::vector<Draw>& out, unsigned int& visits)
             StaticMeshTemplate* const simple = g_walk.range ? drawable(kind.lod.geometryTemplate) : 0;
             StaticMeshTemplate* const mesh = simple ? simple : drawable(kind.full.geometryTemplate);
             if (!mesh || !reaches(mesh->m_bounds, plant.transform, place, half) || (g_walk.range && mesh->m_bounds.radius < kSmallPlant)) continue;
-            addMaterials(*mesh, 0, plant.transform, renderer, out);
+            addMaterials(*mesh, 0, plant.transform, renderer, out, texel);
         }
     }
     return true;

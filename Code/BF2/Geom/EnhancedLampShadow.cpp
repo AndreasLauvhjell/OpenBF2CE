@@ -418,6 +418,9 @@ float ownOf(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
 }
 void setOwn(std::vector<Draw>& draws, std::size_t from, float own) { for (; from < draws.size(); ++from) draws[from].world[3] = own; }
 
+// Metres of one texel at the nearest point of a ball. A side of the picture sees 90 degrees. way2 = the square of the way from the lamp to its middle.
+double texelAt(double way2, double radius) { return 2.0 * (std::max)(std::sqrt(way2) - radius, 0.0) / (std::max)(g_work.side, 1u); }
+
 // The trees and bushes of the overgrowth in the light of a lamp, their leaves with holes. Nothing is drawn where none stands.
 void gatherPlants(const Lamp& lamp, std::vector<Draw>& out)
 {
@@ -446,7 +449,7 @@ void gatherPlants(const Lamp& lamp, std::vector<Draw>& out)
                 if (lamp.quick && radius * radius < kPlantSeen * kPlantSeen * way2) continue;
                 if (way2 < (radius + kPlantNear) * (radius + kPlantNear))
                     if (StaticMeshTemplate* const fine = meshOf(*all, it, true)) mesh = fine;
-                if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, 0, it.transform, renderer, out, sides);
+                if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, 0, it.transform, renderer, out, texelAt(way2, radius), sides);
             }
         }
     setOwn(out, before, kOwnWall);
@@ -481,7 +484,7 @@ bool walk(const Lamp& lamp, std::vector<Draw>& out)
             for (int i = 0; i < 3; ++i) { middle[i] -= lamp.place[i]; way2 += static_cast<double>(middle[i]) * middle[i]; }
             if (way2 > (radius + lamp.reach) * (radius + lamp.reach)) continue;
             const std::size_t before = out.size();
-            if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
+            if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*mesh, it.getGeomIndex(), *it.m_transform, renderer, out, texelAt(way2, radius), sides);
             setOwn(out, before, ownOf(lamp, *mesh, *it.m_transform));
         }
     }
@@ -509,7 +512,7 @@ void gather(const Lamp& lamp, std::vector<Draw>& out)
             if (way2 > (radius + lamp.reach) * (radius + lamp.reach)) continue;
             if (radius * radius * texels * texels < way2) continue;            // narrower than a texel
             const std::size_t before = out.size();
-            if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, sides);
+            if (const unsigned int sides = sidesOf(middle, radius) & lamp.sides) addMaterials(*placed.mesh, it.getGeomIndex(), *it.m_transform, renderer, out, texelAt(way2, radius), sides);
             setOwn(out, before, ownOf(lamp, *placed.mesh, *it.m_transform));
         }
     };

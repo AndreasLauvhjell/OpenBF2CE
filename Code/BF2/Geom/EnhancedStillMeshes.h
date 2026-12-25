@@ -2,6 +2,7 @@
 // (EnhancedLampShadow.cpp). The game thread makes the draws, the draw thread sends them. They hold pointers to the buffers of the templates, see the rule for threads in EnhancedSunMap.h.
 #pragma once
 #include "IGeometryTemplate.h"
+#include "MeshDetail.h"                 // openbf2.gfx.autoLod
 #include "StaticMesh.h"
 #include "StaticMeshRenderer.h"
 #include "StaticMeshTemplate.h"
@@ -37,7 +38,22 @@ struct Draw                                        // one material of one object
     unsigned int sides;                            // lamps: bit for each side of the picture that the object can be in
 };
 
-inline void addMaterials(const StaticMeshTemplate& mesh, int geom, const Mat4& place, const StaticMeshRenderer& renderer, std::vector<Draw>& out, unsigned int sides = 0)
+// openbf2.gfx.autoLod: a heavy model of a mod gives its coarser list when that is wrong by less than this part of a texel of the picture. The eye sees the finer mesh, and it must not lie in the shade
+// of a coarser copy of itself, so this is less than the depth that the shaders allow.
+constexpr double kListError = 0.25;
+
+// The longest axis of a place.
+inline double stretchOf(const Mat4& world)
+{
+    const float* const m = world.m;
+    double most = 0.0;
+    for (int i = 0; i < 3; ++i)
+        most = (std::max)(most, static_cast<double>(m[4 * i]) * m[4 * i] + static_cast<double>(m[4 * i + 1]) * m[4 * i + 1] + static_cast<double>(m[4 * i + 2]) * m[4 * i + 2]);
+    return std::sqrt(most);
+}
+
+// texel: metres in the world of one texel of the picture where the object stands. It must not depend on the camera, or the edges of the shadows move.
+inline void addMaterials(const StaticMeshTemplate& mesh, int geom, const Mat4& place, const StaticMeshRenderer& renderer, std::vector<Draw>& out, double texel, unsigned int sides = 0)
 {
     if (geom < 0 || static_cast<std::size_t>(geom) >= mesh.m_materials.size() || mesh.m_materials[geom].empty()) return;
     for (const StaticMeshMaterial& material : mesh.m_materials[geom][0])       // the finest version: a wall must not lie in the shade of a coarser copy of itself
@@ -68,6 +84,11 @@ inline void addMaterials(const StaticMeshTemplate& mesh, int geom, const Mat4& p
         d.minIndex = static_cast<unsigned int>(material.slot_0x1C());
         d.vertexCount = static_cast<unsigned int>(material.getVertexCount());
         d.startIndex = static_cast<unsigned int>(material.getIndexStart());
+        if (mesh.m_detail)
+        {
+            const double stretch = stretchOf(place);
+            if (stretch > 0.0) meshdetail::rangeForError(mesh.m_detail, static_cast<float>(kListError * texel / stretch), d.startIndex, d.primitives);
+        }
         d.sides = sides;
         if (d.primitives) out.push_back(d);
     }
@@ -79,13 +100,8 @@ inline double ballOf(MeshBounds& bounds, const Mat4& world, float (&middle)[3])
     if (bounds.dirty) meshBoundsFinalize(bounds);
     const float* const m = world.m;
     const Vec3& c = bounds.center;
-    double stretch = 0.0;
-    for (int i = 0; i < 3; ++i)
-    {
-        middle[i] = c.x * m[i] + c.y * m[4 + i] + c.z * m[8 + i] + m[12 + i];
-        stretch = (std::max)(stretch, static_cast<double>(m[4 * i]) * m[4 * i] + static_cast<double>(m[4 * i + 1]) * m[4 * i + 1] + static_cast<double>(m[4 * i + 2]) * m[4 * i + 2]);
-    }
-    return bounds.radius * std::sqrt(stretch);
+    for (int i = 0; i < 3; ++i) middle[i] = c.x * m[i] + c.y * m[4 + i] + c.z * m[8 + i] + m[12 + i];
+    return bounds.radius * stretchOf(world);
 }
 
 inline StaticMeshTemplate* drawable(IGeometryTemplate* geometry)
