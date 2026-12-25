@@ -275,7 +275,8 @@ public:
     // missing or older than its source, so the cache is full before play. Windows renderer only.
     void warmShaderCache();
     // [CHOSEN, not recovered] BF2_SHADER_THREADS: builds the effects of the warm-up on threads first (ShaderPrecompile.h).
-    void precompileShaders(const std::vector<std::string>& keys);
+    // `rest` (BF2_SHADER_FIRST) is built while the game runs.
+    void precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest);
     // The effects of the warm-up, each once, in the order they are built.
     void warmupEffects(std::vector<std::string>& keys) const;
 
@@ -735,6 +736,9 @@ void EffectManager::clearMetaFx()
 // PE 0x10035BC0.
 EffectManager::~EffectManager()
 {
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    ShaderPrecompile::restStop();
+#endif
     m_vptr = effectManagerPrimaryVtable();
     m_vptr2 = effectManagerListenerVtable();
 #if !defined(_MSC_VER)
@@ -1445,10 +1449,11 @@ unsigned char g_anyEffectCompiled = 0;
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
 // [CHOSEN, not recovered] Set only inside precompileShaders: compileEffect then hands its text over and builds nothing.
 ShaderPrecompile* g_precompile = 0;
+bool g_precompileRest = false;                 // BF2_SHADER_FIRST: the effects of now are left for later
 struct Precompiling
 {
     explicit Precompiling(ShaderPrecompile& target) { g_precompile = &target; }
-    ~Precompiling() { g_precompile = 0; }      // also when a text cannot be allocated
+    ~Precompiling() { g_precompile = 0; g_precompileRest = false; }      // also when a text cannot be allocated
 };
 #endif
 
@@ -2024,6 +2029,20 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         *effectOut = 0;
         return 0;
     }
+#if defined(BF2_GFX_DX11)
+    unsigned long long restId = 0;
+    if (g_precompile && g_precompileRest)
+    {
+        restId = ShaderPrecompile::restId(cachePath, shaderset::contentHash());
+        if (ShaderPrecompile::restDone(restId))
+        {
+            // [CHOSEN, not recovered] BF2_SHADER_FIRST: its shaders are in the store. Not worth reading its files.
+            loadStat->m_unknown08 = false;
+            *effectOut = 0;
+            return 0;
+        }
+    }
+#endif
     if (!useCache && !probe && d3dxcompile::failState().warmupDone
         && d3dxcompile::warmupEnabled())
     {
@@ -2204,7 +2223,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                     // [CHOSEN, not recovered] ShaderPrecompile.h: only the text of the first profile is wanted. The DX11/DX12
                     // layer builds that one; an effect that needs a later profile is left to the warm-up loop.
                     g_precompile->add(reinterpret_cast<const char*>(source), sourceLen, defines,
-                                      logProfiles ? std::string() : cachePath);
+                                      logProfiles ? std::string() : cachePath, restId);
                     ::renddx9abi::engineFree(source);
                     loadStat->m_unknown08 = false;
                     *effectOut = 0;
@@ -2385,6 +2404,9 @@ void* EffectManager::getEffect(const std::string& name)
 #endif
     else
     {
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+        ShaderPrecompile::noteUsed(raDeadKey(key));      // [CHOSEN, not recovered] BF2_SHADER_FIRST
+#endif
         compileEffect(key, 0, &effect);
         if (effect)
         {
@@ -2417,7 +2439,7 @@ void EffectManager::warmupEffects(std::vector<std::string>& keys) const
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
     const std::vector<std::string> remembered = ShaderPrecompile::remembered();
     for (std::size_t i = 0; i < remembered.size(); ++i)
-        if (seen.insert(remembered[i]).second)
+        if (seen.insert(raDeadKey(remembered[i])).second)
             keys.push_back(remembered[i]);
 #endif
     for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
@@ -2435,7 +2457,11 @@ void EffectManager::warmupEffects(std::vector<std::string>& keys) const
             key += cleanPermutationName(names[i]);
             key += ".fx";
             pathToLower(key);
+#if defined(_WIN32)
+            if (seen.insert(raDeadKey(key)).second)       // the remembered names have no mod folder in front
+#else
             if (seen.insert(key).second)
+#endif
                 keys.push_back(key);
         }
     }
@@ -2445,7 +2471,7 @@ void EffectManager::warmupEffects(std::vector<std::string>& keys) const
 // effect that the loop would compile is read and preprocessed here, on the calling thread. The threads fill the shader store,
 // and the .cfx file of a finished effect is written as compileEffect writes it. Without threads, on D3D9 or with a full cache
 // nothing happens.
-void EffectManager::precompileShaders(const std::vector<std::string>& keys)
+void EffectManager::precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest)
 {
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
     const unsigned int threads = ShaderPrecompile::threadCount();
@@ -2476,10 +2502,20 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys)
             void* effect = 0;
             compileEffect(keys[i], 0, &effect);   // answers at once for a cached one, else calls g_precompile->add
         }
+        g_precompileRest = true;
+        for (std::size_t i = 0; i < rest.size(); ++i)
+        {
+            void* effect = 0;
+            compileEffect(rest[i], 0, &effect);   // the same, and only the text is made
+        }
     }
     loadStat->m_unknown08 = false;
     const unsigned long readTick = ::GetTickCount();
     precompile.finish();
+    const unsigned int left = precompile.restStart();
+    if (!rest.empty())
+        ::renddx9abi::logf("[WARMUP] BF2_SHADER_FIRST: %u effect(s) that this computer has used are built now, %u of the other %u are built "
+                           "while the game runs", static_cast<unsigned int>(keys.size()), left, static_cast<unsigned int>(rest.size()));
     const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
     ::renddx9abi::logf("[WARMUP] %u shader thread(s): %u effect(s) built ahead, %u left to the loop, %u pixel shaders linked, "
                        "%u shaders compiled, %u taken from the store, %u put back, %u waited for, %u difference(s), %lu ms (texts ready after %lu ms)",
@@ -2489,6 +2525,7 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys)
                        ::GetTickCount() - startTick, readTick - startTick);
 #else
     (void)keys;
+    (void)rest;
 #endif
 }
 
@@ -2520,6 +2557,25 @@ void EffectManager::warmShaderCache()
     unsigned int skipped = 0;
     std::vector<std::string> keys;
     warmupEffects(keys);
+    std::vector<std::string> rest;
+#if defined(BF2_GFX_DX11)
+    ShaderPrecompile::restStop();
+    if (ShaderPrecompile::firstOnly())
+    {
+        // The list of the effects in use. Without one (a new shader store) everything is built now, as before.
+        std::set<std::string> used = ShaderPrecompile::used();
+        if (!used.empty())
+        {
+            const std::vector<std::string> remembered = ShaderPrecompile::remembered();
+            for (std::size_t i = 0; i < remembered.size(); ++i)
+                used.insert(raDeadKey(remembered[i]));
+            std::vector<std::string> first;
+            for (std::size_t i = 0; i < keys.size(); ++i)
+                (used.count(raDeadKey(keys[i])) != 0 ? first : rest).push_back(keys[i]);
+            keys.swap(first);
+        }
+    }
+#endif
 
     ::renddx9abi::logf("[WARMUP] shader cache warm-up starts (%u MetaFx families)",
                        static_cast<unsigned int>(m_metaFxCache.size()));
@@ -2527,7 +2583,7 @@ void EffectManager::warmShaderCache()
 #if defined(BF2_GFX_DX11)
     ::bf2gfx11::linkAheadReset();
     ::bf2gfx11::linkAheadPause(true);          // the effects made here are released again, not drawn
-    precompileShaders(keys);
+    precompileShaders(keys, rest);
 #endif
 
     for (std::size_t i = 0; i < keys.size(); ++i)

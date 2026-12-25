@@ -8,6 +8,7 @@
 #include "../../Core/Mt/MtThread.h"
 #include "../../Platform/Gfx11/Switch.h"
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
+#include "../../Platform/Gfx11/fx/ShaderLater.h"
 #include "../../Platform/Gfx11/fx/Sm5Compiler.h"
 
 #include <d3dcompiler.h>
@@ -19,11 +20,14 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,53 +38,88 @@ namespace dx9rend {
 
 namespace {
 
-// Texts that wait for a thread. A full warm-up has about 110 MB of them; a 32-bit game keeps less.
+// Sources that wait for a thread. A 32-bit game keeps less.
 const std::size_t  kMaxQueuedBytes = sizeof(void*) == 8 ? 256u * 1024u * 1024u : 16u * 1024u * 1024u;
 const unsigned int kStackBytes     = 8u * 1024u * 1024u; // the HLSL compiler recurses deeply on long expressions
 
 // The include files, read once through the handler of the engine. They do not change during one warm-up: the handler
 // builds the names from the mod, the map and the switches, which are fixed at this point.
-class IncludeStore final : public ID3DInclude
+class IncludeStore
 {
 public:
     explicit IncludeStore(ID3DXInclude* engine) : m_engine(engine) {}
 
+    // Any thread. Null when the file was not read yet.
+    const std::string* find(const char* name) const
+    {
+        std::lock_guard<std::mutex> guard(m_lock);
+        const std::map<std::string, std::string>::const_iterator found = m_files.find(name);
+        return found == m_files.end() ? 0 : &found->second;      // a map entry stays where it is
+    }
+    // Calling thread only.
+    const std::string* read(D3D_INCLUDE_TYPE kind, const char* name, LPCVOID parent)
+    {
+        LPCVOID data = 0;
+        UINT size = 0;
+        if (!m_engine || FAILED(m_engine->Open(D3DXINCLUDE_TYPE(kind), name, parent, &data, &size)) || !data)
+            return 0;
+        std::string text(static_cast<const char*>(data), size);
+        m_engine->Close(data);
+        std::lock_guard<std::mutex> guard(m_lock);
+        return &m_files.insert(std::make_pair(std::string(name), std::move(text))).first->second;
+    }
+
+private:
+    ID3DXInclude* m_engine;
+    mutable std::mutex m_lock;            // guards m_files, not the texts: an entry never changes
+    std::map<std::string, std::string> m_files;
+};
+
+// The include handler of one preprocessor run. `mayRead` is true on the calling thread only.
+class IncludeHandler final : public ID3DInclude
+{
+public:
+    IncludeHandler(IncludeStore& store, bool mayRead) : missing(false), m_store(store), m_mayRead(mayRead) {}
+
     HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE kind, LPCSTR name, LPCVOID parent, LPCVOID* data,
                                    UINT* bytes) override
     {
-        std::map<std::string, std::string>::iterator found = m_files.find(name);
-        if (found == m_files.end())
+        const std::string* text = m_store.find(name);
+        if (!text && m_mayRead)
+            text = m_store.read(kind, name, parent);
+        if (!text)
         {
-            LPCVOID read = 0;
-            UINT size = 0;
-            if (!m_engine || FAILED(m_engine->Open(D3DXINCLUDE_TYPE(kind), name, parent, &read, &size)) || !read)
-                return E_FAIL;
-            found = m_files.insert(std::make_pair(std::string(name),
-                                                  std::string(static_cast<const char*>(read), size))).first;
-            m_engine->Close(read);
+            missing = true;
+            return E_FAIL;
         }
-        *data  = found->second.data();                    // a map entry stays where it is
-        *bytes = static_cast<UINT>(found->second.size());
+        *data  = text->data();
+        *bytes = static_cast<UINT>(text->size());
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Close(LPCVOID) override { return S_OK; }
 
+    bool missing;                         // a file was asked for that is not in the store
+
 private:
-    ID3DXInclude* m_engine;
-    std::map<std::string, std::string> m_files;
+    IncludeStore& m_store;
+    const bool m_mayRead;
 };
+
+typedef std::vector<std::pair<std::string, std::string> > Macros;
 
 // The same steps as preprocess() in Platform/Gfx11/d9/D9EffectCompile.inc. Keep the two alike: the text is the key of the
 // shader store, also the source name "effect", which the preprocessor writes into its #line directives.
-bool preprocessEffect(const char* source, std::size_t size, const D3DXMACRO* macros, ID3DInclude& include,
-                      std::string& text)
+bool preprocessEffect(const std::string& source, const Macros& macros, ID3DInclude& include, std::string& text)
 {
-    static_assert(sizeof(D3DXMACRO) == sizeof(D3D_SHADER_MACRO), "macro layout");
-    if (const void* const end = std::memchr(source, 0, size))
-        size = static_cast<std::size_t>(static_cast<const char*>(end) - source);
+    std::vector<D3D_SHADER_MACRO> list(macros.size() + 1);        // the last one stays empty: the end mark
+    for (std::size_t i = 0; i < macros.size(); ++i)
+    {
+        list[i].Name       = macros[i].first.c_str();
+        list[i].Definition = macros[i].second.c_str();
+    }
     Microsoft::WRL::ComPtr<ID3DBlob> out, errors;
-    const HRESULT hr = D3DPreprocess(source, size, "effect", reinterpret_cast<const D3D_SHADER_MACRO*>(macros),
-                                     &include, out.GetAddressOf(), errors.GetAddressOf());
+    const HRESULT hr = D3DPreprocess(source.data(), source.size(), "effect", &list[0], &include, out.GetAddressOf(),
+                                     errors.GetAddressOf());
     if (FAILED(hr) || !out)
         return false;
     text.assign(static_cast<const char*>(out->GetBufferPointer()), out->GetBufferSize());
@@ -117,8 +156,77 @@ BuildAnswer buildText(const std::string& text, std::atomic<unsigned int>& linked
 
 struct Text
 {
+    std::string source;                   // until `text` is made from it
+    Macros macros;
     std::string text, path;
+    unsigned long long rest = 0;          // not 0: only the text is wanted now
     bool again = false;                   // it was put back once: a shader of it was busy
+
+    std::size_t bytes() const { return source.size() + text.size(); }
+};
+
+// Reads and extends one list file in the shader store, one entry per line.
+void readLines(const char* name, const std::function<void(const std::string&)>& take)
+{
+    std::ifstream file(bf2gfx11::shaderCacheFolder() + "\\" + name);
+    std::string line;
+    while (std::getline(file, line))
+    {
+        if (!line.empty() && line[line.size() - 1] == '\r')
+            line.erase(line.size() - 1);
+        if (!line.empty())
+            take(line);
+    }
+}
+void addLine(const char* name, const std::string& line)
+{
+    std::ofstream file(bf2gfx11::shaderCacheFolder() + "\\" + name, std::ios::app);
+    file << line << '\n';
+}
+
+unsigned int restThreads()
+{
+    static const unsigned int count = [] {
+        const char* const value = std::getenv("BF2_SHADER_LATER");           // the threads of ShaderLater.h
+        return value && *value ? static_cast<unsigned int>((std::min)((std::max)(std::atoi(value), 0), 4)) : 2u;
+    }();
+    return count;
+}
+
+std::string restLine(unsigned long long id)
+{
+    char text[24];
+    std::snprintf(text, sizeof(text), "%016llx", id);
+    return text;
+}
+
+// The effects left for later. Never destroyed: a thread may still compile while the process ends.
+struct Rest
+{
+    struct Job
+    {
+        std::string text;
+        unsigned long long id;
+    };
+    std::mutex lock;                      // guards everything here
+    std::deque<Job> jobs;
+    std::set<std::string> done;           // rest.txt
+    bool doneRead;
+    unsigned int generation;              // moves with every stop, so that an old thread takes no new job
+    unsigned int running, built, failed, fpuControl;
+
+    Rest() : doneRead(false), generation(0), running(0), built(0), failed(0), fpuControl(0) {}
+    static Rest& get() { static Rest& rest = *new Rest; return rest; }
+
+    void readDone()
+    {
+        if (doneRead)
+            return;
+        doneRead = true;
+        readLines("rest.txt", [this](const std::string& line) { done.insert(line); });
+    }
+
+    static unsigned int __stdcall run(void* argument);
 };
 
 // The effects of BF2 that are not generated permutations, so that nothing names them at a level load: "shaders/rashader" +
@@ -130,12 +238,52 @@ const char* const kPlainEffects[] = {
     "roaddetail", "bmzonly", "leafog", "trunkog", "leafogshadowed", "trunkogshadowed"
 };
 
+unsigned int __stdcall Rest::run(void* argument)
+{
+    const unsigned int generation = static_cast<unsigned int>(reinterpret_cast<std::uintptr_t>(argument));
+    Rest& rest = get();
+#if defined(_M_IX86)
+    mt::applyFpuControl(rest.fpuControl, _MCW_PC | _MCW_RC);
+#endif
+    mt::setThreadName("bf2 shader rest");
+    std::atomic<unsigned int> linked(0);
+    for (;;)
+    {
+        Job job;
+        {
+            std::lock_guard<std::mutex> guard(rest.lock);
+            if (rest.generation != generation)
+                return 0;
+            if (rest.jobs.empty())
+            {
+                if (--rest.running != 0)
+                    return 0;
+                std::fprintf(stderr, "[shader rest] all done: %u effects built, %u failed\n", rest.built, rest.failed);
+                std::fflush(stderr);
+                break;
+            }
+            job.text.swap(rest.jobs.front().text);
+            job.id = rest.jobs.front().id;
+            rest.jobs.pop_front();
+        }
+        const BuildAnswer answer = buildText(job.text, linked, true);
+        // A failed one is done too: the store knows its bad shaders, and whoever asks for the effect gets the message.
+        std::lock_guard<std::mutex> guard(rest.lock);
+        ++(answer == BuildDone ? rest.built : rest.failed);
+        const std::string line = restLine(job.id);
+        if (rest.done.insert(line).second)
+            addLine("rest.txt", line);
+    }
+    bf2gfx11::shaderLaterStart();         // BF2_SHADER_QUICK=3: what the optimiser has not seen yet
+    return 0;
+}
+
 } // anonymous namespace
 
 struct ShaderPrecompile::Pool
 {
     Pool(ID3DXInclude* engine, const Writer& write)
-        : include(engine), writer(write), queuedBytes(0), closing(false), fpuControl(mt::currentFpuControl()), built(0),
+        : include(engine), writer(write), queuedBytes(0), open(0), closing(false), fpuControl(mt::currentFpuControl()), built(0),
           dropped(0), linked(0), putBack(0), lastPump(::GetTickCount())
     {
     }
@@ -156,54 +304,102 @@ struct ShaderPrecompile::Pool
                     pool.work.wait(guard);
                 if (pool.texts.empty())
                     return 0;
-                job.text.swap(pool.texts.front().text);
-                job.path.swap(pool.texts.front().path);
-                job.again = pool.texts.front().again;
+                job = std::move(pool.texts.front());
                 pool.texts.pop_front();
-                pool.queuedBytes -= job.text.size();
+                pool.queuedBytes -= job.bytes();
             }
             pool.room.notify_one();
+            if (job.text.empty())
+            {
+                IncludeHandler handler(pool.include, false);
+                if (!preprocessEffect(job.source, job.macros, handler, job.text))
+                {
+                    if (handler.missing)
+                        pool.give(pool.asked, job);
+                    else
+                    {
+                        ++pool.dropped;
+                        pool.close();
+                    }
+                    continue;
+                }
+                std::string().swap(job.source);
+            }
+            if (job.rest != 0)
+            {
+                pool.give(pool.later, job);
+                pool.close();
+                continue;
+            }
             // Permutations that stand next to each other share most of their shaders, so the threads kept waiting for one another. An effect with a busy shader goes to the end of the
             // queue once; by then the shader is in the store.
             const BuildAnswer answer = buildText(job.text, pool.linked, job.again);
             if (answer == BuildBusy)
             {
                 ++pool.putBack;
-                std::lock_guard<std::mutex> guard(pool.lock);
-                pool.texts.push_back(Text());
-                pool.queuedBytes += job.text.size();
-                pool.texts.back().text.swap(job.text);
-                pool.texts.back().path.swap(job.path);
-                pool.texts.back().again = true;
+                job.again = true;
+                pool.queue(job);
                 continue;
             }
             if (answer == BuildFailed)
-            {
                 ++pool.dropped;
-                continue;
-            }
-            ++pool.built;
-            if (job.path.empty())
-                continue;
-            try
+            else
             {
-                std::lock_guard<std::mutex> guard(pool.lock);
-                pool.finished.push_back(Text());
-                pool.finished.back().text.swap(job.text);
-                pool.finished.back().path.swap(job.path);
+                ++pool.built;
+                if (!job.path.empty())
+                    pool.give(pool.finished, job);
             }
-            catch (...) {}                // no memory for the entry: the loop of the warm-up writes the file
+            pool.close();
         }
+    }
+
+    // Any thread: `job` waits for a thread.
+    void queue(Text& job)
+    {
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            queuedBytes += job.bytes();
+            texts.push_back(std::move(job));
+        }
+        work.notify_one();
+    }
+    // A thread: `job` waits for the calling thread.
+    void give(std::deque<Text>& list, Text& job)
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        list.push_back(std::move(job));
+        if (&list == &asked)
+            answer.notify_one();
+    }
+    // One effect needs nothing any more.
+    void close()
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        if (--open == 0)
+            answer.notify_one();
     }
 
     // Calling thread: writes the effects that are finished, and marks the thread as alive as the warm-up loop does (no
     // message is removed or dispatched).
     void serve()
     {
-        std::deque<Text> ready;
+        std::deque<Text> ready, reads;
         {
             std::lock_guard<std::mutex> guard(lock);
             ready.swap(finished);
+            reads.swap(asked);
+        }
+        for (std::size_t i = 0; i < reads.size(); ++i)
+        {
+            IncludeHandler handler(include, true);
+            if (preprocessEffect(reads[i].source, reads[i].macros, handler, reads[i].text))
+            {
+                std::string().swap(reads[i].source);
+                queue(reads[i]);
+                continue;
+            }
+            ++dropped;
+            close();
         }
         for (std::size_t i = 0; i < ready.size(); ++i)
         {
@@ -219,12 +415,15 @@ struct ShaderPrecompile::Pool
         lastPump = now;
     }
 
-    IncludeStore include;                 // calling thread only
+    IncludeStore include;
     Writer writer;                        // calling thread only
-    std::mutex lock;                      // guards texts, queuedBytes, finished and closing
-    std::condition_variable work, room;
-    std::deque<Text> texts, finished;
+    std::mutex lock;                      // guards the lists, queuedBytes, open and closing
+    std::condition_variable work, room, answer;
+    std::deque<Text> texts;               // for the threads
+    std::deque<Text> asked, finished;     // for the calling thread: to preprocess; to write
+    std::deque<Text> later;               // for restStart
     std::size_t queuedBytes;
+    unsigned int open;                    // effects that a thread or the calling thread still has work with
     bool closing;
     unsigned int fpuControl;
     std::atomic<unsigned int> built, dropped, linked, putBack;
@@ -260,40 +459,47 @@ ShaderPrecompile::~ShaderPrecompile()
     delete m_pool;
 }
 
-void ShaderPrecompile::add(const char* source, std::size_t size, const D3DXMACRO* macros, const std::string& path)
+void ShaderPrecompile::add(const char* source, std::size_t size, const D3DXMACRO* macros, const std::string& path,
+                           unsigned long long rest)
 {
     Pool& pool = *m_pool;
     if (pool.threads.empty())
         return;
+    if (const void* const end = std::memchr(source, 0, size))
+        size = static_cast<std::size_t>(static_cast<const char*>(end) - source);
     Text job;
+    job.source.assign(source, size);
+    for (const D3DXMACRO* macro = macros; macro && macro->Name; ++macro)
+        job.macros.push_back(std::make_pair(std::string(macro->Name), std::string(macro->Definition ? macro->Definition : "")));
     job.path = path;
-    if (!preprocessEffect(source, size, macros, pool.include, job.text))
-    {
-        ++pool.dropped;
-        return;
-    }
+    job.rest = rest;
     {
         std::unique_lock<std::mutex> guard(pool.lock);
-        while (!pool.texts.empty() && pool.queuedBytes + job.text.size() > kMaxQueuedBytes)
+        ++pool.open;
+        while (!pool.texts.empty() && pool.queuedBytes + size > kMaxQueuedBytes)
         {
             pool.room.wait_for(guard, std::chrono::milliseconds(100));
             guard.unlock();
             pool.serve();
             guard.lock();
         }
-        const std::size_t bytes = job.text.size();
-        pool.texts.push_back(Text());
-        pool.texts.back().text.swap(job.text);
-        pool.texts.back().path.swap(job.path);
-        pool.queuedBytes += bytes;
     }
-    pool.work.notify_one();
+    pool.queue(job);
     pool.serve();
 }
 
 void ShaderPrecompile::finish()
 {
     Pool& pool = *m_pool;
+    while (!pool.threads.empty())
+    {
+        pool.serve();
+        std::unique_lock<std::mutex> guard(pool.lock);
+        if (pool.open == 0)
+            break;
+        if (pool.asked.empty())
+            pool.answer.wait_for(guard, std::chrono::milliseconds(100));
+    }
     {
         std::lock_guard<std::mutex> guard(pool.lock);
         pool.closing = true;
@@ -301,12 +507,117 @@ void ShaderPrecompile::finish()
     pool.work.notify_all();
     for (std::size_t i = 0; i < pool.threads.size(); ++i)
     {
-        while (::WaitForSingleObject(pool.threads[i], 100) == WAIT_TIMEOUT)
-            pool.serve();
+        ::WaitForSingleObject(pool.threads[i], INFINITE);      // it has no work any more
         ::CloseHandle(pool.threads[i]);
     }
     pool.threads.clear();
     pool.serve();
+}
+
+bool ShaderPrecompile::firstOnly()
+{
+    static const bool wanted = [] {
+        const char* const value = std::getenv("BF2_SHADER_FIRST");
+        return sizeof(void*) == 8 && value && std::atoi(value) != 0;      // the texts that wait need up to 100 MB
+    }();
+    return wanted && restThreads() != 0 && threadCount() != 0;
+}
+
+namespace {
+std::mutex g_usedLock;
+}
+
+std::set<std::string> ShaderPrecompile::used()
+{
+    std::set<std::string> names;
+    if (threadCount() == 0)
+        return names;
+    std::lock_guard<std::mutex> guard(g_usedLock);
+    readLines("used.txt", [&names](const std::string& line) { names.insert(line); });
+    return names;
+}
+
+void ShaderPrecompile::noteUsed(const std::string& name)
+{
+    static std::set<std::string> known;       // under g_usedLock
+    static bool read = false;
+    if (threadCount() == 0)
+        return;
+    std::lock_guard<std::mutex> guard(g_usedLock);
+    if (!read)
+    {
+        read = true;
+        readLines("used.txt", [](const std::string& line) { known.insert(line); });
+    }
+    if (known.insert(name).second)
+        addLine("used.txt", name);
+}
+
+unsigned long long ShaderPrecompile::restId(const std::string& path, unsigned long long content)
+{
+    // The two switches that decide which shaders an effect gets in the store.
+    const char* const quick = std::getenv("BF2_SHADER_QUICK");
+    const char* const share = std::getenv("BF2_SHADER_SHARE");
+    const std::string text = path + "|" + restLine(content) + "|" + (quick ? quick : "") + "|" + (share ? share : "");
+    unsigned long long hash = 14695981039346656037ull;
+    for (std::size_t i = 0; i < text.size(); ++i)
+        hash = (hash ^ static_cast<unsigned char>(text[i])) * 1099511628211ull;
+    return hash != 0 ? hash : 1;
+}
+
+bool ShaderPrecompile::restDone(unsigned long long id)
+{
+    Rest& rest = Rest::get();
+    std::lock_guard<std::mutex> guard(rest.lock);
+    rest.readDone();
+    return rest.done.count(restLine(id)) != 0;
+}
+
+unsigned int ShaderPrecompile::restStart()
+{
+    Pool& pool = *m_pool;                     // its threads have ended
+    if (pool.later.empty())
+        return 0;
+    Rest& rest = Rest::get();
+    std::lock_guard<std::mutex> guard(rest.lock);
+    ++rest.generation;
+    rest.jobs.clear();
+    rest.readDone();
+    for (std::size_t i = 0; i < pool.later.size(); ++i)
+    {
+        rest.jobs.push_back(Rest::Job());
+        rest.jobs.back().text.swap(pool.later[i].text);
+        rest.jobs.back().id = pool.later[i].rest;
+    }
+    pool.later.clear();
+    rest.running = rest.built = rest.failed = 0;
+    rest.fpuControl = pool.fpuControl;
+    HMODULE self = 0;                         // the code of this library stays loaded as long as a thread can run in it
+    ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                         reinterpret_cast<LPCSTR>(&Rest::run), &self);
+    for (unsigned int i = 0; i < restThreads(); ++i)
+    {
+        const std::uintptr_t handle = ::_beginthreadex(0, kStackBytes, &Rest::run,
+                                                       reinterpret_cast<void*>(static_cast<std::uintptr_t>(rest.generation)),
+                                                       CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, 0);
+        if (handle == 0)
+            break;
+        const HANDLE thread = reinterpret_cast<HANDLE>(handle);
+        ::SetThreadPriority(thread, THREAD_PRIORITY_IDLE);
+        ++rest.running;                       // the thread waits for the lock this function holds
+        ::ResumeThread(thread);
+        ::CloseHandle(thread);
+    }
+    return static_cast<unsigned int>(rest.jobs.size());
+}
+
+void ShaderPrecompile::restStop()
+{
+    Rest& rest = Rest::get();
+    std::lock_guard<std::mutex> guard(rest.lock);
+    ++rest.generation;
+    rest.jobs.clear();
+    rest.running = 0;
 }
 
 unsigned int ShaderPrecompile::built() const { return m_pool->built; }
@@ -319,15 +630,7 @@ std::vector<std::string> ShaderPrecompile::remembered()
     std::vector<std::string> names;
     if (threadCount() == 0)
         return names;
-    std::ifstream file(bf2gfx11::shaderCacheFolder() + "\\effects.txt");
-    std::string line;
-    while (std::getline(file, line))
-    {
-        if (!line.empty() && line[line.size() - 1] == '\r')
-            line.erase(line.size() - 1);
-        if (!line.empty())
-            names.push_back(line);
-    }
+    readLines("effects.txt", [&names](const std::string& line) { names.push_back(line); });
     for (const char* const plain : kPlainEffects)
     {
         const std::string name = std::string("shaders/rashader") + plain + ".fx";
@@ -344,8 +647,7 @@ void ShaderPrecompile::remember(const std::string& name)
     const std::vector<std::string> names = remembered();
     if (std::find(names.begin(), names.end(), name) != names.end())
         return;
-    std::ofstream file(bf2gfx11::shaderCacheFolder() + "\\effects.txt", std::ios::app);
-    file << name << '\n';
+    addLine("effects.txt", name);
 }
 
 } // namespace dx9rend
