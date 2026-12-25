@@ -819,7 +819,7 @@ obf2WallColour(VS_OUT indata)
 				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
 				else obf2Moving = getShadowFactorExact(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
 #if OBF2_SHARP_SUN
-				obf2Moving = OBF2_ThingPictures(obf2Moving, indata.OBF2Clip);       // switch thingShadows
+				obf2Moving = OBF2_ThingPicturesIn(lightmap.g, obf2Moving, indata.OBF2Clip);       // switch thingShadows
 #endif
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
@@ -833,7 +833,7 @@ obf2WallColour(VS_OUT indata)
 #endif
 #elif OBF2_REALISM && OBF2_SHARP_SUN && OBF2_SM5
 			{	// The game gives a house the moving shadow map only when it finds a thing close by. The shadow of a helicopter with a low sun falls on a house far from it, and the ground beside has it.
-				scalar obf2Moving = OBF2_ThingPictures(1.0, indata.OBF2Clip);       // switch thingShadows
+				scalar obf2Moving = OBF2_ThingPicturesIn(lightmap.g, 1.0, indata.OBF2Clip);       // switch thingShadows
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 		#endif
@@ -981,7 +981,7 @@ obf2WallColour(VS_OUT indata)
 				if (OBF2SoftShadowParams.x > 0.0) obf2Moving = OBF2_SoftShadowOf(lightmap.g, ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], ShadowTrapMat, ShadowProjMat, indata.OBF2Clip);   // openbf2.gfx.enhanced.softShadows
 				else obf2Moving = getShadowFactor(ShadowMapSampler, indata.Interpolated[__TEXSHADOW_INTER], 3).x;
 #if OBF2_SHARP_SUN
-				obf2Moving = OBF2_ThingPictures(obf2Moving, indata.OBF2Clip);       // switch thingShadows
+				obf2Moving = OBF2_ThingPicturesIn(lightmap.g, obf2Moving, indata.OBF2Clip);       // switch thingShadows
 #endif
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
@@ -995,7 +995,7 @@ obf2WallColour(VS_OUT indata)
 #endif
 #elif OBF2_REALISM && OBF2_SHARP_SUN && OBF2_SM5
 			{	// The game gives a house the moving shadow map only when it finds a thing close by. The shadow of a helicopter with a low sun falls on a house far from it, and the ground beside has it.
-				scalar obf2Moving = OBF2_ThingPictures(1.0, indata.OBF2Clip);       // switch thingShadows
+				scalar obf2Moving = OBF2_ThingPicturesIn(lightmap.g, 1.0, indata.OBF2Clip);       // switch thingShadows
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 		#endif

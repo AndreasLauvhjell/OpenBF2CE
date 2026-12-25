@@ -381,6 +381,14 @@ float OBF2_ThingPictures(float moving, float4 clip)
 	float3 world = OBF2_SunMapWorld(clip), n = OBF2_SunMapNormal(clip), span = OBF2_SunMapSpan(world);
 	return OBF2_ThingPictures(moving, world, n, span);
 }
+// ... for a surface whose share of the sun without soldiers and vehicles is known already, `sun`. Where that is nothing (a house, a hill, the night) nobody can see their shadow: no search. The caller multiplies
+// the answer with `sun` or takes the smaller of the two. Not inside a branch
+float OBF2_ThingPicturesIn(float sun, float moving, float4 clip)
+{
+	float3 world = OBF2_SunMapWorld(clip), n = OBF2_SunMapNormal(clip), span = OBF2_SunMapSpan(world);
+	[branch] if (sun > 0.002) moving = OBF2_ThingPictures(moving, world, n, span);         // half a step of the 255 of the screen
+	return moving;
+}
 
 // How much the pictures count at this place, 0..1. No read, so it works in a vertex shader too.
 float OBF2_SunMapCovers(float3 world) { return max(obf2SunMapKnown(world, 0), obf2SunMapKnown(world, OBF2_SUNMAP_WIDE)); }

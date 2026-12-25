@@ -62,10 +62,10 @@ float obf2LampSideOf(float3 way)
 float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, float turn, int count)
 {
 	float way = 0.0, hits = 0.0, size = OBF2LampShadowParams.z, halfSide = 0.5 * (size - 4.0), middle = 0.5 * size - 0.5;
-	[loop] for (int i = 0; i < count; ++i)
+	float2 dir = float2(cos(turn), sin(turn));
+	[loop] for (int i = 0; i < count; ++i, dir = float2(dot(dir, float2(-0.7373667, -0.6754927)), dot(dir, float2(0.6754927, -0.7373667))))      // turned by 2.39996 each time: a spiral with even spaces
 	{
-		float a = turn + i * 2.39996, r = radius * sqrt((i + 0.5) / count);                       // a spiral with even spaces
-		float2 place = at + r * float2(cos(a), sin(a)), corner = sideCorner;
+		float2 place = at + (radius * sqrt((i + 0.5) / count)) * dir, corner = sideCorner;
 		float3 plane = obf2LampPlane;
 		[branch] if (max(abs(place.x - middle), abs(place.y - middle)) > halfSide)
 		{
@@ -130,6 +130,7 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 				if (turnNo) { soft = found.x; break; }
 				wide = found.y > 0.0 ? min(obf2LampSize * texels * (1.0 / max(found.y, 0.1) - 1.0 / reach), widest) : 0.0;
 				if (wide <= 1.0) break;
+				if (found.x <= 0.0 && wide <= search) { soft = 0.0; break; }                      // all 12 are dark, and the 24 would lie between them: the middle of a shadow
 			}
 			if (soft >= 0.0) return front * soft;
 		}

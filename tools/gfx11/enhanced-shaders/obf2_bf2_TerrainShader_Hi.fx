@@ -1335,7 +1335,7 @@ vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 	float lit;
 	if (OBF2SoftShadowParams.x <= 0.0) lit = getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z;
 	else lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
-	lit = OBF2_ThingPictures(lit, indata.OBF2Clip);       // switch thingShadows
+	lit = OBF2_ThingPicturesIn(lightmap.y, lit, indata.OBF2Clip);       // switch thingShadows
 #else
 	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
 	float lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
@@ -1367,7 +1367,7 @@ vec4 Hi_PS_GroundShadow(Hi_VS2PS_GroundShadow indata) : COLOR
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
 	float sun = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);
 	// The game draws the pass with the moving shadows only on the squares of the ground close to the camera. That pass writes over this one.
-	return vec4(lightmap.z * vGIColor.rgb, min(sun, OBF2_ThingPictures(1.0, indata.OBF2Clip)));       // switch thingShadows
+	return vec4(lightmap.z * vGIColor.rgb, min(sun, OBF2_ThingPicturesIn(sun, 1.0, indata.OBF2Clip)));       // switch thingShadows
 }
 #endif
 
