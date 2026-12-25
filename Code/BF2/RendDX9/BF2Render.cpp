@@ -3191,11 +3191,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     if (!g_drawFrame->lists->plants.empty())
                         renderQueuesFlushLate(g_drawFrame->lists->plants);
                 }
+                ::bf2gfx11::depthWindow(static_cast<RendDX9Base*>(g_rendererBase)->device, false);
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 
-                ::bf2gfx11::depthWindow(static_cast<RendDX9Base*>(g_rendererBase)->device, false);
                 // Draw grass inside the transparency-AA bracket.
                 waitList(4);
                 if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
