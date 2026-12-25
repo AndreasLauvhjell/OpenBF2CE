@@ -105,7 +105,7 @@ inline void affine4(float* out, const float* left, const float* right, bool rota
     for (unsigned int column = 0; column < 3; ++column)
         for (unsigned int row = 0; row < (rotationOnly ? 3u : 4u); ++row)
         {
-            const unsigned char (&order)[3] = rotationOnly && column == 2
+            const unsigned char* const order = rotationOnly && column == 2      // a pointer: MSVC 17.5 takes no reference to an array here
                 ? rotationZ[row] : affineOrder[row * 3 + column];
             // Translation is added before the final store, as in the x87 listing.
             float value = left[row * 4 + order[0]] * right[order[0] * 4 + column];
