@@ -16,6 +16,7 @@
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include "../SlowFrame.h"   // BF2_DX_SLOWFRAME
+#include "MemoryBlocks.h"   // BF2_DX12_MEMBLOCKS
 #include "../../SelfCheck.h"
 #include "../../../../Core/Mt/CoreWait.h"   // BF2_MT_COREWAIT
 #include <d3d12.h>
@@ -554,6 +555,7 @@ struct D3D12Health final : Device::Health {
     }
 };
 
+struct Replayer;
 class D3D12Device final : public Device {
 public:
     std::shared_ptr<Health> health() override { return health_; }
@@ -723,6 +725,8 @@ private:
     bool createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize);
     ComPtr<ID3D12Resource> committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
                                      D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear = nullptr);
+    ComPtr<ID3D12Resource> placed(const D3D12_RESOURCE_DESC& desc, D3D12_RESOURCE_STATES state, const char* what, bool& used);   // BF2_DX12_MEMBLOCKS. Null: use committed()
+    void named(ID3D12Resource* resource, const D3D12_RESOURCE_DESC& desc, D3D12_HEAP_TYPE heap, const char* what);
     Upload uploadBuffer(uint32_t size);
     Allocation allocate(uint32_t size, uint32_t alignment);
     void signal();
@@ -948,7 +952,13 @@ private:
     std::vector<std::shared_ptr<Object>> unexecuted_; // ended queries waiting for the next execute
 
     std::mutex pendingLock_;
-    std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending_; // initial data of static buffers
+    // What has to be in a resource before any list uses it: the initial data of a static buffer, or zeros in a place that was used before (BF2_DX12_MEMBLOCKS). One of buffer and texture is set.
+    struct Pending { std::shared_ptr<D3D12Buffer> buffer; std::shared_ptr<D3D12Texture> texture; std::vector<uint8_t> bytes; };
+    std::vector<Pending> pending_;
+    void fillPending(Replayer& to, const std::vector<Pending>& pending, Frame& frame);
+    std::unique_ptr<MemoryBlocks> blocks_;   // BF2_DX12_MEMBLOCKS
+    std::shared_ptr<D3D12Buffer> zeros_;     // ZeroBytes of zeros on the card, made when the first place is used again
+    enum : uint32_t { ZeroBytes = 1u << 20 };
     BufferStates bufferStates_; // of the open list; buffers decay when it ends
 
     ComPtr<IDXGISwapChain3> chain_;
@@ -1175,6 +1185,10 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     }
     list_->Close();
 
+    if (MemoryBlocks::wanted()) {
+        blocks_.reset(new MemoryBlocks(device_.Get()));
+        std::fprintf(stderr, "bf2rhi: textures and static buffers get their place in blocks of %u MB (BF2_DX12_MEMBLOCKS)\n", MemoryBlocks::wanted());
+    }
     views_ = std::make_shared<DescriptorPool>();
     views_->init(device_.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     targetViews_ = std::make_shared<DescriptorPool>();
@@ -1377,12 +1391,14 @@ D3D12Device::~D3D12Device()
     running_.clear();
     unexecuted_.clear();
     pending_.clear();
+    zeros_.reset();
     releaseChain();
     {
         std::lock_guard<std::mutex> guard(graveyard_->lock);
         graveyard_->closed = true;
         graveyard_->items.clear();
     }
+    blocks_.reset();   // after the last resource that the device itself held
     if (event_) CloseHandle(event_);
 }
 
@@ -1395,6 +1411,23 @@ ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_
     const slowframe::Zone zone(heap == D3D12_HEAP_TYPE_DEFAULT ? "new memory on the graphics card" : "new memory of the processor");
     if (!check(device_->CreateCommittedResource(&p, D3D12_HEAP_FLAG_NONE, &desc, state, clear, IID_PPV_ARGS(&out)), what))
         return nullptr;
+    named(out.Get(), desc, heap, what);
+    return out;
+}
+
+ComPtr<ID3D12Resource> D3D12Device::placed(const D3D12_RESOURCE_DESC& desc, D3D12_RESOURCE_STATES state, const char* what, bool& used)
+{
+    used = false;
+    if (!blocks_) return nullptr;
+    const slowframe::Zone zone("a place in the memory of the graphics card");
+    ComPtr<ID3D12Resource> out = blocks_->take(desc, state, used);
+    if (out) named(out.Get(), desc, D3D12_HEAP_TYPE_DEFAULT, what);
+    return out;
+}
+
+// The name for the debug layer and the ring of BF2_DX12_KEEPALIVE_LOG.
+void D3D12Device::named(ID3D12Resource* out, const D3D12_RESOURCE_DESC& desc, D3D12_HEAP_TYPE heap, const char* what)
+{
     wchar_t name[96]; // shown by the debug layer and by PIX
     std::swprintf(name, 96, L"%hs %llux%u heap %d", what, static_cast<unsigned long long>(desc.Width), desc.Height,
                   static_cast<int>(heap));
@@ -1402,7 +1435,7 @@ ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_
     if (keepAlive().log) {
         KeepAlive& keep = keepAlive();
         KeepRing::Entry e = {};
-        e.key = out.Get();
+        e.key = out;
         e.va = desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ? out->GetGPUVirtualAddress() : 0;
         e.size = device_->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
         e.createFrame = keep.frame.load();
@@ -1412,7 +1445,6 @@ ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_
         keep.ring.entries[keep.ring.next] = e;
         keep.ring.next = (keep.ring.next + 1) % keep.ring.entries.size();
     }
-    return out;
 }
 
 Upload D3D12Device::uploadBuffer(uint32_t size)
@@ -1692,7 +1724,7 @@ void D3D12Device::runQueued(GpuQueueThread::Op& op)
 
 std::string D3D12Device::memoryText()
 {
-    char text[256];
+    char text[384];
     DXGI_QUERY_VIDEO_MEMORY_INFO local = {}, shared = {};
     if (adapter3_) {
         adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local);
@@ -1700,6 +1732,7 @@ std::string D3D12Device::memoryText()
     }
     std::snprintf(text, sizeof text, "graphics memory %llu of %llu MB, shared %llu MB, upload pages %u MB, %u upload buffers made since the start", static_cast<unsigned long long>(local.CurrentUsage >> 20),
                   static_cast<unsigned long long>(local.Budget >> 20), static_cast<unsigned long long>(shared.CurrentUsage >> 20), (pagesKept_.load() * (UploadPageSize >> 10)) >> 10, uploadsMade_.load());
+    if (blocks_) { const size_t length = std::strlen(text); blocks_->text(text + length, sizeof text - length); }
     return text;
 }
 
@@ -1801,6 +1834,7 @@ void D3D12Device::reclaim(Frame& f)
             if (r->allocator[frameIndex]) check(r->allocator[frameIndex]->Reset(), "ahead allocator Reset");
     }
     graveyard_->collect(fence_->GetCompletedValue());
+    if (blocks_) blocks_->tidy();
 }
 
 BufferRef D3D12Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial)
@@ -1824,13 +1858,18 @@ BufferRef D3D12Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic
     d.SampleDesc.Count = 1;
     d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     if (kind == BufferKind::Storage) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-    out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, D3D12_RESOURCE_STATE_COMMON, "buffer");
+    bool used = false;
+    out->resource = placed(d, D3D12_RESOURCE_STATE_COMMON, "buffer", used);
+    if (!out->resource) out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, D3D12_RESOURCE_STATE_COMMON, "buffer");
     if (!out->resource) return nullptr;
     out->gpu = out->resource->GetGPUVirtualAddress();
     if (initial && size) {
         const uint8_t* bytes = static_cast<const uint8_t*>(initial);
         std::lock_guard<std::mutex> lock(pendingLock_);
-        pending_.emplace_back(out, std::vector<uint8_t>(bytes, bytes + size));
+        pending_.push_back({ out, nullptr, std::vector<uint8_t>(bytes, bytes + size) });
+    } else if (used) {
+        std::lock_guard<std::mutex> lock(pendingLock_);
+        pending_.push_back({ out, nullptr, {} });
     }
     return out;
 }
@@ -1886,7 +1925,9 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     }
     const bool target = (desc.usage & (UsageRenderTarget | UsageDepthStencil)) != 0;
     if ((desc.usage & UsageShadingRate) && rateTile_ && !rateDry_) out->rest = static_cast<D3D12_RESOURCE_STATES>(out->rest | D3D12_RESOURCE_STATE_SHADING_RATE_SOURCE);
-    out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture", nameClear && target ? &clear : nullptr);
+    bool used = false;
+    if (!target && !storage) out->resource = placed(d, out->rest, "texture", used);
+    if (!out->resource) out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture", nameClear && target ? &clear : nullptr);
     if (!out->resource) return nullptr;
 
     out->views = views_;
@@ -1963,6 +2004,10 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
                 }
             }
         }
+    }
+    if (used) {
+        std::lock_guard<std::mutex> lock(pendingLock_);
+        pending_.push_back({ nullptr, out, {} });
     }
     return out;
 }
@@ -3820,6 +3865,52 @@ struct Replayer final : CommandSink {
         buffersDirty = true;
     }
 
+    // The zeros are only read from here on: from the state that the last use left them in.
+    ID3D12Resource* zerosToRead()
+    {
+        ID3D12Resource* const r = device.zeros_->resource.Get();
+        const auto state = bufferStates().find(r);
+        if (state != bufferStates().end() && state->second != D3D12_RESOURCE_STATE_COPY_SOURCE) { barrier(r, state->second, D3D12_RESOURCE_STATE_COPY_SOURCE); state->second = D3D12_RESOURCE_STATE_COPY_SOURCE; }
+        return r;
+    }
+
+    // BF2_DX12_MEMBLOCKS: a place that was used before still holds the old bytes. New memory from Windows is zero, and a texture that is filled only in part must look the same in both.
+    void clearToZero(D3D12Buffer& b)
+    {
+        ID3D12Resource* const zeros = zerosToRead();
+        flushBarriers();
+        for (uint32_t at = 0; at < b.size; at += D3D12Device::ZeroBytes)
+            c->CopyBufferRegion(b.resource.Get(), at, zeros, 0, std::min<uint32_t>(b.size - at, D3D12Device::ZeroBytes));
+        bufferStates()[b.resource.Get()] = D3D12_RESOURCE_STATE_COPY_DEST;
+    }
+
+    void clearToZero(D3D12Texture& t)
+    {
+        const FormatInfo f = formatInfo(t.format);
+        ID3D12Resource* const zeros = zerosToRead();
+        barrier(t.resource.Get(), t.rest, D3D12_RESOURCE_STATE_COPY_DEST);
+        flushBarriers();
+        for (uint32_t face = 0; face < (t.cube ? 6u : 1u); ++face)
+            for (uint32_t level = 0; level < t.levels; ++level) {
+                uint32_t width = std::max(1u, t.width >> level), height = std::max(1u, t.height >> level);
+                if (f.block) { width = align(width, 4); height = align(height, 4); }
+                const uint32_t step = f.block ? 4 : 1, pitch = align((f.block ? width / 4 : width) * f.bytes, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
+                const uint32_t most = D3D12Device::ZeroBytes / pitch * step;   // rows of texels in one copy
+                D3D12_TEXTURE_COPY_LOCATION to = {}, from = {};
+                to.pResource = t.resource.Get();
+                to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                to.SubresourceIndex = subresource(t, face, level);
+                from.pResource = zeros;
+                from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                for (uint32_t z = 0; z < std::max(1u, t.depth >> level); ++z)
+                    for (uint32_t y = 0; y < height; y += most) {
+                        from.PlacedFootprint.Footprint = { f.resource, width, std::min(height - y, most), 1, pitch };
+                        c->CopyTextureRegion(&to, 0, y, z, &from, nullptr);
+                    }
+            }
+        barrier(t.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, t.rest);
+    }
+
     void updateTexture(Texture* texture, const Region& r, const void* data, uint32_t rowPitch,
                        uint32_t slicePitch) override
     {
@@ -4007,17 +4098,14 @@ void D3D12Device::submitList(const CommandList& list, CommandList* owned)
     if (!open_) return;
     heapsChanged_ = true; // each bf2rhi list starts from the default state
 
-    std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
+    std::vector<Pending> pending;
     {
         std::lock_guard<std::mutex> lock(pendingLock_);
         pending.swap(pending_);
     }
     Replayer replayer(*this, list_.Get());
     replayer.source = &list;
-    for (const auto& p : pending) {
-        replayer.updateBuffer(p.first.get(), 0, p.second.data(), static_cast<uint32_t>(p.second.size()), false);
-        frame->retained.push_back(p.first);
-    }
+    fillPending(replayer, pending, *frame);
     if (!carried_.empty()) {   // BF2_DX12_PASSKEEP: the targets of the list before wait here; the first pass cancels them or they go to the list before its first command
         replayer.pendingBarriers.insert(replayer.pendingBarriers.end(), carried_.begin(), carried_.end());
         carried_.clear();
@@ -4116,7 +4204,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
     settleCarried();
     execute();
     {
-        std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
+        std::vector<Pending> pending;
         {
             std::lock_guard<std::mutex> lock(pendingLock_);
             pending.swap(pending_);
@@ -4125,10 +4213,7 @@ void D3D12Device::recordParallel(const CommandList* const* lists, size_t count, 
             open();
             if (!open_) return;
             Replayer init(*this, list_.Get());
-            for (const auto& p : pending) {
-                init.updateBuffer(p.first.get(), 0, p.second.data(), static_cast<uint32_t>(p.second.size()), false);
-                frame->retained.push_back(p.first);
-            }
+            fillPending(init, pending, *frame);
             execute();
         }
     }
@@ -4345,7 +4430,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
     }
     execute(true);   // what the open list holds goes first
     {   // the initial data of static buffers goes first too (as in recordParallel)
-        std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending;
+        std::vector<Pending> pending;
         {
             std::lock_guard<std::mutex> lock(pendingLock_);
             pending.swap(pending_);
@@ -4354,10 +4439,7 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
             open();
             if (!open_) return false;
             Replayer init(*this, list_.Get());
-            for (const auto& p : pending) {
-                init.updateBuffer(p.first.get(), 0, p.second.data(), static_cast<uint32_t>(p.second.size()), false);
-                current->retained.push_back(p.first);
-            }
+            fillPending(init, pending, *current);
             execute(true);
         }
     }
@@ -4388,6 +4470,32 @@ bool D3D12Device::submitRecordedImpl(RecordedList& recorded, uint64_t frame, boo
     draws_ += a.draws;
     heapsChanged_ = true;
     return true;
+}
+
+void D3D12Device::fillPending(Replayer& to, const std::vector<Pending>& pending, Frame& frame)
+{
+    for (const Pending& p : pending) {
+        if (p.bytes.empty() && !zeros_) {
+            zeros_ = std::make_shared<D3D12Buffer>();
+            zeros_->graveyard = graveyard_;
+            zeros_->size = ZeroBytes;
+            zeros_->kind = BufferKind::Vertex;
+            D3D12_RESOURCE_DESC d = {};
+            d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            d.Width = ZeroBytes;
+            d.Height = d.DepthOrArraySize = d.MipLevels = 1;
+            d.SampleDesc.Count = 1;
+            d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            zeros_->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, D3D12_RESOURCE_STATE_COMMON, "zeros");
+            if (zeros_->resource) to.updateBuffer(zeros_.get(), 0, std::vector<uint8_t>(ZeroBytes).data(), ZeroBytes, false);
+        }
+        const bool zeros = zeros_ && zeros_->resource;
+        if (!p.bytes.empty()) to.updateBuffer(p.buffer.get(), 0, p.bytes.data(), static_cast<uint32_t>(p.bytes.size()), false);
+        else if (zeros && p.buffer) to.clearToZero(*p.buffer);
+        else if (zeros) to.clearToZero(*p.texture);
+        if (p.buffer) frame.retained.push_back(p.buffer);
+        else frame.retained.push_back(p.texture);
+    }
 }
 
 QueryRef D3D12Device::createQuery(QueryKind kind)
