@@ -20,6 +20,7 @@
 #include <string>
 
 #include <cstring>
+#include <mutex>
 
 namespace dice {
 namespace hfe {
@@ -119,6 +120,9 @@ bool RaStreamDataEditable::applyStreams(void* shaderState)
 {
     RaShader* const shader = static_cast<RaShader*>(shaderState);
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);        // +0x174
+    // [CHOSEN, not recovered] drawing contexts: all water cells share one object and several threads may draw them, so the map is looked up and filled under a lock (released before the bind).
+    static std::mutex s_declarationLock;
+    std::unique_lock<std::mutex> declarationLock(s_declarationLock);
     RaDeclarationCache::iterator node = m_declarations.begin();     // nearly always the one ([CHOSEN, not recovered])
     if (node == m_declarations.end() || node->first != key)
         node = m_declarations.find(key);
@@ -147,8 +151,10 @@ bool RaStreamDataEditable::applyStreams(void* shaderState)
         raDeclarationBuilderDestroy(builder);
         raStreamRequirementsDestroy(required);
     }
+    IDirect3DVertexDeclaration9* const declaration = node->second;
+    declarationLock.unlock();
     stateManagerSetStreamSource(0, m_vertexBuffer, 0, m_stride);                       // +0x58
-    stateManagerSetVertexDeclaration(node->second);                                     // +0x5C
+    stateManagerSetVertexDeclaration(declaration);                                     // +0x5C
     stateManagerSetIndices(m_indexBuffer);                                             // +0x54
     return true;
 }
