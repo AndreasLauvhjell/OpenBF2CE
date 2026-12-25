@@ -2770,7 +2770,7 @@ unsigned int renderQueueEntryCount(unsigned int slotByteOffset);    // RenderQue
 static bool flushTransparentOnContext()
 {
     static const unsigned int slots[] = { 0x28, 0x08, 0x48, 0x18, 0x58, 0x2C };     // RSMTWater, Transparency, Aux0, Delta, Aux1, Additive
-    static const unsigned kSlot = 21;
+    static const unsigned kSlot = 21;       // kTransparentSlot in RenderQueues.cpp
     if (!(worldListMask() & 0x1000u) || ::dice::hfe::mt::value(::dice::hfe::mt::DrawContexts) < 3 || drawListRecording())
         return false;
     unsigned int entries = 0;
@@ -4088,11 +4088,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // only game-thread data - the cull and the visual update of the visible objects, into the real ObjectDrawer (the draw reads its copy) and
     // the live render view (the draw reads its copy) - and waits for the draw only after it (the prologue below). The ring sides flip here.
     static unsigned int s_ringFrame = 0;
+    static unsigned int s_postedFrame = 0;             // number of the draw that was posted last, never 0 after the first (postOverlappedDraw)
     const bool ringFrame = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6
                         && static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer == 0 && geom::g_Terrain != 0;
     // openbf2.mt.frameValues: the draw sets the camera constants itself, from its copy of the view.
     const bool frameValues = ringFrame && ::dice::hfe::mt::value(::dice::hfe::mt::FrameValues) != 0;
     renderRingSetSide(ringFrame ? (++s_ringFrame & 1u) : 0u, -1);
+    if (renderQueuesLateSlots())
+        playListsWaitOlder(ringFrame ? s_postedFrame : 0u);    // BF2_DX_CTXWORLDLATE: contexts of the draw before the last one may still read the entries and blocks of this side
     renderPacketNewShadowNotes();                      // openbf2.mt.shadowFresh
     if (ringFrame)
     {
@@ -4518,14 +4521,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { unsigned int frame; Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
+            struct OverlapCall { unsigned int frame; bool ring; Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; long long inputStamp; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
-            static unsigned int s_frame = 0;      // of the draw that was posted last, never 0
-            playListsWaitOlder(s_frame);          // BF2_DX_CTXFRAMELATE: contexts of the draw before that one may still read this slot
-            if (++s_frame == 0) s_frame = 1;
+            playListsWaitOlder(s_postedFrame);          // BF2_DX_CTXFRAMELATE: contexts of the draw before that one may still read this slot
+            if (++s_postedFrame == 0) s_postedFrame = 1;
             OverlapCall& oc = calls[nextCall++ & 1u];
-            oc.frame = s_frame;
+            oc.frame = s_postedFrame;
+            oc.ring = ringFrame;
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false; oc.values.ownRest = false;
@@ -4616,7 +4619,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     OverlapCall* c = static_cast<OverlapCall*>(p);
                     ::dice::hfe::mt::setDrawThread();
-                    playListsBeginFrame(c->frame);
+                    playListsBeginFrame(c->frame, c->ring);
                     bf2inputlat::drawStamp() = c->inputStamp;   // [TEMP dx inputlat]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
@@ -4655,7 +4658,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     c->self->drawStage(c->time, c->timeF, 0);
                     inFlightOnThrow.armed = false;
                     playListsReleaseDraw();                        // the game objects are not read any more (or: when the last drawing context has finished)
-                    playListsBeginFrame(0);
+                    playListsBeginFrame(0, false);
                     c->self->presentTail(c->doPresent);
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;

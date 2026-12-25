@@ -69,6 +69,7 @@ std::mutex g_releaseLock;
 bool g_releaseLeft = false;                 // the last worker that finishes says that the draw has left the game objects
 const unsigned kMayStay = 0x9FF8u;          // slots 3..12 and 15 (kContextSlots of the layer)
 const unsigned kCanStay = kMayStay | 4u;    // slot 2 only when the mask names it: the second terrain list draws from static buffers and flushes no queue. The first one flushes queues of this frame.
+unsigned g_worldLate = 0;                    // draw thread: the slots of BF2_DX_CTXWORLDLATE that may go on after this frame
 unsigned lateMask()
 {
     static const unsigned mask = [] {
@@ -244,7 +245,7 @@ unsigned helpMode()
     return poolThreads() ? mode : 0u;
 }
 bool hudLate();
-bool neededAtJoin(unsigned slot) { return !(((hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() : 0u)) >> slot & 1u); }
+bool neededAtJoin(unsigned slot) { return !(((hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() | g_worldLate : 0u)) >> slot & 1u); }
 
 // A list for the draw thread at the end of the frame. Null: the threads have all of them.
 Worker* poolTakeNeeded()
@@ -502,7 +503,13 @@ void hudJobWait()
     if (hudLate() || (lateMask() & 0x8000u)) playListWait(15);
 }
 
-void playListsBeginFrame(unsigned frame) { g_frame = frame; }
+void playListsBeginFrame(unsigned frame, bool ring)
+{
+    g_frame = frame;
+    g_worldLate = frame && ring && lateMask() ? renderQueuesLateSlots() : 0u;
+}
+
+unsigned playListsWorldLate() { return g_worldLate; }
 
 void playListsJoinShadows()
 {
@@ -558,7 +565,7 @@ void playListsJoin()
     const auto joinStart = std::chrono::steady_clock::now();
     // What may go on recording: the HUD (BF2_DX_CTXHUDLATE), and with BF2_DX_CTXFRAMELATE the lists of an overlapped frame. A slot that an earlier frame left recording and this frame did not
     // use again is waited for: its list and the values of its frame are written again for the frame after this one.
-    const unsigned late = (hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() : 0u);
+    const unsigned late = (hudLate() ? 0x8000u : 0u) | (g_frame ? lateMask() | g_worldLate : 0u);
     if (helpMode() & 2u)
     {
         static std::vector<double> s_mine;
@@ -615,7 +622,8 @@ bool playListSlotIdle(unsigned) { return false; }
 void playListsJoin() {}
 void playListsJoinAll() {}
 void hudJobWait() {}
-void playListsBeginFrame(unsigned) {}
+void playListsBeginFrame(unsigned, bool) {}
+unsigned playListsWorldLate() { return 0; }
 void playListsJoinShadows() {}
 void playListsReleaseDraw() { ::dice::hfe::mt::setDrawInFlight(false); }
 void playListsNextDraw() {}

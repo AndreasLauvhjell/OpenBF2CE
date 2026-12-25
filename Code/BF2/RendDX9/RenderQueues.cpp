@@ -3035,6 +3035,7 @@ static const unsigned kRangeSlots[] = { 13, 14, 16, 17, 18, 19, 22, 23, 24, 25, 
 static const std::size_t kUsualRanges = 6;  // more only for BF2_DX_CTXSPLIT with a small BF2_DX_CTXSTEALMIN
 static const unsigned kMaxRanges = sizeof(kRangeSlots) / sizeof(kRangeSlots[0]);
 static const unsigned kLateSlot = 20;       // renderQueuesFlushLate
+static const unsigned kTransparentSlot = 21;    // flushTransparentOnContext (BF2Render.cpp)
 static void waitForRanges() { for (unsigned slot : kRangeSlots) playListWait(slot); }
 
 void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries)
@@ -3069,24 +3070,54 @@ static bool rangesSplit()
     return on && rangesAll();
 }
 
+// [CHOSEN, not recovered] BF2_DX_CTXWORLDLATE (off by default; needs BF2_DX_CTXSPLIT and BF2_DX_CTXFRAMELATE): 1 = the draw thread does not wait at the end of the frame for the contexts of the
+// opaque world queues; 2 = nor for the one of the transparent queues. What such a context reads belongs to one side of the frame ring (entries, their copied blocks and bones), and the game
+// thread waits for it before it fills that side again, one frame later (renderFrame). No context holds a queue that the draw thread uses: it gets parts, which belong to its slot.
+unsigned int renderQueuesLateSlots()
+{
+    static const unsigned int mode = [] { const char* e = std::getenv("BF2_DX_CTXWORLDLATE"); return e ? static_cast<unsigned int>(std::strtoul(e, 0, 10)) : 0u; }();
+    if (!mode || !rangesSplit() || rangesWanted() < 2)
+        return 0;
+    namespace mt = ::dice::hfe::mt;
+    // The entries must own what they point at; the xpack light values are shared arrays.
+    if (!mt::value(mt::QueueList) || !mt::value(mt::Packet) || !mt::value(mt::PacketMaterials) || !g_rendererBase || rendererIsExpansionPack())
+        return 0;
+    unsigned int slots = 1u << kLateSlot;
+    for (unsigned slot : kRangeSlots)
+        slots |= 1u << slot;
+    return mode >= 2 ? slots | 1u << kTransparentSlot : slots;
+}
+
 // The parts of queues that the contexts of one range slot draw. Kept for the next frame; the draw thread fills them after the slot has finished.
 struct QueueParts
 {
     std::vector<RenderQueue*> queues;
     std::size_t used;
     QueueParts() : used(0) {}
-    RenderQueue* take(RenderQueue& from, std::size_t first, std::size_t last)
+    RenderQueue* next(const RenderQueue& from)
     {
         if (used == queues.size())
-        {
             queues.push_back(new RenderQueue("world part"));
-            queues.back()->arranged = true;
-        }
         RenderQueue* const part = queues[used++];
+        part->arranged = true;
         part->drawMode = from.drawMode;
         part->sortMode = from.sortMode;
         part->transparentPass = from.transparentPass;
         part->sharedKey = from.sharedKey;
+        return part;
+    }
+    // BF2_DX_CTXWORLDLATE: all entries of a queue. The part takes the vector and sorts it when it is flushed, on the context; the queue is empty and free for the draw thread from here on.
+    RenderQueue* takeAll(RenderQueue& from)
+    {
+        RenderQueue* const part = next(from);
+        part->arranged = false;
+        part->entriesNow().clear();
+        part->entriesNow().swap(from.entriesNow());
+        return part;
+    }
+    RenderQueue* take(RenderQueue& from, std::size_t first, std::size_t last)
+    {
+        RenderQueue* const part = next(from);
         const std::vector<RenderQueueEntry*>& entries = from.entriesNow();
         part->entriesNow().assign(entries.begin() + static_cast<std::ptrdiff_t>(first), entries.begin() + static_cast<std::ptrdiff_t>(last));
         return part;
@@ -3109,6 +3140,8 @@ void renderQueuesFlushLate(const std::vector<LateQueueEntry>& entries)
     static std::vector<LateQueueEntry> s_other;             // of a queue that the world pass does not number: through the queue itself
     s_order.clear();
     s_other.clear();
+    if (playListsWorldLate())
+        playListWait(kLateSlot);        // the context of the last frame may still walk the second queues
     RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
     RenderQueue* const defaultQueue = table->defaultShader ? static_cast<RenderQueue*>(table->defaultShader->queue()) : 0;
     for (std::size_t i = 0; i < entries.size(); ++i)
@@ -3186,6 +3219,12 @@ void renderQueueFlush(unsigned int slotByteOffset, int flushArg)
     RenderQueue* q = t->queue((slotByteOffset - 4u) / 4u);
     if (!q)
         return;
+#if defined(BF2_GFX_DX11)
+    // BF2_DX_CTXWORLDLATE=2: the context of the last frame may still flush the transparent queues (their other side, but the queue has state of its own).
+    if ((playListsWorldLate() & 1u << kTransparentSlot) && !::bf2gfx11::onContextThread()
+        && (slotByteOffset == 0x28 || slotByteOffset == 0x08 || slotByteOffset == 0x48 || slotByteOffset == 0x18 || slotByteOffset == 0x58 || slotByteOffset == 0x2C))
+        playListWait(kTransparentSlot);
+#endif
     if (flushArg < 0)
         q->flush();
     else
@@ -3266,6 +3305,7 @@ void RenderQueueTable::flushWorldPass()
             // reach[i] = the last queue position (0..n-1) that uses a shader that a queue at a position <= i uses. A cut before position p is allowed when reach[p-1] < p.
             std::vector<std::size_t> reach(order.size());
             const bool split = rangesSplit();
+            const bool ownParts = playListsWorldLate() != 0;    // the contexts may outlive the frame: they get parts, never a queue itself
             if (!split)
             {
                 typedef std::pair<const void*, std::size_t> ShaderAt;       // a shader and a queue position that uses it
@@ -3333,7 +3373,7 @@ void RenderQueueTable::flushWorldPass()
                         // The default queue is always handed over as a part: only this thread uses the queue itself, now and after the ranges.
                         if (from == 0 && take == left && queue != defaultQueue)
                         {
-                            const QueueFlushCall call = { queue, t_ringSide };
+                            const QueueFlushCall call = { ownParts ? parts.takeAll(*queue) : queue, t_ringSide };
                             drawListAdd(list, call);
                         }
                         else
