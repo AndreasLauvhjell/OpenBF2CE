@@ -130,7 +130,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.waterWake 0..1` | 0 | Boats leave foam and waves behind them. Needs `water 1`. |
 | `openbf2.gfx.enhanced.groundTiling 0\|1` | 0 | Ground without a pattern that repeats. 2020 and 2026. Reads `common/groundpattern.csv`: `texture,mode`, mode `full` = may be moved and turned, `shift` = may be moved, `off` = lies still. |
 | `openbf2.gfx.enhanced.lampDirection 0\|1` | 0 | Lamps of the map light forward in a wide cone, not the wall behind them. 2026 realistic, with `manyLights 1`. |
-| `openbf2.gfx.enhanced.lampGlow 0, 1..8` | 1 | The bright spot of a lamp is seen this many times farther away. In the original it goes out at 80 to 190 m. 6 = 380 to 1140 m. 0 = the bright spot of the original game is not drawn; the light on the walls stays. |
+| `openbf2.gfx.enhanced.vanillaLightGlow 0\|1` | 1 | The bright spot that the original game (vanilla) draws at each lamp of the map. 0 = it is not drawn; the light on the walls stays. |
+| `openbf2.gfx.enhanced.vanillaLightGlowReach 1..8` | 1 | That bright spot is seen this many times farther away. In the original it goes out at 80 to 190 m. 6 = 380 to 1140 m. Needs `vanillaLightGlow 1`. |
 | `openbf2.gfx.enhanced.flameLight 0..4` | 0 | Flames of the map light what is round them and flicker with their animation. 1 = usual. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.realFlash 0..4` | 0 | Shots, explosions and launches give the light of real ones: strength, colour and time. 1 = usual. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.fireSize 0/1` | 1 | The light of flames, shots and explosions has the size of the flame, and the light of a fire has its shape too (high or wide). 0 = each is a ball of 1 m. Needs `flameLight` or `realFlash`. |

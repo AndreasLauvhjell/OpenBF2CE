@@ -202,7 +202,7 @@ void effectFlashLightsPumpEvents()
 {
     namespace P = ::dice::hfe::enhancedfx;
     const auto& sw = ::bf2gfx11::enhanced::get();
-    P::setGlowReach(sw.lampGlow.load(std::memory_order_relaxed));
+    P::setGlowReach(sw.vanillaLightGlow.load(std::memory_order_relaxed) ? sw.vanillaLightGlowReach.load(std::memory_order_relaxed) : 0.0f);      // 0 = not drawn
     const bool wanted = sw.effectLights.load(std::memory_order_relaxed) || sw.heatHaze.load(std::memory_order_relaxed) || sw.shockwave.load(std::memory_order_relaxed)
         || sw.wind.load(std::memory_order_relaxed) || weaponLightsWanted();
     P::want(wanted);

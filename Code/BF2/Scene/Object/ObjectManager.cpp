@@ -75,7 +75,7 @@
 #include "ObjectTypes/Game/IPlayerControlObject.h"    // destroyObject: removeChildVehicle on the soldier's PCO
 #if !DEDICATED
 #if !DEDICATED
-#include "../../Core/EnhancedFxEvents.h"               // openbf2.gfx.enhanced.lampGlow
+#include "../../Core/EnhancedFxEvents.h"               // openbf2.gfx.enhanced.vanillaLightGlow
 #endif
 #include "../../Core/Mt/MtSwitches.h"                  // openbf2.mt.render 4: deferred destroyObjects
 #endif
@@ -1082,7 +1082,7 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
 
     void* const geometry = object_detail::LayoutAccess::geometry(object);   // IObject +0x38
 #if !DEDICATED
-    bool hidden = false;    // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow 0: the glow card of a lamp is not drawn. Its children (the light) still count.
+    bool hidden = false;    // [CHOSEN, not recovered] openbf2.gfx.enhanced.vanillaLightGlow 0: the glow card of a lamp is not drawn. Its children (the light) still count.
 #endif
 
     if (geometry)
@@ -1092,7 +1092,7 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
         const float visualRadius    = object->getVisualBoundingRadius();
 #if !DEDICATED
         float cullRadiusScale = objectTemplate->getCullRadiusScale();
-        // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow: a lamp is seen from afar. In the original the small ones go out at 80 m.
+        // [CHOSEN, not recovered] openbf2.gfx.enhanced.vanillaLightGlowReach: a lamp is seen from afar. In the original the small ones go out at 80 m.
         const float glowReach = enhancedfx::glowReach();
         if (glowReach != 1.0f && enhancedfx::isLampGlowName(objectTemplate->getName().c_str()))
         {
