@@ -2,6 +2,7 @@
 #pragma once
 #include "D9Internal.h"
 #include "D9CoarseShading.h"
+#include "D9FullScreen.h"
 #include "FrameFinishWatch.h"
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
@@ -518,7 +519,8 @@ public:
     HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override
     {
         if (!window_) return D3D_OK;
-        return !IsWindow(window_) || (!parameters_.Windowed && IsIconic(window_)) ? D3DERR_DEVICELOST : D3D_OK;
+        if (!IsWindow(window_) || (!parameters_.Windowed && IsIconic(window_))) return D3DERR_DEVICELOST;
+        return turnFailed_ ? D3DERR_DEVICENOTRESET : D3D_OK;
     }
     UINT STDMETHODCALLTYPE GetAvailableTextureMem() override { return 0xFFF00000u; }
     HRESULT STDMETHODCALLTYPE EvictManagedResources() override { return D3D_OK; }
@@ -995,6 +997,10 @@ private:
     std::atomic<unsigned long long> consumerTicks_{ 0 };   // time the submit thread spent in gpu_->submit()/present() since the last perf line
     HWND window_ = nullptr;
     D3DPRESENT_PARAMETERS parameters_ = {};
+    std::unique_ptr<FullScreenFocus> focus_;           // the device that owns the window
+    std::atomic<bool> hidden_{ false };                // another program is in front of the full screen game
+    std::atomic<bool> turnFailed_{ false };            // no swap chain after the return: Present asks for a Reset
+    bool turnFullScreen(FullScreenFocus::Turn turn);
     Surface* backBuffer_ = nullptr;
     Surface* autoDepth_ = nullptr;
     bf2rhi::TextureRef swapTexture_;

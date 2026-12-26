@@ -8884,7 +8884,7 @@ bool Renderer::waitWhileAppInactive()
             b->inScene = 0;
             hostSystemSleep(100);
             // [CHOSEN, not recovered] A DX11/DX12 device is not lost while another window is in front. A reset here left and entered full screen
-            // several times each second (laptop, 2026-12-26); the one below, when the game is in front again, is enough.
+            // several times each second (laptop, 2026-12-26).
             if (!::bf2gfx11::active())
                 handleLostDevice(this);                     // answer discarded
             waited = true;
@@ -8901,7 +8901,8 @@ bool Renderer::waitWhileAppInactive()
             // [CHOSEN, not recovered] docs/retail-fixes.md, "A game that waits for its graphics device can be closed": retail reads no messages here.
             ::dice::hfe::eventManager->postEvent(ECCore, 16, static_cast<void*>(0), 0.0f);
         }
-        while (!handleLostDevice(this));
+        // [CHOSEN, not recovered] Nothing is lost with DX11 and DX12: the layer makes a new swap chain by itself (Platform/Gfx11/d9/D9FullScreen.h).
+        while (!::bf2gfx11::active() && !handleLostDevice(this));
     }
     return !waited;                                         // 0x1000562A `test bl, bl; sete al`
 }
