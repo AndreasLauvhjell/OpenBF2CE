@@ -29,6 +29,7 @@
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
 #include "../Geom/HeightMaps.h"                        // openbf2.gfx.heightMaps [CHOSEN, not recovered]
+#include "../Geom/MapHeat.h"                           // openbf2.gfx.enhanced.mapTemperature, mapMirageMaterials [CHOSEN, not recovered]
 #include "../Geom/LodSteady.h"                         // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "../Geom/HiddenObjects.h"                     // openbf2.gfx.hideCovered [CHOSEN, not recovered]
 #include "TextureFit.h"
@@ -1740,6 +1741,37 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelGlow", float, true, getGfx_bar
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bulletWake", float, true, getGfx_bulletWake(), setGfx_bulletWake, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundHeat", float, true, getGfx_groundHeat(), setGfx_groundHeat, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatMirage", float, true, getGfx_heatMirage(), setGfx_heatMirage, kRendererConsoleTag)
+// openbf2.gfx.enhanced.<name> <level> <value>: a line for each level, no return value (Geom/MapHeat.h).
+#define BF2_CC_LEVEL_LINE(fnNameLiteral, T, target)                                                \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD_NAMED(fnNameLiteral, 0, 2, 2, "void", false)                                       \
+            m_argTypes[0] = "std::string";                                                         \
+            m_argTypes[1] = #T;                                                                    \
+    BF2_CC_TAIL(2, kRendererConsoleTag)                                                            \
+    virtual bool isObjectActive() const { return true; }                                           \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        if (m_argCount != 2) return;                                                               \
+        const std::string level = BF2_CC_ARG(std::string, 0);                                      \
+        const T value = BF2_CC_ARG(T, 1);                                                          \
+        m_hasReturnValue = false;                                                                  \
+        target(level, value);                                                                      \
+    }                                                                                              \
+    virtual void setArgFromString(int index, const std::string& value)                             \
+    {                                                                                              \
+        BF2_CC_CONVERT(std::string, 1)                                                             \
+        BF2_CC_CONVERT(T, 2)                                                                       \
+    }                                                                                              \
+    BF2_CC_NO_RETURN_AS_STRING                                                                     \
+    BF2_CC_COMMON_HOOKS                                                                            \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+BF2_CC_LEVEL_LINE("gfx.enhanced.mapTemperature", float, geom::mapHeatSetTemperature)
+BF2_CC_LEVEL_LINE("gfx.enhanced.mapMirageMaterials", std::string, geom::mapHeatSetMaterials)
+#undef BF2_CC_LEVEL_LINE
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelSmoke", float, true, getGfx_barrelSmoke(), setGfx_barrelSmoke, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShade", float, true, getGfx_smokeShade(), setGfx_smokeShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeAir", float, true, getGfx_smokeAir(), setGfx_smokeAir, kRendererConsoleTag)

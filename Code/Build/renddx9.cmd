@@ -407,6 +407,7 @@ set SOURCES3=^
  "%BF2%\Geom\EnhancedWake.cpp" ^
  "%BF2%\Geom\BarrelSmoke.cpp" ^
  "%BF2%\Geom\BulletWakes.cpp" ^
+ "%BF2%\Geom\MapHeat.cpp" ^
  "%BF2%\Geom\HeatHazeSources.cpp" ^
  "%BF2%\Geom\EnhancedTextures.cpp" ^
  "%BF2%\Geom\EnhancedShaderRedirect.cpp" ^

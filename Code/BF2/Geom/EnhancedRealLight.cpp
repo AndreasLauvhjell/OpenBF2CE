@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedRealLight.h"
 #include "EnhancedObjectBreak.h"
+#include "MapHeat.h"
 #include "EnhancedObjectLight.h"
 #include "EnhancedRoofShade.h"
 #include "EnhancedShaderRedirect.h"
@@ -288,7 +289,7 @@ float enhancedGroundWarmth(float toSun[3], float& clear)
     float gain[3], side[3];
     whiteBalance(g_level.light->v, height, gain);
     clear = skySide(g_level.light->v, gain, height, side);
-    return height * clear;
+    return mapHeatOf(height, clear);
 }
 
 float enhancedLevelDim()

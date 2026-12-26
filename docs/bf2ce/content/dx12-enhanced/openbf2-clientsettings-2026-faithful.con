@@ -186,6 +186,10 @@ rem The air over ground in the sun trembles. 0 to 4, 1 = as calculated: about a 
 openbf2.gfx.enhanced.groundHeat 0
 rem Hot flat ground far away shows the sky, as water on a road. 0 to 1. Default 0. Not seen in the game yet.
 openbf2.gfx.enhanced.heatMirage 0
+rem How hot a level is, for groundHeat and heatMirage: folder of the level (or all), degrees Celsius. 5 = no hot air, 35 = a hot day. Without a line the sun and the clouds of the level decide.
+rem openbf2.gfx.enhanced.mapTemperature gulf_of_oman 42
+rem Which ground shows a mirage: folder of the level (or all), materials of the game by name or number with / between them. Without a line all flat ground does.
+rem openbf2.gfx.enhanced.mapMirageMaterials gulf_of_oman sand/asphalt
 rem While you aim the front sight is sharp and the weapon gets softer towards the eye. 0 to 2. Default 0 = off, 1 = as a real eye.
 openbf2.gfx.enhanced.sightBlur 1
 rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws the world in 2560 x 1440: many more frames per second.

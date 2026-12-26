@@ -14,6 +14,7 @@
 #include "../Geom/BarrelSmoke.h"
 #include "../Geom/HeatHazeSources.h"
 #include "../Geom/BulletWakes.h"
+#include "../Geom/MapHeat.h"
 #include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
 #include "../Geom/EnhancedVehicleShade.h"

@@ -8,7 +8,7 @@
 //   It is right for a scope: about a pixel. With the bare eye a real person sees nearly nothing of it either, and here it is the same.
 // openbf2.gfx.enhanced.heatMirage: hot flat ground far away, seen at less than a third of a degree, shows the sky ("water on the road"). Only ground changes, never a thing or a soldier.
 //
-// Before the first person weapon, with the depth of the scene. Constants by SEMANTIC (RendDX9/EnhancedAir.inl): TEXLAYER0 = the picture, TEXLAYER1 = depth of the scene (INTZ), TEXLAYER2 = map of the ground.
+// Before the first person weapon, with the depth of the scene. Constants by SEMANTIC (RendDX9/EnhancedAir.inl): TEXLAYER0 = the picture, TEXLAYER1 = depth of the scene (INTZ), TEXLAYER2 = map of the ground, TEXLAYER3 = which ground shows a mirage.
 #define OBF2_AIR_BULLETS 6             // kWakeBullets and kWakePoints in Geom/BulletWakes.h
 #define OBF2_AIR_POINTS 10
 #define OBF2_AIR_WAKE_MOST 0.008       // heights of the picture: 9 pixels at 1080 lines
@@ -26,16 +26,18 @@ float4 AirRight : AIRRIGHT;                      // the ray of a pixel in the wo
 float4 AirUp : AIRUP;
 float4 AirForward : AIRFORWARD;
 float4 AirCamera : AIRCAMERA;                    // place in the world, w = height of the sea
-float4 AirGround : AIRGROUND;                    // metres to a part of the map of the ground, 1 = there is a map
+float4 AirGround : AIRGROUND;                    // metres to a part of the map of the ground, 1 = there is a map, 1 = there is a map of the mirages (else all ground shows them)
 float4 AirToSun : AIRTOSUN;                      // to the sun, w = 1: there is one
 float4 AirSun : AIRSUN;                          // what the sun adds to a white thing in the picture
 float4 AirShade : AIRSHADE;                      // a white thing in the shade
 texture SceneCopy : TEXLAYER0;
 texture DepthTex : TEXLAYER1;
 texture GroundTex : TEXLAYER2;
+texture MirageTex : TEXLAYER3;
 sampler SceneCopySampler = sampler_state { Texture = (SceneCopy); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler DepthSampler = sampler_state { Texture = (DepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler GroundSampler = sampler_state { Texture = (GroundTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler MirageSampler = sampler_state { Texture = (MirageTex); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT airVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
@@ -173,6 +175,7 @@ float4 airPS(VS_OUT i) : COLOR
 				sky.x = 0.1 * wave.x * abs(sky.y);
 				float beyond = airNear(i.Tex + sky);
 				if (beyond < 0.97 * near_) mirror = AirPower.z * smoothstep(most, 0.7 * most, grazing) * smoothstep(120.0, 200.0, behind);
+				if (AirGround.z > 0.5) mirror *= tex2Dlod(MirageSampler, float4(place.xz * AirGround.x + 0.5, 0, 0)).x;
 			}
 		}
 	}
