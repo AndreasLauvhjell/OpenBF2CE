@@ -48,6 +48,7 @@ namespace memory { void memory_update_modules(const char*) { } }
 #    include "../../Menu/ISwiffHost.h"               // [CHOSEN] the menu viewport for the pointer
 #    include "BF2Console.h"                          // IMenuLogic::getConsole()->getConsoleActive()
 #    include "../../Platform/Windows/WinInputScript.h" // [TEMP] BF2_INPUT_SCRIPT host
+#    include "../../Platform/Windows/WaitUntil.h"      // openbf2.gfx.lowLatency [CHOSEN, not recovered]
 #  endif
 #elif (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
 // [CHOSEN, not recovered] macOS client: the Cocoa host stands in for the Win32 message pump and
@@ -192,8 +193,20 @@ void BF2::shutdown()
         delete m_engine;
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.lowLatency: waits before the messages of the next frame are read, not after it (Core/Mt/LateStart.h).
+static void waitForLateStart()
+{
+#if !DEDICATED && defined(_WIN32)
+    if (!latestart::enabled())
+        return;
+    if (const latestart::Time start = latestart::nextStart(latestart::now()))
+        waitUntil(start);
+#endif
+}
+
 bool BF2::run()
 {
+    waitForLateStart();
     handleInGameWinMessages();
     return m_engine->mainLoop();
 }
@@ -472,6 +485,7 @@ static int bf2NativeMain(const std::string& commandLine)
     do
     {
         g_system->restoreFPUExceptions();
+        dice::hfe::waitForLateStart();
         bf2->handleInGameWinMessages();
     }
     while (bf2Engine->mainLoop());
@@ -890,6 +904,7 @@ static int __stdcall bf2Main(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
     do
     {
         g_system->restoreFPUExceptions();
+        dice::hfe::waitForLateStart();
         bf2->handleInGameWinMessages();
     }
     while (bf2Engine->mainLoop());                  // the PE reads bf2's member; bf2Engine IS that pointer

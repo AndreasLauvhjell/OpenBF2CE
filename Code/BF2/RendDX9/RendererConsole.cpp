@@ -26,6 +26,7 @@
 #include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
+#include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
 #include "../Geom/LodSteady.h"                         // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "../Geom/HiddenObjects.h"                     // openbf2.gfx.hideCovered [CHOSEN, not recovered]
 #include "TextureFit.h"
@@ -1309,6 +1310,8 @@ float getAutoLod() { return ::dice::hfe::geom::meshdetail::allowedPixels().load(
 void setAutoLod(float v) { ::dice::hfe::geom::meshdetail::allowedPixels().store(v > 0.0f ? v < 16.0f ? v : 16.0f : 0.0f); }
 int getAutoLodTriangles() { return ::dice::hfe::geom::meshdetail::minTriangles().load(); }
 void setAutoLodTriangles(int v) { ::dice::hfe::geom::meshdetail::minTriangles().store(v < 400 ? 400 : v); }
+bool getLowLatency() { return ::dice::hfe::latestart::enabled(); }
+void setLowLatency(bool v) { ::dice::hfe::latestart::shared().on.store(v ? 1 : 0); }
 bool getLodSteady() { return ::dice::hfe::geom::lodSteady().load(); }
 void setLodSteady(bool v) { ::dice::hfe::geom::lodSteady().store(v); }
 int getTextureFit() { return ::dice::hfe::dx9rend::texturefit::setting().load(); }
@@ -1735,6 +1738,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLod", float, true, getAutoLod(), setAutoL
 // A material with fewer triangles than this keeps its full list. Read when a mesh loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.autoLodTriangles", int, true, getAutoLodTriangles(), setAutoLodTriangles, kRendererConsoleTag)
 // [CHOSEN, not recovered] A house, vehicle or soldier that stands exactly where its simpler model starts does not change to and fro (Geom/LodSteady.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lowLatency", bool, true, getLowLatency(), setLowLatency, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodSteady", bool, true, getLodSteady(), setLodSteady, kRendererConsoleTag)
 // [CHOSEN, not recovered] Large textures: if the textures of a map do not fit in the memory of the card, the largest start with a smaller mip
 // (TextureFit.h). 0 = off, 1 = the room comes from the card, 64 or more = room in MB. Set it before the map loads.
