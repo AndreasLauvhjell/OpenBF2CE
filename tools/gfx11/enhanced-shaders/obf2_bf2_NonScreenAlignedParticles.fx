@@ -165,7 +165,9 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 	vec4 tDiffuse2 = tex2D( diffuseSampler2, input.texCoords1);
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactor.b);
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
+	float3 obf2Ml = 0;
+	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002)
+		obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
 #else
 	const float3 obf2Ml = 0;
 #endif
@@ -197,7 +199,9 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 	
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactor.b);
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
+	float3 obf2Ml = 0;
+	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002)
+		obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
 #else
 	const float3 obf2Ml = 0;
 #endif

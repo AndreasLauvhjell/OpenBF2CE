@@ -251,13 +251,19 @@ vec4 psTrailHigh(VS_TRAIL_OUTPUT input) : COLOR
   		
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactorAndLMapIntOffset.x);
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.lightFactorAndAlpha.a;   // 0 without lights
+	float3 obf2Ml = 0;   // 0 without lights
+	[branch] if (input.lightFactorAndAlpha.a * input.lightFactorAndAlpha.b * color.a > 0.002)
+		obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.lightFactorAndAlpha.a;
 #else
 	const float3 obf2Ml = 0;
 #endif
-	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, tLut.a) + obf2Ml;
 	OBF2_SMOKESHAPE(input);
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb *= 2*input.color.rgb * (calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a) * OBF2_SUNNY(input, tLut.a) + obf2Ml);      // the light of fires comes on top, as in Particles.fx
+#else
+	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, tLut.a) + obf2Ml;
 	color.rgb *= calcParticleLighting(tLut.a, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a);
+#endif
 	color.a *= input.lightFactorAndAlpha.b;
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
@@ -272,13 +278,19 @@ vec4 psTrailMedium(VS_TRAIL_OUTPUT input) : COLOR
   		
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactorAndLMapIntOffset.x);
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.lightFactorAndAlpha.a;   // 0 without lights
+	float3 obf2Ml = 0;   // 0 without lights
+	[branch] if (input.lightFactorAndAlpha.a * input.lightFactorAndAlpha.b * color.a > 0.002)
+		obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.lightFactorAndAlpha.a;
 #else
 	const float3 obf2Ml = 0;
 #endif
-	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	OBF2_SMOKESHAPE(input);
+#if OBF2_REALISM && OBF2_SM5
+	color.rgb *= 2*input.color.rgb * (calcParticleLighting(1, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a) * OBF2_SUNNY(input, 1) + obf2Ml);      // the light of fires comes on top, as in Particles.fx
+#else
+	color.rgb *= 2*input.color.rgb * OBF2_SUNNY(input, 1) + obf2Ml;
 	color.rgb *= calcParticleLighting(1, input.animBFactorAndLMapIntOffset.z, input.lightFactorAndAlpha.a);
+#endif
 	color.a *= input.lightFactorAndAlpha.b;
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
