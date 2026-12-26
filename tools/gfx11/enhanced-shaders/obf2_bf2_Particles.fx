@@ -223,7 +223,7 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 #else
 	Out.OBF2ToSun = mul(float4(-OBF2SunDirection.xyz, 0), myWV).xyz;
 #endif
-	Out.HPos.z = OBF2_SoftSmokeDepth(Out.HPos, size);   // switch softParticles, else unchanged
+	Out.HPos.z = OBF2_SoftSmokeDepth(Out.HPos, size, myWP[3][2]);   // switch softParticles, else unchanged
 #endif
 
 	return Out;

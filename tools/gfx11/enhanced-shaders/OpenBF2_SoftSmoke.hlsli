@@ -19,9 +19,12 @@ float4 OBF2SoftParams;      // projection m22, m32 (view z = m32 / (depth - m22)
 float OBF2_SoftSmokeRange(float size) { return max(min(OBF2_SMOKE_SOFT_RANGE, 0.5 * size), 0.01); }      // small puffs (bullet hits) keep most of their picture
 
 // Vertex shader: the clip z for a depth that lies half the range nearer. hpos.w stays the real distance, so fog and the pixel shader see no change.
-float OBF2_SoftSmokeDepth(float4 hpos, float size)
+// projection32 = that number of the projection of this draw. The fire at the muzzle of the player's own weapon is drawn with the view of the weapon, which has another
+// near plane (1 cm, the world has 4). A depth of the world was then in front of all parts of the weapon more than about 15 cm away, and the fire was seen through the barrel.
+// There the depth stays as it is: the weapon hides what lies behind it, as in the stock game.
+float OBF2_SoftSmokeDepth(float4 hpos, float size, float projection32)
 {
-	if (OBF2SoftParams.z < 0.5 || hpos.z <= 0.0) return hpos.z;
+	if (OBF2SoftParams.z < 0.5 || hpos.z <= 0.0 || abs(projection32 - OBF2SoftParams.y) > 0.25 * abs(OBF2SoftParams.y)) return hpos.z;
 	float nearer = hpos.w - min(0.5 * OBF2_SoftSmokeRange(size), 0.5 * hpos.w);
 	return max(hpos.w * (OBF2SoftParams.x + OBF2SoftParams.y / nearer), 0.0);
 }
