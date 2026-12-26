@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] DX11/DX12 renderer: the depth of the solid things first (BF2_DX_DEPTHFIRST=1, off by default). No graphics API here.
+// [CHOSEN, not recovered] DX11/DX12 renderer: the depth of the solid things first (openbf2.gfx.depthFirst 1 or BF2_DX_DEPTHFIRST=1, off by default). No graphics API here.
 //
 // The engine draws the ground, then the houses and things over it, then plants. With the shaders of 2026 a pixel costs far more than a corner, and a pixel that is covered later was worked out for
 // nothing. The lists of the world pass (Device::depthWindow in d9) are kept until all of them are there. Then every draw of a solid thing goes to the graphics card once without a pixel shader:
@@ -14,18 +14,12 @@
 // makes the colour, if it does that work. If it does not, this costs more than it saves. Whether the holes are bit for bit the same as in the real draw is up to the driver as well.
 #pragma once
 #include "RhiCommandStream.h"
+#include "RhiDepthFirstSwitch.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
 namespace bf2rhi {
-
-// 0 = off.
-inline int depthFirstMode()
-{
-    static const int mode = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST"); return e ? std::atoi(e) : 0; }();
-    return mode;
-}
 
 inline bool depthFirstCut()
 {
@@ -49,8 +43,7 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
         if (desc.pixel->soft) f.coarse = desc.pixel->soft;
         else if (f.depthWrite && replaces && desc.pixel->cuts != ShaderCuts::Always) f.coarse = CoarseSolid;
     }
-    if (!depthFirstMode()) return;
-    f.known = true;
+    f.known = true;      // also when the switch is off: it may go on later, and a pipeline without a twin is then only a thing that does not go in front
     f.depthTest = desc.depth.test;
     f.stencil = desc.depth.stencil;
     f.compare = desc.depth.compare;
@@ -66,7 +59,7 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
         if (!(b.writeMask[i] & 8)) f.keepsAlpha = true;
         colour = true;
     }
-    if (!colour) return;
+    if (!colour || !depthFirstMode()) return;
     // How far behind the real depth, in steps of the depth buffer. A negative number is wrong on purpose: solid things then go missing, which proves that the depth is really there first.
     static const int steps = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST_STEPS"); return e ? std::atoi(e) : 4; }();
     PipelineDesc twin = desc;

@@ -74,7 +74,7 @@ void contextJoinKeep(IDirect3DDevice9* owner, unsigned keepMask, bool waitCarrie
 // submit thread and the card in turn; long frames, where a waiting frame is felt as delay, keep the ring. The mean of many frames decides
 // (BF2_DX_PACESTEADY, on), so frames near the limit do not change the rule from one to the next. False: off or not possible, the caller uses its ring.
 bool framePace(IDirect3DDevice9* owner, unsigned ring);
-// [CHOSEN, not recovered] BF2_DX_DEPTHFIRST=1 (off by default). Draw thread: `open` before the first solid thing of the world pass, and once more with false behind the last one. What is recorded
+// [CHOSEN, not recovered] openbf2.gfx.depthFirst (off by default). Draw thread: `open` before the first solid thing of the world pass, and once more with false behind the last one. What is recorded
 // between the two calls (the lists of the contexts that get their place there too) goes to the graphics card together, and the depth of its solid things goes in front of it, so the card does not
 // shade pixels that are covered later. The picture stays the same. See rhi/RhiDepthFirst.h.
 void depthWindow(IDirect3DDevice9* owner, bool open);

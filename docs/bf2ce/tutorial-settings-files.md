@@ -36,6 +36,7 @@ shown is the default.
 | `openbf2.gfx.particleRoom 1-16` | 1 | Room for so many times more smoke in a level. Set it before the map loads. All players of a server should have the same value. |
 | `openbf2.gfx.lodSteady 0\|1` | 0 | No flicker of a thing that stands exactly at a limit between two models. |
 | `openbf2.gfx.hideCovered 0\|1` | 0 | Objects behind houses and hills are not drawn (DX11, DX12). |
+| `openbf2.gfx.depthFirst 0\|1` | 0 | Less work for a slow graphics card with the shaders of 2026: it does not shade what is covered later. Costs a little time of the processor (DX11, DX12). Set it before the map loads. |
 | `openbf2.gfx.autoLod 0-16` | 0 | Lighter lists for heavy models; the number is the largest error in pixels, 0.5 is good. Set it before the map loads. |
 | `openbf2.gfx.autoLodTriangles <n>` | 2000 | From how many triangles a material counts as heavy. |
 | `openbf2.gfx.textureFit 0\|1` | 0 | Very large textures start one step smaller when they do not fit into the memory of the card. 64 and more = this many MB, for tests. Set it before the map loads. |
