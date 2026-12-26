@@ -588,6 +588,7 @@ void fillValues(Values& v, unsigned width, unsigned height)
         else std::memset(v.street, 0, sizeof(v.street));
     }
     v.closeDetail[0] = ::bf2gfx11::enhanced::get().closeDetail.load(std::memory_order_relaxed);                                    // OpenBF2_CloseDetail.hlsli
+    v.closeDetail[2] = ::bf2gfx11::enhanced::get().groundRelief.load(std::memory_order_relaxed);                                   // ... OBF2_GroundRelief
     v.closeDetail[1] = ::bf2gfx11::enhanced::get().skyDetail.load(std::memory_order_relaxed);                                      // obf2_bf2_SkyDome.fx
     v.grassGround = dx9rend::enhancedGrassGround(v.grass);     // obf2_bf2_Undergrowth.fx
     v.groundLook[0] = ::bf2gfx11::enhanced::get().groundTiling.load(std::memory_order_relaxed) ? 1.0f : 0.0f;                       // OpenBF2_GroundPattern.hlsli

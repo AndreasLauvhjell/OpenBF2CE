@@ -26,14 +26,14 @@ Mean of 69 places on twelve maps, Direct3D 12 with the speed set, Radeon RX 7900
 | --- | --- | --- |
 | Sun and sky with the strength of the real weather, light that comes back from ground and walls (global illumination) | `realLight`, `skyDirection`, `globalLight`, `bounceFine`, `bounceLight`, `bumpLight`, `crownShade` | Realistic |
 | Sun shadows worked out beforehand by ray tracing, for the ground, walls and roofs | `groundShadows`, `objectLight`, `farShade` | ground: both; walls and far shade: Realistic |
-| Sharp sun shadows of houses, vehicles and soldiers near the camera | `sunMap`, `thingShadows`, `softShadows`, `hillShade`, `shadowOvergrowth`, `handShade` (Realistic) | both |
+| Sharp sun shadows of houses, vehicles and soldiers near the camera | `sunMap`, `thingShadows`, `ownHandShadow`, `softShadows`, `hillShade`, `shadowOvergrowth`, `handShade` (Realistic) | both |
 | Mirrors by material: sky, street, and real pictures of the place in metal and windows | `surface`, `realGloss`, `skyMirror`, `skyShine`, `streetMirror`, `localMirror`, `specularAA` | Realistic; `surface`, `specularAA` both |
 | Fog with light in it, rays of the sun | `volumetricFog`, `godRays`, `lampFog`, `clearAir` | Realistic |
 | Fog by the real distance, so nobody sees farther at the side of the picture | `radialFog` (on by default) | both |
-| Many lamps, fires, shots and explosions with light and shadow | `manyLights`, `effectLights`, `flameLight`, `realFlash`, `fireSize`, `lampShadow`, `lampContact`, `lampDirection` | both |
+| Many lamps, fires, shots and explosions with light and shadow | `manyLights`, `effectLights`, `flameLight`, `realFlash`, `fireSize`, `flashFade`, `lampShadow`, `lampContact`, `lampDirection` | both |
 | Smoke and dust with light and shade | `smokeShape`, `wheelDust`, `smokeLightFast`, `smokeShade`, `smokeAir`, `softParticles`, `barrelSmoke` | mostly Realistic |
 | Water with depth, foam, wakes and mirrored banks | `water`, `waterFresnel`, `waterGlitter`, `waterMirror`, `waterDepthColor`, `waterFoam`, `waterWake` | both |
-| Ground, rock, grass and plants | `groundTiling`, `rockRelief`, `farRelief`, `wetGround`, `parallax`, `closeDetail`, `grassShape`, `grassTufts`, `grassBlend`, `wind` | both |
+| Ground, rock, grass and plants | `groundTiling`, `rockRelief`, `farRelief`, `wetGround`, `parallax`, `closeDetail`, `groundRelief`, `grassShape`, `grassTufts`, `grassBlend`, `wind` | both |
 | An eye that gets used to the light, glare, smooth edges | `exposure`, `localExposure`, `localExposureIndoors`, `glare` (Realistic), `temporalAA`, `fsr`, `fsrMode` | see names |
 | Detail against speed, 0 to 3 | `fogDetail`, `bounceDetail`, `sunShadowDetail`, `mirrorDetail`, `lightMapDetail` (0 to 2) | mostly Realistic |
 

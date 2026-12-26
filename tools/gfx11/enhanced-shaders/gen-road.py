@@ -25,8 +25,8 @@ for name in ('RaShaderRoad.fx', 'RaShaderRoadDetail.fx', 'RaShaderRoadDetailNoBl
     detail = 'Detail' in name
     picture = '\tfloat4 color = ' + base + (' * tex2D(DetailMapSampler, VsOut.Tex1)' if detail else '') + ';\n'
     t = sub(t, picture, G + '\tfloat3 obf2RoadGrain = float3(0.0, 0.0, 0.0);      // switch closeDetail\n\tVsOut.Tex0.xy += OBF2_CloseRoad(VsOut.Tex0.xy, OBF2SurfaceRow.w, 1.0, obf2RoadGrain);\n#endif\n' + picture + G + '\t// Local contrast as on the roads of the map (obf2_bf2_RoadCompiled.fx): the band between 2 and 16 pixels grows, the average stays. Alpha is not touched.\n'
-            + '\tcolor.rgb = max(%s.rgb + (tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 1)).rgb - tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 4)).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0)' % base
-            + ('\n\t\t* max(tex2D(DetailMapSampler, VsOut.Tex1).rgb + (tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 1)).rgb - tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 4)).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0)' if detail else '')
+            + '\tcolor.rgb = max(%s.rgb + (tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 1)).rgb - tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 4)).rgb) * (OBF2_GroundRelief() * (OBF2_ROAD_CONTRAST - 1.0)), 0.0)' % base
+            + ('\n\t\t* max(tex2D(DetailMapSampler, VsOut.Tex1).rgb + (tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 1)).rgb - tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 4)).rgb) * (OBF2_GroundRelief() * (OBF2_ROAD_CONTRAST - 1.0)), 0.0)' if detail else '')
             + ';\n#endif\n')
     t = sub(t, light, G + '\taccumlights.w *= OBF2_CloudShadeClip(VsOut.OBF2Clip);   // cloud shadows: the baked sunlight only\n#endif\n' + light
             + R + '\tOBF2_UseBounceMap(VsOut.OBF2Clip, float3(0.0, 1.0, 0.0));\n'

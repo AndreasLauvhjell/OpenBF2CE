@@ -69,6 +69,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.skyMirror 0\|1` | 0 | Glass, metal, water and puddles mirror the sky with its clouds as it is now, not the old reflection maps. Needs `realLight`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.handShade 0..1` | 0 | The weapon in your hands throws shadows on itself and on the hands. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.closeDetail 0..1` | 0 | Walls, ground, roads, vehicles and weapons close to the eye get fine grains instead of a blur. Tier 2026, both versions. |
+| `openbf2.gfx.enhanced.groundRelief 0..1` | 0 | Ground and roads: how much made-up shape they show (height maps, grains, lit stones, contrast). 0 = the plain picture of the original game. Tier 2026, both versions. |
 | `openbf2.gfx.enhanced.roundEnds 0\|1` | 0 | The flat ends of sandbag walls get the light of a round sack. Needs the zip with `objects/roundends.csv`. Read when a level loads. |
 | `openbf2.gfx.enhanced.modelNormals 0\|1` | 0 | Light falls on the dents, screws and grips of hand weapons and wrecks. Needs the zip with `objects/modelnormals.csv`. Read when a level loads. |
 | `openbf2.gfx.enhanced.skyDetail 0..1` | 0 | Clouds with fine edges instead of soft stains. Tier 2026, both versions. |
@@ -80,6 +81,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.hillShade 0\|1` | 0 | Mountains keep the sun off aircraft, vehicles, soldiers, trees, smoke and fog. Tier 2026. |
 | `openbf2.gfx.enhanced.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
 | `openbf2.gfx.enhanced.thingShadows 0\|1` | 0 | Small sharp shadows of soldiers and vehicles on themselves and on the ground within about 100 m. Needs `sunMap 1`. Tier 2026 realistic. |
+| `openbf2.gfx.enhanced.ownHandShadow 0\|1` | 0 | Your own first-person hands and weapon throw a shadow on the world. 0 = off, as in the original game. Needs `thingShadows`. |
 | `openbf2.gfx.enhanced.sunMapQuick 0\|1` | 1 | Only for speed, the picture stays the same. 0 = to compare. |
 | `openbf2.gfx.enhanced.objectLight 0\|1` | 0 | New, finer light maps for walls, roofs and bridges. Tier 2026 realistic, needs the zip with the files. Read when a level loads. About 350 MB more memory on the graphics card. |
 | `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, and where pieces of a fence overlap. Set it before the level loads. Tier 2020+. |
@@ -87,8 +89,10 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
 | `openbf2.gfx.enhanced.heatHazeBarrel 0\|1` | 0 | Hot air over weapon barrels that have fired much. Needs `heatHaze`. |
 | `openbf2.gfx.enhanced.heatHazeExhaust 0\|1` | 0 | Hot air behind the engines of helicopters, jets and tanks. Needs `heatHaze`. Tier 2020+. |
+| `openbf2.gfx.enhanced.heatHazeStrength 0.1..4` | 1.6 | How far hot air moves the picture. 1 = weaker. Needs `heatHaze`. |
 | `openbf2.gfx.enhanced.barrelGlow 0..1` | 0 | A barrel that is too hot glows dull red in the dark. 2026 realistic, MSAA off. |
 | `openbf2.gfx.enhanced.shockwave 0\|1` | 0 | The shock wave of an explosion bends the light for a moment, and dry ground close by throws up dust. Tier 2020+. |
+| `openbf2.gfx.enhanced.shockwaveStrength 0.1..4` | 1.6 | How far a shock wave moves the picture. 1 = weaker. Needs `shockwave`. |
 | `openbf2.gfx.enhanced.lodFade 0\|1` | 0 | Houses and vehicles change softly to their simpler shape at a distance, with the same shading. Zip "2026 realistic". |
 | `openbf2.gfx.enhanced.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
@@ -124,6 +128,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.flameLight 0..4` | 0 | Flames of the map light what is round them and flicker with their animation. 1 = usual. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.realFlash 0..4` | 0 | Shots, explosions and launches give the light of real ones: strength, colour and time. 1 = usual. 2026 realistic, with `manyLights 1`. |
 | `openbf2.gfx.enhanced.fireSize 0/1` | 1 | The light of flames, shots and explosions has the size of the flame, and the light of a fire has its shape too (high or wide). 0 = each is a ball of 1 m. Needs `flameLight` or `realFlash`. |
+| `openbf2.gfx.enhanced.flashFade 0..2` | 1 | The light of an exploding wreck flashes longer and fades slowly. 0 = off. Other explosions are not changed. Needs `realFlash`. |
 | `openbf2.gfx.enhanced.realGloss 0..1` | 0 | Vehicles, weapons, crates and houses mirror sky, ground and street as their paint, rubber or metal does. Replaces `mirror` and `skyShine` on them. 2026 realistic, with `realLight 1`. |
 | `openbf2.gfx.enhanced.specularAA 0..1` | 0 | No glittering pixels on metal, glass, walls and water far away. Tier 2020+. |
 | `openbf2.gfx.enhanced.wetGround 0..1` | 0 | Puddles mirror the sky and the houses, the mud round them is wet. 2020 and 2026. Only on ground that has puddles in the original game. |

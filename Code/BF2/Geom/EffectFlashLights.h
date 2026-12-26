@@ -32,7 +32,9 @@ void effectFlashLightsPumpEvents();
 // The four pushes on the plants that are nearest to the camera, for OBF2WindPush and OBF2WindPushState (OpenBF2_Wind.hlsli). Unused places are 0. Once per view while the wind is on.
 void effectPlantPushes(const float camera[3], float places[16], float state[4]);
 
-struct FlashItem { ::bf2gfx11::lights::SceneLight light; float range; float importance; unsigned long long key; };      // key = the same number in each frame, 0 = its place says which one it is
+// key = the same number in each frame, 0 = its place says which one it is. blastReach above 0 = an explosion: its shadow comes from `blastPlace` as long as it lasts, with one picture of the walls that is
+// blastReach metres deep. The ball grows and rises, and from its middle the light went over the roof of a house of one floor.
+struct FlashItem { ::bf2gfx11::lights::SceneLight light; float range; float importance; unsigned long long key; float blastPlace[3]; float blastReach; };
 // Appends the live flashes (and drops finished ones). Call once per frame from the many-lights feed.
 void effectFlashLightsCollect(std::vector<FlashItem>& out);
 

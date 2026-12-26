@@ -8,13 +8,13 @@
 // OpenBF2HeatHaze: after everything, without depth.
 // Constants by SEMANTIC (enhancedHeatHazeValues and enhancedDrawHeatHaze in RendDX9/EnhancedDepthEffects.cpp): TEXLAYER0 = the picture, TEXLAYER1 = depth of the scene (INTZ)
 #define OBF2_HAZE_COUNT 8
-#define OBF2_HAZE_MOST 0.0028          // heights of the picture: 3 pixels at 1080 lines, 4 at 1440
+#define OBF2_HAZE_MOST 0.0028          // heights of the picture: 3 pixels at 1080 lines, 4 at 1440, times heatHazeStrength
 #define OBF2_HAZE_MIDDLE 0.06          // heights of the picture round the middle that stay still; the haze is full from 0.10 on
 
 float4 HazeFrom[OBF2_HAZE_COUNT] : HAZEFROM;     // place in the picture (0..1), radius in heights of the picture, distance along the view (below 0 = always in front)
 float4 HazeTo[OBF2_HAZE_COUNT] : HAZETO;
 float4 HazePower[OBF2_HAZE_COUNT] : HAZEPOWER;   // x = strength 0..1 (0 = not used), y = start of the waves
-float4 HazeParams : HAZEPARAMS;                  // x = seconds, w = width / height
+float4 HazeParams : HAZEPARAMS;                  // x = seconds, y = switch heatHazeStrength (0 = an older program: 1), w = width / height
 float4 HazeView : HAZEVIEW;                      // projection m22, m32 (view z = m32 / (depth - m22)), tangent of half the field of view up
 texture SceneCopy : TEXLAYER0;
 texture DepthTex : TEXLAYER1;
@@ -30,6 +30,7 @@ float hazeDistance(float2 uv) { return HazeView.y / (tex2Dlod(DepthSampler, floa
 float2 hazeMove(float2 uv, float behind, out float nearest)
 {
 	float2 wide = float2(HazeParams.w, 1.0), move = 0.0;
+	float strong = HazeParams.y > 0.0 ? HazeParams.y : 1.0;
 	nearest = 1e9;
 	for (int k = 0; k < OBF2_HAZE_COUNT; ++k)
 	{
@@ -50,11 +51,11 @@ float2 hazeMove(float2 uv, float behind, out float nearest)
 		float t = HazeParams.x * 9.0 + HazePower[k].y;
 		float2 wave = float2(sin(p.x * 1.3 + p.y - t) + 0.5 * sin(p.y * 2.1 - p.x * 0.8 - t * 1.67 + 1.7),
 		                     sin(p.y * 1.1 - p.x * 0.7 - t * 0.78 + 2.6) + 0.5 * sin(p.x * 2.3 + p.y * 1.4 - t * 1.33)) * 0.6667;
-		move += wave * much * min(OBF2_HAZE_MOST, 0.1 * radius);
+		move += wave * much * min(OBF2_HAZE_MOST, 0.1 * radius) * strong;
 		nearest = min(nearest, max(far, 0.0));
 	}
 	float size = length(move);
-	move *= min(1.0, OBF2_HAZE_MOST / max(size, 1e-6));
+	move *= min(1.0, OBF2_HAZE_MOST * strong / max(size, 1e-6));
 	return move * smoothstep(OBF2_HAZE_MIDDLE, 0.10, length((uv - 0.5) * wide)) / wide;
 }
 

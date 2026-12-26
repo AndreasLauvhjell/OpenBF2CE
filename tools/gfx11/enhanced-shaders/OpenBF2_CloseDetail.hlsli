@@ -9,17 +9,20 @@
 // The grains lie still on the surface. A size that is smaller than two pixels is not drawn. The mean of the grains is 0, so the brightness stays.
 //
 //   OBF2CloseDetail : per view. x = strength 0..1, 0 = off, y = the same for the sky (switch skyDetail, obf2_bf2_SkyDome.fx)
+//                     z = switch groundRelief: how much of all made-up shape the ground and the roads get (grains, relief, stronger contrast), 0 = the plain picture of the game .. 1
 //   sizes           : size of the texture, a quarter of the width + 4096 * a quarter of the height (OBF2SurfaceRow.w, OBF2GroundHeightParams.w, OBF2RoadSize0/1, enhancedSizeCode in Geom/EnhancedHeightMaps.cpp).
 //                     0 = not known, the surface stays as it is
 #ifndef OBF2_CLOSEDETAIL_HLSLI
 #define OBF2_CLOSEDETAIL_HLSLI
 
 float4 OBF2CloseDetail;
+float OBF2_GroundRelief() { return saturate(OBF2CloseDetail.z); }
 
 static float3 obf2Grain = float3(0.0, 0.0, 0.0);       // of this pixel: height, slope along u and v. About -2..2, mean 0
 // Where the picture is pulled wider on the surface in one direction than in the other: texels of the grains for one texel of the picture (1 = no pull), above 1 in the pulled direction, below 1 in the
 // other one. So the grains are as long as wide on the surface, and not longer than two of the short texels. Set by OBF2_CloseStretch.
 static float2 obf2Stretch = float2(1.0, 1.0);
+static float obf2CloseShare = 1.0;                     // roads and ground set it to OBF2_GroundRelief()
 static float obf2CloseFits = 1.0;                      // 0 = one texel is half a metre or more on the surface, see OBF2_CloseStretch
 
 // Four numbers -1..1 for the corners of a cell: (0,0) (1,0) (0,1) (1,1)
@@ -88,7 +91,7 @@ float2 OBF2_CloseMove(float2 uv, float2 dx, float2 dy, float sizes, float amount
 	float2 size = obf2SizeOf(sizes);
 	float2 virtualSize = size * obf2Stretch;
 	float texels = max(length(dx * virtualSize), length(dy * virtualSize));            // that one pixel covers
-	float close = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.x * obf2CloseFits : 0.0;
+	float close = sizes > 0.5 ? saturate(0.5 / max(texels, 1e-5) - 1.0) * OBF2CloseDetail.x * obf2CloseFits * obf2CloseShare : 0.0;
 	[branch] if (close > 0.0)
 	{
 		float2 at = uv * size - 0.5;
@@ -107,6 +110,7 @@ float OBF2_CloseTone(float amount) { return 1.0 + obf2Grain.x * OBF2_CLOSE_TONE 
 // the pictures of roads, runways and landing pads are often pulled along the road, and without it the grains were long stripes there.
 float2 OBF2_CloseRoad(float2 uv, float2 dx, float2 dy, float3 px, float3 py, float sizes, float weight, inout float3 grain)
 {
+	obf2CloseShare = OBF2_GroundRelief();
 	[branch] if (OBF2CloseDetail.x > 0.0) OBF2_CloseStretch(px, py, dx, dy, sizes);
 	float2 move = OBF2_CloseMove(uv, dx, dy, sizes, 1.0);
 	grain += obf2Grain * weight;

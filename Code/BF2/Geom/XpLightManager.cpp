@@ -92,6 +92,7 @@
 #include <vector>
 #if defined(BF2_GFX_DX11)
 #include "../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
+#include "../Platform/Gfx11/EnhancedSwitches.h"   // ownHandShadow
 #include "MeshDetail.h"                 // openbf2.gfx.autoLod
 #endif
 
@@ -9432,9 +9433,19 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
     std::vector<world::IObject*> roots;
     std::vector<world::IObject*> parts;
     objects->getDynamicObjectsFromGridRend(camera, (std::max)(data.shadowDistance, atLeast), roots, &bounds, &predicate, 2, false);
+    // openbf2.gfx.enhanced.ownHandShadow 0: the first-person arms and weapon stay out, as in the directional pass of the game. They would throw floating arms on the
+    // ground, and a second shadow on the weapon beside that of handShade. A vehicle that the player sits in stays: its hull belongs on the ground.
+    world::IObject* hands = 0;
+    if (own && !::bf2gfx11::enhanced::get().ownHandShadow.load(std::memory_order_relaxed))
+    {
+        void* const player = localHumanPlayerRaw();
+        world::IObject* const self = player && playerHasFirstPersonViewRaw(player) ? playerVehicleRaw(player) : 0;
+        if (self && enhancedIsSoldier(*self))
+            hands = self;
+    }
     for (std::vector<world::IObject*>::const_iterator root = roots.begin(); root != roots.end(); ++root)
     {
-        if (!objectGeometry(*root))
+        if ((hands && (*root == hands || objectParent(*root) == hands)) || !objectGeometry(*root))
             continue;
         parts.clear();
         objects->addChildrenRend(*root, parts, &bounds, 0);

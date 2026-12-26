@@ -9,7 +9,7 @@
 // OpenBF2ShockwaveDepth: before the first person weapon, with the depth of the scene. OpenBF2Shockwave: after everything, without depth (MSAA) and without dust.
 // Constants by SEMANTIC (enhancedShockValues in RendDX9/EnhancedDepthEffects.cpp): TEXLAYER0 = the picture, TEXLAYER1 = depth of the scene (INTZ)
 #define OBF2_SHOCK_COUNT 4
-#define OBF2_SHOCK_MOST 0.0065         // heights of the picture: 7 pixels at 1080 lines, 9 at 1440
+#define OBF2_SHOCK_MOST 0.0065         // heights of the picture: 7 pixels at 1080 lines, 9 at 1440, times shockwaveStrength
 #define OBF2_SHOCK_DUST 0.6            // most that the dust covers
 
 float4 ShockBall[OBF2_SHOCK_COUNT] : SHOCKBALL;   // centre as the camera sees it (metres), radius
@@ -17,7 +17,7 @@ float4 ShockWave[OBF2_SHOCK_COUNT] : SHOCKWAVE;   // strength (0 = not used), th
 float4 ShockRight : SHOCKRIGHT;                   // x axis of the world as the camera sees it
 float4 ShockUp : SHOCKUP;                         // y axis of the world
 float4 ShockView : SHOCKVIEW;                     // projection m22, m32 (view z = m32 / (depth - m22)), tangents of half the field of view (right, up)
-float4 ShockSize : SHOCKSIZE;                     // 1 / width, 1 / height of the picture
+float4 ShockSize : SHOCKSIZE;                     // 1 / width, 1 / height of the picture, z = switch shockwaveStrength (0 = an older program: 1)
 texture SceneCopy : TEXLAYER0;
 texture DepthTex : TEXLAYER1;
 sampler SceneCopySampler = sampler_state { Texture = (SceneCopy); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -57,7 +57,8 @@ float2 shockMove(float2 uv, float behind, out float nearest)
 		nearest = min(nearest, max(into > 0.3 ? into : out_, 0.0) / stretch);
 	}
 	float2 heights = move * float2(0.5, -0.5) / ShockView.w * stretch;                      // to heights of the picture
-	heights *= OBF2_SHOCK_MOST / (OBF2_SHOCK_MOST + length(heights));
+	float most = OBF2_SHOCK_MOST * (ShockSize.z > 0.0 ? ShockSize.z : 1.0);
+	heights *= most / (most + length(heights));
 	return heights * float2(ShockView.w / ShockView.z, 1.0);
 }
 

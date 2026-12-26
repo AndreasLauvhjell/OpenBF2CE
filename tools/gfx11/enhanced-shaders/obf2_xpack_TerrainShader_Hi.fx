@@ -189,6 +189,7 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 {
 	[branch] if (share > 0.02)
 	{
+		obf2CloseShare = OBF2_GroundRelief();
 		uv += OBF2_CloseMove(uv, dx, dy, OBF2GroundHeightParams.w, 1.0);
 		tone += (OBF2_CloseTone(1.0) - 1.0) * share;
 	}
@@ -298,12 +299,14 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		obf2W = obf2HexSharp(obf2W);
 		#if OBF2_TIER >= 2020
 			// Depth from a height map (openbf2.gfx.enhanced.parallax). From here on every read of the ground uses the moved coordinates; the cells and the size of the pixel stay.
-			[branch] if (OBF2ParallaxParams.x > 0.0 && OBF2GroundHeightParams.z > 0.5)
+			obf2GroundDeep = OBF2_GroundRelief();      // switch groundRelief
+			[branch] if (OBF2ParallaxParams.x > 0.0 && obf2GroundDeep > 0.0 && OBF2GroundHeightParams.z > 0.5)
 			{
 				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
 			}
 			// Grains close to the eye (switch closeDetail), for the view from above only.
+			obf2CloseShare = OBF2_GroundRelief();
 			obf2Uv += OBF2_CloseMove(obf2Uv, obf2Dx, obf2Dy, OBF2GroundHeightParams.w, 1.0) * obf2Sides(indata.Nrm).y;
 		#endif
 		float obf2Keep = 1.0 / max(sqrt(dot(obf2W, obf2W)), 0.4);   // the blend of three samples is flatter than one sample: this gives the contrast back
@@ -314,7 +317,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			// (mip 5, about 17 cm) gets stronger. Single texels stay as they are, and what is smaller than a pixel goes to the average. All mip levels have the same average, so the
 			// ground keeps its brightness. The band is empty where the long side of a pixel covers 16 texels (about 12 m in front of a standing soldier).
 			float obf2Lod = log2(max(obf2StepLong * 1024.0, 1.0)) + 1.0;
-			float obf2Shape = saturate((5.0 - obf2Lod) * 0.5);
+			float obf2Shape = saturate((5.0 - obf2Lod) * 0.5) * OBF2_GroundRelief();
 			[branch] if (obf2Shape > 0.0) obf2Mix += (obf2DetailLod(obf2Uv, obf2Lod, obf2W, obf2O1, obf2O2, obf2O3) - obf2DetailLod(obf2Uv, 5.0, obf2W, obf2O1, obf2O2, obf2O3)) * ((OBF2_GROUND_CONTRAST - 1.0) * obf2Shape);
 		#endif
 		detailmap = saturate(obf2Mean + (obf2Mix - obf2Mean) * obf2Keep);
@@ -334,10 +337,10 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 			// Close to the camera a finer copy of the detail map adds a micro pattern (minus its average). Fades out where a pixel covers 1/1024 of the texture (about
 			// 3 m away): farther out the finer copy is smaller than a pixel and would be noise.
 			{
-				float obf2Near = saturate(1.0 - obf2StepLong * 1024.0) * obf2Side.y;
+				float obf2Near = OBF2_GroundRelief() > 0.0 ? saturate(1.0 - obf2StepLong * 1024.0) * obf2Side.y : 0.0;
 				float3 obf2Micro = obf2Mean;
 				[branch] if (obf2Near > 0.0) obf2Micro = tex2Dgrad(dsampler3Wrap, obf2Uv * 5.3 + float2(0.37, 0.61), obf2Dx * 5.3, obf2Dy * 5.3).rgb;
-				detailmap *= (1.0 + OBF2_GROUND_MICRO * (1.0 - OBF2CloseDetail.x) * obf2Near * (obf2Micro - obf2Mean)) * OBF2_CloseTone(obf2Side.y);
+				detailmap *= (1.0 + OBF2_GROUND_MICRO * OBF2_GroundRelief() * (1.0 - OBF2CloseDetail.x) * obf2Near * (obf2Micro - obf2Mean)) * OBF2_CloseTone(obf2Side.y);
 			}
 		#endif
 	#endif
@@ -374,7 +377,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		float obf2E = max(OBF2_GROUND_RELIEF_STEP, 0.75 * obf2StepShort);          // never finer than the pixel
 		float2 obf2Shift = obf2ToSun / obf2SunLen * obf2Axis * obf2E;
 		float obf2Flat = saturate(indata.BlendValueAndFade.y * 1.5);               // flat ground only: on a cliff these texture axes mean nothing
-		float obf2Much = saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y, obf2Delta = 0.0;      // ends where a pixel is longer than the step between the two samples (about 12 m)
+		float obf2Much = saturate(2.0 - obf2StepLong * 128.0) * obf2Flat * obf2Side.y * OBF2_GroundRelief(), obf2Delta = 0.0;      // ends where a pixel is longer than the step between the two samples (about 12 m)
 		[branch] if (obf2Much > 0.0 && accumlights.w > 0.0)                       // no sun: nothing to change
 		{
 			float obf2Rise = dot(obf2Detail(obf2Uv + obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3) - obf2Detail(obf2Uv - obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3),

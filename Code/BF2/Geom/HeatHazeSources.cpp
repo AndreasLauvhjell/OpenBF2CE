@@ -212,7 +212,7 @@ const size_t kMostBlasts = 32;
 const float kSound = 340.0f;
 const float kGroundGain = 1.8f;                                                 // the ground sends the lower half back: the wave of nearly twice the charge
 const float kAirBends = 0.00027f;                                               // refraction of air of the usual density (index less 1)
-const float kShown = 24.0f;                                                     // [CHOSEN] times the real bend: a real one moves the picture by a pixel or less
+const float kShown = 24.0f;                                                     // [CHOSEN] times the real bend: a real one moves the picture by a pixel or less. The switch shockwaveStrength comes on top
 const float kFaint = 0.02f;                                                     // the wave ends where its pressure is this part of that of the air
 const float kDustSeconds = 1.4f, kDustPressure = 0.08f;
 
@@ -306,7 +306,7 @@ int shockwaveConstants(ShockGpu& out)
             const float z = (std::max)(travelled(age / b.size), 0.25f), radius = z * b.size;
             s.ball[3] = radius;
             const float over = frontPressure(z), ratio = (1.0f + 6.0f * (1.0f + over)) / (7.0f + over);           // density behind the front against that of the air
-            s.wave[0] = kAirBends * kShown * (ratio - 1.0f) * (std::min)(1.0f, (std::max)(0.0f, (over - kFaint) / kFaint));
+            s.wave[0] = kAirBends * kShown * ::bf2gfx11::enhanced::get().shockwaveStrength.load(std::memory_order_relaxed) * (ratio - 1.0f) * (std::min)(1.0f, (std::max)(0.0f, (over - kFaint) / kFaint));
             s.wave[1] = (std::min)(0.6f * radius, 0.51f * std::sqrt(b.size * radius));                            // Sadovsky: the pressure lasts 1.5 ms * sqrt(size * radius)
             s.wave[2] = 0.06f + 0.01f * radius;
             const float away = std::sqrt(s.ball[0] * s.ball[0] + s.ball[1] * s.ball[1] + s.ball[2] * s.ball[2]);

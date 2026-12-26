@@ -16,6 +16,8 @@ rem Shots, explosions and rocket launches give the light of real ones: strength,
 openbf2.gfx.enhanced.realFlash 1
 rem The light of flames, shots and explosions has the size of the flame, and that of a fire its shape too. 0 = each is a ball of 1 m, 1 = real size. Default 1. Needs flameLight or realFlash.
 openbf2.gfx.enhanced.fireSize 1
+rem Only the explosion of a wreck: longer flash, then a slow fade of its light. 0 to 2. Default 1. 0 = off. Needs realFlash.
+openbf2.gfx.enhanced.flashFade 1
 rem Shots of ordinary weapons give light: the largest number of lights at one time, the nearest weapons first, your own is always the first. 0 to 256, 256 = no limit. Default 0 = off. Try 8. Needs manyLights.
 openbf2.gfx.enhanced.weaponLights 0
 rem The same for tracers. 0 to 256, 256 = no limit. Default 0 = off. Try 6. Needs manyLights.
@@ -38,6 +40,8 @@ rem How fine. 2048 (64 MB), 4096 (256 MB) or 8192 (1 GB on the graphics card). D
 openbf2.gfx.enhanced.sunMapSize 4096
 rem Small sharp shadows of soldiers and vehicles on themselves and on the ground. 0 or 1. Needs sunMap 1. Default 0.
 openbf2.gfx.enhanced.thingShadows 1
+rem Your own first-person hands and weapon throw a shadow on the world. 0 or 1. Default 0 = off, as in the original game. Needs thingShadows 1.
+openbf2.gfx.enhanced.ownHandShadow 0
 rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lampShadow -1
 rem Soldiers and vehicles throw a shadow in the light of each lamp. -1 = all lamps, 0 = off, a number = at most so many. Default 0. Needs lampShadow.
@@ -84,6 +88,8 @@ rem How deep. 0 to 4. Default 1 = the true height.
 openbf2.gfx.enhanced.parallaxStrength 1
 rem Fine grains on walls, ground and weapons close to the eye. 0 to 1. Default 0.
 openbf2.gfx.enhanced.closeDetail 1
+rem Ground and roads: how much made-up shape they show (height maps, grains, lit stones, contrast). 0 to 1. Default 0 = the plain picture of the original game, 1 = all of it.
+openbf2.gfx.enhanced.groundRelief 1
 rem Clouds with fine edges. 0 to 1. Default 0.
 openbf2.gfx.enhanced.skyDetail 1
 rem Shiny vehicles, windows and metal show the surroundings. 0 or 1. Default 0.
@@ -136,6 +142,8 @@ rem Hot air over the barrel of a weapon that has fired much. 0 or 1. Default 0. 
 openbf2.gfx.enhanced.heatHazeBarrel 1
 rem Hot air behind the engines of helicopters, jets and tanks. 0 or 1. Default 0. Needs heatHaze 1.
 openbf2.gfx.enhanced.heatHazeExhaust 1
+rem How far hot air moves the picture. 0.1 to 4. Default 1.6. 1 = weaker. Needs heatHaze 1.
+openbf2.gfx.enhanced.heatHazeStrength 1.6
 rem Cheaper light on smoke, worked out at a few places of each picture and not in each pixel. 0 = off, 1 = lamps and fires, 2 = shade of houses and light of the sky too (Realistic). Default 0.
 openbf2.gfx.enhanced.smokeLightFast 0
 rem Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. 2026 Realistic only. 0 or 1. Default 0.
@@ -146,6 +154,8 @@ rem The barrel of a weapon that is too hot glows dull red in the dark. The origi
 openbf2.gfx.enhanced.barrelGlow 1
 rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
+rem How far a shock wave moves the picture. 0.1 to 4. Default 1.6. 1 = weaker. Needs shockwave 1.
+openbf2.gfx.enhanced.shockwaveStrength 1.6
 
 rem ---- Detail: the same light, worked out more or less exactly ----
 rem Edges of sun shadows. 1 cheaper far away, 0 cheaper everywhere, 2 as before. Default 2.

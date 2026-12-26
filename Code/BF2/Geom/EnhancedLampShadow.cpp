@@ -68,6 +68,8 @@ constexpr float kLeastPlant = 0.75f;               // metres, half the size of a
 constexpr float kPlantSeen = 0.1f;                 // half its size, as a share of the way from a short light: a tree farther away stops little of it
 constexpr float kPlantNear = 12.0f;                // metres: a tree that is closer to the light has its fine mesh
 constexpr float kBurning = 9.0f;                   // metres: the longest vehicle that a fire can sit in
+constexpr float kBlasted = 4.0f;                   // metres: the same for an explosion. A gas tank or a barrel; a hut round a grenade is larger
+constexpr float kNoPicture = -1.25f;               // to the shaders: walls can stand before this light, but nobody knows where
 constexpr float kInCar = 0.1f;                     // metres round the box of a vehicle that still count as inside: the middle of a fire moves a little
 constexpr float kBurnsNear = 1.5f;                 // metres round a fire in which the doors, the roof and the seats of a burning car stop no light. Its floor and the bed of a lorry do
 constexpr double kPause = 1.0;                     // seconds without a frame: a level was loaded. All lamps are new
@@ -118,6 +120,7 @@ struct Lamp                                        // game thread only
     int               block = -1;
     bool              quick = false;               // does not wait: its picture is made in the frame that asks
     bool              fire = false;
+    bool              blast = false;
     bool              carried = false;
     unsigned int      sides = 0;                   // of the picture that have the walls, one bit each
     float             aim[3] = { 0, 0, 0 };        // where a lamp of the map looks, zero = not known
@@ -394,12 +397,12 @@ unsigned int sidesOfCone(const float* axis, float cosOuter)
 // A fire sits in this car, or on the bed of this lorry: only a part of it stops the light, see ownOf.
 bool burnsIn(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
 {
-    if (!lamp.fire) return false;
+    if (!lamp.fire && !lamp.blast) return false;
     const float* const m = world.m;
     const float low[3] = { mesh.m_bounds.min.x, mesh.m_bounds.min.y, mesh.m_bounds.min.z }, high[3] = { mesh.m_bounds.max.x, mesh.m_bounds.max.y, mesh.m_bounds.max.z };
     for (int axis = 0; axis < 3; ++axis)
     {
-        if (high[axis] - low[axis] > kBurning) return false;                   // a house round a fire keeps its walls
+        if (high[axis] - low[axis] > (lamp.blast ? kBlasted : kBurning)) return false;                   // a house round a fire keeps its walls
         float at = 0.0f, size2 = 0.0f;
         for (int i = 0; i < 3; ++i) { at += (lamp.place[i] - m[12 + i]) * m[4 * axis + i]; size2 += m[4 * axis + i] * m[4 * axis + i]; }
         at /= (std::max)(size2, 1e-12f);
@@ -578,6 +581,7 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
     lamp.seen = now;
     lamp.distance2 = distance2;
     lamp.fire = wish.fire;
+    lamp.blast = wish.blast;
     if (wish.quick && g_work.quick && askQuick(key, lamp, now))
     {
         lamp.lit = now;
@@ -586,7 +590,7 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
         out[3] = -2.0f - static_cast<float>(lamp.block);
         return;
     }
-    if (!ready(lamp)) return;
+    if (!ready(lamp)) { if (wish.quick && g_work.quick) out[3] = kNoPicture; return; }
     lamp.lit = now;
     out[0] = lamp.place[0]; out[1] = lamp.place[1]; out[2] = lamp.place[2];
     out[3] = static_cast<float>(lamp.block);
@@ -664,7 +668,7 @@ void enhancedLampShadowFrame()
             Lit one;
             one.lamp = lamp.number; one.block = static_cast<unsigned int>(lamp.block);
             for (int i = 0; i < 3; ++i) one.place[i] = lamp.place[i];
-            one.reach = lamp.reach; one.distance2 = lamp.distance2; one.quick = lamp.quick; one.fire = lamp.fire; one.carried = lamp.carried; one.sides = lamp.sides;
+            one.reach = lamp.reach; one.distance2 = lamp.distance2; one.quick = lamp.quick; one.fire = lamp.fire || lamp.blast; one.carried = lamp.carried; one.sides = lamp.sides;
             lit.push_back(one);
         }
         std::sort(lit.begin(), lit.end(), [](const Lit& a, const Lit& b) { return a.distance2 < b.distance2; });
@@ -1177,7 +1181,7 @@ bool enhancedLampShadowLive(float (&shadow)[4], float (&live)[4])
     if (shadow[3] < -1.5f)                                                     // a short light: is the picture there, or one from close by (the draw can be a frame ahead or behind)?
     {
         const unsigned int block = static_cast<unsigned int>(-2.0f - shadow[3] + 0.5f);
-        shadow[3] = -1.0f;
+        shadow[3] = kNoPicture;
         if (block >= g_pictures.blocks || !g_owner[block].load(std::memory_order_relaxed)) return false;
         const float x = g_place[block][0] - shadow[0], y = g_place[block][1] - shadow[1], z = g_place[block][2] - shadow[2];
         if (x * x + y * y + z * z > kNearly * kNearly) return false;

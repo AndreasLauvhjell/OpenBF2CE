@@ -31,10 +31,11 @@ namespace geom {
 
 /// What kind of light it is. quick = short, moving or just begun, and in the picture. fire = it burns in things that must not stop it. sway = metres that it may move to and fro and still be at one place.
 /// lamp = a lamp of the map that looks along `axis`: its own shade, glass and bracket stop no light before it, the wall or the ceiling behind it does.
+/// blast = an explosion: the vehicle, the wreck or the tank that it happens in does not stop it, but a hut round it does.
 /// carried = it sits on a soldier or a vehicle, which does not stop it. axis, cosOuter = its cone; cosOuter -1 = it lights to all sides.
-struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float axis[3]; float cosOuter; bool lamp; };
+struct LampShadowWish { bool quick; bool fire; float sway; bool carried; float axis[3]; float cosOuter; bool lamp; bool blast; };
 /// Game thread, for each light of the list of this frame. `key` is the same for the same light in all frames. `out` gets the place from which the picture was taken and the number of its block; the
-/// number is -1 while there is none, -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
+/// number is -1 while there is none, -1.25 for a quick one that gets none (then it lights only what is near), -2 - block when only the draw thread can say it. distance2 = to the camera, squared; the nearest lights come first. Of the quick
 /// ones, those asked for first come first.
 void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range, float distance2, float (&out)[4], const LampShadowWish& wish);
 /// Game thread. 0 = no light gets a picture, else a number that is new when all pictures were thrown away (a new level, another size). While it is not 0, a lamp of the map whose number is still -1 leaves
@@ -61,10 +62,12 @@ void enhancedLampShadowRelease();
 /// root = the soldier or the vehicle that it is a part of.
 struct MovingCaster { void* geometry; dx9rend::Effect* effect; float middle[3]; float radius; world::IObject* root; };
 /// XpLightManager.cpp, draw thread, while the shadow maps are drawn: all of them within the shadow distance of the camera, or within `atLeast` metres when that is more.
-/// own = also the player's own soldier or vehicle in the first-person view. The shadow map of the game has it; lamps leave it out, or it would darken the hands.
+/// own = also the player's own vehicle in the first-person view, and the arms and the weapon with openbf2.gfx.enhanced.ownHandShadow 1. Lamps leave all of it out, or it would darken the hands.
 void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast = 0.0f, bool own = false);
 /// ... true when the place lies in the box of the soldier or the vehicle, or within `round` metres of it. Without a box: within 0.6 of the radius of the part.
 bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], float round);
+/// ManyLightsFeed.cpp: a soldier, not a vehicle. (XpLightManager.cpp has other names for some of the ids and cannot include Core/Ids.h.)
+bool enhancedIsSoldier(const world::IObject& object);
 /// ... draws their depth into the target, viewport and scissor rectangle that are set.
 void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t count, const Mat4& view, const Mat4& projection);
 

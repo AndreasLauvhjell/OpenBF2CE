@@ -1365,6 +1365,8 @@ bool getGfx_heatHazeBarrel() { return ::bf2gfx11::enhanced::settings().heatHazeB
 void setGfx_heatHazeBarrel(bool v) { ::bf2gfx11::enhanced::settings().heatHazeBarrel.store(v ? 1 : 0); }
 bool getGfx_heatHazeExhaust() { return ::bf2gfx11::enhanced::settings().heatHazeExhaust.load() != 0; }
 void setGfx_heatHazeExhaust(bool v) { ::bf2gfx11::enhanced::settings().heatHazeExhaust.store(v ? 1 : 0); }
+float getGfx_heatHazeStrength() { return ::bf2gfx11::enhanced::settings().heatHazeStrength.load(); }
+void setGfx_heatHazeStrength(float v) { ::bf2gfx11::enhanced::settings().heatHazeStrength.store(v > 0.1f ? (v < 4.0f ? v : 4.0f) : 0.1f); }
 bool getGfx_heatHazeScreen() { return ::bf2gfx11::enhanced::settings().heatHazeScreen.load() != 0; }
 void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::enhanced::settings().heatHazeScreen.store(v ? 1 : 0); }
 bool getGfx_postPolish() { return ::bf2gfx11::enhanced::settings().postPolish.load() != 0; }
@@ -1385,6 +1387,8 @@ bool getGfx_bloom() { return ::bf2gfx11::enhanced::settings().bloom.load() != 0;
 void setGfx_bloom(bool v) { ::bf2gfx11::enhanced::settings().bloom.store(v ? 1 : 0); }
 bool getGfx_shockwave() { return ::bf2gfx11::enhanced::settings().shockwave.load() != 0; }
 void setGfx_shockwave(bool v) { ::bf2gfx11::enhanced::settings().shockwave.store(v ? 1 : 0); }
+float getGfx_shockwaveStrength() { return ::bf2gfx11::enhanced::settings().shockwaveStrength.load(); }
+void setGfx_shockwaveStrength(float v) { ::bf2gfx11::enhanced::settings().shockwaveStrength.store(v > 0.1f ? (v < 4.0f ? v : 4.0f) : 0.1f); }
 bool getGfx_mirror() { return ::bf2gfx11::enhanced::settings().mirror.load() != 0; }
 void setGfx_mirror(bool v) { ::bf2gfx11::enhanced::settings().mirror.store(v ? 1 : 0); }
 bool getGfx_cloudShade() { return ::bf2gfx11::enhanced::settings().cloudShade.load() != 0; }
@@ -1406,6 +1410,8 @@ float getGfx_specularAA() { return ::bf2gfx11::enhanced::settings().specularAA.l
 float getGfx_lampGlow() { return ::bf2gfx11::enhanced::settings().lampGlow.load(); }
 void setGfx_flameLight(float v) { ::bf2gfx11::enhanced::settings().flameLight.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
 void setGfx_realFlash(float v) { ::bf2gfx11::enhanced::settings().realFlash.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+float getGfx_flashFade() { return ::bf2gfx11::enhanced::settings().flashFade.load(); }
+void setGfx_flashFade(float v) { ::bf2gfx11::enhanced::settings().flashFade.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
 void setGfx_realGloss(float v) { ::bf2gfx11::enhanced::settings().realGloss.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 void setGfx_specularAA(float v) { ::bf2gfx11::enhanced::settings().specularAA.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_godRays() { return ::bf2gfx11::enhanced::settings().godRays.load() != 0; }
@@ -1433,6 +1439,8 @@ float getGfx_parallaxStrength() { return ::bf2gfx11::enhanced::settings().parall
 void setGfx_parallaxStrength(float v) { ::bf2gfx11::enhanced::settings().parallaxStrength.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
 float getGfx_parallaxShadow() { return ::bf2gfx11::enhanced::settings().parallaxShadow.load(); }
 void setGfx_parallaxShadow(float v) { ::bf2gfx11::enhanced::settings().parallaxShadow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_groundRelief() { return ::bf2gfx11::enhanced::settings().groundRelief.load(); }
+void setGfx_groundRelief(float v) { ::bf2gfx11::enhanced::settings().groundRelief.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_softShadows() { return ::bf2gfx11::enhanced::settings().softShadows.load() != 0; }
 void setGfx_softShadows(bool v) { ::bf2gfx11::enhanced::settings().softShadows.store(v ? 1 : 0); }
 float getGfx_softShadowsStrength() { return ::bf2gfx11::enhanced::settings().softShadowsStrength.load(); }
@@ -1471,6 +1479,8 @@ bool getGfx_hillShade() { return ::bf2gfx11::enhanced::settings().hillShade.load
 void setGfx_hillShade(bool v) { ::bf2gfx11::enhanced::settings().hillShade.store(v ? 1 : 0); }
 bool getGfx_thingShadows() { return ::bf2gfx11::enhanced::settings().thingShadows.load() != 0; }
 void setGfx_thingShadows(bool v) { ::bf2gfx11::enhanced::settings().thingShadows.store(v ? 1 : 0); }
+bool getGfx_ownHandShadow() { return ::bf2gfx11::enhanced::settings().ownHandShadow.load() != 0; }
+void setGfx_ownHandShadow(bool v) { ::bf2gfx11::enhanced::settings().ownHandShadow.store(v ? 1 : 0); }
 bool getGfx_sunMapQuick() { return ::bf2gfx11::enhanced::settings().sunMapQuick.load() != 0; }
 void setGfx_sunMapQuick(bool v) { ::bf2gfx11::enhanced::settings().sunMapQuick.store(v ? 1 : 0); }
 int getGfx_sunMapSize() { return ::bf2gfx11::enhanced::settings().sunMapSize.load(); }
@@ -1611,6 +1621,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterDepthColor", bool, true, getGfx
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHaze", bool, true, getGfx_heatHaze(), setGfx_heatHaze, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeBarrel", bool, true, getGfx_heatHazeBarrel(), setGfx_heatHazeBarrel, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeExhaust", bool, true, getGfx_heatHazeExhaust(), setGfx_heatHazeExhaust, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeStrength", float, true, getGfx_heatHazeStrength(), setGfx_heatHazeStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeScreen", bool, true, getGfx_heatHazeScreen(), setGfx_heatHazeScreen, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.postPolish", bool, true, getGfx_postPolish(), setGfx_postPolish, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLights", bool, true, getGfx_effectLights(), setGfx_effectLights, kRendererConsoleTag)
@@ -1622,6 +1633,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightLimit", int, true, getGfx_light
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightFadeMeters", int, true, getGfx_lightFadeMeters(), setGfx_lightFadeMeters, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bloom", bool, true, getGfx_bloom(), setGfx_bloom, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shockwave", bool, true, getGfx_shockwave(), setGfx_shockwave, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shockwaveStrength", float, true, getGfx_shockwaveStrength(), setGfx_shockwaveStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.mirror", bool, true, getGfx_mirror(), setGfx_mirror, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.cloudShade", bool, true, getGfx_cloudShade(), setGfx_cloudShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.radialFog", bool, true, getGfx_radialFog(), setGfx_radialFog, kRendererConsoleTag)
@@ -1630,6 +1642,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.volumetricFog", bool, true, getGfx_v
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampFog", bool, true, getGfx_lampFog(), setGfx_lampFog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.flameLight", float, true, getGfx_flameLight(), setGfx_flameLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realFlash", float, true, getGfx_realFlash(), setGfx_realFlash, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.flashFade", float, true, getGfx_flashFade(), setGfx_flashFade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fireSize", bool, true, getGfx_fireSize(), setGfx_fireSize, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.realGloss", float, true, getGfx_realGloss(), setGfx_realGloss, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.specularAA", float, true, getGfx_specularAA(), setGfx_specularAA, kRendererConsoleTag)
@@ -1647,6 +1660,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.modelNormals", bool, true, getGfx_mo
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.roundEnds", bool, true, getGfx_roundEnds(), setGfx_roundEnds, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallaxStrength", float, true, getGfx_parallaxStrength(), setGfx_parallaxStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.parallaxShadow", float, true, getGfx_parallaxShadow(), setGfx_parallaxShadow, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundRelief", float, true, getGfx_groundRelief(), setGfx_groundRelief, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.softShadows", bool, true, getGfx_softShadows(), setGfx_softShadows, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.softShadowsStrength", float, true, getGfx_softShadowsStrength(), setGfx_softShadowsStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterMirror", bool, true, getGfx_waterMirror(), setGfx_waterMirror, kRendererConsoleTag)
@@ -1666,6 +1680,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.crownShade", float, true, getGfx_cro
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunMap", bool, true, getGfx_sunMap(), setGfx_sunMap, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.hillShade", bool, true, getGfx_hillShade(), setGfx_hillShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.thingShadows", bool, true, getGfx_thingShadows(), setGfx_thingShadows, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.ownHandShadow", bool, true, getGfx_ownHandShadow(), setGfx_ownHandShadow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunMapQuick", bool, true, getGfx_sunMapQuick(), setGfx_sunMapQuick, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sunMapSize", int, true, getGfx_sunMapSize(), setGfx_sunMapSize, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampShadow", int, true, getGfx_lampShadow(), setGfx_lampShadow, kRendererConsoleTag)

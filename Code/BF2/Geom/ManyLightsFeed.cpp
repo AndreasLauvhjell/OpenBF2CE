@@ -154,7 +154,7 @@ void manyLightsFrame()
             if (src && enhancedIsLamp(static_cast<const world::LightSourceTemplate*>(src->getTemplate()))) visible.push_back(src);
     }
 
-    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; bool free = false; bool atFlame = false; L::SceneLight flame; float flameRange = 0.0f; std::uintptr_t flameKey = 0; };
+    struct Item { float importance; L::SceneLight light; float range; std::uintptr_t key; bool quick; bool carried; bool placed = false; bool free = false; bool atFlame = false; L::SceneLight flame; float flameRange = 0.0f; std::uintptr_t flameKey = 0; float blastPlace[3] = { 0, 0, 0 }; float blastReach = 0.0f; };
     static std::vector<Item> items;
     items.clear();
     items.reserve(visible.size());
@@ -218,7 +218,7 @@ void manyLightsFrame()
         weaponLightsCollect(haveCam ? cam : 0, flashes);
         enhancedFlamesCollect(flashes);
         enhancedRealFlashMotorsCollect(flashes);
-        for (const FlashItem& f : flashes) { Item it; it.quick = true; it.carried = false; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); items.push_back(it); }
+        for (const FlashItem& f : flashes) { Item it; it.quick = true; it.carried = false; it.light = f.light; it.range = f.range; it.importance = f.importance; it.light.invRangeSq = -std::fabs(it.light.invRangeSq); /* negative = effect flash light, read by the xpack twins */ it.key = f.key ? static_cast<std::uintptr_t>(f.key) : keyOfFlash(f.light); it.blastReach = f.blastReach; std::copy(f.blastPlace, f.blastPlace + 3, it.blastPlace); items.push_back(it); }
     }
     static EnhancedFlamePlace flamePlace;              // game thread, as the rest here
     const EnhancedFlamePlace::Clock::time_point frameTime = EnhancedFlamePlace::Clock::now();
@@ -336,11 +336,12 @@ void manyLightsFrame()
         const float dx = it.light.position[0] - cam[0], dy = it.light.position[1] - cam[1], dz = it.light.position[2] - cam[2];
         float shadow[4];
         const L::SceneLight& l = it.atFlame ? it.flame : it.light;
+        const bool blast = it.blastReach > 0.0f;
         const float reach = it.atFlame ? (std::max)(it.range, it.flameRange) : it.range;
         const bool fire = isFire(l);      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
         const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, reach), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(sizeOf(l)) : 0.0f, it.carried,
-            { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed };       // below: lamps, flames and shots, whose numbers mean something else
-        enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, it.light.position, reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
+            { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed, blast };       // below: lamps, flames and shots, whose numbers mean something else
+        enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, blast ? it.blastPlace : it.light.position, blast ? it.blastReach : reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
         if (pictures && it.placed)
         {
@@ -353,6 +354,12 @@ void manyLightsFrame()
     const std::uint64_t size = frame.viewWidth && frame.viewHeight ? sizeKey(frame.viewWidth, frame.viewHeight) : 0;
     L::publish(std::move(frame));
     g_publishedSize.store(size, std::memory_order_release);
+}
+
+bool enhancedIsSoldier(const world::IObject& object)
+{
+    const world::IObjectTemplate* const kind = object.getTemplate();
+    return kind && kind->getClassID() == world::CID_SoldierTemplate;
 }
 
 bool manyLightsReplaceOldLamps()

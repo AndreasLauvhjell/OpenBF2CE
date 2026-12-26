@@ -154,6 +154,7 @@ void OBF2_ParallaxAxes(float3 place, float3 right, float3 below, float2 dx, floa
 }
 #else
 float4 OBF2GroundHeightParams : OBF2GROUNDHEIGHTPARAMS;
+static float obf2GroundDeep = 1.0;        // part of that height that is shown, above 0 (switch groundRelief)
 texture OBF2GroundHeightMap : OBF2GROUNDHEIGHTMAP;
 sampler OBF2GroundHeightSampler = sampler_state { Texture = (OBF2GroundHeightMap); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
 
@@ -184,7 +185,7 @@ float2 obf2GroundOpenHeight(float2 uv, float2 dx, float2 dy, float3 w, float2 o1
 // above, so the height goes straight up, and on a slope the ray meets the ground after a longer or shorter way.
 float2 OBF2_ParallaxShiftGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 eye, float2 axis, float3 normal)
 {
-	float2 full = OBF2GroundHeightParams.xy;
+	float2 full = OBF2GroundHeightParams.xy * obf2GroundDeep;
 	float across = length(dx / full), down = length(dy / full);              // size of the pixel on the wall, in heights of the relief
 	float pixels = OBF2ParallaxParams.x / max(max(across, down), 1e-6);      // along the long side of the pixel, for the steps
 	// Between the short and the long side: ground is seen flat, and a pixel that is longer than a stone would flicker when the camera moves. For 8 cm of height and standing eyes: full
@@ -215,7 +216,7 @@ float2 OBF2_ParallaxShiftGround(float2 uv, float2 dx, float2 dy, float3 w, float
 // As OBF2_ParallaxSun (x) and OBF2_ParallaxSky (y), for the ground. sun = direction to the sun in the world, sunHere = share of the sun that arrives (0 = no look for shadows).
 float2 OBF2_ParallaxLightGround(float2 uv, float2 dx, float2 dy, float3 w, float2 o1, float2 o2, float2 o3, float3 sun, float2 axis, float3 normal, float sunHere)
 {
-	float2 full = OBF2GroundHeightParams.xy;
+	float2 full = OBF2GroundHeightParams.xy * obf2GroundDeep;
 	float up = dot(sun, normal) / max(normal.y, 0.25);
 	if (OBF2ParallaxParams.y <= 0.0) return float2(1.0, 1.0);
 	float fade = saturate((OBF2ParallaxParams.x / max(sqrt(length(dx / full) * length(dy / full)), 1e-6) - 1.0) * 0.5);

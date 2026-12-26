@@ -1807,7 +1807,7 @@ bool enhancedHeatHazeValues(Effect* effect, float aspect, float seconds)
     const Mat4* const handMatrix = hand ? hand->getViewProjectionMatrixPtr() : 0;
     if (geom::heatHazeConstants(air, handMatrix ? handMatrix->m : 0, handMatrix ? hand->getProjectionMatrixPtr()->m[5] : 0.0f) <= 0)
         return false;
-    const float params[4] = { seconds, 0.0f, 0.0f, aspect };
+    const float params[4] = { seconds, ::bf2gfx11::enhanced::get().heatHazeStrength.load(std::memory_order_relaxed), 0.0f, aspect };
     setValue(effect, "HAZEPARAMS", params);
     setValue(effect, "HAZEFROM", air.from);
     setValue(effect, "HAZETO", air.to);
@@ -1877,7 +1877,9 @@ bool enhancedDrawShockwaveFlat(EngineTexture* picture)
     if (!effect || !(p[0] > 0.0f) || !(p[5] > 0.0f) || !shockValues(effect))
         return false;
     const float values[4] = { 0.0f, 0.0f, 1.0f / p[0], 1.0f / p[5] };
+    const float size[4] = { 0.0f, 0.0f, ::bf2gfx11::enhanced::get().shockwaveStrength.load(std::memory_order_relaxed), 0.0f };      // this technique reads the third one only
     setValue(effect, "SHOCKVIEW", values);
+    setValue(effect, "SHOCKSIZE", size);
     setValue(effect, "TEXLAYER0", picture);
     drawPass(effect, "OpenBF2Shockwave");
     setValue(effect, "TEXLAYER0", 0);
@@ -1893,7 +1895,7 @@ void enhancedDrawShockwave()
     if (!readView(view) || !shockValues(effect))
         return;
     const float values[4] = { view.m22, view.m32, view.params[2], view.params[3] };
-    const float size[4] = { view.params[0], view.params[1], 0.0f, 0.0f };
+    const float size[4] = { view.params[0], view.params[1], ::bf2gfx11::enhanced::get().shockwaveStrength.load(std::memory_order_relaxed), 0.0f };
 
     const EnhancedTimed timed(PassShockwave);
     const SceneBracket bracket;

@@ -89,13 +89,14 @@ float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, flo
 }
 
 // 1 = the light reaches the pixel, 0 = something stands between, soft over one texel or more. light = its number in the list.
-// List: xyz the place of the picture, w its number (-1 = the light has none), + 0.5 when things that move stand in the light: then some sides have a picture of this frame.
+// List: xyz the place of the picture, w its number (-1 = the light has none, -1.25 = a short light that should have one and has none), + 0.5 when things that move stand in the light: then some sides have a picture of this frame.
 // normal = away from the surface, zero for smoke and air.
 float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 {
 	float4 lamp = OBF2_FetchLampShadow(light);
-	if (lamp.w < -0.5 || OBF2LampShadowParams.w < 0.5) return 1.0;
 	float3 way = worldPos - lamp.xyz;
+	if (lamp.w < -1.1) return saturate((10.0 - length(way)) / 6.0);        // an explosion or a shot without its picture: all within 4 metres, nothing from 10 on, or it would shine through the houses
+	if (lamp.w < -0.5 || OBF2LampShadowParams.w < 0.5) return 1.0;
 	float size = OBF2LampShadowParams.z;
 	float reach = length(way);
 	bool surface = dot(normal, normal) > 0.01 && obf2LampLift <= 0.0;

@@ -175,8 +175,8 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	float4 color = tex2D(DiffuseMapSampler, VsOut.Tex0.xy) * tex2D(DetailMapSampler, VsOut.Tex1);
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// Local contrast as on the roads of the map (obf2_bf2_RoadCompiled.fx): the band between 2 and 16 pixels grows, the average stays. Alpha is not touched.
-	color.rgb = max(tex2D(DiffuseMapSampler, VsOut.Tex0.xy).rgb + (tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 1)).rgb - tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 4)).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0)
-		* max(tex2D(DetailMapSampler, VsOut.Tex1).rgb + (tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 1)).rgb - tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 4)).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0);
+	color.rgb = max(tex2D(DiffuseMapSampler, VsOut.Tex0.xy).rgb + (tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 1)).rgb - tex2Dbias(DiffuseMapSampler, float4(VsOut.Tex0.xy, 0, 4)).rgb) * (OBF2_GroundRelief() * (OBF2_ROAD_CONTRAST - 1.0)), 0.0)
+		* max(tex2D(DetailMapSampler, VsOut.Tex1).rgb + (tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 1)).rgb - tex2Dbias(DetailMapSampler, float4(VsOut.Tex1, 0, 4)).rgb) * (OBF2_GroundRelief() * (OBF2_ROAD_CONTRAST - 1.0)), 0.0);
 #endif
 #if _FORCE_1_3_SHADERS_
 	float4 accumlights = tex2D(LightMapSampler, VsOut.lightTex);

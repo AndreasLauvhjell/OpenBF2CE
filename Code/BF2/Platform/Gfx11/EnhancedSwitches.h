@@ -33,6 +33,7 @@ struct Switches {
     std::atomic<int> heatHaze{0};          // local heat haze (post pass over a scene copy)
     std::atomic<int> heatHazeBarrel{0};    // ... over hot weapon barrels (Geom/BarrelSmoke.cpp)
     std::atomic<int> heatHazeExhaust{0};   // ... behind the engines of helicopters, jets and tanks, tier 2020 and up (Geom/EnhancedAirFlow.cpp)
+    std::atomic<float> heatHazeStrength{1.6f};  // ... how far all hot air moves the picture, 0.1..4. 1 = 3 pixels at 1080 lines at most
     std::atomic<int> heatHazeScreen{0};    // ... screen-wide desert haze (needs depth as texture: WAITING)
     std::atomic<int> postPolish{0};        // final polish pass over a scene copy: mild sharpen + dither (no depth, no float target needed)
     std::atomic<int> effectLights{0};      // flash lights for explosions (many-lights path)
@@ -44,6 +45,7 @@ struct Switches {
     std::atomic<int> lightFadeMeters{0};   // many lights: lights fade out between 75 % and 100 % of this distance from the camera (0 = no distance fade)
     std::atomic<int> bloom{0};             // soft bloom in one post pass over a scene copy (tier 2015 and up, no float target needed)
     std::atomic<int> shockwave{0};         // explosion shock wave ring (post pass, tier 2020 and up)
+    std::atomic<float> shockwaveStrength{1.6f};  // ... how far it moves the picture, 0.1..4. 1 = 24 times the real bend
     std::atomic<int> mirror{0};            // clearer reflections on vehicles, windows and metal (tier 2020 and up; houses also need manyLights)
     std::atomic<int> cloudShade{0};        // slow shadows of clouds on ground, houses, trees, grass, vehicles, soldiers (tier 2020 and up, not on xpack maps)
     std::atomic<int> sunHaze{0};           // the fog is a little warmer towards the sun and cooler away from it (tier 2020 and up, needs depth as texture)
@@ -60,6 +62,7 @@ struct Switches {
     std::atomic<int> modelNormals{0};      // normal maps for hand weapons and wrecks that do not name one, from a table in an archive. Read when a model loads: turn it on before the level
     std::atomic<float> parallaxStrength{1.0f};  // ... 1 = the height that the table gives, 0..4
     std::atomic<float> parallaxShadow{0.8f};    // ... how dark the small shadows in the relief are, 0..1 (only with the zip "2026 realistic")
+    std::atomic<float> groundRelief{0.0f};      // ground and roads: the part of all made-up shape that is shown (height maps, closeDetail, stones lit from the picture, stronger contrast), 0..1. 0 = the plain picture of the game
     std::atomic<int> softShadows{0};       // edges of sun shadows on ground and houses get wider with the distance to the thing that throws them (tier 2020 and up)
     std::atomic<float> softShadowsStrength{1.0f};  // ... 1 = the width in OpenBF2_Strength.fxh, 0..2
     std::atomic<int> waterMirror{0};       // calm water mirrors what stands on its banks and is in the picture (tier 2020 and up, needs water)
@@ -80,6 +83,7 @@ struct Switches {
     std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zips of 2026)
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
     std::atomic<int> sunMapSize{4096};     // ... texels on a side: 2048, 4096 or 8192 (9, 5 or 2 cm for each texel)
+    std::atomic<int> ownHandShadow{0};     // ... your own hands and weapon in the first-person view throw a shadow in them too. The original game leaves them out
     std::atomic<int> thingShadows{0};      // ... and two more pictures with soldiers and vehicles, made in each frame: handles and hatches throw a shadow on the vehicle itself, 0.6 cm for each texel near the camera
     std::atomic<int> sunMapQuick{1};       // ... only for speed, the picture on the screen stays the same: places with nothing near are found with one read, and only the part with soldiers and vehicles is made new
     std::atomic<int> lampShadow{0};        // walls stop the light of lamps and fires: the most lights with a shadow picture, -1 = no limit, 0 = off (only with the zips of 2026, needs manyLights)
@@ -116,6 +120,7 @@ struct Switches {
     std::atomic<float> rockRelief{0.0f};           // 0..2: light and shade on the stones of rock, from the far map of the level. Only light, the shape of the ground stays (tier 2020 and up)
     std::atomic<float> flameLight{0.0f};           // the flames of the map light what is round them and flicker as their pictures do. 1 = the usual strength, 0..4 (only with a zip of 2026, needs manyLights)
     std::atomic<float> realFlash{0.0f};            // shots, explosions and launches give as much light, for as long and in the colour, as real ones (Geom/EnhancedRealFlash.h). 1 = the usual strength, 0..4 (only with a zip of 2026, needs manyLights)
+    std::atomic<float> flashFade{1.0f};            // ... the explosion of a wreck (e_vexp_*_2nd) flashes longer, then its light fades slowly. All others keep their times. 0 = this one too, 0..2 (needs realFlash)
     std::atomic<int> fireSize{1};                 // the light of flames, shots and explosions has the size of the flame. 0 = each is a ball of 1 m, to compare (needs flameLight or realFlash)
     std::atomic<float> lampGlow{1.0f};             // the glow of a lamp of the map is seen this many times farther away, 1 = as in the original, 1..8
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
@@ -182,6 +187,7 @@ inline Switches::Switches() {
     heatHaze = envFlag("BF2_GFX_ENHANCED_HEATHAZE");
     heatHazeBarrel = envFlag("BF2_GFX_ENHANCED_HEATHAZEBARREL");
     heatHazeExhaust = envFlag("BF2_GFX_ENHANCED_HEATHAZEEXHAUST");
+    heatHazeStrength = envFloat("BF2_GFX_ENHANCED_HEATHAZESTRENGTH", 1.6f);
     heatHazeScreen = envFlag("BF2_GFX_ENHANCED_HEATHAZESCREEN");
     postPolish = envFlag("BF2_GFX_ENHANCED_POSTPOLISH");
     effectLights = envFlag("BF2_GFX_ENHANCED_EFFECTLIGHTS");
@@ -192,6 +198,7 @@ inline Switches::Switches() {
     lightLimit = envInt("BF2_GFX_ENHANCED_LIGHTLIMIT", 1024);
     lightFadeMeters = envInt("BF2_GFX_ENHANCED_LIGHTFADEMETERS", 0);
     shockwave = envFlag("BF2_GFX_ENHANCED_SHOCKWAVE");
+    shockwaveStrength = envFloat("BF2_GFX_ENHANCED_SHOCKWAVESTRENGTH", 1.6f);
     mirror = envFlag("BF2_GFX_ENHANCED_MIRROR");
     bloom = envFlag("BF2_GFX_ENHANCED_BLOOM");
     cloudShade = envFlag("BF2_GFX_ENHANCED_CLOUDSHADE");
@@ -202,6 +209,7 @@ inline Switches::Switches() {
     flameLight = envFloat("BF2_GFX_ENHANCED_FLAMELIGHT", 0.0f);
     lampGlow = envFloat("BF2_GFX_ENHANCED_LAMPGLOW", 1.0f);
     realFlash = envFloat("BF2_GFX_ENHANCED_REALFLASH", 0.0f);
+    flashFade = envFloat("BF2_GFX_ENHANCED_FLASHFADE", 1.0f);
     fireSize = envInt("BF2_GFX_ENHANCED_FIRESIZE", 1);
     lampDirection = envFlag("BF2_GFX_ENHANCED_LAMPDIRECTION");
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
@@ -213,6 +221,7 @@ inline Switches::Switches() {
     modelNormals = envFlag("BF2_GFX_ENHANCED_MODELNORMALS");
     parallaxStrength = envFloat("BF2_GFX_ENHANCED_PARALLAXSTRENGTH", 1.0f);
     parallaxShadow = envFloat("BF2_GFX_ENHANCED_PARALLAXSHADOW", 0.8f);
+    groundRelief = envFloat("BF2_GFX_ENHANCED_GROUNDRELIEF", 0.0f);
     softShadows = envFlag("BF2_GFX_ENHANCED_SOFTSHADOWS");
     softShadowsStrength = envFloat("BF2_GFX_ENHANCED_SOFTSHADOWSSTRENGTH", 1.0f);
     waterMirror = envFlag("BF2_GFX_ENHANCED_WATERMIRROR");
@@ -236,6 +245,7 @@ inline Switches::Switches() {
     hillShade = envFlag("BF2_GFX_ENHANCED_HILLSHADE");
     sunMapSize = envInt("BF2_GFX_ENHANCED_SUNMAPSIZE", 4096);
     thingShadows = envFlag("BF2_GFX_ENHANCED_THINGSHADOWS");
+    ownHandShadow = envFlag("BF2_GFX_ENHANCED_OWNHANDSHADOW");
     sunMapQuick = envInt("BF2_GFX_ENHANCED_SUNMAPQUICK", 1);
     lampShadow = envInt("BF2_GFX_ENHANCED_LAMPSHADOW", 0);
     lampShadowSoft = envInt("BF2_GFX_ENHANCED_LAMPSHADOWSOFT", 0);

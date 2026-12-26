@@ -201,13 +201,14 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	float3 obf2Right = ddx(obf2Place), obf2Below = ddy(obf2Place);
 	float2 obf2Lit = float2(1.0, 1.0);
 	// One relief per road: the one of the picture that is seen most. A picture that shows weakly gives a weak relief.
+	float obf2Shown = OBF2_GroundRelief();                   // switch groundRelief
 	float obf2First = OBF2RoadHeight0 * fTexBlendFactor, obf2Second = OBF2RoadHeight1 * (1.0 - fTexBlendFactor);
-	[branch] if (OBF2ParallaxParams.x > 0.0 && obf2First + obf2Second > 0.0)
+	[branch] if (OBF2ParallaxParams.x > 0.0 && obf2Shown > 0.0 && obf2First + obf2Second > 0.0)
 	{
 		[branch] if (obf2First >= obf2Second)
-			obf2Lit = obf2RoadRelief(OBF2RoadHeights0, OBF2RoadHeight0, saturate(2.0 * fTexBlendFactor), obf2Place, obf2Right, obf2Below, obf2Dx0, obf2Dy0, obf2Dx1, obf2Dy1, accumlights.w, obf2Uv0, obf2Uv1);
+			obf2Lit = obf2RoadRelief(OBF2RoadHeights0, OBF2RoadHeight0 * obf2Shown, saturate(2.0 * fTexBlendFactor), obf2Place, obf2Right, obf2Below, obf2Dx0, obf2Dy0, obf2Dx1, obf2Dy1, accumlights.w, obf2Uv0, obf2Uv1);
 		else
-			obf2Lit = obf2RoadRelief(OBF2RoadHeights1, OBF2RoadHeight1, saturate(2.0 - 2.0 * fTexBlendFactor), obf2Place, obf2Right, obf2Below, obf2Dx1, obf2Dy1, obf2Dx0, obf2Dy0, accumlights.w, obf2Uv1, obf2Uv0);
+			obf2Lit = obf2RoadRelief(OBF2RoadHeights1, OBF2RoadHeight1 * obf2Shown, saturate(2.0 - 2.0 * fTexBlendFactor), obf2Place, obf2Right, obf2Below, obf2Dx1, obf2Dy1, obf2Dx0, obf2Dy0, accumlights.w, obf2Uv1, obf2Uv0);
 	}
 	obf2Uv0 += OBF2_CloseRoad(obf2Uv0, obf2Dx0, obf2Dy0, obf2Right, obf2Below, OBF2RoadSize0, fTexBlendFactor, obf2RoadGrain);
 	obf2Uv1 += OBF2_CloseRoad(obf2Uv1, obf2Dx1, obf2Dy1, obf2Right, obf2Below, OBF2RoadSize1, 1.0 - fTexBlendFactor, obf2RoadGrain);
@@ -233,8 +234,11 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	// Local contrast as on the ground, for shapes and not for grain: the band between 2 and 16 pixels (1 and 4 mip levels blurrier than the look-up) grows, single pixels do not. The average
 	// stays. Alpha (the edge of the road) is not touched.
-	t0.rgb = max(t0.rgb + (tex2Dgrad(sampler0, obf2Uv0, 2.0 * obf2Dx0, 2.0 * obf2Dy0).rgb - tex2Dgrad(sampler0, obf2Uv0, 16.0 * obf2Dx0, 16.0 * obf2Dy0).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0);
-	t1.rgb = max(t1.rgb + (tex2Dgrad(sampler1, obf2Uv1, 2.0 * obf2Dx1, 2.0 * obf2Dy1).rgb - tex2Dgrad(sampler1, obf2Uv1, 16.0 * obf2Dx1, 16.0 * obf2Dy1).rgb) * (OBF2_ROAD_CONTRAST - 1.0), 0.0);
+	[branch] if (obf2Shown > 0.0)
+	{
+		t0.rgb = max(t0.rgb + (tex2Dgrad(sampler0, obf2Uv0, 2.0 * obf2Dx0, 2.0 * obf2Dy0).rgb - tex2Dgrad(sampler0, obf2Uv0, 16.0 * obf2Dx0, 16.0 * obf2Dy0).rgb) * (obf2Shown * (OBF2_ROAD_CONTRAST - 1.0)), 0.0);
+		t1.rgb = max(t1.rgb + (tex2Dgrad(sampler1, obf2Uv1, 2.0 * obf2Dx1, 2.0 * obf2Dy1).rgb - tex2Dgrad(sampler1, obf2Uv1, 16.0 * obf2Dx1, 16.0 * obf2Dy1).rgb) * (obf2Shown * (OBF2_ROAD_CONTRAST - 1.0)), 0.0);
+	}
 #endif
 	vec4 final;
 	final.rgb = lerp(t1, t0, fTexBlendFactor);

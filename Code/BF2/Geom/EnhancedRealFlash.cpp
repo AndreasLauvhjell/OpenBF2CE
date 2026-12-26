@@ -19,6 +19,7 @@ const float kHelp = 8.0f, kHelpFull = 10.0f, kHelpFade = 0.7f;     // small sour
 const float kDark = 0.003f;                     // light (1 = open ground in the sun) at the end of the reach
 const float kReachLeast = 3.0f, kReachMost = 150.0f;
 const float kEye = 0.016f;                      // seconds. The eye adds up the light of a shorter flash, so it is shown that long with the same sum: else it would be one far too bright picture at 165 pictures a second
+const float kEmbers = 0.22f, kEmbersSlow = 5.0f;     // [CHOSEN] switch flashFade 1, the explosion of a wreck: this part of the light of a ball falls so many times slower, so the eye has time to see it fade
 const float kWhite = 0.12f;                     // part of white in each colour: a pure black body of 1600 K has no blue at all, and film never shows it like that
 
 // Shots and motors: one cloud that glows for a while and stops. kelvin, light M on the surface (1 = white wall in the sun), S = square metres / pi, seconds.
@@ -156,12 +157,42 @@ void add(std::vector<FlashItem>& out, const float* place, float up, const float*
     out.push_back(item);
 }
 
+const float kStand = 0.35f, kStandMost = 1.5f;  // the shadow of an explosion comes from this part of the radius of its ball above the ground, metres at most: the part of it that everybody sees
+
+// All lights of one explosion, from `first` on, get one picture of the walls.
+void standsAt(std::vector<FlashItem>& out, size_t first, const Blast& blast, const float* place, double start)
+{
+    const float radius = (std::max)(blast.explosive > 0.0f ? ballOf(blast.explosive).radius : 0.0f, 2.9f * std::cbrt(blast.fuel));
+    std::uint64_t key = 14695981039346656037ull;
+    const auto mix = [&key](const void* data, size_t bytes) { for (size_t i = 0; i < bytes; ++i) key = (key ^ static_cast<const unsigned char*>(data)[i]) * 1099511628211ull; };
+    mix(place, 3 * sizeof(float));
+    mix(&start, sizeof(start));
+    for (size_t i = first; i < out.size(); ++i)
+    {
+        FlashItem& item = out[i];
+        item.key = key | 1u;
+        for (int c = 0; c < 3; ++c) item.blastPlace[c] = place[c];
+        if (!blast.air) item.blastPlace[1] += (std::min)(kStand * radius, kStandMost);
+        item.blastReach = kReachMost;
+    }
+}
+
 // Mean of exp(-t / fade) over the picture, for a light that lives from 0 to the end. from and to = age at the beginning and at the end of the picture.
 float meanFade(float from, float to, float fade, float whole)
 {
     from = (std::max)(from, 0.0f);
     return to > from ? fade * (std::exp(-from / fade) - std::exp(-to / fade)) / whole : 0.0f;
 }
+
+// Switch flashFade, only for the second explosion, the one of a wreck (e_vexp_tank_2nd, e_vexp_armoredcar_2nd, e_vexp_heli_generic_2nd, e_vexp_airgeneric_2nd). The fire of the wreck goes out with it, so its light ended at
+// once and the place was dark while the ball was still in the picture. It gets a flash that stays for a moment and then a slow end. All other explosions keep the times of a real one. 0 = this one too.
+float longer(const char* effect)
+{
+    const size_t n = std::strlen(effect);
+    if (n < 11 || std::strncmp(effect, "e_vexp_", 7) != 0 || std::strcmp(effect + n - 4, "_2nd") != 0) return 0.0f;
+    return (std::min)((std::max)(::bf2gfx11::enhanced::get().flashFade.load(std::memory_order_relaxed), 0.0f), 2.0f);
+}
+float fuelSeconds(float kilograms, float slow) { return 0.45f * std::cbrt(kilograms) * (1.0f + 1.5f * slow); }
 
 } // namespace
 
@@ -192,7 +223,8 @@ float enhancedRealFlashSeconds(const char* effect)
     if (const Glow* const g = glowOf(effect)) return (std::max)(g->seconds, kEye);
     const Blast* const b = blastOf(effect);
     if (!b) return 0.0f;
-    return (std::max)(b->explosive > 0.0f ? 5.0f * ballOf(b->explosive).fade : 0.0f, 0.45f * std::cbrt(b->fuel));
+    const float slow = longer(effect);
+    return (std::max)(b->explosive > 0.0f ? (slow > 0.0f ? 4.0f * kEmbersSlow : 5.0f) * ballOf(b->explosive).fade : 0.0f, fuelSeconds(b->fuel, slow));
 }
 
 bool enhancedRealFlashAdd(const char* effect, const float* place, double start, float uneven, std::vector<FlashItem>& out)
@@ -208,24 +240,28 @@ bool enhancedRealFlashAdd(const char* effect, const float* place, double start, 
     const Blast* const b = blastOf(effect);
     if (!b) return false;
     if (!(to > 0.0f)) return true;
+    const size_t first = out.size();
+    const float slow = longer(effect);
     if (b->explosive > 0.0f)
     {
         const Ball ball = ballOf(b->explosive);
-        const float seconds = (std::max)(ball.flashSeconds, kEye), mean = 350.0f * ball.flashSeconds / seconds, flash = (std::min)(to, seconds) - (std::max)(from, 0.0f);
+        const float shown = (std::max)(ball.flashSeconds, kEye), mean = 350.0f * ball.flashSeconds / shown, seconds = shown * (1.0f + slow), flash = (std::min)(to, seconds) - (std::max)(from, 0.0f);
         if (flash > 0.0f) { hueOf(2600.0f, hue); add(out, place, b->air ? 0.0f : std::sqrt(ball.flashArea), hue, mean * uneven * flash / whole, mean, ball.flashArea); }
         const float age = (std::max)(0.5f * ((std::max)(from, 0.0f) + to), 0.0f), radius = ball.radius * (std::min)((std::max)(age / ball.grow, 0.3f), 1.0f);
-        const float level = meanFade(from, to, ball.fade, whole);
+        const float level = meanFade(from, to, ball.fade, whole) + kEmbers * slow * meanFade(from, to, kEmbersSlow * ball.fade, whole);
         hueOf(1800.0f - 400.0f * (std::min)(age / (2.0f * ball.fade), 1.0f), hue);              // orange, then deep red
         if (level > 0.007f) add(out, place, b->air ? 0.0f : 0.6f * radius, hue, ball.light * uneven * level, ball.light, radius * radius);
     }
     if (b->fuel > 0.0f)
     {
-        // Grows in the first third of its time, fades in the last, and rises with the heat.
-        const float seconds = 0.45f * std::cbrt(b->fuel), age = (std::max)(0.5f * ((std::max)(from, 0.0f) + to), 0.0f) / seconds;
-        const float grown = (std::min)((std::max)(3.0f * age, 0.2f), 1.0f), radius = 2.9f * std::cbrt(b->fuel) * grown, level = (std::min)((std::max)(3.0f - 3.0f * age, 0.0f), 1.0f);
+        // Grows in the first third of its time, fades in the last, and rises with the heat. With flashFade it is brightest when it is young and fades all the way.
+        const float seconds = fuelSeconds(b->fuel, slow), soft = (std::min)(slow, 1.0f), age = (std::max)(0.5f * ((std::max)(from, 0.0f) + to), 0.0f) / seconds;
+        const float grown = (std::min)((std::max)(3.0f * age, 0.2f), 1.0f), radius = 2.9f * std::cbrt(b->fuel) * grown, left = (std::max)(1.0f - age, 0.0f);
+        const float level = (1.0f - soft) * (std::min)(3.0f * left, 1.0f) + soft * 1.4f * left * std::sqrt(left);
         hueOf(1550.0f, hue);
         if (level > 0.007f) add(out, place, b->air ? 0.0f : radius * (0.6f + 0.6f * age), hue, 0.37f * uneven * level, 0.37f, radius * radius);
     }
+    standsAt(out, first, *b, place, start);
     return true;
 }
 
