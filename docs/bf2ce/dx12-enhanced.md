@@ -370,17 +370,17 @@ The game thread writes plain data only. All Direct3D calls are made on the threa
 
 ### The lens of a picture in picture scope
 
-A picture in picture scope draws the world a second time, in its own small picture. The renderer half of that is not in this branch yet. Our effects are ready for it (not built with MSVC, not run):
+A picture in picture scope draws the world a second time, in its own small picture. It comes after the world of the main view and before the weapon in your hands ([renderer side](../pip-scope.md), switch `openbf2.renderer.pipScope 1`). The effects take part in it (not built with MSVC, not run):
 
 | In the lens | Effects |
 |---|---|
 | drawn, with textures of its own | bounce light or contact shadow, sun haze, volumetric fog, soft smoke, the picture that water mirrors, bullet trails, desert heat, hot air, shock waves, glowing and smoking barrels of others |
 | the pictures of the main view | sun, lamp and object shadows, all light files, what windows and roads mirror |
-| a light list of its own | `manyLights` (`manyLightsLens`) |
+| a light list of its own | `manyLights`: the lamps of the main view, sorted anew for the lens |
 | left out | everything of the weapon in your hands, `dof`, `temporalAA` and FSR, `sightBlur`, `redDotGlass`, `scopeGlass`, `grassBlend`, `lodFade` |
 | once, on the finished picture with the lens in it | `exposure`, `glare`, `bloom`, colour and sharpening |
 
-`enhancedLensBegin` and `enhancedLensEnd` in `RendDX9/EnhancedDepthEffects.h` go round the second view. Between them the same passes work for the lens, so the renderer calls them in the same order as for the main view. `enhancedLensDisc` tells where the lens lies on the screen: `temporalAA` and FSR use no older frames there, because the depth under it belongs to the world behind it. `Geom/EnhancedLens.h` tells a worker thread that it works for the lens. The textures of the lens go 10 seconds after the last one was shown.
+`enhancedLensBegin` and `enhancedLensEnd` in `RendDX9/EnhancedDepthEffects.h` go round the second view (`Renderer::renderPipScope`). Between them the same passes work for the lens, so the renderer calls them in the same order as for the main view. `enhancedLensDisc` tells where the lens lies on the screen: `temporalAA` and FSR use no older frames there, because the depth under it belongs to the world behind it. `Geom/EnhancedLens.h` tells each thread if it works for the lens. The textures of the lens go 10 seconds after the last one was shown. With `openbf2.renderer.pipScopeMainInterval` above 1, hot air, bullet trails, shock waves and barrel smoke outside the lens show only in the frames that draw the world.
 
 ## What was tested
 

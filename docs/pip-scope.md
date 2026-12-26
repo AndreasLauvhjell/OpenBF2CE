@@ -47,6 +47,8 @@ renderers:
 - The draw lists of the lens use the same drawing contexts as the world (`openbf2.mt.drawContexts`). The lens waits for the
   world lists that still use these contexts. The terrain, the meshes, and the water and transparent queues are split.
 - `hideCovered` and `smokeLayers` work on the main view only.
+- The effects of the enhanced shaders work in the lens too. Which ones do, and which are left out:
+  [the lens in the page of these effects](bf2ce/dx12-enhanced.md#the-lens-of-a-picture-in-picture-scope).
 - While no lens shows, no target is made, no list is added and no wait is done. The Direct3D calls of a frame are the same
   as without this feature.
 

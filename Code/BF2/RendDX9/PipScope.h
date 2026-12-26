@@ -120,6 +120,8 @@ EngineTexture* pipScopeDepthTexture();
 // The disc that this frame shows, in pixels from the top left of the main picture; radius 0 = no lens. Draw thread, valid after
 // Renderer::renderPipScope.
 void pipScopeDisc(float& x, float& y, float& radius);
+// ... true between Renderer::renderPipScope and pipScopeCompositeOverWeapon when that will draw the disc, over the weapon.
+bool pipScopeDiscOverWeapon();
 
 // True while the calling thread works for the lens and not for the main view: the game thread and the job pool that cull and queue its
 // objects, the draw thread that draws it, and the threads that record lists of it. What belongs to the main view alone (a picture of

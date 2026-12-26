@@ -3550,13 +3550,17 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
-                enhancedDrawAir();                         // dx12-enhanced: bulletWake, groundHeat, heatMirage
-                enhancedDrawShockwave();                   // dx12-enhanced
-                enhancedDrawHeatHaze();                    // dx12-enhanced
-                enhancedDrawBarrelGlow(false);
-                enhancedDrawBarrelSmoke();
+                if (!g_pipScopeWorldHeld)                  // the world of the frame before has no depth in this one, and hot air would shine through walls
+                {
+                    enhancedDrawAir();                     // dx12-enhanced: bulletWake, groundHeat, heatMirage
+                    enhancedDrawShockwave();               // dx12-enhanced
+                    enhancedDrawHeatHaze();                // dx12-enhanced
+                    enhancedDrawBarrelGlow(false);
+                    enhancedDrawBarrelSmoke();
+                }
                 enhancedDrawWorldEnd();                    // these passes take turns between two textures: the newest picture back into the scene target
-                enhancedDrawDepthOfField();
+                if (!g_pipScopeWorldHeld)
+                    enhancedDrawDepthOfField();
                 enhancedKeepWorldDepth();                  // dx12-enhanced: temporalAA
             }
             enhancedJitterResume();
@@ -3567,6 +3571,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // are drained by now, so the scope's world-only pass can cull and draw into its own
             // target before the first-person layer.
             renderPipScope();
+            {
+                // dx12-enhanced: temporalAA, FSR and the glass of sights treat the disc as a picture of its own.
+                float discX = 0.0f, discY = 0.0f, discRadius = 0.0f;
+                pipScopeDisc(discX, discY, discRadius);
+                enhancedLensDisc(discX, discY, discRadius, pipScopeDiscOverWeapon());
+            }
+            enhancedJitterResume();
 
             stageMark("10 first person");   // [TEMP] BF2_STAGETIMES
             if (m_clearDepthBeforeFirstPerson)
@@ -3618,6 +3629,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // openbf2.renderer.pipScopeOverWeapon 1 the lens is drawn here, over the first-person
             // layer, for scope models whose glass is opaque. Not in retail.
             pipScopeCompositeOverWeapon();
+            enhancedJitterEnd();                               // dx12-enhanced: the disc may have asked for the shift again
 
             stageMark("11 overlay setup");   // [TEMP] BF2_STAGETIMES
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
@@ -6812,6 +6824,9 @@ void Renderer::renderPipScope()
     // renderFrame put the main view's matrix in the shader constants; the aim is turned from it.
     if (g_raShaderConstants)
         raConstantsSetViewMatrix(aim.m);
+    // dx12-enhanced: from here to pipScopeEndAndComposite the enhanced passes and shaders work for the lens. The passes stand where renderFrame has them.
+    const bool enhanced = enhancedLensBegin(pipScopeColourTexture(), pipScopeDepthTexture()) && enhancedSceneDepthReady() && sw(1717) && g_PostProductionFrameWorkOwner
+        && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive());
 
     if (objects)
     {
@@ -6873,6 +6888,8 @@ void Renderer::renderPipScope()
 
         renderQueuesFlushWorldPass();
 
+        if (enhanced)
+            enhancedKeepDepthBeforeGrass(sw(1702) && geom::g_UndergrowthSystem);
         if (shouldToggleTransparencyAA())
             stateManagerSetTransparencyAA(true);
         if (sw(1702) && geom::g_UndergrowthSystem)
@@ -6906,6 +6923,15 @@ void Renderer::renderPipScope()
 
     renderQueueFlush(kQueueFogPass, 1);
 
+    if (enhanced)
+    {
+        if (!enhancedDrawBounceLight())
+            enhancedDrawContactShadow();
+        enhancedDrawSunHaze();
+        enhancedDrawVolumetricFog();
+        enhancedDrawWorldEnd();
+    }
+
     const bool underWater = isCameraUnderWater();
     if (sw(1693) && underWater)
         pipScopeFlushTransparency();
@@ -6919,6 +6945,8 @@ void Renderer::renderPipScope()
         renderQueueFlush(kQueueAdditive, 1);
     if (sw(1695) && geom::g_ParticleSystemManager)
         geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
+    if (enhanced && !underWater)
+        enhancedDrawWaterSource();
     const bool transparentAway = sw(1693) && !underWater && flushTransparentOnContext();
     if (!transparentAway)
         renderQueueFlush(kQueueWater, -1);
@@ -6932,6 +6960,16 @@ void Renderer::renderPipScope()
     renderQueueFlush(kQueueFogTransparent, 1);
     if (ownParticleFrame)
         geom::particleSystemManagerEndFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
+
+    if (enhanced)
+    {
+        enhancedDrawAir();
+        enhancedDrawShockwave();
+        enhancedDrawHeatHaze();
+        enhancedDrawBarrelGlow(false);
+        enhancedDrawBarrelSmoke();
+        enhancedDrawWorldEnd();             // the newest picture back into the target of the lens
+    }
 
     // The views back, as the env-map face does, and the main view to the ObjectDrawer.
     setRenderView(savedPrimary);                                                         // +0x44

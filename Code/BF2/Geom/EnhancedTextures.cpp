@@ -658,14 +658,11 @@ bool sendLights(ViewSet& set)
     return true;
 }
 
-void fillLights(Values& v, unsigned width, unsigned height)
+// The lamps in g_frame, sent for its view, and the constants with which the shaders read them.
+void useLights(Values& v)
 {
     namespace L = ::bf2gfx11::lights;
-    g_frameSet = 0;
-    if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed)) return;
-    // Every early return below leaves the many-lights constants at zero: the shaders then add no lights, never the lights of another view.
     L::Frame& frame = g_frame;
-    if (!L::latestFor(width, height, frame) || frame.viewWidth == 0 || frame.viewHeight == 0) return;       // not a view the feed published
     ViewSet& set = slotFor(frame.viewWidth, frame.viewHeight);
     set.used = ++g_tick;
     if (!sendLights(set)) return;
@@ -676,6 +673,17 @@ void fillLights(Values& v, unsigned width, unsigned height)
     v.params[1] = static_cast<float>(frame.viewWidth);
     v.params[2] = static_cast<float>(frame.viewHeight);
     v.params[3] = ::bf2gfx11::enhanced::get().lightFalloff.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
+}
+
+void fillLights(Values& v, unsigned width, unsigned height)
+{
+    namespace L = ::bf2gfx11::lights;
+    g_frameSet = 0;
+    if (!::bf2gfx11::enhanced::get().manyLights.load(std::memory_order_relaxed)) return;
+    // Every early return below leaves the many-lights constants at zero: the shaders then add no lights, never the lights of another view.
+    L::Frame& frame = g_frame;
+    if (!L::latestFor(width, height, frame) || frame.viewWidth == 0 || frame.viewHeight == 0) return;       // not a view the feed published
+    useLights(v);
 }
 
 // Makes `now` the values of this view. Under g_mutex. False when nothing is new. `old` gets the values of before: let it go after g_mutex, that can free textures.
@@ -723,15 +731,34 @@ namespace {
 ::bf2gfx11::lights::Frame g_frameMain;       // while the lens is drawn: g_frame and g_frameSet of the main view
 ViewSet* g_frameSetMain = 0;
 
-// The values of the main view, with those changed that belong to one picture. Not fillValues: that also takes finished sun pictures and new maps into use, and the main view, which is drawn after the
-// lens with its values of before, would read them at their old places for one frame.
+// The lamps of the main view, sorted anew into the tiles of the lens. Not the list of the feed (latestFor): the lens is the last part of the world in a frame, and by then the game thread may have
+// published the lamps of the next one, with another camera and other places in the shadow pictures.
+void fillLensLights(Values& v, unsigned width, unsigned height)
+{
+    namespace L = ::bf2gfx11::lights;
+    g_frameSet = 0;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    const Mat4* const vp = view ? view->getViewProjectionMatrixPtr() : 0;
+    if (!vp || !g_frameSetMain || !g_frameMain.viewWidth) return;                // the main view has none
+    g_frame = g_frameMain;
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            g_frame.viewProj[r * 4 + c] = vp->m[c * 4 + r];                      // as in manyLightsFrame
+    g_frame.viewWidth = width;
+    g_frame.viewHeight = height;
+    g_frame.nearPlane = view->getNearPlane();
+    useLights(v);
+}
+
+// The values of the main view, with those changed that belong to one picture. Not fillValues: that also takes finished sun pictures and new maps into use, and the first person weapon, which is drawn
+// after the lens with the values of the main view, would read them at their old places for one frame.
 void fillLens(Values& v, unsigned width, unsigned height)
 {
     const bool rows = v.rows[3] != 0.0f || v.rows[7] != 0.0f || v.rows[11] != 0.0f || v.rows[0] != 0.0f;
     std::memset(v.params, 0, sizeof(v.params));
     std::memset(v.rows, 0, sizeof(v.rows));
     v.lights = 0;
-    fillLights(v, width, height);
+    fillLensLights(v, width, height);
     if (rows) viewRows(v);
     std::memset(v.soft, 0, sizeof(v.soft));
     v.depth = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) ? dx9rend::enhancedSceneDepthSource(v.soft) : 0;

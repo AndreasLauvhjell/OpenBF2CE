@@ -101,6 +101,7 @@
 #include "RendDX9Base.h"
 #include "PipScope.h"
 #include "DrawListContexts.h"            // playListsWaitWorld
+#include "EnhancedDepthEffects.h"        // dx12-enhanced: the effects in the lens and at the disc
 #include "PostProductionFrameWork.h"     // rendererPostSelectBackBuffer
 #include "Texture.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -416,6 +417,7 @@ public:
     EngineTexture* colour() const { return m_active ? m_colour : 0; }
     EngineTexture* depth() const { return m_active ? m_depthTexture : 0; }
     void disc(float& x, float& y, float& radius) const;
+    bool discOverWeapon() const { return m_overlayPending; }
 
 private:
     IDirect3DDevice9* device() const
@@ -1126,6 +1128,7 @@ void PipScopePass::drawOuterDark(IDirect3DDevice9* dev)
 
 void PipScopePass::drawDisc(IDirect3DDevice9* dev)
 {
+    enhancedLensDiscShift();                // dx12-enhanced: temporalAA and FSR. The caller of the renderer ends it
     const float cx = 0.5f * (1.0f + m_lensX) * static_cast<float>(m_screenWidth) - 0.5f;
     const float cy = 0.5f * (1.0f - m_lensY) * static_cast<float>(m_screenHeight) - 0.5f;
     const float r = m_lensRadius * static_cast<float>(m_screenHeight);
@@ -1407,12 +1410,14 @@ void PipScopePass::endAndComposite()
         m_rendererDepth = 0;
         stateManagerSetRenderTarget(0, m_savedTarget);
         stateManagerSetDepthStencilSurface(m_savedDepth);
+        enhancedLensEnd();                  // dx12-enhanced: its values and textures of the main view again
         m_haveImage = true;
     }
     m_active = false;
     m_reuse = false;
     m_shown = true;
     flushRenderTargetsSeam();
+    enhancedJitterPause();                  // dx12-enhanced: these passes copy a picture that has the shift of temporalAA already
     if (dev)
     {
         drawOuterBlur(dev);
@@ -1800,6 +1805,7 @@ IDirect3DSurface9* pipScopeActiveTarget()
 EngineTexture* pipScopeColourTexture() { return g_pass.colour(); }
 EngineTexture* pipScopeDepthTexture() { return g_pass.depth(); }
 void pipScopeDisc(float& x, float& y, float& radius) { g_pass.disc(x, y, radius); }
+bool pipScopeDiscOverWeapon() { return g_pass.discOverWeapon(); }
 
 static thread_local bool t_serialLens = false;
 void pipScopeSetSerialLens(bool on) { t_serialLens = on; }

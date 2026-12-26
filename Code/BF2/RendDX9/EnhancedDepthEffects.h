@@ -33,7 +33,7 @@ void enhancedSmallSceneEnd();
 /// That target from there until enhancedDrawTemporal has made the full-size picture, else 0. rendererPostSceneTexture() hands it to all passes.
 EngineTexture* enhancedSmallScene();
 
-/// The lens of a picture in picture scope: a second view of the world, drawn inside the draw stage of the main view, before the main world. Between Begin and End all passes and all shaders of the
+/// The lens of a picture in picture scope: a second view of the world, drawn inside the draw stage of the main view, after its world and before the first person weapon (PipScope.h). Between Begin and End all passes and all shaders of the
 /// world work for the lens: rendererPostSceneTexture() is `colour`, the readable depth is `depth`, the shift of temporal anti-aliasing is off, the textures of the passes are a second set, and what
 /// does not belong into a lens (first person weapon, depth of field, older frames) does nothing. So the lens calls the same passes in the same order as the main view.
 /// Before Begin the caller has selected the two targets, the render view of the lens (its viewport has the size of `colour`) and the depth surface that rendererDepthStencilSurface() returns.

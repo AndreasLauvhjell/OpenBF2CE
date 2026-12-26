@@ -122,7 +122,7 @@ struct WorldSize
 WorldSize g_world;
 constexpr unsigned int kSizeWait = 6;          // more frames than the renderer has under way
 
-// The lens of a picture in picture scope: a second, smaller view of the world inside the draw stage of the main view, drawn before it. The passes work with the globals above. Between enhancedLensBegin
+// The lens of a picture in picture scope: a second, smaller view of the world inside the draw stage of the main view, drawn after its world and before the first person weapon. The passes work with the globals above. Between enhancedLensBegin
 // and enhancedLensEnd those hold the textures of the lens, and this one holds those of the main view.
 struct Lens
 {
@@ -735,7 +735,6 @@ bool enhancedLensBegin(EngineTexture* colour, EngineTexture* depth)
     enhancedJitterPause();
     g_temporalState.shifted = false;           // the noise of the fog and of the bounce light stands still too: nothing mixes the frames of the lens
     g_lens.now = true;
-    geom::enhancedLensThread() = true;
     g_lens.scene = colour;
     g_lens.world = g_world.now;
     g_world.now = false;
@@ -764,7 +763,6 @@ void enhancedLensEnd()
     g_lens.now = false;
     g_lens.scene = g_lens.depth = 0;
     g_lens.used = std::chrono::steady_clock::now();
-    geom::enhancedLensThread() = false;
     stateManagerSetDetailBias(g_detailBias);
     geom::enhancedTexturesLensEnd();
     float pattern[4];
