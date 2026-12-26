@@ -266,6 +266,48 @@ float obf2Bright(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 float lightOf(float3 surface) { return clamp(pow(max(obf2Bright(surface), 1e-3) / OBF2_BOUNCE_TEXTURE, 1.0 / max(BounceKnown.y, 0.4)), 0.02, 1.6); }
 float lightOfSky() { return 1.2 * obf2Bright(BounceSky.rgb); }                            // what lies above it comes from the sun
 
+// 1 = leaves, wires: things narrower than a pixel or two, where the direction of the surface says nothing. A flat side has the same step in 1 / distance on both sides of the pixel, whatever its direction,
+// and the edge of a house breaks that on one axis only. z = distance ahead. In metres that the pixel stands out from the line between its neighbours.
+float roughAt(float2 uv, float z)
+{
+	float2 px = FogvSize.xy;
+	float2 out2 = float2(1.0 / distanceIn(DepthSampler, uv - float2(px.x, 0)) + 1.0 / distanceIn(DepthSampler, uv + float2(px.x, 0)), 1.0 / distanceIn(DepthSampler, uv - float2(0, px.y)) + 1.0 / distanceIn(DepthSampler, uv + float2(0, px.y)));
+	out2 = abs(out2 - 2.0 / z) * z * z;
+	return saturate(min(out2.x, out2.y) / (0.1 + 0.003 * z) - 1.0);
+}
+
+// Share of the direct sun that houses, trees, hills, soldiers and vehicles leave to a surface (x), and how far this is known (y). Four reads for each picture: the soft edge of the real shadow is not needed, since
+// smoke only makes the light of the sun weaker that is there. lift = metres between a thing and its own finest mesh in the pictures.
+float2 sunOn(float3 place, float3 n, float eye, float rough)
+{
+	const float2 fade = OBF2_FARSHADE_FADE;
+	float sharp = obf2SunMapKnown(place, 0), wide = obf2SunMapKnown(place, OBF2_SUNMAP_WIDE), sun = 1.0;
+	float beyond = OBF2FarShade[1].w > 0.0 ? smoothstep(fade.x, fade.y, eye) : 0.0;
+	float lift = 0.05 + OBF2_SUNMAP_SIMPLER * smoothstep(12.0, 45.0, eye);
+	const int m = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
+	const float known = sharp > 0.5 ? 1.0 : wide;
+	// In a crown the leaves lie over each other: what stands less than three metres before a leaf is the tree itself, and all its leaves get the same answer.
+	[branch] if (known > 0.0) sun = lerp(1.0, obf2SunMapFourQuick(obf2SunMapPlace(place + n * (lift + (m > 0 ? 0.1 : 0.0)), m), float2(0.0, 0.0), 0.03 + 3.0 * rough, m), known);
+	[branch] if (sun > 0.0) sun = min(sun, min(OBF2_HillSun(place), OBF2_FarSun(place, 1.0 + 5.0 * rough)));
+	[branch] if (sun > 0.0) sun = min(sun, OBF2_ThingPlant(1.0, place + n * lift));
+	return float2(sun, max(known, beyond));
+}
+
+// x = share of the sun in the light of a place, y = how far the pictures of the sun know that place. p = place relative to the camera, n = its direction, z = distance ahead.
+// The light of the level, the direction of the surface and the pictures of the sun give it. Only when BounceSun.w = 1.
+float2 shareOfSun(float3 p, float3 n, float z, float2 uv)
+{
+	float rough = roughAt(uv, z);
+	float facing = lerp(saturate(dot(n, HazeSun.xyz)), saturate(HazeSun.y), smoothstep(250.0, 500.0, z));      // far away the depth is too coarse for a direction
+	float2 there = sunOn(p + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), n, length(p), rough);
+	float sun = obf2Bright(BounceSun.rgb) * lerp(facing, 0.5, rough) * there.x;
+	return float2(sun / (sun + lightOfSky()), there.y);
+}
+// The old guess of that share, from the brightness of the pixel alone: right on ground of middle brightness, nothing on asphalt in the sun, too much on pale sand in the shade.
+float guessOfSun(float now) { return (now - min(now, lightOfSky())) / now; }
+// True when the pictures of the sun hold every solid thing, the moving ones too. Else a place under a vehicle would count as sunny.
+bool sunIsKnown() { return BounceSun.w > 0.5 && BounceTime.w > 0.5; }
+
 float4 sunPS(VS_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy), uv = (pixel + 0.5) * FogvSize.xy;
@@ -274,13 +316,18 @@ float4 sunPS(VS_OUT i) : COLOR
 	const float3 away = pack24(z / OBF2_BOUNCE_RANGE);
 	if (z >= fade.y) return float4(1.0, away);
 	// A pixel with no light above that of the sky has no sun to lose: no search. The largest distance tells the filter of the last draw to leave it out. Well below the limit only, so that a dark spot
-	// in a sunny ground texture still helps its neighbours.
-	if (lightOf(withoutFog(tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb, clearAt(z, uv))) < 0.8 * lightOfSky()) return float4(1.0, 1.0, 1.0, 1.0);
-	float3 p = viewRay(uv) * z;
+	// in a sunny ground texture still helps its neighbours. Asphalt and other dark ground looks like that in the full sun too, so there the pictures of the sun are asked first.
+	float3 p = viewRay(uv) * z, n = surfaceNormal(uv, p, z);
+	[branch] if (lightOf(withoutFog(tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb, clearAt(z, uv))) < 0.8 * lightOfSky())
+	{
+		float2 share = float2(0.0, 0.0);
+		[branch] if (sunIsKnown()) share = shareOfSun(p, n, z, uv);
+		if (share.x * share.y < 0.02) return float4(1.0, 1.0, 1.0, 1.0);
+	}
 	// each pixel of a 4 x 4 square starts at another place, neighbours far apart; the filter of the last draw puts the 16 together
 	float2 a = fmod(pixel, 2.0), b = floor(fmod(pixel, 4.0) * 0.5);
 	float jitter = (4.0 * fmod(2.0 * a.x + 3.0 * a.y, 4.0) + fmod(2.0 * b.x + 3.0 * b.y, 4.0) + BounceTime.x) / 16.0;
-	float sun = sunNear(p, surfaceNormal(uv, p, z), z, jitter);
+	float sun = sunNear(p, n, z, jitter);
 	return float4(sun, away);
 }
 
@@ -420,49 +467,13 @@ float throughSmoke(float3 p)
 	return lerp(1.0, exp(-thick), OBF2_SMOKE_SHADE * SmokeCount.y);
 }
 
-// 1 = leaves, wires: things narrower than a pixel or two, where the direction of the surface says nothing. A flat side has the same step in 1 / distance on both sides of the pixel, whatever its direction,
-// and the edge of a house breaks that on one axis only. z = distance ahead. In metres that the pixel stands out from the line between its neighbours.
-float roughAt(float2 uv, float z)
+// Brightness that is left in the picture when only `smoke` of the sun comes through. now = light as told from the brightness of the pixel, share = shareOfSun of this place, free = share of the sun that
+// short shadows leave.
+// Before 26 December 2026 the share was told from the brightness of the pixel. On asphalt and other dark ground there was no sun left to take then, and the shadow of smoke was not to be seen. A place in
+// the shade has no sun to lose and stays as it is. Where no picture of the sun knows the place, the old guess counts.
+float throughSmokeLit(float smoke, float now, float2 share, float free)
 {
-	float2 px = FogvSize.xy;
-	float2 out2 = float2(1.0 / distanceIn(DepthSampler, uv - float2(px.x, 0)) + 1.0 / distanceIn(DepthSampler, uv + float2(px.x, 0)), 1.0 / distanceIn(DepthSampler, uv - float2(0, px.y)) + 1.0 / distanceIn(DepthSampler, uv + float2(0, px.y)));
-	out2 = abs(out2 - 2.0 / z) * z * z;
-	return saturate(min(out2.x, out2.y) / (0.1 + 0.003 * z) - 1.0);
-}
-
-// Share of the direct sun that houses, trees, hills, soldiers and vehicles leave to a surface (x), and how far this is known (y). Four reads for each picture: the soft edge of the real shadow is not needed, since
-// smoke only makes the light of the sun weaker that is there. lift = metres between a thing and its own finest mesh in the pictures.
-float2 sunOn(float3 place, float3 n, float eye, float rough)
-{
-	const float2 fade = OBF2_FARSHADE_FADE;
-	float sharp = obf2SunMapKnown(place, 0), wide = obf2SunMapKnown(place, OBF2_SUNMAP_WIDE), sun = 1.0;
-	float beyond = OBF2FarShade[1].w > 0.0 ? smoothstep(fade.x, fade.y, eye) : 0.0;
-	float lift = 0.05 + OBF2_SUNMAP_SIMPLER * smoothstep(12.0, 45.0, eye);
-	const int m = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
-	const float known = sharp > 0.5 ? 1.0 : wide;
-	// In a crown the leaves lie over each other: what stands less than three metres before a leaf is the tree itself, and all its leaves get the same answer.
-	[branch] if (known > 0.0) sun = lerp(1.0, obf2SunMapFourQuick(obf2SunMapPlace(place + n * (lift + (m > 0 ? 0.1 : 0.0)), m), float2(0.0, 0.0), 0.03 + 3.0 * rough, m), known);
-	[branch] if (sun > 0.0) sun = min(sun, min(OBF2_HillSun(place), OBF2_FarSun(place, 1.0 + 5.0 * rough)));
-	[branch] if (sun > 0.0) sun = min(sun, OBF2_ThingPlant(1.0, place + n * lift));
-	return float2(sun, max(known, beyond));
-}
-
-// Brightness that is left in the picture when only `smoke` of the sun comes through. p = place relative to the camera, n = its direction, z = distance ahead, now = light as told from the brightness of the pixel,
-// free = share of the sun that short shadows leave.
-// The share of the sun in the light is known: the light of the level, the direction of the surface and the pictures of the sun give it. Before 26 December 2026 it was told from the brightness of the pixel. On
-// asphalt and other dark ground there was no sun left to take then, and the shadow of smoke was not to be seen. A place in the shade has no sun to lose and stays as it is.
-float throughSmokeLit(float smoke, float3 p, float3 n, float z, float2 uv, float now, float free)
-{
-	float sky = lightOfSky(), share = (now - min(now, sky)) / now;                         // the old guess, where no picture of the sun knows the place
-	[branch] if (BounceSun.w > 0.5)
-	{
-		float rough = roughAt(uv, z);
-		float facing = lerp(saturate(dot(n, HazeSun.xyz)), saturate(HazeSun.y), smoothstep(250.0, 500.0, z));      // far away the depth is too coarse for a direction
-		float2 there = sunOn(p + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), n, length(p), rough);
-		float sun = obf2Bright(BounceSun.rgb) * lerp(facing, 0.5, rough) * there.x;
-		share = lerp(share, sun / (sun + sky), there.y);
-	}
-	return pow(1.0 - share * free * (1.0 - smoke), max(BounceKnown.y, 0.4));
+	return pow(1.0 - lerp(guessOfSun(now), share.x, share.y) * free * (1.0 - smoke), max(BounceKnown.y, 0.4));
 }
 
 float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left out, the sun is free everywhere
@@ -485,7 +496,9 @@ float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left o
 	{
 		if (smoke > 0.998) return scene;
 		float3 far = withoutFog(scene.rgb, clear), at = viewRay(uv) * front;
-		far *= throughSmokeLit(smoke, at, normalIn(FrontSampler, uv, at, front), front, uv, lightOf(far), 1.0);
+		float2 there = float2(0.0, 0.0);
+		[branch] if (BounceSun.w > 0.5) there = shareOfSun(at, normalIn(FrontSampler, uv, at, front), front, uv);
+		far *= throughSmokeLit(smoke, lightOf(far), there, 1.0);
 		return float4(far * clear + HazeFogColor.rgb * (1.0 - clear), scene.a);
 	}
 	float3 p = viewRay(uv) * z;
@@ -552,10 +565,14 @@ float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left o
 	}
 	float3 surface = withoutFog(scene.rgb, clear);
 	float now = lightOf(surface);
-	float sky = min(now, lightOfSky());
-	float dim = 1.0;
-	[branch] if (smoke < 0.998) dim = throughSmokeLit(smoke, viewRay(uv) * front, n, z, uv, now, sun);      // a soldier too: the ground round it gets darker as well
-	float3 after = max(sky * free + (now - sky) * sun, 0.004) + light;
+	// How much of the light is sun: that part gets the short shadows, the rest gets the shade of the corners. On dark ground in the sun the guess finds too little sun, or none, so corners were too dark
+	// there and short shadows too weak. The known share counts where it is the larger one. In the shade it is nothing, and a place there keeps the guess. No search where the answer changes nothing.
+	float guess = guessOfSun(now), direct = obf2Bright(BounceSun.rgb) * saturate(dot(n, HazeSun.xyz));
+	float2 known = float2(0.0, 0.0);
+	[branch] if (BounceSun.w > 0.5 && (smoke < 0.998 || (sunIsKnown() && abs(free - sun) > 0.008 && direct > guess * (direct + lightOfSky())))) known = shareOfSun(viewRay(uv) * front, n, z, uv);
+	float dim = smoke < 0.998 ? throughSmokeLit(smoke, now, known, sun) : 1.0;             // a soldier too: the ground round it gets darker as well
+	float share = sunIsKnown() ? lerp(guess, max(guess, known.x), known.y) : guess;
+	float3 after = max(now * lerp(free, sun, share), 0.004) + light;
 	after /= now;
 	float brighter = max(obf2Bright(after), 1e-4);
 	surface *= min(pow(brighter, power) * pow(after / brighter, 1.0 / 2.2), 3.0) * dim;           // contrast for the brightness only, as obf2Film (OpenBF2_RealLight.hlsli)
