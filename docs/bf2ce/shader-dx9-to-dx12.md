@@ -166,7 +166,7 @@ switches makes many shaders), and start the game once before you measure or film
 | In a shader set (`ShaderSets_client.zip`) | the stock shader is used, one line in the log [code] |
 | In a zip mounted at `Shaders` | no fallback. The thing can be missing, or the game can stop when it needs that shader |
 
-**If you also change C++** (own passes, own textures). These are the usual ways to a real crash or deadlock with DX12:
+**If you also change C++** (own passes, own textures). These are the usual ways to a real crash or deadlock with DX12. More about threads, with templates: [multithreading, dos and don'ts](multithreading-dos-and-donts.md).
 
 - Never read a texture while you draw into it. Copy it first.
 - Never wait for the graphics card in the middle of a frame, and never read back a picture there. The frame may not have been sent yet: then you wait for yourself.

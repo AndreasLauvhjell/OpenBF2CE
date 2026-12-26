@@ -7,7 +7,7 @@ work over several threads. Every part is a live switch `openbf2.mt.<name>`; the 
 Nothing of it is sent over the network. Retail clients can join a server with every switch on, and an OpenBF2 client
 with every switch on can join a retail server.
 
-Step by step use: [tutorial](tutorial-multithreading.md).
+Step by step use: [tutorial](tutorial-multithreading.md). For your own shaders and C++: [dos and don'ts](multithreading-dos-and-donts.md).
 
 ## Threads
 
