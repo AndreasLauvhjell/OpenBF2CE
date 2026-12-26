@@ -22,6 +22,7 @@
 #include "../Geom/EnhancedSunMap.h"
 #include "../Geom/EnhancedShaderRedirect.h"          // enhancedTierRealism
 #include "../Geom/EnhancedTextures.h"                // enhancedTexturesAirPattern
+#include "../Geom/EnhancedLens.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../Platform/Gfx11/EnhancedJitter.h"
@@ -120,6 +121,30 @@ struct WorldSize
 };
 WorldSize g_world;
 constexpr unsigned int kSizeWait = 6;          // more frames than the renderer has under way
+
+// The lens of a picture in picture scope: a second, smaller view of the world inside the draw stage of the main view, drawn before it. The passes work with the globals above. Between enhancedLensBegin
+// and enhancedLensEnd those hold the textures of the lens, and this one holds those of the main view.
+struct Lens
+{
+    bool           now = false;                // between the two calls
+    EngineTexture* scene = 0;                  // the target of the lens, borrowed from the caller
+    EngineTexture* depth = 0;                  // ... meanwhile g_texture of the main view
+    bool           world = false;              // ... g_world.now
+    bool           shifted = false;            // ... the shift of temporal anti-aliasing was on
+    EngineTexture* occlusion = 0;
+    EngineTexture* noGrass = 0;
+    bool           noGrassNow = false, noGrassUsable = false;
+    EngineTexture* fog[3] = { 0, 0, 0 };
+    EngineTexture* bounce[4] = { 0, 0, 0, 0 };
+    MirrorPicture  mirror;                     // only the picture of this frame, for water. Windows and roads in the lens use the older one of the main view, which has rows of its own
+    std::chrono::steady_clock::time_point used;
+    unsigned int   discStage = 0;              // the draw stage that has a disc (g_stage), 0 = none
+    float          disc[4] = { 0.0f, 0.0f, 0.0f, 0.0f };       // its middle in parts of the picture, then 1 / radius in such parts. z below 0: it covers the weapon too
+};
+Lens g_lens;
+constexpr double kLensKept = 10.0;             // seconds without a lens until its textures go
+float g_detailBias = 0.0f;                     // sharpness of the textures of the main view
+bool discShown();
 
 // The scene target before openbf2.gfx.enhanced.floatScene changed, kept until no frame under way can use it.
 EngineTexture*     g_oldScene = 0;
@@ -614,6 +639,31 @@ void releaseNoGrass()
     textureReleaseRef(g_noGrass);
 }
 
+void lensSwap()
+{
+    std::swap(g_occlusion, g_lens.occlusion);
+    std::swap(g_noGrass, g_lens.noGrass);
+    std::swap(g_noGrassNow, g_lens.noGrassNow);
+    std::swap(g_noGrassUsable, g_lens.noGrassUsable);
+    std::swap(g_fog, g_lens.fog);
+    std::swap(g_bounce, g_lens.bounce);
+    std::swap(g_mirror[g_mirrorNow], g_lens.mirror);
+}
+// Not between Begin and End.
+void releaseLens()
+{
+    textureReleaseRef(g_lens.occlusion);
+    textureReleaseRef(g_lens.noGrass);
+    g_lens.noGrassNow = false;
+    for (EngineTexture*& target : g_lens.fog)
+        textureReleaseRef(target);
+    for (EngineTexture*& target : g_lens.bounce)
+        textureReleaseRef(target);
+    g_lens.mirror.stage = 0;
+    textureReleaseRef(g_lens.mirror.texture);
+}
+bool discShown() { return g_lens.discStage != 0 && g_lens.discStage == g_stage.load(std::memory_order_relaxed); }
+
 // Around our passes. The depth buffer must be away while its texture is read (the layer gives zero otherwise), and the scene goes on afterwards with the target,
 // the depth buffer and the viewport that it had.
 struct SceneBracket
@@ -668,7 +718,83 @@ void matchSceneFormat()
 
 EngineTexture* enhancedSmallScene()
 {
-    return g_world.now ? g_world.scene : 0;
+    return g_lens.now ? g_lens.scene : g_world.now ? g_world.scene : 0;
+}
+
+bool enhancedLensBegin(EngineTexture* colour, EngineTexture* depth)
+{
+    IRenderView* const view = rendererGetRenderView();
+    if (g_lens.now || !::bf2gfx11::active() || !colour || !view)
+        return false;
+    const float* const viewport = view->getViewport();
+    if (static_cast<unsigned int>(viewport[2]) != colour->width || static_cast<unsigned int>(viewport[3]) != colour->height)
+        return false;                          // the passes go pixel by pixel
+    if (depth && (depth->width != colour->width || depth->height != colour->height))
+        depth = 0;
+    g_lens.shifted = g_temporalState.shifted;
+    enhancedJitterPause();
+    g_temporalState.shifted = false;           // the noise of the fog and of the bounce light stands still too: nothing mixes the frames of the lens
+    g_lens.now = true;
+    geom::enhancedLensThread() = true;
+    g_lens.scene = colour;
+    g_lens.world = g_world.now;
+    g_world.now = false;
+    g_lens.depth = g_texture;
+    g_texture = g_texture ? depth : 0;         // without a readable depth in the main view no effect asks for one
+    lensSwap();
+    MirrorPicture& water = g_mirror[g_mirrorNow];
+    if (water.texture && (!g_texture || !waterPictureWanted() || water.texture->width != (colour->width + 1u) / 2u || water.texture->height != (colour->height + 1u) / 2u))
+        textureReleaseRef(water.texture);      // before the shaders of this view get it
+    g_noGrassNow = false;
+    stateManagerSetDetailBias(0.0f);
+    geom::enhancedTexturesLensBegin(colour->width, colour->height);
+    geom::enhancedTexturesAirPattern(0.5f, 0.5f, colour->width, colour->height);
+    return true;
+}
+
+void enhancedLensEnd()
+{
+    if (!g_lens.now)
+        return;
+    enhancedDrawWorldEnd();                    // the picture must be in the target of the caller
+    lensSwap();
+    g_texture = g_lens.depth;
+    g_world.now = g_lens.world;
+    g_temporalState.shifted = g_lens.shifted;
+    g_lens.now = false;
+    g_lens.scene = g_lens.depth = 0;
+    g_lens.used = std::chrono::steady_clock::now();
+    geom::enhancedLensThread() = false;
+    stateManagerSetDetailBias(g_detailBias);
+    geom::enhancedTexturesLensEnd();
+    float pattern[4];
+    framePattern(pattern);
+    const float* const viewport = rendererGetRenderView()->getViewport();
+    const bool ours = g_temporalState.shifted && g_texture;                    // as enhancedJitterBegin has set it, else as the view began
+    geom::enhancedTexturesAirPattern(pattern[0], pattern[1], ours ? g_texture->width : static_cast<unsigned int>(viewport[2]), ours ? g_texture->height : static_cast<unsigned int>(viewport[3]));
+    enhancedJitterResume();
+}
+
+void enhancedLensDiscShift()
+{
+    if (::bf2gfx11::enhanced::fsrOn())
+        enhancedJitterResume();
+    else
+        enhancedJitterPause();
+}
+
+void enhancedLensDisc(float x, float y, float radius, bool overWeapon)
+{
+    const EngineTexture* const scene = rendererPostSceneTexture();
+    g_lens.discStage = 0;
+    if (g_lens.now || !scene || !scene->width || !scene->height || !(radius > 0.0f))
+        return;
+    const float width = static_cast<float>(scene->width), height = static_cast<float>(scene->height);
+    g_lens.disc[0] = x / width;
+    g_lens.disc[1] = y / height;
+    g_lens.disc[2] = (overWeapon ? -width : width) / radius;
+    g_lens.disc[3] = height / radius;
+    g_lens.discStage = g_stage.load(std::memory_order_relaxed);
 }
 
 void enhancedSmallSceneBegin(bool mainPicture)
@@ -769,7 +895,8 @@ void enhancedSceneDepthBeginFrame()
     if (::bf2gfx11::active())
     {
         const float extra = ::bf2gfx11::enhanced::fsrOn() ? ::bf2gfx11::enhanced::get().fsrTextureDetail.load(std::memory_order_relaxed) : 0.0f;
-        stateManagerSetDetailBias(g_world.now ? -std::log2(g_world.stretch) - extra : 0.0f);     // as fine as at full size, or finer
+        g_detailBias = g_world.now ? -std::log2(g_world.stretch) - extra : 0.0f;                  // as fine as at full size, or finer
+        stateManagerSetDetailBias(g_detailBias);
     }
     bool want = false;
     g_stage.fetch_add(1u, std::memory_order_relaxed);
@@ -806,6 +933,8 @@ void enhancedSceneDepthBeginFrame()
         if (!switchedOn(on.bounceLight) && !switchedOn(on.ssao))
             releaseNoGrass();
         g_noGrassNow = false;
+        if (std::chrono::duration<double>(std::chrono::steady_clock::now() - g_lens.used).count() > kLensKept)
+            releaseLens();
     }
     if (!want)
     {
@@ -820,6 +949,7 @@ void enhancedSceneDepthBeginFrame()
         releaseTemporalTargets();
         releaseMirror();
         releaseGround();
+        releaseLens();
         g_failedWidth = g_failedHeight = 0;
         return;
     }
@@ -914,6 +1044,7 @@ void enhancedSceneDepthRelease()
     releaseTemporalTargets();
     releaseMirror();
     releaseGround();
+    releaseLens();
     g_failedWidth = g_failedHeight = 0;
 }
 
@@ -930,6 +1061,8 @@ bool enhancedGlareDrawsView()
     IRenderView* const view = rendererGetRenderView();
     if (!switchedOn(on.glare) || !(on.glareStrength.load(std::memory_order_relaxed) > 0.0f) || geom::enhancedTierRealism() == 0 || !scene || scene->format != D3DFMT_A16B16G16R16F || !view)
         return false;
+    if (g_lens.now)                            // its picture lies in the main one before the glare is drawn
+        return g_lens.scene->format == D3DFMT_A16B16G16R16F;
     const float* const viewport = view->getViewport();
     return static_cast<unsigned int>(viewport[2]) == scene->width && static_cast<unsigned int>(viewport[3]) == scene->height;
 }
@@ -978,7 +1111,7 @@ void prepareGround()
 {
     static FailedWidth failedWidth;
     ViewValues view;
-    if (!g_texture || g_ground.texture || !groundWanted() || !g_sourceFile.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource") || !readView(view) || !isFullSize(rendererPostSceneTexture(), view))
+    if (g_lens.now || !g_texture || g_ground.texture || !groundWanted() || !g_sourceFile.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource") || !readView(view) || !isFullSize(rendererPostSceneTexture(), view))
         return;
     const unsigned int width = (view.width + 1u) / 2u, height = (view.height + 1u) / 2u;
     if (failedWidth.is(width))
@@ -992,7 +1125,7 @@ void drawGround()
 {
     EngineTexture* const scene = rendererPostSceneTexture();
     ViewValues view;
-    if (!g_texture || !g_ground.texture || !groundWanted() || !g_sourceFile.effect || !readView(view) || !isFullSize(scene, view) || g_ground.texture->width != (view.width + 1u) / 2u || g_ground.texture->height != (view.height + 1u) / 2u)
+    if (g_lens.now || !g_texture || !g_ground.texture || !groundWanted() || !g_sourceFile.effect || !readView(view) || !isFullSize(scene, view) || g_ground.texture->width != (view.width + 1u) / 2u || g_ground.texture->height != (view.height + 1u) / 2u)
         return;
     const EnhancedTimed timed(PassGrassGround);
     drawSource(g_sourceFile.effect, scene, g_ground.texture, view);
@@ -1000,7 +1133,7 @@ void drawGround()
 }
 }
 
-bool enhancedGrassAfterGround() { return g_ground.texture && groundWanted(); }
+bool enhancedGrassAfterGround() { return !g_lens.now && g_ground.texture && groundWanted(); }
 
 IDirect3DBaseTexture9* enhancedGrassGround(float params[4])
 {
@@ -1352,7 +1485,7 @@ void enhancedDrawWaterSource()
 {
     static FailedWidth failedWidth;
     prepareGround();
-    if (!g_texture || (!waterPictureWanted() && !streetWanted()))
+    if (!g_texture || (!waterPictureWanted() && (g_lens.now || !streetWanted())))
         return;
     MirrorPicture& picture = g_mirror[g_mirrorNow];
     Effect* const effect = g_sourceFile.get("shaders/openbf2_watersource.fx", "shaders/openbf2_watersource");
@@ -1425,7 +1558,7 @@ void enhancedKeepHandDepth()
 {
     static OptionalEffect file;
     static FailedWidth failedWidth;
-    if (!g_texture || !handWanted())
+    if (g_lens.now || !g_texture || !handWanted())
         return;
     // A weapon has a view of its own, a cockpit has that of the world. The mesh may be handed over a few stages before it is drawn here.
     const unsigned int stage = g_stage.load(std::memory_order_relaxed);
@@ -1471,7 +1604,7 @@ void enhancedDrawSightBlur(bool afterGlass)
     static std::chrono::steady_clock::time_point last, noted;
     static unsigned int lastTick = 0, keptStage = 0;
     static float level = 0.0f, follow = 1.0f;  // level 0..1: how far the weapon is up at the eye
-    if (!g_texture || !sightWanted())
+    if (g_lens.now || !g_texture || !sightWanted())
         return;
     const unsigned int stage = g_stage.load(std::memory_order_relaxed);
     if (afterGlass && keptStage != stage)
@@ -1576,6 +1709,8 @@ IDirect3DBaseTexture9* enhancedHandDepth(float values[4])
 void enhancedJitterBegin()
 {
     TemporalState& state = g_temporalState;
+    if (g_lens.now)
+        return;
     state.shifted = state.kept = state.drawn = false;
     ViewValues view;
     if (!g_texture || !g_raShaderConstants || !::bf2gfx11::enhanced::temporalOn() || !temporalEffect() || !readView(view) || state.failedWidth == view.width)
@@ -1618,7 +1753,7 @@ bool enhancedTemporalDrawn()
 void enhancedKeepWorldDepth()
 {
     TemporalState& state = g_temporalState;
-    Effect* const effect = state.shifted ? temporalEffect() : 0;
+    Effect* const effect = state.shifted && !g_lens.now ? temporalEffect() : 0;
     ViewValues view;
     if (!effect || !g_texture || !readView(view))
         return;
@@ -1839,6 +1974,9 @@ void drawTemporal(EngineTexture* whole)
     setValue(effect, "TAAOUT", finished);
     setValue(effect, "TAAUSE", use);
     setValue(effect, "TAATILES", tiles);
+    static const float kNoDisc[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    const float* const disc = discShown() ? g_lens.disc : kNoDisc;
+    setValue(effect, "TAADISC", disc);
     setValue(effect, "HAZEFOG", fogRange);
     setValue(effect, "HAZEFOGCOLOR", fogColor);
     setValue(effect, "TEXLAYER0", g_texture);
@@ -1847,7 +1985,7 @@ void drawTemporal(EngineTexture* whole)
     setValue(effect, "TEXLAYER4", g_worldDepth);
     geom::lightManagerSetRenderTargetTexture(0, g_movement);
     drawPass(effect, "OpenBF2TaaMotion");
-    const FsrValue same[] = { { "TAAX", place[0] }, { "TAAY", place[1] }, { "TAAZ", place[2] }, { "TAAVIEW", viewValues }, { "TAASIZE", size }, { "TAAUSE", use }, { "TAATILES", tiles },
+    const FsrValue same[] = { { "TAAX", place[0] }, { "TAAY", place[1] }, { "TAAZ", place[2] }, { "TAAVIEW", viewValues }, { "TAASIZE", size }, { "TAAUSE", use }, { "TAATILES", tiles }, { "TAADISC", disc },
                               { "HAZEFOG", fogRange }, { "HAZEFOGCOLOR", fogColor } };
     const bool byFsr = fsr && drawFsr(view, scene, old, fresh, whole, same, sizeof same / sizeof same[0], usable);
     const bool drawn = !byFsr && switchedOn(::bf2gfx11::enhanced::get().temporalAA);
@@ -1896,6 +2034,8 @@ void drawTemporal(EngineTexture* whole)
 
 void enhancedDrawTemporal()
 {
+    if (g_lens.now)
+        return;
     EngineTexture* const whole = rendererPostFullSceneTexture();
     if (whole && g_temporalState.shifted)
         drawTemporal(whole);
@@ -2127,7 +2267,7 @@ void enhancedDrawBarrelSmoke()
 void enhancedDrawDepthOfField()
 {
     static OptionalEffect file;
-    if (!g_texture || !switchedOn(::bf2gfx11::enhanced::get().dof))
+    if (g_lens.now || !g_texture || !switchedOn(::bf2gfx11::enhanced::get().dof))
         return;
     Effect* const effect = file.get("shaders/openbf2_dof.fx", "shaders/openbf2_dof");
     ViewValues view;

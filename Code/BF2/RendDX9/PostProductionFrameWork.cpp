@@ -43,6 +43,7 @@
 #include "../Geom/EnhancedRealLight.h"            // dx12-enhanced: drawExposure
 #include "../Geom/EnhancedEyeRoof.h"               // ... localExposureIndoors
 #include "../Geom/EnhancedShaderRedirect.h"       // enhancedTierRealism
+#include "../Geom/EnhancedLens.h"                   // dx12-enhanced: enhancedCopyTexture
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Core/EventManager.h"
 #include "../Core/Mt/MtSwitches.h"          // waitForDraw
@@ -1729,9 +1730,9 @@ EngineTexture* enhancedCopyTexture(EngineTexture* scene)
 {
     // Two copies: with openbf2.gfx.enhanced.temporalScale the scene is smaller until enhancedDrawTemporal and full size after it, in the same frame.
     struct Copy { EngineTexture* texture = 0; EngineTexture* source = 0; int width = 0, height = 0; };
-    static Copy copies[2];
+    static Copy copies[3];                 // the third one for the lens of a picture in picture scope
     const bool smaller = scene && scene == enhancedSmallScene();
-    Copy& kept = copies[smaller ? 1 : 0];
+    Copy& kept = copies[smaller ? geom::enhancedLensThread() ? 2 : 1 : 0];
     EngineTexture*& copy = kept.texture;
     const float* const viewport = rendererGetRenderView()->getViewport();
     const int width = smaller ? static_cast<int>(scene->width) : static_cast<int>(viewport[2]);

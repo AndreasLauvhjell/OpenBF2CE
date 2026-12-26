@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See HeatHazeSources.h. Docs: docs/bf2ce/dx12-enhanced.md.
 #ifdef BF2_IMAGE_RENDDX9
 #include "HeatHazeSources.h"
+#include "EnhancedLens.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"   // bf2gfx11::active()
 #include "../RendDX9/RendDX9Base.h"
@@ -148,7 +149,7 @@ int heatHazeConstants(HazeGpu& out, const float* handView, float handScale)
             s.level += target > s.level ? (std::min)(target - s.level, kFadeIn * step) : -(std::min)(s.level - target, kFadeOut * step);
             strength *= s.level;
         }
-        if (strength <= 0.004f) continue;
+        if (strength <= 0.004f || (s.ownView && enhancedLensThread())) continue;            // the lens does not show the weapon that carries it
         const bool inHands = s.ownView && handView && handScale > 0.0f;
         const float* const m = inHands ? handView : world->m;
         const float scale = 0.5f * (inHands ? handScale : projection->m[5]);     // radius / distance * scale = heights of the picture

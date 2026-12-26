@@ -19,6 +19,15 @@ float rawDepth(float2 uv)
 	return last < 1.0 && last != world ? -1.0 : world;
 }
 
+// The lens of a picture in picture scope lies in the picture as a disc: xy = its middle in parts of the picture, zw = 1 / radius in such parts. All zero = there is none. z below 0 = it lies on top of the
+// weapon too. The depth there belongs to the world behind it, so nobody knows where its points were one frame ago: no older frame may be used. Drawn without the shift, so it needs none.
+float4 TaaDisc : TAADISC;
+bool inLens(float2 uv)
+{
+	float2 d = (uv - TaaDisc.xy) * TaaDisc.zw;
+	return TaaDisc.w > 0.0 && dot(d, d) < 1.0 && (TaaDisc.z < 0.0 || rawDepth(uv) >= 0.0);      // the reticle and the rim are parts of the weapon
+}
+
 // Where a thing that stands still was on the old screen: the step from its place now, in parts of the screen. False (y of the place = 10) when it was behind the camera.
 float2 stepOfStill(float2 pixel, float raw)
 {

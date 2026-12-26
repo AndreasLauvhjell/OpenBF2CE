@@ -32,6 +32,21 @@ void enhancedSmallSceneBegin(bool mainPicture);
 void enhancedSmallSceneEnd();
 /// That target from there until enhancedDrawTemporal has made the full-size picture, else 0. rendererPostSceneTexture() hands it to all passes.
 EngineTexture* enhancedSmallScene();
+
+/// The lens of a picture in picture scope: a second view of the world, drawn inside the draw stage of the main view, before the main world. Between Begin and End all passes and all shaders of the
+/// world work for the lens: rendererPostSceneTexture() is `colour`, the readable depth is `depth`, the shift of temporal anti-aliasing is off, the textures of the passes are a second set, and what
+/// does not belong into a lens (first person weapon, depth of field, older frames) does nothing. So the lens calls the same passes in the same order as the main view.
+/// Before Begin the caller has selected the two targets, the render view of the lens (its viewport has the size of `colour`) and the depth surface that rendererDepthStencilSurface() returns.
+/// colour: format of enhancedSceneFormat(), another size than the scene. depth: INTZ of the same size, 0 = no pass that reads the depth. Draw thread only. False: nothing has changed, do not call End.
+bool enhancedLensBegin(EngineTexture* colour, EngineTexture* depth);
+/// The render view and the targets of the main view are selected again.
+void enhancedLensEnd();
+/// Where the lens lies in the main picture of this draw stage, before the first person weapon is drawn, in every frame that shows one: middle from the top left and radius, in pixels of
+/// rendererPostSceneTexture(). overWeapon: it is drawn on top of the weapon. The older frames of temporalAA and FSR have the wrong distance there, so they are left out.
+void enhancedLensDisc(float x, float y, float radius, bool overWeapon);
+/// Just before the disc itself is drawn, at any place where round passes are drawn too (after enhancedJitterPause). FSR takes the shift of the frame out of every pixel, so for FSR the disc must have
+/// it, or the lens would shake by half a pixel. With temporalAA the lens is taken as it is, so there it has none. The next enhancedJitterResume or enhancedJitterEnd ends it.
+void enhancedLensDiscShift();
 /// Start of the draw stage, before the first clear of the frame: takes the readable depth buffer into use or out of use as the switches ask.
 void enhancedSceneDepthBeginFrame();
 /// Before the renderer gives up its depth-stencil reference (render path change, lost device): gives it its own one back and frees the texture.

@@ -47,6 +47,10 @@ void enhancedTexturesForgetRa();
 
 // Draw thread only. `width`/`height` = size of the view that is about to be drawn (0 = unknown: the view with the newest data is used).
 void enhancedTexturesBeginView(unsigned width, unsigned height);
+// Draw thread only, inside the main view: the lens of a picture in picture scope gets its own values and its own light list, and LensEnd gives the main view back exactly what it had. Meanwhile
+// ValuesNow answers with the values of the main view on every other thread, because a list of the main world can be opened there. Called by enhancedLensBegin and enhancedLensEnd.
+void enhancedTexturesLensBegin(unsigned width, unsigned height);
+void enhancedTexturesLensEnd();
 // Draw thread only, right after enhancedLampShadowDraw. BeginView sends the light list before that draw, so the list says where the pictures of the frame BEFORE lay. This sends it again when
 // they moved. Without it a wall read the picture of another side, or of another lamp, in each frame in which their order changed: fires that sway change it all the time.
 void enhancedTexturesLampsDrawn();

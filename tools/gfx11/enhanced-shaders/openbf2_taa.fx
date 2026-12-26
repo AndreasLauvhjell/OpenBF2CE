@@ -27,6 +27,7 @@
 //   TAAUSE     x = 1 when the old picture can be used, y = 1 when TEXLAYER5 and TEXLAYER6 hold the 8 frames before this one and the camera stood still in all of them, z = the number of this frame in the circle, 0 to 7
 //   TEXLAYER5, TEXLAYER6  the brightness of the frames 0 to 3 and 4 to 7 (draw 4)
 //   TAATILES   1/width, 1/height, width, height of draw 1
+//   TAADISC    the lens of a picture in picture scope (OpenBF2_Temporal.hlsli)
 //   HAZEFOG, HAZEFOGCOLOR  FogRange and FogColor of the engine (calcFog in RaCommon.fx)
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
@@ -110,7 +111,7 @@ float misfitBelow(float now[16], float2 at[16], float2 stride, float price, floa
 // rg = own movement in pixels, on top of that of a still thing. b = misfit without it, a = misfit with it
 float4 motionPS(VS_OUT i) : COLOR
 {
-	if (TaaUse.x < 0.5) return 0.0;
+	if (TaaUse.x < 0.5 || inLens(i.Tex)) return 0.0;
 	float2 corner = floor(i.Tex * TaaTiles.zw) * 8.0 - 4.0;                                // 16 x 16 pixels round the 8 x 8 of the tile
 	float2 last = TaaSize.zw - 2.0;
 	float now[16];
@@ -158,6 +159,7 @@ float4 motionPS(VS_OUT i) : COLOR
 float4 resolvePS(VS_OUT i) : COLOR
 {
 	float2 middleUv = (floor(i.Tex * TaaOut.zw) + 0.5) * TaaOut.xy;
+	[branch] if (inLens(middleUv)) return float4(min(max(tex2Dlod(SoftSampler, float4(middleUv, 0, 0)).rgb, 0.0), 1000.0), 0.0);      // as it is. The limits as in toMix
 	float2 centre = middleUv * TaaSize.zw, pixel = floor(centre);                          // this place and its pixel in the scene
 	float2 stretch = TaaOut.zw * TaaSize.xy;                                               // pixels of the finished picture in one pixel of the scene
 	float2 last = TaaSize.zw - 2.0;                                                        // the shift can leave the outermost row and column undrawn: they take their neighbour
@@ -238,6 +240,7 @@ float4 applyPS(VS_OUT i) : COLOR
 {
 	float2 px = TaaOut.xy;
 	float3 c = tex2Dlod(OldSampler, float4(i.Tex, 0, 0)).rgb;
+	[branch] if (inLens(i.Tex)) return float4(c, 1.0);
 	float3 l = tex2Dlod(OldSampler, float4(i.Tex - float2(px.x, 0), 0, 0)).rgb, r = tex2Dlod(OldSampler, float4(i.Tex + float2(px.x, 0), 0, 0)).rgb;
 	float3 u = tex2Dlod(OldSampler, float4(i.Tex - float2(0, px.y), 0, 0)).rgb, d = tex2Dlod(OldSampler, float4(i.Tex + float2(0, px.y), 0, 0)).rgb;
 	float3 low = min(c, min(min(l, r), min(u, d))), high = max(c, max(max(l, r), max(u, d)));

@@ -54,8 +54,9 @@ FSR_OUT inputPS(VS_OUT i)
 	float2 pixel = floor(i.Tex * TaaSize.zw);
 	float2 uv = (pixel + 0.5) * TaaSize.xy;
 	float raw = rawDepth(uv);
+	const bool lens = inLens(uv);                                                          // nobody knows the way of these pixels, and the older frames are wrong there
 	float2 stride = 0.0;
-	if (TaaUse.x > 0.5)
+	if (TaaUse.x > 0.5 && !lens)
 	{
 		stride = stepOfStill(pixel, raw);
 		stride += ownMovement(pixel + 0.5, uv, uv + stride) * TaaSize.xy;
@@ -69,6 +70,7 @@ FSR_OUT inputPS(VS_OUT i)
 	o.Step = float4(stride, 0.0, 0.0);
 	o.Depth = raw;
 	o.Doubt = saturate(OBF2_FSR_DOUBT + OBF2_FSR_DOUBT_MISFIT * tex2Dlod(DoubtSampler, float4((pixel + 0.5) * 0.125 * TaaTiles.xy, 0, 0)).a);
+	if (lens) o.Doubt = 0.9;                                                               // with 1 the edges in the lens would get no smoothing at all
 	return o;
 }
 

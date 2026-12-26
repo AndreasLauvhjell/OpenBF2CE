@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedTextures.h (threading rule at the top).
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedTextures.h"
+#include "EnhancedLens.h"
 #include "EnhancedSkyPicture.h"
 #include "EnhancedWake.h"
 #include "EnhancedLightTiles.h"
@@ -180,6 +181,7 @@ private:
     }
 };
 std::shared_ptr<const Kept>& g_kept = *new std::shared_ptr<const Kept>;     // of g_values, under g_mutex. Never destroyed: at the end of the process the device is gone before
+std::shared_ptr<const Kept>& g_keptMain = *new std::shared_ptr<const Kept>;     // while the lens of a scope is drawn: g_kept of the main view, under g_mutex. 0 = no lens now
 thread_local const Values* t_values = 0;    // a list that plays on a worker: the values of its frame (enhancedTexturesUseValues). 0 = g_values
 std::atomic<unsigned> g_raAge{ 1 };     // grows when the Ra effects are released: a new effect can get the address of an old one
 ViewSet g_view[kViews];
@@ -401,6 +403,7 @@ std::shared_ptr<const void> enhancedTexturesValuesNow()
     static const bool on = [] { const char* const e = std::getenv("BF2_DX_FRAMEVALUES"); return !e || e[0] != '0'; }();
     if (!on || !enhancedRaOverridesMounted()) return std::shared_ptr<const void>();
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_keptMain && !enhancedLensThread()) return std::shared_ptr<const void>(g_keptMain, &g_keptMain->values);
     return g_kept ? std::shared_ptr<const void>(g_kept, &g_kept->values) : std::shared_ptr<const void>();
 }
 
@@ -714,6 +717,68 @@ void enhancedTexturesBeginView(unsigned width, unsigned height)
     }
     old.reset();                                            // can free a texture: not under g_mutex
     enhancedTexturesAirPattern(0.5f, 0.5f, width, height);
+}
+
+namespace {
+::bf2gfx11::lights::Frame g_frameMain;       // while the lens is drawn: g_frame and g_frameSet of the main view
+ViewSet* g_frameSetMain = 0;
+
+// The values of the main view, with those changed that belong to one picture. Not fillValues: that also takes finished sun pictures and new maps into use, and the main view, which is drawn after the
+// lens with its values of before, would read them at their old places for one frame.
+void fillLens(Values& v, unsigned width, unsigned height)
+{
+    const bool rows = v.rows[3] != 0.0f || v.rows[7] != 0.0f || v.rows[11] != 0.0f || v.rows[0] != 0.0f;
+    std::memset(v.params, 0, sizeof(v.params));
+    std::memset(v.rows, 0, sizeof(v.rows));
+    v.lights = 0;
+    fillLights(v, width, height);
+    if (rows) viewRows(v);
+    std::memset(v.soft, 0, sizeof(v.soft));
+    v.depth = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) ? dx9rend::enhancedSceneDepthSource(v.soft) : 0;
+    std::memset(v.water, 0, sizeof(v.water));
+    v.waterSource = dx9rend::enhancedWaterSource(v.water);
+    std::memset(v.hand, 0, sizeof(v.hand));                 // no weapon in the lens
+    v.handDepth = 0;
+    std::memset(v.grass, 0, sizeof(v.grass));               // the lens draws the grass before the colours of the ground
+    v.grassGround = 0;
+    if (v.softShadow[2] > 0.0f) { v.softShadow[2] = static_cast<float>(width); v.softShadow[3] = static_cast<float>(height); }
+    if (!dx9rend::enhancedSceneDepthReady())                // no pass for corners and fog in the lens: the shaders do it as without these passes
+    {
+        v.switches[0] = v.switches[1] = 0.0f;
+        std::memset(v.fogLight, 0, sizeof(v.fogLight));
+    }
+}
+}
+
+void enhancedTexturesLensBegin(unsigned width, unsigned height)
+{
+    if (!::bf2gfx11::active()) return;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!g_kept || !wantedLocked()) return;
+        g_keptMain = g_kept;
+    }
+    std::swap(g_frame, g_frameMain);
+    g_frameSetMain = g_frameSet;
+    Values now = g_values;                                  // written only by this thread
+    fillLens(now, width, height);
+    std::shared_ptr<const Kept> old;                        // goes after the lock
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (publish(now, old))
+        for (Attached& a : g_attached) setValues(a, g_values);
+}
+
+void enhancedTexturesLensEnd()
+{
+    std::shared_ptr<const Kept> main, old;                  // both go after the lock: that can free textures
+    std::lock_guard<std::mutex> lock(g_mutex);
+    main.swap(g_keptMain);
+    if (!main) return;                                      // Begin has changed nothing
+    std::swap(g_frame, g_frameMain);
+    g_frameSet = g_frameSetMain;
+    Values back = main->values;
+    if (!publish(back, old)) return;
+    for (Attached& a : g_attached) setValues(a, g_values);
 }
 
 void enhancedTexturesLampsDrawn()

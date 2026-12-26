@@ -38,6 +38,7 @@ extern LightManager* g_LightManager;
 
 namespace {
 std::atomic<std::uint64_t> g_publishedSize{ 0 };        // width << 32 | height of the view that has the newest list, 0 = none. For manyLightsReplaceOldLamps
+std::atomic<std::uint64_t> g_lensSize{ 0 };             // ... of the lens of a picture in picture scope that has a list too (manyLightsLens)
 
 std::uint64_t sizeKey(unsigned int width, unsigned int height) { return (std::uint64_t(width) << 32) | height; }
 
@@ -356,6 +357,30 @@ void manyLightsFrame()
     g_publishedSize.store(size, std::memory_order_release);
 }
 
+void manyLightsLens(dx9rend::IRenderView* lens)
+{
+    namespace L = ::bf2gfx11::lights;
+    const std::uint64_t whole = g_publishedSize.load(std::memory_order_relaxed);
+    const float* const port = lens ? lens->getViewport() : 0;
+    const Mat4* const vp = lens ? lens->getViewProjectionMatrixPtr() : 0;
+    const unsigned int width = port ? static_cast<unsigned int>(port[2]) : 0u, height = port ? static_cast<unsigned int>(port[3]) : 0u;
+    L::Frame frame;
+    if (!whole || !vp || !width || !height || sizeKey(width, height) == whole
+        || !L::latestFor(static_cast<std::uint32_t>(whole >> 32), static_cast<std::uint32_t>(whole), frame))
+    {
+        g_lensSize.store(0, std::memory_order_release);
+        return;
+    }
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            frame.viewProj[r * 4 + c] = vp->m[c * 4 + r];                       // as in manyLightsFrame
+    frame.viewWidth = width;
+    frame.viewHeight = height;
+    frame.nearPlane = lens->getNearPlane();
+    L::publish(std::move(frame));
+    g_lensSize.store(sizeKey(width, height), std::memory_order_release);
+}
+
 bool enhancedIsSoldier(const world::IObject& object)
 {
     const world::IObjectTemplate* const kind = object.getTemplate();
@@ -369,7 +394,9 @@ bool manyLightsReplaceOldLamps()
     if (!size || enhancedTierYear() < 2020 || dx9rend::rendererIsExpansionPack()) return false;
     auto* const view = dx9rend::rendererGetRenderView();
     const float* const port = view ? view->getViewport() : 0;
-    return port && size == sizeKey(static_cast<unsigned int>(port[2]), static_cast<unsigned int>(port[3]));
+    if (!port) return false;
+    const std::uint64_t mine = sizeKey(static_cast<unsigned int>(port[2]), static_cast<unsigned int>(port[3]));
+    return mine == size || mine == g_lensSize.load(std::memory_order_acquire);
 }
 
 } } } // namespace dice::hfe::geom

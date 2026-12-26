@@ -8,6 +8,7 @@
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../RendDX9/Ra/RaShader.h"
 #include "EnhancedShaderRedirect.h"     // enhancedTierYear
+#include "EnhancedLens.h"
 #include <atomic>
 
 namespace dice { namespace hfe { namespace geom {
@@ -15,9 +16,10 @@ namespace dice { namespace hfe { namespace geom {
 class EnhancedLodFade
 {
 public:
+    /// Not in the lens of a picture in picture scope: it wants other levels than the main view, and the state in this object belongs to the main view, which another thread may be reading.
     static bool on()
     {
-        return ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().lodFade.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026;
+        return !enhancedLensThread() && ::bf2gfx11::active() && ::bf2gfx11::enhanced::get().lodFade.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026;
     }
 
     /// Call it at every draw with the level that was chosen. Returns the level that goes away and must be drawn too, or -1. All draws of one frame get the same answer.

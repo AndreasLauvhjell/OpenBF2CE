@@ -2,6 +2,8 @@
 // Switch: openbf2.gfx.enhanced.manyLights (default 0). Notes: docs/bf2ce/dx12-enhanced.md
 #pragma once
 
+namespace dice { namespace hfe { namespace dx9rend { class IRenderView; } } }
+
 namespace dice { namespace hfe { namespace geom {
 
 // Publishes this frame's visible lights to the renderer's light list (Platform/Gfx11/d9/D9LightList.h). Does nothing while
@@ -15,5 +17,9 @@ void manyLightsFrame();
 // for each lamp on each thing (and on the ground) gives black. The callers then leave that pass out: same picture, less to draw. False with D3D9, without the switch manyLights,
 // with the 2005 zip, with the expansion pack (its shaders do not have the guard) and for a view that manyLightsFrame did not publish. openbf2.perf.cache.oldlamps 0 = always false.
 bool manyLightsReplaceOldLamps();
+
+// Picture in picture scope: the lights of the lens, whose shaders look them up by the place on the screen. Game thread, right after manyLightsFrame: the same lights and the same shadow pictures, sorted
+// into the tiles of `lens`. Its viewport must have another size than the main view, because the lists are kept by size. 0 = no lens in this frame. Without this call the lens has no lamps.
+void manyLightsLens(dx9rend::IRenderView* lens);
 
 } } } // namespace dice::hfe::geom

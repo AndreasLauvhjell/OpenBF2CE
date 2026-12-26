@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "BarrelSmoke.h"
 #include "HeatHazeSources.h"
+#include "EnhancedLens.h"
 #include "EnhancedShaderRedirect.h"                 // enhancedTierYear
 #include "../Core/EnhancedFxEvents.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
@@ -120,7 +121,7 @@ bool barrelSmokeConstants(const float* worldView, const float* handView, float w
     std::vector<Near> list;
     for (const Barrel& b : g_barrels)
     {
-        if (b.puffs.empty()) continue;
+        if (b.puffs.empty() || (b.ownView && enhancedLensThread())) continue;            // the lens does not show the weapon that carries it
         const float w = project(b.ownView && handView ? handView : worldView, b.puffs.back().pos).w;
         if (w > 0.05f && w < 60.0f) { const Near n = { w, &b }; list.push_back(n); }
     }

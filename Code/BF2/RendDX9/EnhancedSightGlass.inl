@@ -3,7 +3,7 @@
 //
 // It fits together with
 //   sightBlur        that one makes the weapon soft first, this one works on the finished picture after it
-//   picture in picture scopes (another branch): the main view is not narrow and the weapon shows its model then, so nothing here finds a scope and nothing is drawn twice
+//   picture in picture scopes: their lens draws its own glass, so nothing is drawn here while a lens is shown (enhancedLensDisc)
 
 void enhancedDrawSightGlass(bool afterGlass)
 {
@@ -12,7 +12,7 @@ void enhancedDrawSightGlass(bool afterGlass)
     static unsigned int lastTick = 0, keptStage = 0;
     static bool fresh = true;                  // the player has just begun to aim: nothing older counts
     static float follow = 1.0f;
-    if (!g_texture || !glassWanted())
+    if (!g_texture || !glassWanted() || g_lens.now || discShown())           // a picture in picture scope has a glass of its own
         return;
     const unsigned int stage = g_stage.load(std::memory_order_relaxed);
     if (afterGlass && keptStage != stage)
