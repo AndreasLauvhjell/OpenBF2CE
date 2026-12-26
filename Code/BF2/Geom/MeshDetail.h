@@ -62,6 +62,20 @@ private:
     const Scope* m_before;
 };
 
+// While it lives, the objects that this thread draws go into a shadow picture. Their Scopes then take the coarser one of two lists: the list for the
+// screen, and the list that fits the pixels of the picture. `allowed` = the largest error in metres, 0 = no picture.
+class PictureScope
+{
+public:
+    explicit PictureScope(float allowed);
+    ~PictureScope();
+
+private:
+    PictureScope(const PictureScope&);
+    PictureScope& operator=(const PictureScope&);
+    float m_before;
+};
+
 // The choice for a picture that is not taken from the camera (a map of the sun or of a lamp): the coarsest list whose error stays
 // below `allowed`, in units of the object. It knows no camera, so the same numbers always give the same list. True = replaced.
 // For a map with pixels of p metres at the place of the object, and an object scaled by s: allowed = 0.5 * p / s.

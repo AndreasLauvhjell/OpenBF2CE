@@ -1283,6 +1283,7 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
 
     const int shadowLod  = skinnedMeshShadowLod();                       // LightManager +0x290
     const int currentLod = viewSlot<int>(this, 0x7C);
+    const bool cameraExplicit = m_lodExplicit != 0;
     const int lodCount   = viewSlot<int>(this, 0x80);
     typedef void*(__thiscall* SetLodFn)(void*, int);
     int selected = shadowLod;
@@ -1377,6 +1378,12 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
     if (currentLod != selected)
     {
         reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, -1);
+        // [CHOSEN, not recovered] DX11/DX12: the level that was chosen for the camera comes back, as in BundledMesh::drawShadowMap.
+        if (::bf2gfx11::active() && currentLod > 0 && !cameraExplicit)
+        {
+            reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, currentLod);
+            m_lodExplicit = 0;
+        }
         --m_paletteFrameStamp;   // forces the next updateBonePalettes to rebuild. Shipped.
     }
     else if (dx9rend::drawListRecording() || g_bundledShadowTracks)

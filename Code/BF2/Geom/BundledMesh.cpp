@@ -452,6 +452,8 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     updateLodSelection();
     const int originalGeom=dispatch<int>(this,0x70);
     int shadowGeom=originalGeom;
+    const unsigned int cameraLod=m_lodIndex;
+    const unsigned char cameraExplicit=m_lodExplicit;
     if(dispatch<int>(this,0x74)==3 && originalGeom==0)shadowGeom=1;
     const int originalLod=dispatch<int>(this,0x7C);
     if(originalGeom!=shadowGeom)dispatch<void>(this,0x6C,shadowGeom);
@@ -508,6 +510,15 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     }
     if(originalGeom!=shadowGeom)dispatch<void>(this,0x6C,originalGeom);
     if(originalLod!=shadowLod)dispatch<void>(this,0x78,originalGeom ? -1 : originalLod);
+    // [CHOSEN, not recovered] DX11/DX12: the level that was chosen for the camera comes back. The original game leaves the finest one until the next frame.
+    // No picture of the original game reads it before that, but ours do: the next shadow picture then had another mesh than the screen, and
+    // openbf2.gfx.lodSteady did not know the level that was shown. After our own pictures nothing may stay fixed on one level either.
+    if(::bf2gfx11::active() && (originalGeom || g_bundledShadowTracks) && (m_lodIndex!=cameraLod || m_lodExplicit!=cameraExplicit))
+    {
+        m_lodExplicit=cameraExplicit;
+        m_lodIndex=cameraLod;
+        dispatch<void>(this,0x6C,originalGeom);
+    }
 }
 
 // PE 0x101063B0: unreachable in 1.50: no code or data references

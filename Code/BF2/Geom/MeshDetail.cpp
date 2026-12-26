@@ -305,6 +305,7 @@ void shiftIndices(const MeshDetail* detail, unsigned int indexStart, unsigned sh
 
 namespace {
 thread_local const Scope* t_scope = 0;
+thread_local float t_pictureError = 0.0f;      // PictureScope
 
 // The coarsest list of a material whose error is not above `allowed` (object units).
 bool choose(const MeshDetail& detail, float allowed, unsigned int& indexStart, unsigned int& primitiveCount)
@@ -354,13 +355,24 @@ Scope::Scope(const MeshDetail* detail, const Mat4* const* places, unsigned int c
     }
     scale = std::sqrt(scale);
     const float distance = (std::max)(std::sqrt(nearest) - detail->radius * scale, NearestMetres);
-    m_allowed = pixels * distance * 2.0f / (height * zoom * scale);
+    m_allowed = (std::max)(pixels * distance * 2.0f / (height * zoom), t_pictureError) / scale;
     m_detail = detail;
 }
 
 Scope::~Scope()
 {
     t_scope = m_before;
+}
+
+PictureScope::PictureScope(float allowed)
+    : m_before(t_pictureError)
+{
+    t_pictureError = allowed;
+}
+
+PictureScope::~PictureScope()
+{
+    t_pictureError = m_before;
 }
 
 bool Scope::range(unsigned int& indexStart, unsigned int& primitiveCount) const

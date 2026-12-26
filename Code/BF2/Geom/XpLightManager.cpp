@@ -92,6 +92,7 @@
 #include <vector>
 #if defined(BF2_GFX_DX11)
 #include "../Platform/Gfx11/Switch.h"   // contextDevice: openbf2.mt.drawContexts
+#include "MeshDetail.h"                 // openbf2.gfx.autoLod
 #endif
 
 namespace dice {
@@ -9480,6 +9481,26 @@ bool lightManagerIsBundledMesh(const MovingCaster& caster) { return geometryRefl
 
 extern bool g_bundledShadowTracks;                                         // BundledMesh.cpp
 
+// [CHOSEN, not recovered] openbf2.gfx.autoLod in the pictures of lightManagerDrawCasters: the error in metres that such a picture cannot show at the
+// place of a thing, a quarter of its pixel as for houses (EnhancedStillMeshes.h). A heavy model of a mod is drawn into up to four of them in one frame.
+static float pictureDetailError(const MovingCaster& caster, const Mat4& view, const Mat4& projection, float width)
+{
+    const float side = std::fabs(projection.m[0]) * width;
+    if (!(side > 0.0f))
+        return 0.0f;
+    const float pixel = 2.0f / side;                                       // metres; for a lamp, metres at one metre from it
+    if (projection.m[11] == 0.0f)
+        return 0.25f * pixel;                                              // the sun
+    float way2 = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        const float at = caster.middle[0] * view.m[i] + caster.middle[1] * view.m[4 + i] + caster.middle[2] * view.m[8 + i] + view.m[12 + i];
+        way2 += at * at;
+    }
+    const float nearest = std::sqrt(way2) - caster.radius;
+    return nearest > 0.0f ? 0.25f * pixel * nearest * 0.57f : 0.0f;        // 0.57: in the corner of the side of a cube the depth is that part of the way
+}
+
 void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t count, const Mat4& view, const Mat4& projection)
 {
     static LightShadowRecord record;                                       // draw thread only
@@ -9489,13 +9510,23 @@ void lightManagerDrawCasters(const MovingCaster* const* casters, std::size_t cou
     dx9rend::stateManagerPush();
     dx9rend::stateManagerSetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);     // half of the sides are mirrored
     g_bundledShadowTracks = true;
+    float width = 0.0f;                                                    // of the picture, in pixels; 0 = openbf2.gfx.autoLod is off
+    if (meshdetail::allowedPixels().load(std::memory_order_relaxed) > 0.0f)
+    {
+        D3DVIEWPORT9 port = {};
+        if (SUCCEEDED(static_cast<IDirect3DDevice9*>(dx9rend::renderDevice())->GetViewport(&port)))
+            width = static_cast<float>(port.Width);
+    }
     for (std::size_t first = 0; first < count;)
     {
         dx9rend::Effect* const effect = casters[first]->effect;
         dx9rend::effectBegin(effect);
         dx9rend::effectBeginPass(effect, 0);                               // closed materials, light with a view and a projection
         for (; first < count && casters[first]->effect == effect; ++first)
+        {
+            const meshdetail::PictureScope detail(width > 0.0f ? pictureDetailError(*casters[first], view, projection, width) : 0.0f);
             geometryDrawShadow(casters[first]->geometry, &record, 0, 0);
+        }
         dx9rend::effectEnd(effect);
     }
     g_bundledShadowTracks = false;
