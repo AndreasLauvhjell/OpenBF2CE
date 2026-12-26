@@ -6,12 +6,16 @@
 //   SUNMAPPLACE   as OBF2SunMap [0] to [3] in OpenBF2_SunMap.hlsli     SUNMAPWORLD  the object in the world (the row vector is on the left)
 //   SUNMAPUNPACK  xyz = size of the packed positions, w = size of the packed texture coordinates
 //   TEXLAYER0     texture whose alpha has the holes (second pass only)
+//   SUNMAPSHIFT   xy = this draw lies so many texels to the right and down, z = the most that `way` may change for it (share of the whole way). A bar that is thinner than a texel is drawn four times, a quarter of
+//                 a texel to each corner. Drawn once, it was missing where it passed between the middles of the texels: the shadows of the rungs of a ladder were broken and did not meet.
+//                 w = for thinPS: texels round the middle of the picture where things are drawn four times, 0 = nowhere
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
 
 float4 SunPlace[4] : SUNMAPPLACE;
 float4x4 SunWorld : SUNMAPWORLD;
 float4 SunUnpack : SUNMAPUNPACK;
+float4 SunShift : SUNMAPSHIFT;
 texture HoleTex : TEXLAYER0;
 sampler HoleSampler = sampler_state { Texture = (HoleTex); MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
 
@@ -21,7 +25,7 @@ VS_OUT sunMapVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 {
 	VS_OUT o;
 	float4 world = float4(mul(float4(pos.xyz * SunUnpack.xyz, 1.0), SunWorld).xyz, 1.0);
-	float2 uv = float2(dot(SunPlace[0], world), dot(SunPlace[1], world));
+	float2 uv = float2(dot(SunPlace[0], world), dot(SunPlace[1], world)) + SunShift.xy * SunPlace[3].x;
 	float way = dot(SunPlace[2], world) / SunPlace[3].z;
 	// Half a texel to the left and up: D3D9 has the middle of a pixel at its corner, and the texel must hold the way at its own middle.
 	o.Pos = float4(uv.x * 2.0 - 1.0 - SunPlace[3].x, 1.0 - uv.y * 2.0 + SunPlace[3].x, max(way, 0.0), 1.0);      // what lies before the start still stops the light
@@ -29,7 +33,12 @@ VS_OUT sunMapVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 	return o;
 }
 
-float4 closedPS(VS_OUT i) : COLOR { return max(i.TexAndWay.z, 0.0); }
+// Out of the four draws each texel gets the way at its own middle, as from one draw: the slope of the triangle tells the difference. So a wall throws no more shadow on itself than before.
+float4 closedPS(VS_OUT i) : COLOR
+{
+	float2 slope = float2(ddx(i.TexAndWay.z), ddy(i.TexAndWay.z));
+	return max(i.TexAndWay.z + clamp(dot(slope, SunShift.xy), -SunShift.z, SunShift.z), 0.0);
+}
 
 float4 holesPS(VS_OUT i) : COLOR
 {
@@ -74,12 +83,14 @@ float4 thinPS(float4 pixel : VPOS) : COLOR
 	{
 		const float2 across[4] = { float2(1, 0), float2(0, 1), float2(1, 1), float2(1, -1) };
 		float open = way + 2.0, narrow = 0.0;
+		float2 middle = abs(p + 0.5 - 0.5 * ThingSize.x);
+		const bool wider = max(middle.x, middle.y) < SunShift.w;      // four draws make a line half a texel wider
 		[loop] for (int i = 0; i < 4; ++i)
 		{
 			float2 d = across[i];
-			float a = thinWay(p - d) > open ? 1.0 : thinWay(p - 2.0 * d) > open ? 2.0 : 9.0;
-			float b = thinWay(p + d) > open ? 1.0 : thinWay(p + 2.0 * d) > open ? 2.0 : 9.0;
-			if (a + b < ThingSize.z + 1.5) narrow = 1.0;
+			float a = thinWay(p - d) > open ? 1.0 : thinWay(p - 2.0 * d) > open ? 2.0 : wider && thinWay(p - 3.0 * d) > open ? 3.0 : 9.0;
+			float b = thinWay(p + d) > open ? 1.0 : thinWay(p + 2.0 * d) > open ? 2.0 : wider && thinWay(p + 3.0 * d) > open ? 3.0 : 9.0;
+			if (a + b < ThingSize.z + (wider ? 2.5 : 1.5)) narrow = 1.0;
 		}
 		[branch] if (narrow > 0.5)
 		{

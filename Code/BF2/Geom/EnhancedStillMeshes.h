@@ -36,6 +36,7 @@ struct Draw                                        // one material of one object
     const StaticMeshMaterial* material;            // for its first vertex, which is read at the draw: mergeShadowIndexRanges changes it and the indices once for each template
     unsigned int primitives, type, minIndex, vertexCount, startIndex;
     unsigned int sides;                            // lamps: bit for each side of the picture that the object can be in
+    unsigned int corner;                           // sun: 1 to 4 = one of four draws, each a quarter of a texel to another corner. 0 = drawn once
 };
 
 // openbf2.gfx.autoLod: a heavy model of a mod gives its coarser list when that is wrong by less than this part of a texel of the picture. The eye sees the finer mesh, and it must not lie in the shade

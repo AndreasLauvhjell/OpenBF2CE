@@ -71,6 +71,9 @@ constexpr double kThingAhead = 0.6;                // the middle lies before the
 constexpr unsigned int kMostThings = 4096;         // texels on a side
 constexpr unsigned int kBlock = 8;                 // texels of a picture for one of its small picture (sunMapQuick). obf2SunMapFree in OpenBF2_SunMap.hlsli divides by it
 constexpr LONG kRoundRect = 16;                    // texels round the things that are made new with them: two blocks
+constexpr double kThinNear = 40.0;                 // metres from the middle of the sharp picture: things this near are drawn four times, so that a rung or a rail thinner than a texel throws a whole shadow
+constexpr float kThinShift = 0.25f;                // texels to each corner. With it a bar from half a texel on is never missed
+constexpr double kThinSlope = 0.17;                // metres: the most that this can change the way of the light on a side that the sun lights
 constexpr float kSmallPlant = 1.5f;                // metres, half the size of a plant. Smaller ones are not in the wide picture, where one texel is 19 cm
 constexpr double kReach = 1000.0;                  // metres before and behind the middle, along the light. A low sun throws long shadows
 constexpr unsigned int kVisits = 400;              // templates and objects that are looked at in one frame
@@ -91,6 +94,7 @@ struct Slice                                       // the work of one frame
     unsigned int      range = 0;                   // index in kRange
     unsigned int      size = 0;                    // texels on a side
     bool              first = false, last = false;
+    bool              thin = false;                // as Walk::thin
     unsigned int      frames = 0;                  // of this picture until now, for the log
     Place             place;
     std::vector<Draw> draws;
@@ -116,6 +120,7 @@ struct Walk                                        // game thread only
     int               patch = -1;                  // -1 = the objects of the level, then the trees and bushes of the overgrowth, one square of the level after the other
     std::size_t       plant = 0;                   // the next one in that square
     bool              first = true;
+    bool              thin = false;                // things near the middle of this picture are drawn four times
     unsigned int      hurry = 1;                   // 1 or kHurry
     unsigned int      frames = 0;                  // that have worked on this picture
 } g_walk;
@@ -178,6 +183,26 @@ bool reaches(MeshBounds& bounds, const Mat4& world, const Place& place, double h
     return reaches(middle, radius, place, half);
 }
 
+// Bars, rungs and rails thinner than a texel: the solid materials of `out` from `first` on are there four times (closedPS in openbf2_sunmap.fx). Not leaves and wire fences: drawn once, their picture has the
+// right share of holes, and four times it would be too dark. The copies count for kDraws as all draws do, so a frame has not more work, but the picture needs more frames.
+void drawFourTimes(std::vector<Draw>& out, std::size_t first)
+{
+    for (std::size_t i = first, end = out.size(); i < end; ++i)
+    {
+        if (out[i].holes) continue;
+        out[i].corner = 1u;
+        for (unsigned int corner = 2u; corner <= 4u; ++corner)
+        {
+            Draw copy = out[i];
+            copy.corner = corner;
+            out.push_back(copy);
+        }
+    }
+}
+
+// Only in the sharp picture, and not with the cheaper shadows of sunShadowDetail 0 and 1.
+bool thinWanted(unsigned int range) { return range == 0u && ::bf2gfx11::enhanced::get().sunShadowDetail.load(std::memory_order_relaxed) >= 2; }
+
 // The objects of the level. True when all were looked at. The registry belongs to the game thread, and the sets of objects do not change while the lock is held. Both may change between two
 // frames, so the walk goes on from a name and an address, not from an iterator.
 bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
@@ -186,6 +211,7 @@ bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
     const StaticMeshRenderer& renderer = *static_cast<StaticMeshRenderer*>(static_cast<void*>(g_StaticMeshRenderer));
     const Place& place = g_walk.made[g_walk.range].place;
     const double half = kRange[g_walk.range].half, texel = 2.0 * half / g_walk.made[g_walk.range].size;
+    const bool thin = g_walk.thin;
     const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
     GeometryTemplateRegistry::const_iterator at = g_walk.name.empty() ? registry->begin() : registry->lower_bound(g_walk.name);
     for (; at != registry->end(); ++at)
@@ -202,7 +228,10 @@ bool walkObjects(std::vector<Draw>& out, unsigned int& visits)
             g_walk.mesh = *object;
             const StaticMesh& it = **object;
             if (it.m_ofOverGrowth) continue;                                   // lent to a tree that the camera sees now. walkPlants takes all trees
-            if (it.m_transform && reaches(mesh.m_bounds, *it.m_transform, place, half)) addMaterials(mesh, it.getGeomIndex(), *it.m_transform, renderer, out, texel);
+            if (!it.m_transform || !reaches(mesh.m_bounds, *it.m_transform, place, half)) continue;
+            const std::size_t first = out.size();
+            addMaterials(mesh, it.getGeomIndex(), *it.m_transform, renderer, out, texel);
+            if (thin && reaches(mesh.m_bounds, *it.m_transform, place, kThinNear)) drawFourTimes(out, first);
         }
     }
     return true;
@@ -323,6 +352,7 @@ void enhancedSunMapFrame()
             made.started = now;
             ++g_walk.picture;
             g_walk.range = i;
+            g_walk.thin = thinWanted(i);
             g_walk.name.clear();
             g_walk.mesh = 0;
             g_walk.patch = -1;
@@ -342,6 +372,7 @@ void enhancedSunMapFrame()
     slice.size = g_walk.made[g_walk.range].size;
     slice.first = g_walk.first;
     slice.place = g_walk.made[g_walk.range].place;
+    slice.thin = g_walk.thin;
     g_walk.first = false;
     std::lock_guard<std::mutex> lock(g_mutex);
     g_slices.push_back(std::move(slice));
@@ -498,6 +529,10 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
     dx9rend::ShaderParameter* const world = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPWORLD"));
     dx9rend::ShaderParameter* const unpack = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPUNPACK"));
     dx9rend::ShaderParameter* const holes = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER0"));
+    dx9rend::ShaderParameter* const shift = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPSHIFT"));       // not in an older openbf2_sunmap.fx: then the copies change nothing
+    float moved[4] = { 0.0f, 0.0f, static_cast<float>(kThinSlope / (2.0 * kReach)), 0.0f };
+    unsigned int corner = 0;
+    if (shift) shift->setValue(moved, 0);
     dx9rend::effectBegin(effect);
     for (unsigned int pass = 0; pass < 2u; ++pass)                             // closed materials, then those with holes
     {
@@ -508,6 +543,13 @@ void drawSlice(const Slice& slice, dx9rend::Effect* effect)
             world->setValue(d.world, 0);
             unpack->setValue(d.unpack, 0);
             if (pass) holes->setValue(d.holes, 0);
+            if (shift && d.corner != corner)
+            {
+                corner = d.corner;
+                moved[0] = corner ? (corner & 1u ? kThinShift : -kThinShift) : 0.0f;
+                moved[1] = corner ? (corner > 2u ? kThinShift : -kThinShift) : 0.0f;
+                shift->setValue(moved, 0);
+            }
             if (begun) dx9rend::effectCommitChanges(effect);
             else dx9rend::effectBeginPass(effect, pass);
             begun = true;
@@ -588,6 +630,8 @@ void markThin(const Slice& slice, dx9rend::Effect* effect)
     dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("THINGSIZE"))->setValue(scale, 0);
     dx9rend::ShaderParameter* const from = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("TEXLAYER1"));
     from->setValue(g_picture.target, 0);
+    const float wider[4] = { 0.0f, 0.0f, 0.0f, slice.thin ? static_cast<float>(kThinNear * size / (2.0 * kRange[slice.range].half)) : 0.0f };
+    if (dx9rend::ShaderParameter* const shift = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string("SUNMAPSHIFT"))) shift->setValue(wider, 0);
     dx9rend::effectBegin(effect);
     dx9rend::effectBeginPass(effect, 0);
     fsQuadDrawerDrawCurrentEffect(0u);
