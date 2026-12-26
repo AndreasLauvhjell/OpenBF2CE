@@ -35,13 +35,16 @@ struct Upscaler {
 };
 Upscaler g_up;
 
-void say(const char* text) { std::fprintf(stderr, "[upscale] %s\n", text); std::fflush(stderr); }
+void say(const char* text) { bf2gfx11::upscaleTell(text); }
 
 void forget(bool again)
 {
     bf2rhi::Device* const gpu = g_up.gpu;
     const bool failed = g_up.failed && !again;
+    bf2gfx11::fsr3::Pipelines pipelines;
+    if (!again) pipelines = std::move(g_up.pipelines);      // they are small and belong to no size. Without them FSR would not be ready for some frames
     g_up = Upscaler();                          // the backend keeps what the card still uses
+    g_up.pipelines = std::move(pipelines);
     g_up.gpu = gpu;
     g_up.failed = failed;
 }
@@ -55,7 +58,7 @@ Image* imageOf(IDirect3DBaseTexture9* texture)
 
 bool fail(const char* text)
 {
-    say(text);
+    say((std::string("FSR does not draw: ") + text).c_str());
     g_up.failed = true;
     return false;
 }
@@ -98,7 +101,10 @@ bool runFsr(IDirect3DDevice9* device, const bf2gfx11::UpscaleInput& input)
             return true;
         }
     }
-    if (!g_up.fsr) g_up.fsr.reset(new bf2gfx11::fsr3::Upscaler());
+    if (!g_up.fsr) {
+        g_up.fsr.reset(new bf2gfx11::fsr3::Upscaler());
+        if (input.builtIn) say("FSR 3.1 of the game draws");
+    }
     if (!g_up.fsr->run(d->gpu(), d->commands(), g_up.pipelines, in)) return fail(("FSR: " + g_up.fsr->error()).c_str());
     d->commands().copyTexture(output->texture, all, g_up.fsr->output(), all);
     return true;
@@ -176,6 +182,8 @@ bool upscale(IDirect3DDevice9* device, const UpscaleInput& input)
     if (!upscalerAvailable(device)) return false;
     return bf2d9::runFsr(device, input);
 }
+
+bool upscalerNews(std::string& line) { return upscaleTold(line); }
 
 void upscaleRelease(bool again)
 {

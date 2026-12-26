@@ -7,6 +7,11 @@
 #include <string>
 
 namespace bf2gfx11 {
+
+// What the player should know: which FSR draws, and why not another. Any thread. The engine takes the lines for its own log (upscalerNews in ../d9/D9Upscale.h).
+void upscaleTell(const std::string& text);
+bool upscaleTold(std::string& text);            // the oldest line that nobody has taken; false: none
+
 namespace fsr3 {
 
 // The shader files by name, without folders ("ffx_core.h").

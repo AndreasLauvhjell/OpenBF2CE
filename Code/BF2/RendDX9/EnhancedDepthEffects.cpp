@@ -83,6 +83,7 @@ EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, ke
 EngineTexture*     g_fsrStep = 0;              // ... for FSR: the way of each pixel since the last frame
 EngineTexture*     g_fsrDepth = 0;             // ... and the depth of world and weapon together
 EngineTexture*     g_fsrDoubt = 0;             // ... and how little the older frames say here (R16F, 0..1)
+bool               g_fsrUsed = false;          // FSR has pictures of its own on the card
 EngineTexture*     g_movement = 0;             // ... and how far things moved by themselves, one pixel for each 8 x 8
 unsigned int       g_failedWidth = 0, g_failedHeight = 0;       // do not ask again each frame
 unsigned int       g_deviceGeneration = 0;     // raised by enhancedSceneDepthRelease (device reset, render path change): what failed before may work now
@@ -100,17 +101,20 @@ bool switchedOn(const std::atomic<int>& value) { return value.load(std::memory_o
 // full-size picture; the passes after it, the nametags and the HUD never see the smaller one.
 struct WorldSize
 {
-    enum Step { Off, Starting, On, Stopping };
+    // The light of the ground is drawn against the depth buffer of the frame, so both have one size in every frame, also in the lists that another thread records. Those of the next frame are
+    // recorded after this one is drawn. So enhancedSmallSceneBegin only decides, and enhancedSmallSceneEnd changes the texture for the next frame: Entering is a last frame of full size, Leaving a last small one.
+    enum Step { Off, Entering, On, Leaving, Stopping };
     Step           step = Off;
-    unsigned int   wait = 0;                   // frames left in Starting and Stopping: draws that were recorded before the change still use the other textures
+    unsigned int   wait = 0;                   // frames left in Stopping: the card may still read the textures
     unsigned int   width = 0, height = 0;
     unsigned int   failedWidth = 0;            // no targets for a screen of this width
     float          stretch = 1.0f;             // width of the screen / width of the world picture
     EngineTexture* scene = 0;
-    EngineTexture* ground = 0;                 // ours, in the renderer from Starting until Stopping
+    EngineTexture* ground = 0;                 // ours, in the renderer in On and Leaving
     EngineTexture* ownGround = 0;              // the renderer's own one, kept meanwhile
     bool           prepared = false;           // postProductionPrepare selected `scene` for the next draw stage
     bool           now = false;                // between that and the full-size picture
+    bool           main = false;               // this draw stage is the picture of the game, not a capture with textures of its own
 };
 WorldSize g_world;
 constexpr unsigned int kSizeWait = 6;          // more frames than the renderer has under way
@@ -136,7 +140,7 @@ void releaseWorldTargets()
     if (g_world.ground)
         textureReleaseRef(g_world.ground);
     g_world.step = WorldSize::Off;
-    g_world.now = g_world.prepared = false;
+    g_world.now = g_world.prepared = g_world.main = false;
 }
 
 // Gives the renderer its own reference back. Between frames (`betweenFrames`) it is selected through the state manager. On a render path change or a lost device
@@ -367,17 +371,23 @@ struct TemporalState
 TemporalState g_temporalState;
 const unsigned int kShiftPlaces = 8u;           // so many places inside the pixel, for a full-size scene. openbf2_taa.fx keeps this many frames
 
-void releaseFsrTargets()
+void releaseFsrInput()
 {
-    if (!g_fsrStep && !g_fsrDepth && !g_fsrDoubt)
-        return;
-    textureReleaseRef(g_fsrStep);
-    textureReleaseRef(g_fsrDepth);
-    textureReleaseRef(g_fsrDoubt);
-    ::bf2gfx11::upscaleRelease(false);
+    for (EngineTexture** const target : { &g_fsrStep, &g_fsrDepth, &g_fsrDoubt })
+        if (*target)
+            textureReleaseRef(*target);
 }
 
-void releaseTemporalTargets()
+// Not for another size of the picture: then releaseFsrInput() is enough, and FSR itself makes new pictures.
+void releaseFsrTargets()
+{
+    releaseFsrInput();
+    if (g_fsrUsed)
+        ::bf2gfx11::upscaleRelease(false);
+    g_fsrUsed = false;
+}
+
+void releaseTemporalTargets(bool otherSize = false)
 {
     for (EngineTexture*& target : g_temporal)
         if (target)
@@ -387,7 +397,10 @@ void releaseTemporalTargets()
             textureReleaseRef(target);
     if (g_movement)
         textureReleaseRef(g_movement);
-    releaseFsrTargets();
+    if (otherSize)
+        releaseFsrInput();
+    else
+        releaseFsrTargets();
     if (g_worldDepth)
         textureReleaseRef(g_worldDepth);
     g_temporalState.last = 0;
@@ -637,7 +650,7 @@ EngineTexture* enhancedSmallScene()
 void enhancedSmallSceneBegin(bool mainPicture)
 {
     WorldSize& world = g_world;
-    world.now = world.prepared = false;
+    world.now = world.prepared = world.main = false;
     if (!mainPicture || !::bf2gfx11::active())
         return;
     matchSceneFormat();
@@ -647,6 +660,11 @@ void enhancedSmallSceneBegin(bool mainPicture)
         return;                                // a capture or the fixed 512 x 512 targets of an old card: drawn as always
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
     const float scale = ::bf2gfx11::enhanced::fsrOn() ? 1.0f / ::bf2gfx11::enhanced::fsrStretch() : switchedOn(on.temporalAA) ? (std::max)(on.temporalScale.load(std::memory_order_relaxed), 0.5f) : 1.0f;
+    if (world.step == WorldSize::On && world.failedWidth != whole->width && (g_temporalState.failedWidth == world.width || (g_failedWidth == world.width && g_failedHeight == world.height)))
+    {
+        world.failedWidth = whole->width;      // for good, else the two sizes would follow each other without end
+        ::renddx9abi::logf("[enhanced depth] the passes cannot work with a world picture of %ux%u: the world keeps full size", world.width, world.height);
+    }
     unsigned int width = 0, height = 0;
     if (scale < 0.999f && !rendererPostMultisampleActive() && g_raShaderConstants
         && world.failedWidth != whole->width && temporalEffect())
@@ -657,7 +675,7 @@ void enhancedSmallSceneBegin(bool mainPicture)
     switch (world.step)
     {
     case WorldSize::Off:
-        if (!width)
+        if (!width || !rendererGetHemiScratchTexture())
             break;
         world.scene = createTarget(width, height, whole->format, D3DUSAGE_RENDERTARGET);
         world.ground = createTarget(width, height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
@@ -672,28 +690,52 @@ void enhancedSmallSceneBegin(bool mainPicture)
         world.width = width;
         world.height = height;
         world.stretch = static_cast<float>(whole->width) / static_cast<float>(width);
-        world.ownGround = rendererGetHemiScratchTexture();
-        rendererSetHemiScratchTexture(world.ground);
-        world.step = WorldSize::Starting;
-        world.wait = kSizeWait;
+        world.step = WorldSize::Entering;
         break;
-    case WorldSize::Starting:
     case WorldSize::On:
         if (width != world.width || height != world.height || world.scene->format != whole->format)
-        {
-            worldGiveGroundBack();
-            world.step = WorldSize::Stopping;
-            world.wait = kSizeWait;
-        }
-        else if (world.step == WorldSize::Starting && --world.wait == 0)
-            world.step = WorldSize::On;
+            world.step = WorldSize::Leaving;
         break;
+    case WorldSize::Entering:
+    case WorldSize::Leaving:
+        break;                                 // the draw stage before this one has not come to its end
     case WorldSize::Stopping:
         if (--world.wait == 0)
             releaseWorldTargets();
         break;
     }
-    world.now = world.prepared = world.step == WorldSize::On && g_temporalState.failedWidth != world.width;
+    world.main = true;
+    world.now = world.prepared = world.ground && rendererGetHemiScratchTexture() == world.ground;
+}
+
+void enhancedSmallSceneEnd()
+{
+    WorldSize& world = g_world;
+    const bool main = world.main;
+    world.main = false;
+    if (!main)
+    {
+        // The picture of the game without postProductionPrepare: post-processing was turned off meanwhile. A capture has another texture here, a camera screen another viewport.
+        if (world.step != WorldSize::On || rendererGetHemiScratchTexture() != world.ground)
+            return;
+        const EngineTexture* const whole = rendererPostFullSceneTexture();
+        const float* const viewport = rendererGetRenderView()->getViewport();
+        if (!whole || static_cast<unsigned int>(viewport[2]) != whole->width || static_cast<unsigned int>(viewport[3]) != whole->height)
+            return;
+        world.step = WorldSize::Leaving;
+    }
+    if (world.step == WorldSize::Entering)
+    {
+        world.ownGround = rendererGetHemiScratchTexture();
+        rendererSetHemiScratchTexture(world.ground);
+        world.step = WorldSize::On;
+    }
+    else if (world.step == WorldSize::Leaving)
+    {
+        worldGiveGroundBack();
+        world.step = WorldSize::Stopping;
+        world.wait = kSizeWait;
+    }
 }
 
 void enhancedSceneDepthBeginFrame()
@@ -711,7 +753,10 @@ void enhancedSceneDepthBeginFrame()
     {
         const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
         ::bf2gfx11::enhanced::upscalerReady().store(switchedOn(on.fsr) && fsrReady(), std::memory_order_relaxed);
-        want = switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
+        std::string news;
+        while (::bf2gfx11::upscalerNews(news))
+            ::renddx9abi::logf("[upscale] %s", news.c_str());
+        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
         ++g_temporalState.stage;
         if (!::bf2gfx11::enhanced::temporalOn())
             releaseTemporalTargets();
@@ -1545,7 +1590,7 @@ void enhancedKeepWorldDepth()
     if (!effect || !g_texture || !readView(view))
         return;
     if (g_worldDepth && (g_worldDepth->width != view.width || g_worldDepth->height != view.height))
-        releaseTemporalTargets();                                             // all of them: enhancedDrawTemporal counts on one size
+        releaseTemporalTargets(true);                                         // all of them: enhancedDrawTemporal counts on one size
     if (!g_worldDepth)
     {
         g_worldDepth = createTarget(view.width, view.height, D3DFMT_R32F, D3DUSAGE_RENDERTARGET);
@@ -1582,7 +1627,7 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     if (!effect)
         return false;
     if (g_fsrStep && (g_fsrStep->width != view.width || g_fsrStep->height != view.height))
-        releaseFsrTargets();
+        releaseFsrInput();
     if (!g_fsrStep)
     {
         g_fsrStep = createTarget(view.width, view.height, D3DFMT_G16R16F, D3DUSAGE_RENDERTARGET);
@@ -1593,6 +1638,7 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
         if (!made)
         {
             releaseFsrTargets();
+            g_temporalState.failedWidth = view.width;          // do not ask again each frame
             return false;
         }
     }
@@ -1643,6 +1689,7 @@ bool drawFsr(const ViewValues& view, EngineTexture* scene, EngineTexture* old, E
     input.builtIn = ::bf2gfx11::enhanced::get().fsr.load(std::memory_order_relaxed) == 2;
     input.reset = !usable;
     input.hdr = scene->format == D3DFMT_A16B16G16R16F;
+    g_fsrUsed = true;
     const bool done = selected && ::bf2gfx11::upscale(device, input);
     if (done)
     {

@@ -21,7 +21,7 @@
 namespace bf2gfx11 {
 namespace fsr4 {
 
-namespace { void say(const std::string& text) { std::fprintf(stderr, "[upscale] %s\n", text.c_str()); std::fflush(stderr); } }
+namespace { void say(const std::string& text) { upscaleTell(text); } }
 
 #if defined(_WIN64)
 namespace {
@@ -236,7 +236,7 @@ Upscaler::State Upscaler::state(bf2rhi::Device& gpu, const Size& size, bool hdr)
     const State now = static_cast<State>(making_->state.load(std::memory_order_acquire));
     if (now == Working) return now;
     if (now == None || making_->work->failed.load(std::memory_order_relaxed)) {
-        say((now == None ? making_->text : "the library failed") + ": FSR 3.1 of the game is used");
+        say("FSR 4.1 cannot draw (" + (now == None ? making_->text : "the library failed") + "): FSR 3.1 of the game draws instead");
         none_ = true;
         making_ = nullptr;
         output_ = nullptr;
@@ -249,8 +249,8 @@ Upscaler::State Upscaler::state(bf2rhi::Device& gpu, const Size& size, bool hdr)
         d.format = bf2rhi::Format::RGBA16F;
         d.usage = bf2rhi::UsageSampled | bf2rhi::UsageStorage;
         output_ = gpu.createTexture(d);
-        if (!output_) { say("no memory for the picture: FSR 3.1 of the game is used"); none_ = true; making_ = nullptr; return None; }
-        say((making_->text.compare(0, 3, "FSR") ? "FSR " : "") + making_->text + " of amd_fidelityfx_upscaler_dx12.dll is used");
+        if (!output_) { say("FSR 4.1 cannot draw (no memory for the picture): FSR 3.1 of the game draws instead"); none_ = true; making_ = nullptr; return None; }
+        say((making_->text.compare(0, 3, "FSR") ? "FSR " : "") + making_->text + " of amd_fidelityfx_upscaler_dx12.dll draws");
     }
     return Ready;
 }
@@ -289,7 +289,7 @@ struct Upscaler::Making {};
 
 Upscaler::State Upscaler::state(bf2rhi::Device&, const Size&, bool)
 {
-    if (!none_) say("AMD's library needs the 64-bit game: FSR 3.1 of the game is used");
+    if (!none_) say("FSR 4.1 cannot draw (it needs the 64-bit game): FSR 3.1 of the game draws instead");
     none_ = true;
     return None;
 }

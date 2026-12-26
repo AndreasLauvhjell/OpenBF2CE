@@ -1565,6 +1565,12 @@ float getGfx_temporalScale() { return ::bf2gfx11::enhanced::settings().temporalS
 void setGfx_temporalScale(float v) { ::bf2gfx11::enhanced::settings().temporalScale.store(v < 1.0f ? (v > 0.5f ? v : 0.5f) : 1.0f); }
 int getGfx_fsr() { return ::bf2gfx11::enhanced::settings().fsr.load(); }
 void setGfx_fsr(int v) { ::bf2gfx11::enhanced::settings().fsr.store(v > 0 ? (v < 2 ? 1 : 2) : 0); }
+// Two switches with names for the one setting: the last one that is turned on counts, and turning one off leaves the other alone.
+void setGfx_fsrKind(int kind, bool on) { std::atomic<int>& fsr = ::bf2gfx11::enhanced::settings().fsr; if (on) fsr.store(kind); else if (fsr.load() == kind) fsr.store(0); }
+bool getGfx_amdFsr() { return getGfx_fsr() == 1; }
+void setGfx_amdFsr(bool v) { setGfx_fsrKind(1, v); }
+bool getGfx_thirdPartyFsr() { return getGfx_fsr() == 2; }
+void setGfx_thirdPartyFsr(bool v) { setGfx_fsrKind(2, v); }
 int getGfx_fsrMode() { return ::bf2gfx11::enhanced::settings().fsrMode.load(); }
 void setGfx_fsrMode(int v) { ::bf2gfx11::enhanced::settings().fsrMode.store(v > 0 ? (v < 3 ? v : 3) : 0); }
 float getGfx_fsrTextureDetail() { return ::bf2gfx11::enhanced::settings().fsrTextureDetail.load(); }
@@ -1737,6 +1743,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.timing", bool, true, getGfx_timing()
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalAA", bool, true, getGfx_temporalAA(), setGfx_temporalAA, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.temporalScale", float, true, getGfx_temporalScale(), setGfx_temporalScale, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsr", int, true, getGfx_fsr(), setGfx_fsr, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.amdFsr", bool, true, getGfx_amdFsr(), setGfx_amdFsr, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.thirdPartyFsr", bool, true, getGfx_thirdPartyFsr(), setGfx_thirdPartyFsr, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsrMode", int, true, getGfx_fsrMode(), setGfx_fsrMode, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsrTextureDetail", float, true, getGfx_fsrTextureDetail(), setGfx_fsrTextureDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.fsrSharpness", float, true, getGfx_fsrSharpness(), setGfx_fsrSharpness, kRendererConsoleTag)

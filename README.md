@@ -34,7 +34,7 @@ Mean of 69 places on twelve maps, Direct3D 12 with the speed set, Radeon RX 7900
 | Smoke and dust with light and shade | `smokeShape`, `wheelDust`, `smokeLightFast`, `smokeShade`, `smokeAir`, `softParticles`, `barrelSmoke` | mostly Realistic |
 | Water with depth, foam, wakes and mirrored banks | `water`, `waterFresnel`, `waterGlitter`, `waterMirror`, `waterDepthColor`, `waterFoam`, `waterWake` | both |
 | Ground, rock, grass and plants | `groundTiling`, `rockRelief`, `farRelief`, `wetGround`, `parallax`, `closeDetail`, `groundRelief`, `grassShape`, `grassTufts`, `grassBlend`, `wind` | both |
-| An eye that gets used to the light, glare, smooth edges | `exposure`, `localExposure`, `localExposureIndoors`, `glare` (Realistic), `temporalAA`, `fsr`, `fsrMode` | see names |
+| An eye that gets used to the light, glare, smooth edges | `exposure`, `localExposure`, `localExposureIndoors`, `glare` (Realistic), `temporalAA`, `thirdPartyFsr` (FSR 3.1), `amdFsr` (FSR 4.1), `fsrMode` | see names |
 | Detail against speed, 0 to 3 | `fogDetail`, `bounceDetail`, `sunShadowDetail`, `mirrorDetail`, `lightMapDetail` (0 to 2) | mostly Realistic |
 
 ### Light files of a level

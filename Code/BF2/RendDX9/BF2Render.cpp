@@ -3789,6 +3789,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (movie)
                 movie->captureFrame();                                            // sub_10003510
         }
+        enhancedSmallSceneEnd();                           // dx12-enhanced: a new size of the world picture counts from the next frame
 }
 
 

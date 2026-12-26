@@ -77,7 +77,7 @@ Try one line at a time, in this order. The first ones change the picture least:
 | `openbf2.gfx.enhanced.fogDetail 1`, `bounceDetail 1`, `sunShadowDetail 1`, `mirrorDetail 1` | a little exactness in fog, bounced light, far shadow edges and mirrors (0 = least exact, 2 = standard, 3 = most exact) |
 | `openbf2.gfx.enhanced.lampShadowSoft 2` | soft edges of the shadows of explosions |
 | `openbf2.gfx.enhanced.lightMapDetail 1` or `2` | fine shade on walls and ground, but much less memory on the card is needed. Set it before the map loads |
-| `openbf2.gfx.enhanced.fsr 1` with `fsrMode 1` | some sharpness: the world is drawn in 67 % of the width and height, and FSR makes the full picture from it |
+| `openbf2.gfx.enhanced.thirdPartyFsr 1` (or `amdFsr 1`) with `fsrMode 1` | some sharpness: the world is drawn in 67 % of the width and height, and FSR makes the full picture from it |
 | the 2026 faithful zip in place of realistic | the realistic light and fog |
 
 The gain of these lines is not measured yet (2026-12-26).

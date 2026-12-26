@@ -168,7 +168,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.wind 0\|1` | 0 | Gusts move over grass and trees; trunks bend with the leaves. Tier 2015+. The maps of the game have no wind, so plants stand nearly still. |
 | `openbf2.gfx.enhanced.temporalAA 0\|1` | 0 | Smooth edges over time (`openbf2_taa.fx`). |
 | `openbf2.gfx.enhanced.temporalScale 0.5..1` | 1 | Size of the world picture as a part of the screen. Below 1 the frames together make a full-size picture. HUD and text keep full size. |
-| `openbf2.gfx.enhanced.fsr 0\|1\|2` | 0 | New. AMD FSR in place of `temporalAA`: more frames per second from a smaller world picture (`fsrMode`). DX12 only. 1 = FSR 4.1 if you have added it ([how](dx12-enhanced.md#fsr-41-a-file-that-you-add-yourself)), else FSR 3.1. 2 = always FSR 3.1. |
+| `openbf2.gfx.enhanced.thirdPartyFsr 0\|1` | 0 | New. FSR 3.1, built into the game, in place of `temporalAA`: more frames per second from a smaller world picture (`fsrMode`). DX12 only, every card. |
+| `openbf2.gfx.enhanced.amdFsr 0\|1` | 0 | New. The same with FSR 4.1, from a file of AMD that you add ([how](dx12-enhanced.md#fsr-41-a-file-that-you-add-yourself)). If it cannot run, FSR 3.1 draws and the log says why. |
 | `openbf2.gfx.enhanced.fsrMode 0\|1\|2\|3` | 1 | New, not tried in the game yet. Size of the world picture: 0 = full size, 1 = Quality (67 %), 2 = Balanced (59 %), 3 = Performance (50 %). HUD and text keep full size. |
 | `openbf2.gfx.enhanced.fsrTextureDetail 0..1` | 0 | Finer textures in modes 1 to 3. 1 = as AMD advises; thin things can flicker. |
 | `openbf2.gfx.enhanced.fsrSharpness 0..1` | 0.5 | How much FSR sharpens. 0 = nothing. |

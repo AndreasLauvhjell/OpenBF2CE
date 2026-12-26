@@ -34,7 +34,9 @@ void upscalerGiveFiles(std::map<std::string, std::string>&& files);
 bool upscalerAvailable(IDirect3DDevice9* device);
 // Draw thread, not while a drawing context records. False: nothing was written, and upscalerAvailable() is false until upscaleRelease(true).
 bool upscale(IDirect3DDevice9* device, const UpscaleInput& input);
-// Frees the textures and shaders; the next call makes them again. again = true: what failed before may work now (lost device, other render path).
+// The next line about FSR for the log of the engine: which one draws, or why not. False: nothing new. They stand in stderr too.
+bool upscalerNews(std::string& line);
+// Frees the pictures; the next upscale() makes them again. A new size does not need it. again = true: frees the compute pipelines too, and what failed before may work now (lost device, other render path).
 void upscaleRelease(bool again);
 
 } // namespace bf2gfx11

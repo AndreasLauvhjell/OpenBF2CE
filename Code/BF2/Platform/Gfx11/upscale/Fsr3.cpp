@@ -3,9 +3,35 @@
 #include "Fsr3.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <deque>
+#include <mutex>
 
 namespace bf2gfx11 {
+
+namespace {
+std::mutex& linesLock() { static std::mutex& m = *new std::mutex; return m; }       // never destroyed: a compile thread may end late
+std::deque<std::string>& lines() { static std::deque<std::string>& d = *new std::deque<std::string>; return d; }
+}
+
+void upscaleTell(const std::string& text)
+{
+    std::fprintf(stderr, "[upscale] %s\n", text.c_str());
+    std::fflush(stderr);
+    const std::lock_guard<std::mutex> lock(linesLock());
+    if (lines().size() < 64) lines().push_back(text);
+}
+
+bool upscaleTold(std::string& text)
+{
+    const std::lock_guard<std::mutex> lock(linesLock());
+    if (lines().empty()) return false;
+    text = lines().front();
+    lines().pop_front();
+    return true;
+}
+
 namespace fsr3 {
 
 using bf2rhi::Format;
