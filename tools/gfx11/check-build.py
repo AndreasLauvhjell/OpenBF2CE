@@ -46,8 +46,16 @@ def build(tree, unit, tag, dll):
 def ours(name):
     return re.match(r'(vtable for |typeinfo for |guard variable for )?(dice|bf2gfx11|renddx9abi|renddx9)\b', name) is not None
 
+def defines(text):
+    """Names that a unit which MinGW cannot read seems to define: a function with a body, or a variable. A call alone does not count."""
+    text = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.S)
+    names = set(re.findall(r'(?m)^(?!extern\b|return\b|#)[ \t]{0,4}(?:[\w:<>,*&]+[ \t*&]+)*(?:\w+::)*~?(\w+)[ \t]*\([^;{}]*\)[^;{}()]*(?::[^;{}]*(?:\{[^{}]*\}[^;{}]*)*)?\{', text))
+    names |= {'vtable ' + c for c in re.findall(r'(?m)^[^;#\n]*?\b(\w+)::~?\w+[ \t]*\([^;\n]*$', text)}
+    return names | set(re.findall(r'(?m)^(?!extern\b|return\b|using\b|#)(?:[\w:<>,]+[ \t*&]+)+(\w+)[ \t]*(?:=[^;]*|\[[^;]*|\{[^;]*)?;', text))
+
 def last(name):
     """dice::a::B::f(int) const -> f. A name in a unit that MinGW cannot read counts as defined there."""
+    if name.startswith(('vtable for ', 'typeinfo for ')): return 'vtable ' + re.findall(r'\w+', name)[-1]
     return re.findall(r'\w+', re.sub(r'\(.*', '', re.sub(r'<.*?>|\[abi:\w+\]', '', name)) or name)[-1]
 
 def main():
@@ -85,7 +93,7 @@ def main():
             if errors:
                 try: text = open(os.path.join(now, 'BF2', unit), errors='replace').read()
                 except OSError: text = ''
-                unread |= set(re.findall(r'\w+', text))
+                unread |= defines(text)
                 lost = [m for e in errors for m in re.findall(r'error: ([^:]+): No such file', e)]
                 own = any(os.path.basename(f) in names for f in lost)
                 if own or (unit in changed and not lost and (unit in new or plain(build(old, unit, 'dll', True)[3]) != plain(errors))): report('RendDX9.dll, %s does not compile:\n   %s' % (unit, '\n   '.join(errors)))
