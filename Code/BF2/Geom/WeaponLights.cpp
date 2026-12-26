@@ -48,11 +48,12 @@ const size_t kMostShots = 256;
 struct Shot { unsigned long long key; const WeaponKind* kind; float pos[3]; double last; unsigned count; };
 std::vector<Shot> g_shots;
 
-// Colours from the soft edges of tracer_mg.dds and tracer_tank.dds: the cores of the red and the green one are nearly the same pale yellow.
+// Colours as measured, as light: red = strontium, 626 nm with 83 % purity (5.56 mm rounds, ndia.dtic.mil Mansfield 2017); green = barium, 554 nm with 55 % (US patent 4204895).
+// Until 2026-12-26 they came from the soft edges of tracer_mg.dds, and the light of the red one was orange. The tracer that one sees is still the model of the game with its pale core.
 struct TracerKind { const char* mesh; float colour[3]; float level, range; };
 const TracerKind kTracers[] = {
-    { "p_tracer_g",    { 0.75f, 1.00f, 0.37f }, 0.45f, 5.0f },
-    { "p_tracer_r",    { 1.00f, 0.55f, 0.28f }, 0.45f, 5.0f },
+    { "p_tracer_g",    { 0.26f, 1.00f, 0.13f }, 0.45f, 5.0f },
+    { "p_tracer_r",    { 1.00f, 0.03f, 0.03f }, 0.45f, 5.0f },
     { "p_tracer_tank", { 1.00f, 0.75f, 0.20f }, 0.80f, 8.0f },
 };
 struct Tracer { unsigned long long key; const TracerKind* kind; float from[3], to[3]; double before, last; };

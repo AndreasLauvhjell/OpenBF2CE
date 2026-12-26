@@ -274,7 +274,8 @@ void enhancedRealFlashTracer(const float* colour, const float* place, bool large
 {
     const float most = 0.2126f * colour[0] + 0.7152f * colour[1] + 0.0722f * colour[2];
     const float hue[3] = { colour[0] / most, colour[1] / most, colour[2] / most };
-    add(out, place, 0.0f, hue, 7.0f, 7.0f, large ? 0.0026f : 0.00064f);      // about 300 candela, a guess; a shell of a tank four times as much
+    add(out, place, 0.0f, hue, 7.0f, 7.0f, large ? 0.0026f : 0.00021f);
+    // About 100 candela. Measured: 20 to 60 for tracers of 5.56 mm (ndia.dtic.mil, Mansfield 2017); the machine guns that fire most of ours hold more of the mix. A shell of a tank: about 1200, a guess.
 }
 
 int enhancedRealFlashMotor(const char* system)
