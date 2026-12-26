@@ -279,6 +279,9 @@ public:
     // [CHOSEN, not recovered] BF2_SHADER_THREADS: builds the effects of the warm-up on threads first (ShaderPrecompile.h).
     // `rest` (BF2_SHADER_FIRST) is built while the game runs.
     void precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest, WarmupScreen& screen);
+    // BF2_SHADER_PACKMAKE: builds the same effects, and those of the ShaderManager, for all terrain qualities, lighting qualities and
+    // antialiasing on and off, so that the pack fits every player. Only the shaders are kept.
+    void packVariants(const std::vector<std::string>& keys);
     // Paints the loading screen in the middle of the warm-up. Its own effects are then built as in any other frame.
     void showWarmup(WarmupScreen& screen, unsigned int ready, bool compiling);
     // The effects of the warm-up, each once, in the order they are built.
@@ -501,6 +504,30 @@ void EffectManager::rebuildDebugDefines()
 }
 
 
+namespace {
+
+// [CHOSEN, not recovered] The two lines of m_shaderDefines that follow a setting of the player and change the shaders.
+const char kDefineRaPath[]     = "#define RAPATH ";
+const char kDefineAlpha2Mask[] = "#define HASALPHA2MASK ";
+
+std::string raDefineValue(const std::string& defines, const char* define)
+{
+    const std::string::size_type line = defines.find(define);
+    if (line == std::string::npos)
+        return std::string();
+    const std::string::size_type value = line + ::strlen(define);
+    return defines.substr(value, defines.find(' ', value) - value);
+}
+
+void raSetDefineValue(std::string& defines, const char* define, const std::string& value)
+{
+    const std::string::size_type line = defines.find(define);
+    if (line != std::string::npos)
+        defines.replace(line + ::strlen(define), raDefineValue(defines, define).size(), value);
+}
+
+} // anonymous namespace
+
 // EffectManager.cpp:438. complete except the two A2M values.
 
 void EffectManager::rebuildShaderDefines()
@@ -530,7 +557,7 @@ void EffectManager::rebuildShaderDefines()
     // constructor has already zeroed the field - 0 is what the read would find there.
     const unsigned int raPath = (base && g_Renderer) ? rendererRaPath() : 0u;
 #endif
-    ::sprintf_s(line, "#define RAPATH %i \n", raPath);
+    ::sprintf_s(line, "#define RAPATH %i \n", raPath);          // kDefineRaPath
     m_shaderDefines += line;
 
     // base[1302] gates it alongside the multisample check - see hasAlpha2Mask in ShaderManager.cpp.
@@ -544,7 +571,7 @@ void EffectManager::rebuildShaderDefines()
                || (!base->disableMultisample && multisampleOk))        // base[1301]
               && base->hasAlphaToCoverage;                             // base[1302]
     }
-    ::sprintf_s(line, "#define HASALPHA2MASK %i \n", a2m ? 1 : 0);
+    ::sprintf_s(line, "#define HASALPHA2MASK %i \n", a2m ? 1 : 0);          // kDefineAlpha2Mask
     m_shaderDefines += line;
 
     // "AdaptiveTess_Y" is nvidia's documented alpha-to-coverage trigger - a magic FOURCC written
@@ -1454,10 +1481,11 @@ unsigned char g_anyEffectCompiled = 0;
 // [CHOSEN, not recovered] Set only inside precompileShaders: compileEffect then hands its text over and builds nothing.
 ShaderPrecompile* g_precompile = 0;
 bool g_precompileRest = false;                 // BF2_SHADER_FIRST: the effects of now are left for later
+bool g_precompileOnlyShaders = false;          // packVariants: no .cfx file
 struct Precompiling
 {
     explicit Precompiling(ShaderPrecompile& target) { g_precompile = &target; }
-    ~Precompiling() { g_precompile = 0; g_precompileRest = false; }      // also when a text cannot be allocated
+    ~Precompiling() { g_precompile = 0; g_precompileRest = false; g_precompileOnlyShaders = false; }      // also when a text cannot be allocated
 };
 #endif
 
@@ -1981,6 +2009,12 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         cachePath += suffix;
         if (::bf2gfx11::active() && ::getenv("BF2_DX_NOPROFILETABLE") == 0)
             cachePath += "_pt1";            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache
+        if (::bf2gfx11::active())
+        {
+            // [CHOSEN, not recovered] Both are in the text of an effect. Retail leaves them out of the name, so after a change of the lighting
+            // quality or of antialiasing it goes on with the effects of the old setting until somebody empties the cache.
+            cachePath += "_r" + raDefineValue(m_shaderDefines, kDefineRaPath) + "a" + raDefineValue(m_shaderDefines, kDefineAlpha2Mask);
+        }
 #if defined(_WIN32)
         cachePath += d3dxcompile::cacheTag();   // [CHOSEN, not recovered] the compiler and its switches, Direct3D 9 only
 #if defined(BF2_GFX_DX11)
@@ -2242,7 +2276,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                     // [CHOSEN, not recovered] ShaderPrecompile.h: only the text of the first profile is wanted. The DX11/DX12
                     // layer builds that one; an effect that needs a later profile is left to the warm-up loop.
                     g_precompile->add(reinterpret_cast<const char*>(source), sourceLen, defines,
-                                      logProfiles ? std::string() : cachePath, restId);
+                                      logProfiles || g_precompileOnlyShaders ? std::string() : cachePath, restId);
                     ::renddx9abi::engineFree(source);
                     loadStat->m_unknown08 = false;
                     *effectOut = 0;
@@ -2559,6 +2593,109 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys, cons
 #endif
 }
 
+// [CHOSEN, not recovered] See the declaration. The settings of the maker of the pack do not change: the RaDefines text is put back, and the
+// ShaderManager keeps its list. An effect that needs a later profile than its first is not covered (precompileShaders leaves those to the loop).
+void EffectManager::packVariants(const std::vector<std::string>& keys)
+{
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    const unsigned int threads = ShaderPrecompile::threadCount();
+    if (threads == 0)
+    {
+        ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: BF2_SHADER_THREADS is 0, so the pack gets only the shaders of the settings of this game");
+        return;
+    }
+    static const unsigned int kRaPaths[] = { 0, 1, 3 };          // lighting quality high, medium, low (videoOptionsApplyCore)
+    const int kTerrains = 3;
+    const RendDX9Base* const base = static_cast<const RendDX9Base*>(g_rendererBase);
+    const int masks = base && base->hasAlphaToCoverage ? 2 : 1;
+
+    // The effects of the ShaderManager: every effect file that is not one of the Ra system. The includes among them have no technique and drop out.
+    std::set<std::string> stems;
+    std::string folder("shaders/");
+    for (int pass = 0; pass < 2 && ::dice::hfe::fileManager; ++pass)
+    {
+        std::list< ::dice::hfe::io::FileInfo> files;
+        ::dice::hfe::fileManager->findFiles(::renddx9abi::makeHostString(folder), false, files);
+        shaderset::addFiles(files);
+        for (std::list< ::dice::hfe::io::FileInfo>::const_iterator file = files.begin(); file != files.end(); ++file)
+        {
+            std::string name(file->name.c_str());
+            pathToLower(name);
+            if (name.size() <= 3 || name.compare(name.size() - 3, 3, ".fx") != 0 || name.find("rashader") != std::string::npos
+                || name.compare(0, 5, "obf2_") == 0)          // these stand in for the file whose name follows, which is in the list
+                continue;
+            stems.insert(name.substr(0, name.size() - 3));
+        }
+        if (g_Renderer)
+            applyModPrefix(folder);
+    }
+
+    const unsigned int raVariants = static_cast<unsigned int>(sizeof(kRaPaths) / sizeof(kRaPaths[0])) * masks;
+    const unsigned int total = static_cast<unsigned int>(keys.size()) * (raVariants - 1u) + static_cast<unsigned int>(stems.size()) * raVariants * kTerrains;
+    WarmupScreen screen(total);
+    const unsigned long startTick = ::GetTickCount();
+    unsigned int handled = 0;
+    const std::string mine = m_shaderDefines;
+
+    for (int mask = 0; mask < masks; ++mask)
+    for (std::size_t path = 0; path < sizeof(kRaPaths) / sizeof(kRaPaths[0]); ++path)
+    {
+        const ::bf2gfx11::CompileCounts before = ::bf2gfx11::compileCounts();
+        const unsigned long begin = ::GetTickCount();
+        raSetDefineValue(m_shaderDefines, kDefineRaPath, std::to_string(kRaPaths[path]));
+        raSetDefineValue(m_shaderDefines, kDefineAlpha2Mask, mask ? "1" : "0");
+        m_sub->text.clear();
+        // One for each variant, because it reads an include file, and so RaDefines, only once.
+        ShaderPrecompile precompile(threads, reinterpret_cast<LPD3DXINCLUDE>(m_sub), [](const std::string&, const std::string&) {},
+            [this, &screen, &handled](unsigned int open) { showWarmup(screen, handled > open ? handled - open : 0u, true); });
+        {
+            const Precompiling scope(precompile);
+            g_precompileOnlyShaders = true;
+            for (std::size_t i = 0; i < keys.size() && m_shaderDefines != mine; ++i)       // mine: precompileShaders did it
+            {
+                void* effect = 0;
+                ++handled;
+                compileEffect(keys[i], 0, &effect);
+            }
+        }
+        for (int terrain = 0; terrain < kTerrains; ++terrain)
+        {
+            const std::vector<std::string> defines = shaderManagerDefinesFor(terrain, kRaPaths[path], mask != 0);
+            std::vector<D3DXMACRO> macros(defines.size() / 2 + 1);           // the last one stays empty: the end mark
+            for (std::size_t i = 0; i + 1 < macros.size(); ++i)
+            {
+                macros[i].Name       = defines[2 * i].c_str();
+                macros[i].Definition = defines[2 * i + 1].c_str();
+            }
+            for (std::set<std::string>::const_iterator stem = stems.begin(); stem != stems.end(); ++stem)
+            {
+                std::string file = "shaders/" + *stem;                       // as shaderManagerGetEffect names it
+                if (g_Renderer)
+                    applyModPrefix(file);
+                file += ".fx";
+                ++handled;
+                effectSourceText(file.c_str(), [&precompile, &macros](const char* source, unsigned int size, void* include)
+                {
+                    precompile.addNow(source, size, &macros[0], static_cast<ID3DXInclude*>(include));
+                });
+            }
+        }
+        loadStat->m_unknown08 = false;
+        precompile.finish();
+        const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
+        ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: RAPATH %u, alpha to coverage %d, all terrain qualities: %u effect(s) built, %u the same as before, "
+                           "%u without a result, %u shaders compiled, %lu ms", kRaPaths[path], mask, precompile.built(), precompile.known(),
+                           precompile.dropped(), after.compiled - before.compiled, ::GetTickCount() - begin);
+    }
+    m_shaderDefines = mine;
+    m_sub->text.clear();
+    ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: %u variants of %u Ra effects, and %u other effect files, %lu ms", raVariants,
+                       static_cast<unsigned int>(keys.size()), static_cast<unsigned int>(stems.size()), ::GetTickCount() - startTick);
+#else
+    (void)keys;
+#endif
+}
+
 // The loading screen has effects of its own, and at the first start nobody has built them yet. They must not go to the threads (the screen would
 // get nothing and remember them as dead), nor be answered with "is in the cache" as the warm-up is.
 void EffectManager::showWarmup(WarmupScreen& screen, unsigned int ready, bool compiling)
@@ -2703,7 +2840,14 @@ void EffectManager::warmShaderCache()
                        ::GetTickCount() - startTick);
 #if defined(BF2_GFX_DX11)
     if (::bf2gfx11::makesShaderPack())         // BF2_SHADER_PACKMAKE
+    {
+        ::bf2gfx11::linkAheadPause(true);
+        state.warmupDone = false;
+        packVariants(keys);
+        state.warmupDone = true;
+        ::bf2gfx11::linkAheadPause(false);
         ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: %s", ::bf2gfx11::writeShaderPack().c_str());
+    }
 #endif
 #endif
 }
@@ -2712,6 +2856,11 @@ void effectManagerLevelRuns()
 {
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
     ShaderPrecompile::restLevelRuns();
+    // BF2_SHADER_PACKMAKE: the pack of the loading screen lacks what the level asked for after it: compute shaders, links that only a draw knows.
+    static const bool makes = ::bf2gfx11::makesShaderPack();
+    static unsigned int frames = 0;
+    if (makes && ++frames % 1000u == 0 && ::bf2gfx11::notedSincePack() != 0)
+        ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: %s", ::bf2gfx11::writeShaderPack().c_str());
 #endif
 }
 

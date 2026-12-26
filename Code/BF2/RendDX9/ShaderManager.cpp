@@ -506,6 +506,37 @@ void updateShaderDefines(void* shaderManager, void* base)
                        filterQuality, terrain);
 }
 
+// [CHOSEN, not recovered] BF2_SHADER_PACKMAKE: the list as updateShaderDefines makes it for other settings. `terrain` is the terrain quality less one,
+// `raPath` the RAPATH number of the lighting quality. Name, value, name, value.
+std::vector<std::string> shaderManagerDefinesFor(int terrain, unsigned int raPath, bool alpha2Mask)
+{
+    std::vector<std::string> out;
+    const ShaderManager* const sm = static_cast<const ShaderManager*>(g_shaderManager);
+    if (!sm)
+        return out;
+    ShaderDefine quality[2];
+    const int qualityCount = terrainQualityDefines(terrain, quality);
+    ShaderDefine known[2];
+    const int knownCount = terrainQualityDefines(2, known);              // the names of the pair
+    for (std::size_t i = 0; i + 1 < sm->defines.size(); i += 2)
+    {
+        const std::string& name = sm->defines[i];
+        bool ofTerrain = false;
+        for (int k = 0; k < knownCount; ++k)
+            ofTerrain = ofTerrain || name == known[k].name;
+        if (ofTerrain)
+            continue;
+        out.push_back(name);
+        out.push_back(name == "RAPATH" ? std::to_string(raPath) : name == "HASALPHA2MASK" ? std::string(alpha2Mask ? "1" : "0") : sm->defines[i + 1]);
+    }
+    for (int k = 0; k < qualityCount; ++k)
+    {
+        out.push_back(quality[k].name);
+        out.push_back(quality[k].value);
+    }
+    return out;
+}
+
 // The static D3DXMACRO table at 0x101DEBD0, kShaderDefines with its {0, 0} terminator. Retail's
 // updateShaderDefines walks it to that terminator; DiceEffect::compile hands it to D3DXCreateEffect as
 // pDefines (PE 0x1001B3BA).

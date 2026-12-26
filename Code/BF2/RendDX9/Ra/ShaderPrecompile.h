@@ -60,6 +60,9 @@ public:
     /// number (restId) only the text is made here; restStart() then builds it while the game runs.
     void add(const char* source, std::size_t size, const D3DXMACRO* macros, const std::string& path,
              unsigned long long rest = 0);
+    /// The same for an effect whose include handler wants to know the parent of a file (ShaderManager): the text is made at once, on the
+    /// calling thread, and no .cfx file is written. False when the text cannot be made.
+    bool addNow(const char* source, std::size_t size, const D3DXMACRO* macros, ID3DXInclude* include);
     /// Waits until every text is built and written, and ends the threads. The window keeps answering.
     void finish();
 
