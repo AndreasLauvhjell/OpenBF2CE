@@ -176,6 +176,7 @@ struct Shared_VS2PS_LowDetail
 };
 
 //#define LIGHTONLY 1
+static vec3 obf2FarAdded = vec3(0.0, 0.0, 0.0);      // light that Hi_PS_LowDetail adds at night (OBF2_NightGroundBounce)
 vec4 Shared_PS_LowDetail(Shared_VS2PS_LowDetail indata) : COLOR
 {
 //	return indata.Tex1;
@@ -185,6 +186,7 @@ vec4 Shared_PS_LowDetail(Shared_VS2PS_LowDetail indata) : COLOR
 #endif
 	vec4 accumlights = tex2Dproj(sampler1ClampPoint, indata.Tex1);
 	vec4 light = 2 * accumlights.w * vSunColor + accumlights;
+	light.rgb += obf2FarAdded;
 #if LIGHTONLY
 	return light;
 #endif

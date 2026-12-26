@@ -8,7 +8,7 @@
 //
 //   OBF2SunMapTexture   red = how far the light gets, 0..1 of the whole way. Below 0: the same, and a cable, a wire or a thin pole stops it (first two pictures)
 //   OBF2SunMap          [0], [1] = place in the picture (0..1) of a place in the world      [2] = its metres along the light
-//                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture      [4] to [7] = the same for the coarse picture
+//                       [3] = 1 / texels on a side, metres per texel, metres of the whole way, 1 when there is a picture (-1 = at night: only for OBF2_MoonShare)      [4] to [7] = the same for the coarse picture
 //                       [8] to [19] = the same for three pictures with soldiers and vehicles, 0.6 cm, 3 cm and 20 cm for each texel (switch thingShadows). The third has vehicles only
 //                       [20] = 1 / width and 1 / height of the texture, texels on a side of the first two pictures and of the others. The others lie below the first two: two side by side, then the third
 //                       [21] = the small pictures of obf2SunMapFree: texel where they begin (x, y), texels on a side of the largest one, 1 when they are there (switch sunMapQuick).
@@ -82,15 +82,15 @@ float obf2SunMapWay(float2 cell, int m)
 }
 
 // 1 = the picture counts here, 0 = beside it or too far from the camera
-float obf2SunMapKnown(float3 world, int m)
+float obf2SunMapThere(float3 world, int m)
 {
-	if (OBF2SunMap[m + 3].w <= 0.0) return 0.0;
 	float2 at = obf2SunMapPlace(world, m).xy, eye = obf2SunMapPlace(float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), m).xy;
 	const float2 sharp = OBF2_SUNMAP_FADE, wide = OBF2_SUNMAP_FADE_WIDE;
 	float2 fade = m > 0 ? wide : sharp;
 	float2 inside = min(at, 1.0 / OBF2SunMap[m + 3].x - at) * OBF2SunMap[m + 3].y;
 	return saturate((fade.y - length(at - eye) * OBF2SunMap[m + 3].y) / (fade.y - fade.x)) * saturate(min(inside.x, inside.y) * 0.25);
 }
+float obf2SunMapKnown(float3 world, int m) { return OBF2SunMap[m + 3].w <= 0.0 ? 0.0 : obf2SunMapThere(world, m); }
 
 // True = no texel up to three texels from the place can stop the light, so the search is not needed. Only for speed: the answer of the search would be the same. One small picture for each of the five holds the
 // shortest way of the light in each block of 8 x 8 texels and 4 texels round it (nearPS in openbf2_sunmap.fx). reach = the longest way in texels from the place to the middle of a texel that the search reads.

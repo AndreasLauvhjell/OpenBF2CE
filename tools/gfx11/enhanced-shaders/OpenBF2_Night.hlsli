@@ -9,11 +9,12 @@
 //   OBF2Night (Geom/EnhancedNight.cpp, set per view). All zero = day: every function gives what the shader had without it.
 //     [0]  x = 1 at night, y = strength of the lamps on walls (2), z = least part of the light far away, w = part of the light that is left in the shadow of the moon
 //     [1]  AmbientIlluminationRange
-//     [2]  rgb = SinglePointColor
+//     [2]  rgb = SinglePointColor, w = most that light thrown back by ground and walls may add, as part of the light that is there already (OBF2_NightBounce, 0 = off)
+//     [3]  rgb = light of the moon on a surface that looks at it, on the same scale as the rest (switch moonLight), w = 1 when there is any (OpenBF2_MoonLight.hlsli)
 #ifndef OBF2_NIGHT_HLSLI
 #define OBF2_NIGHT_HLSLI
 
-float4 OBF2Night[3];
+float4 OBF2Night[4];
 
 bool OBF2_IsNight() { return OBF2Night[0].x > 0.5; }
 

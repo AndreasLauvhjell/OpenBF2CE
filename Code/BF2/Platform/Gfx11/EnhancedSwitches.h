@@ -136,6 +136,8 @@ struct Switches {
     std::atomic<int> vanillaLightGlow{1};          // the bright card that the original game (vanilla) hangs at each lamp of the map. 0 = it is not drawn, the light on the walls stays
     std::atomic<float> vanillaLightGlowReach{1.0f};      // ... that card is seen this many times farther away, 1 = as in the original, 1..8
     std::atomic<int> nightShaders{0};      // night levels (Devils Perch, Leviathan, Night Flight) get the shaders of the day, which know the light of a night (only with a zip of 2026, Geom/EnhancedNight.h). Read when a level loads
+    std::atomic<float> nightBounce{0.0f};          // night levels, 2026 realistic: light of the lamps that ground and walls throw back (file .bounce2 of the level). It adds at most this many times the light that a place has already, 0 = off
+    std::atomic<float> moonLight{0.0f};            // night levels, 2026 realistic: weak light of the moon with shadows, as part of the light of the sky. 0 = off, as in the original. Needs sunMap
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
@@ -230,6 +232,8 @@ inline Switches::Switches() {
     fireSize = envInt("BF2_GFX_ENHANCED_FIRESIZE", 1);
     lampDirection = envFlag("BF2_GFX_ENHANCED_LAMPDIRECTION");
     nightShaders = envFlag("BF2_GFX_ENHANCED_NIGHTSHADERS");
+    nightBounce = envFloat("BF2_GFX_ENHANCED_NIGHTBOUNCE", 0.0f);
+    moonLight = envFloat("BF2_GFX_ENHANCED_MOONLIGHT", 0.0f);
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");
     surfaceRoughness = envFloat("BF2_GFX_ENHANCED_SURFACEROUGHNESS", 0.0f);

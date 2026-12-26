@@ -42,6 +42,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_MoonLight.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #include "shaders/OpenBF2_LodFade.hlsli"   // switch lodFade
 #endif
@@ -740,6 +741,15 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	#endif
 	#if OBF2_TIER >= 2026 && OBF2_SM5
 		if (OBF2_IsNight()) outColor.rgb = outColor.rgb * obf2NightPart + obf2Many;
+		#if OBF2_REALISM
+			#if _HASPERPIXELLIGHTING_
+				const scalar obf2Moon = saturate(dot(normalize(normal), normalize(lightVec)));
+			#else
+				const scalar obf2Moon = OBF2_MoonFacing(obf2SideOf(input.OBF2Clip));
+			#endif
+			outColor.rgb += OBF2Night[3].rgb * OBF2_MoonShare(input.OBF2Clip, obf2SideOf(input.OBF2Clip), obf2Moon * dirShadow * OBF2_NightAmbient(input.OBF2Clip.w));      // switch moonLight
+			outColor.rgb += OBF2_NightBounce(input.OBF2Clip, obf2SideOf(input.OBF2Clip), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
+		#endif
 	#endif
 #endif
 

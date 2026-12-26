@@ -205,6 +205,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	light.rgb = OBF2_NightMoving(light.rgb, accumlights.w, 4 * TerrainSunColor.rgb);
 #endif
 	light.rgb += obf2Many;
+#if OBF2_REALISM
+	light.rgb += OBF2_NightGroundBounce(VsOut.OBF2Clip, float3(0.0, 1.0, 0.0), light.rgb, 1.0);      // night: light of the lamps from ground and walls
+#endif
 #endif
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5

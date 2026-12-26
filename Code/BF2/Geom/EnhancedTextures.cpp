@@ -119,7 +119,7 @@ struct Values
     float skyPictureOn[4] = { 0, 0, 0, 0 };     // all zero = no picture of the sky to mirror (OpenBF2_SkyMirror.hlsli)
     IDirect3DBaseTexture9* skyPicture = 0;      // borrowed from EnhancedSkyPicture.cpp, which makes it before the world is drawn
     IDirect3DBaseTexture9* cloudNumbers = 0;    // 0 = smoke and dust without billows (OpenBF2_WheelDust.hlsli)
-    float night[12] = {};                       // all zero = day (OpenBF2_Night.hlsli)
+    float night[kNightFloats] = {};                       // all zero = day (OpenBF2_Night.hlsli)
     float smokeSwitch[4] = { 0, 0, 0, 0 };      // all zero = nothing of the smoke is turned off (OpenBF2_SmokeSwitch.hlsli)
     unsigned serial = 1;
     unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
@@ -614,7 +614,12 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.smokeSwitch[0] = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeLight) ? 0.0f : 1.0f;      // OpenBF2_SmokeSwitch.hlsli
     v.smokeSwitch[1] = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeLamps) ? 0.0f : 1.0f;
     v.smokeSwitch[2] = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeBlown) ? 0.0f : 1.0f;
-    enhancedNightValues(v.night);                              // OpenBF2_Night.hlsli; all 0 by day
+    if (enhancedNightValues(v.night) && v.night[11] > 0.0f)    // OpenBF2_Night.hlsli; all 0 by day
+    {
+        const dx9rend::EngineTexture* const map = viewRows(v) ? enhancedBounceMap(v.bounce) : 0;
+        if (map) v.bounceAtlas = map->baseTexture;
+        else v.night[11] = 0.0f;                             // no file, or no place for a pixel
+    }
     fillWake(v);
     // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)
     if (::bf2gfx11::enhanced::get().softShadows.load(std::memory_order_relaxed) && g_LightManager && g_LightManager->getShadowMapSize() > 0)

@@ -30,6 +30,9 @@ const float kLampsOnWalls = 2.0f;
 // On the ground: night 2 * red * SinglePointColor, day 4 * w * SunColor (TerrainShader_Hi.fx of both games). Terrain::setSunColor stores a quarter of what it gets.
 const float kLampsOnGround = 0.5f * 4.0f;
 
+// Open level ground has 0.85 of GIColor in the light files of the level (light-simulation), so the moon is measured against that.
+const float kMoonOfSky = 0.85f;
+
 std::atomic<bool> g_on{false};
 
 } // namespace
@@ -49,6 +52,8 @@ bool enhancedNightLoad(bool nightLevel)
 
 bool enhancedNightOn() { return g_on.load(std::memory_order_acquire); }
 
+bool enhancedNightMoonOn() { return enhancedNightOn() && enhancedTierRealism() != 0 && ::bf2gfx11::enhanced::get().moonLight.load(std::memory_order_relaxed) > 0.0f; }
+
 void enhancedNightFrame()
 {
     if (!enhancedNightOn() || !g_LightManager || !g_Terrain) return;
@@ -63,7 +68,7 @@ void enhancedNightFrame()
     if (std::fabs(now.x - r) + std::fabs(now.y - g) + std::fabs(now.z - b) > 1e-4f) terrain->setSunColor(r, g, b);
 }
 
-bool enhancedNightValues(float (&out)[12])
+bool enhancedNightValues(float (&out)[kNightFloats])
 {
     if (!enhancedNightOn() || !g_LightManager) return false;
     float colour[4];
@@ -71,7 +76,13 @@ bool enhancedNightValues(float (&out)[12])
     float range[4];
     dx9rend::raShaderConstantsAmbientIlluminationRange(range);
     const Vec3& lamps = g_LightManager->getSinglePointColor();
-    const float values[12] = { 1.0f, kLampsOnWalls, colour[3], g_LightManager->getOccludedSkyNightIntensity(), range[0], range[1], range[2], range[3], lamps.x, lamps.y, lamps.z, 0.0f };
+    const float bounce = enhancedTierRealism() != 0 ? (std::min)((std::max)(::bf2gfx11::enhanced::get().nightBounce.load(std::memory_order_relaxed), 0.0f), 1000.0f) : 0.0f;
+    const float moon = enhancedNightMoonOn() ? kMoonOfSky * ::bf2gfx11::enhanced::get().moonLight.load(std::memory_order_relaxed) : 0.0f;
+    Vec3 sky;
+    sky.x = sky.y = sky.z = 0.0f;
+    if (moon > 0.0f && g_Terrain) static_cast<Terrain*>(g_Terrain)->getGIColorTimes2(&sky);
+    const float values[kNightFloats] = { 1.0f, kLampsOnWalls, colour[3], g_LightManager->getOccludedSkyNightIntensity(), range[0], range[1], range[2], range[3], lamps.x, lamps.y, lamps.z, bounce,
+        sky.x * moon, sky.y * moon, sky.z * moon, moon > 0.0f ? 1.0f : 0.0f };
     std::memcpy(out, values, sizeof(out));
     return true;
 }

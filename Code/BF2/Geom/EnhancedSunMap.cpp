@@ -3,6 +3,7 @@
 #include "EnhancedSunMap.h"
 #include "EnhancedLampShadow.h"                      // MovingCaster
 #include "EnhancedStillMeshes.h"
+#include "EnhancedNight.h"                            // enhancedNightMoonOn
 #include "GeometryTemplateManager.h"
 #include "IGeometryTemplate.h"
 #include "Overgrowth/OverGrowth.h"
@@ -295,7 +296,7 @@ void enhancedSunMapFrame()
     world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;              // none in the menu and while a level loads
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
     if (!on.sunMap.load(std::memory_order_relaxed) || !::bf2gfx11::active() || enhancedTierYear() < 2026 || !sky || !view || !g_GeometryTemplateManager || !g_StaticMeshRenderer
-        || dx9rend::rendererIsNightMap() || sky->getDirection().y > -0.05f)                     // night maps, and a sun on the horizon: no picture
+        || (dx9rend::rendererIsNightMap() && !enhancedNightMoonOn()) || sky->getDirection().y > -0.05f)      // a night without moonlight, and a sun on the horizon: no picture
     {
         if (g_walk.made[0].on || g_walk.made[1].on) forget(false);
         return;
@@ -958,6 +959,9 @@ const dx9rend::EngineTexture* enhancedSunMap(float (&values)[kSunMapFloats])
     }
     for (unsigned int i = 0; i < kRanges; ++i)
         if (g_picture.ready[i]) fillValues(g_picture.place[i], kRange[i].half, g_picture.size, values + 16 * i);
+    // At night only OBF2_MoonShare may read the pictures of houses: every other shader would take light from the lamps and the sky there.
+    if (dx9rend::rendererIsNightMap())
+        for (unsigned int i = 0; i < kRanges; ++i) values[16 * i + 15] = -values[16 * i + 15];
     thingPlaces(values);
     // sunShadowDetail 1: four reads and no wide edge where the coarser pictures count, 0: everywhere
     values[87] += 2.0f * static_cast<float>(2 - (std::min)((std::max)(::bf2gfx11::enhanced::get().sunShadowDetail.load(std::memory_order_relaxed), 0), 2));
@@ -973,6 +977,7 @@ bool enhancedSunMapWhole()
 SunMapAnswers enhancedSunMapAnswers()
 {
     SunMapAnswers a;
+    if (dx9rend::rendererIsNightMap()) return a;                                                // the old maps have to stay: the shaders of the night read them
     const unsigned int now = g_answers.load(std::memory_order_relaxed);
     if (!now || !::dice::hfe::perfcache::on(::dice::hfe::perfcache::OldShadows) || enhancedTierRealism() == 0 || enhancedTierYear() < 2026) return a;
     world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;

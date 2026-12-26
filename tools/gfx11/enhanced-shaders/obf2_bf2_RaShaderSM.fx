@@ -36,6 +36,7 @@ scalar obf2Ggx(scalar nh, scalar power, scalar more)
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_MoonLight.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
 #define OBF2_SOLDIERRELIEF (_HASNORMALMAP_ && !_POINTLIGHT_)     // pouches, straps and seams of the kits with depth (switch parallax)
@@ -475,10 +476,18 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	const scalar obf2Level = OBF2_IsNight() ? 1.0 : OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w, obf2Asked);
 	// Switch thingShadows, also where the game gives this soldier no shadow map, for example too far away. Where the level lets no sun through there is nothing to search for.
 	obf2ThingSelf = 1.0;
+	dirShadow = OBF2_ThingPicturesIf(obf2Asked && obf2Level > 0.0, dirShadow, input.OBF2Clip);
+	#if OBF2_REALISM
+		#if _HASNORMALMAP_
+			const scalar obf2Moon = saturate(dot3Light) * dirShadow;      // switch moonLight: how much this pixel gets, before the shadows of houses
+		#else
+			const scalar obf2Moon = OBF2_MoonFacing(obf2SideOf(input.OBF2Clip)) * dirShadow;
+		#endif
+	#endif
 	#if _HASSHADOWOCCLUSION_
-		dirShadow = OBF2_ThingPicturesIf(obf2Asked && obf2Level > 0.0, dirShadow, input.OBF2Clip) * dirOccShadow * obf2Level;
+		dirShadow *= dirOccShadow * obf2Level;
 	#else
-		dirShadow = OBF2_ThingPicturesIf(obf2Asked && obf2Level > 0.0, dirShadow, input.OBF2Clip) * obf2Level;
+		dirShadow *= obf2Level;
 	#endif
 #else
 	const scalar obf2Free = 1.0;
@@ -559,6 +568,10 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
+	#if OBF2_REALISM
+	outColor.rgb += OBF2Night[3].rgb * OBF2_MoonShare(input.OBF2Clip, obf2SideOf(input.OBF2Clip), obf2Moon * OBF2_NightAmbient(input.OBF2Clip.w));      // switch moonLight
+	outColor.rgb += OBF2_NightBounce(input.OBF2Clip, obf2SideOf(input.OBF2Clip), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
+	#endif
 #endif
 	outColor.rgb *= diffuseTex;
 	#if _POINTLIGHT_
@@ -584,6 +597,10 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
+	#if OBF2_REALISM
+	outColor.rgb += OBF2Night[3].rgb * OBF2_MoonShare(input.OBF2Clip, obf2SideOf(input.OBF2Clip), obf2Moon * OBF2_NightAmbient(input.OBF2Clip.w));      // switch moonLight
+	outColor.rgb += OBF2_NightBounce(input.OBF2Clip, obf2SideOf(input.OBF2Clip), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
+	#endif
 #endif
 	outColor.rgb *= diffuseTex;
 #if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5

@@ -15,6 +15,7 @@
 #ifndef OBF2_BOUNCEMAP_HLSLI
 #define OBF2_BOUNCEMAP_HLSLI
 
+#include "shaders/OpenBF2_Night.hlsli"
 texture OBF2BounceAtlas;
 sampler OBF2BounceSampler = sampler_state { Texture = (OBF2BounceAtlas); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 float4 OBF2BouncePlace[7];
@@ -240,5 +241,51 @@ void OBF2_UseGroundLight(float4 clip, float3 n)
 		}
 	}
 	OBF2_UseBounceMap(clip, n);
+}
+
+// Night levels (OpenBF2_Night.hlsli, switch nightBounce): the light of the lamps that ground and walls throw back. The file has it on the scale of the walls of the original game: red 1 of a light map = 4 times
+// SinglePointColor, before the paint. Lamps and sky stay as the light maps have them; only this comes on top. part = what this shader needs of that scale, have = the light that the place has already.
+// The original game is nearly black in places where the calculated light is not, and players hide there. So it never adds more than OBF2Night[2].w times the light that is there: black stays black, and what the
+// distance makes dark stays dark.
+float3 obf2NightHeld(float3 light, float3 have)
+{
+	float most = OBF2Night[2].w * max(obf2Lum(have), 0.0);
+	return light * (most / max(most + obf2Lum(light), 1e-6));
+}
+float3 obf2NightBack(float3 place, float3 n)
+{
+	float share = obf2BounceShare(place);
+	[branch] if (share <= 0.0) return float3(0.0, 0.0, 0.0);
+	float3 at;
+	[branch] if (OBF2BouncePlace[4].z > 0.5) at = obf2BounceFind(place + n * OBF2_FINE_FRONT);
+	else at = obf2BounceNoLeak(obf2BouncePoint(place + n * 0.3), place, n);
+	float4 back = obf2BounceAt(1.0, at);
+	float2 turn = obf2BounceAt(2.0, at).xy;
+	return back.rgb * back.rgb * OBF2BouncePlace[2].rgb * (share * max(1.0 + 2.0 * dot(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0));
+}
+float3 OBF2_NightBounce(float4 clip, float3 n, float3 have, float part)
+{
+	[branch] if (OBF2Night[2].w <= 0.0 || OBF2BouncePlace[0].w < 0.5) return float3(0.0, 0.0, 0.0);
+	float3 place = float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0)));
+	return obf2NightHeld(obf2NightBack(place, n) * part, have);
+}
+// Ground and roads: red 1 is only 2 times SinglePointColor there, so half of it. The file of the ground knows the brightness better than the points above (OBF2_UseGroundLight).
+float3 OBF2_NightGroundBounce(float4 clip, float3 n, float3 have, float part)
+{
+	[branch] if (OBF2Night[2].w <= 0.0 || OBF2BouncePlace[0].w < 0.5) return float3(0.0, 0.0, 0.0);
+	float3 place = float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0)));
+	float3 light = obf2NightBack(place, n);
+	[branch] if (OBF2BouncePlace[0].w > 2.5)
+	{
+		float2 size = OBF2BouncePlace[1].xy, at = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
+		[branch] if (all(at > 0.0) && all(at < size - 1.0) && abs(place.y - obf2BounceGround(at)) < 1.5)          // a road on a bridge is not the ground
+		{
+			float known = tex2Dlod(OBF2BounceSampler, float4((float2(0.0, 4.0 * size.y) + at * OBF2_GROUND_FINE + 0.5) * OBF2BouncePlace[4].xy, 0, 0)).g;
+			known *= known * obf2Lum(OBF2BouncePlace[2].rgb) * obf2BounceShare(place);
+			light += 0.002 * OBF2BouncePlace[2].rgb;
+			light *= known / max(obf2Lum(light), 1e-6);
+		}
+	}
+	return obf2NightHeld(light * (0.5 * part), have);
 }
 #endif

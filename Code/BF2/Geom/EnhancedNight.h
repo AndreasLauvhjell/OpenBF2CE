@@ -19,7 +19,11 @@ bool enhancedNightOn();
 /// colour as the colour of its sun.
 void enhancedNightFrame();
 
-/// Draw thread. OBF2Night[3] (OpenBF2_Night.hlsli). False by day.
-bool enhancedNightValues(float (&out)[12]);
+/// Draw thread. OBF2Night[4] (OpenBF2_Night.hlsli). False by day. The last number is openbf2.gfx.enhanced.nightBounce, 0 in 2026 faithful: the caller sets it to 0 when the level has no file of its light.
+const int kNightFloats = 16;
+bool enhancedNightValues(float (&out)[kNightFloats]);
+
+/// Any thread: the level gets the weak light of the moon (openbf2.gfx.enhanced.moonLight, 2026 realistic). It needs the sharp picture of the sun map (EnhancedSunMap.cpp), which is not made at night without it.
+bool enhancedNightMoonOn();
 
 } } }

@@ -1432,6 +1432,10 @@ float getGfx_vanillaLightGlowReach() { return ::bf2gfx11::enhanced::settings().v
 void setGfx_vanillaLightGlowReach(float v) { ::bf2gfx11::enhanced::settings().vanillaLightGlowReach.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
 bool getGfx_nightShaders() { return ::bf2gfx11::enhanced::settings().nightShaders.load() != 0; }
 void setGfx_nightShaders(bool v) { ::bf2gfx11::enhanced::settings().nightShaders.store(v ? 1 : 0); }
+float getGfx_nightBounce() { return ::bf2gfx11::enhanced::settings().nightBounce.load(); }
+void setGfx_nightBounce(float v) { ::bf2gfx11::enhanced::settings().nightBounce.store(v > 0.0f ? (v < 1000.0f ? v : 1000.0f) : 0.0f); }
+float getGfx_moonLight() { return ::bf2gfx11::enhanced::settings().moonLight.load(); }
+void setGfx_moonLight(float v) { ::bf2gfx11::enhanced::settings().moonLight.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::settings().lampDirection.load() != 0; }
 void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::settings().lampDirection.store(v ? 1 : 0); }
 bool getGfx_wind() { return ::bf2gfx11::enhanced::settings().wind.load() != 0; }
@@ -1690,6 +1694,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.godRays", bool, true, getGfx_godRays
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vanillaLightGlow", bool, true, getGfx_vanillaLightGlow(), setGfx_vanillaLightGlow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vanillaLightGlowReach", float, true, getGfx_vanillaLightGlowReach(), setGfx_vanillaLightGlowReach, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.nightShaders", bool, true, getGfx_nightShaders(), setGfx_nightShaders, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.nightBounce", float, true, getGfx_nightBounce(), setGfx_nightBounce, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.moonLight", float, true, getGfx_moonLight(), setGfx_moonLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampDirection", bool, true, getGfx_lampDirection(), setGfx_lampDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
 // Written by the game from the shared world tick; do not set by hand.

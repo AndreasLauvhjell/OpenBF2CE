@@ -257,6 +257,7 @@ float3 obf2RockSide(sampler2D map, float2 uv, float2 dx, float2 dy, float share,
 #endif
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_GroundShadow.hlsli"
+#include "shaders/OpenBF2_MoonLight.hlsli"
 #endif
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
@@ -361,6 +362,13 @@ vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 #if OBF2_REALISM
 	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, indata.OBF2Clip, normalize(indata.OBF2Nrm), indata.OBF2WPos);
 #endif
+#if OBF2_REALISM
+	[branch] if (OBF2Night[2].w > 0.0)
+	{
+		vec4 known = tex2Dlod(sampler1ClampPoint, float4(indata.Stock.Tex1.xy / indata.Stock.Tex1.w, 0, 0));
+		obf2FarAdded = OBF2_NightGroundBounce(indata.OBF2Clip, normalize(indata.OBF2Nrm), 2 * known.w * vSunColor.rgb + known.rgb, 0.5);      // night: light of the lamps from ground and walls
+	}
+#endif
 	vSunColor *= OBF2_CloudShadeClip(indata.OBF2Clip);
 #if HIGHTERRAIN
 	OBF2FarUv farUv = obf2FarUv(indata.Stock.Tex2a, indata.Stock.Tex0b, indata.Stock.Tex2b);
@@ -371,7 +379,7 @@ vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 		// Shared_PS_LowDetail with other reads of the map of the level
 		scalar water = saturate(indata.Stock.BlendValueAndWater.w);
 		OBF2FarLook look = obf2FarLook(indata.Stock, farUv, normalize(indata.OBF2Nrm), indata.OBF2WPos, lowComponent, 1.0 - water);
-		vec3 light = 2 * accum.w * vSunColor.rgb * look.slope.x + accum.rgb * look.slope.y;
+		vec3 light = 2 * accum.w * vSunColor.rgb * look.slope.x + accum.rgb * look.slope.y + obf2FarAdded;
 		vec3 outColor = colormap * light * 8 * look.dirt * look.rock * look.patches;
 		return vec4(lerp(outColor, terrainWaterColor.rgb, water), 1);
 	}
@@ -609,6 +617,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		light = OBF2_NightMoving(light, accumlights.w, 2 * vSunColor.rgb);
 	#endif
 		light += obf2Many;
+	#if OBF2_REALISM
+		light += OBF2_NightGroundBounce(indata.OBF2Clip, normalize(indata.Nrm), light, 0.5);      // night: light of the lamps from ground and walls
+	#endif
 	}
 #endif
 	vec3 outColor = detailout * colormap * light;
@@ -881,6 +892,9 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 		light = OBF2_NightMoving(light, accumlights.w, 2 * vSunColor.rgb);
 	#endif
 		light += obf2Many;
+	#if OBF2_REALISM
+		light += OBF2_NightGroundBounce(indata.OBF2Clip, normalize(indata.Nrm), light, 0.5);      // night: light of the lamps from ground and walls
+	#endif
 	}   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
           vec3 outColor = detailout * colormap * light;
@@ -1118,6 +1132,9 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 		light = OBF2_NightMoving(light, accumlights.w, 2 * vSunColor.rgb);
 	#endif
 		light += obf2Many;
+	#if OBF2_REALISM
+		light += OBF2_NightGroundBounce(indata.OBF2Clip, normalize(indata.Nrm), light, 0.5);      // night: light of the lamps from ground and walls
+	#endif
 	}   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
 	vec3 outColor = detailout * colormap * light;
@@ -1360,13 +1377,18 @@ Hi_VS2PS_SoftShadow Hi_VS_SoftShadow(Shared_APP2VS_Default indata)
 }
 #if OBF2_TIER >= 2026
 // Ground of a night level: red = lamps, green = where the shadow of the moon counts, blue = sky. The lamps go where the sun goes by day, vSunColor is their colour then. open = 0 in the shadow of a thing that moves.
-vec4 obf2NightGround(vec4 lightmap, float open, float w)
+vec4 obf2NightGround(vec4 lightmap, float open, float4 clip, float3 normal)
 {
 	float3 light = lightmap.xyz;
 	float counts = OBF2_NightBefore(light);
 	light.g = open;
-	OBF2_NightAfter(light, counts, w);
-	return vec4(saturate(light.b * vGIColor.rgb * 2) * 0.5, lightmap.x);
+	OBF2_NightAfter(light, counts, clip.w);
+	vec3 sky = light.b * vGIColor.rgb * 2;
+#if OBF2_REALISM
+	obf2SunMapSelf = 0.0;
+	sky += OBF2Night[3].rgb * OBF2_MoonShare(clip, normal, OBF2_MoonFacing(normal) * light.g);      // switch moonLight. Roads read it from here too
+#endif
+	return vec4(saturate(sky) * 0.5, lightmap.x);
 }
 #endif
 vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
@@ -1374,13 +1396,14 @@ vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
 #if OBF2_SHARP_SUN
 	vec4 obf2Night = lightmap;
-	if (OBF2_IsNight()) lightmap.y = 1.0;
-	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);      // switches groundShadows, sunMap
+	float obf2Sun = 1.0;
+	if (!OBF2_IsNight()) obf2Sun = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);      // switches groundShadows, sunMap
+	lightmap.y = obf2Sun;
 	float lit;
 	if (OBF2SoftShadowParams.x <= 0.0) lit = getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z;
 	else lit = OBF2_SoftShadowOf(OBF2_ThingStock(indata.OBF2Clip) ? lightmap.y : 0.0, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
 	lit = OBF2_ThingPicturesIn(lightmap.y, lit, indata.OBF2Clip);       // switch thingShadows
-	if (OBF2_IsNight()) return obf2NightGround(obf2Night, lit, indata.OBF2Clip.w);
+	if (OBF2_IsNight()) return obf2NightGround(obf2Night, lit, indata.OBF2Clip, normalize(indata.Nrm));
 #else
 	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
 	float lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
@@ -1413,7 +1436,7 @@ vec4 Hi_PS_GroundShadow(Hi_VS2PS_GroundShadow indata) : COLOR
 	float sun = 1.0;
 	if (!OBF2_IsNight()) sun = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);
 	float open = OBF2_ThingPicturesIn(sun, 1.0, indata.OBF2Clip);       // switch thingShadows
-	if (OBF2_IsNight()) return obf2NightGround(lightmap, open, indata.OBF2Clip.w);
+	if (OBF2_IsNight()) return obf2NightGround(lightmap, open, indata.OBF2Clip, normalize(indata.Nrm));
 	// The game draws the pass with the moving shadows only on the squares of the ground close to the camera. That pass writes over this one.
 	return vec4(lightmap.z * vGIColor.rgb, min(sun, open));
 }

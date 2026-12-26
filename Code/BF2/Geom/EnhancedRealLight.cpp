@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedRealLight.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedRealLight.h"
+#include "EnhancedNight.h"                     // enhancedNightOn
 #include "EnhancedObjectBreak.h"
 #include "MapHeat.h"
 #include "EnhancedObjectLight.h"
@@ -825,6 +826,13 @@ const char* readGroundLight(const std::string& path, const BounceHead& bounce, s
     return "cut off";
 }
 
+// toGround all 0 = a night level: lamps made that light, and it has no sun to compare.
+bool anotherSun(const float* toSun, const Vec3& toGround)      // three numbers
+{
+    if (toGround.x == 0.0f && toGround.y == 0.0f && toGround.z == 0.0f) return false;
+    return -(toSun[0] * toGround.x + toSun[1] * toGround.y + toSun[2] * toGround.z) < 0.995f;
+}
+
 // 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault. groundPath = the file of the ground, groundFault = why it is not used, or 0.
 const char* readBounceMap(const std::string& path, const std::string& groundPath, const Vec3& toGround, bool& found, const char*& groundFault)
 {
@@ -840,7 +848,7 @@ const char* readBounceMap(const std::string& path, const std::string& groundPath
     for (const float v : { head.lowX, head.lowZ, head.step, head.first, head.stretch, head.growth, head.most[0], head.most[1], head.most[2], head.ground, head.groundStep, head.light[0], head.light[1], head.light[2] })
         if (!std::isfinite(v)) return "bad numbers";
     if (head.step < 0.1f || head.stretch <= 0.0f || head.growth <= 0.0f) return "bad numbers";
-    if (-(head.light[0] * toGround.x + head.light[1] * toGround.y + head.light[2] * toGround.z) < 0.995f) return "made for another sun";
+    if (anotherSun(head.light, toGround)) return "made for another sun";
     std::vector<unsigned char> data(static_cast<std::size_t>(size) - sizeof(head));
     if (stream.read(data.data(), static_cast<unsigned int>(data.size())) != data.size()) return "cut off";
     const unsigned char* const ground = data.data();                    // 2 bytes for each point of the ground, low byte first
@@ -930,7 +938,7 @@ const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& 
                            more.low[0], more.low[1], more.low[2], more.block })
         if (!std::isfinite(v)) return "bad numbers";
     if (head.step < 0.1f || head.stretch <= 0.0f || head.growth <= 0.0f || more.block < 0.1f) return "bad numbers";
-    if (-(head.light[0] * toGround.x + head.light[1] * toGround.y + head.light[2] * toGround.z) < 0.995f) return "made for another sun";
+    if (anotherSun(head.light, toGround)) return "made for another sun";
     const int managed = dx9rend::textureManagerSwapManaged(0);
     g_bounceMap.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(more.width, more.height, D3DFMT_A8R8G8B8, 1, D3DUSAGE_DYNAMIC, 0));
     dx9rend::textureManagerSwapManaged(managed);
@@ -964,7 +972,14 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
 {
     std::memset(place, 0, kBouncePlaceFloats * sizeof(float));
     Vec3 toGround;
-    if (enhancedTierRealism() == 0 || ::bf2gfx11::enhanced::get().globalLight.load(std::memory_order_relaxed) == 0 || !level(toGround)) return 0;
+    if (enhancedTierRealism() == 0 || ::bf2gfx11::enhanced::get().globalLight.load(std::memory_order_relaxed) == 0) return 0;
+    const bool day = level(toGround), night = enhancedNightOn();       // level() finds the name of the level too
+    if (night)
+    {
+        if (!g_LightManager || !g_LightManager->getSkyLight()) return 0;
+        toGround.x = toGround.y = toGround.z = 0.0f;
+    }
+    else if (!day) return 0;
     const bool wantFine = ::bf2gfx11::enhanced::get().bounceFine.load(std::memory_order_relaxed) != 0;
     if (g_bounceMap.name != g_level.name || g_bounceMap.fine != wantFine)
     {
@@ -998,6 +1013,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
     }
     if (!g_bounceMap.texture) return 0;
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
+    if (night) return g_bounceMap.texture;                      // OBF2_NightBounce: the numbers of the lamps as they are in the file
     if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] += 1.0f;
     if (place[18] > 0.5f && ::bf2gfx11::enhanced::get().bounceSky.load(std::memory_order_relaxed)) place[18] += 2.775f;       // fitted on five maps against traced light; only for the fine points
     float gain[3];

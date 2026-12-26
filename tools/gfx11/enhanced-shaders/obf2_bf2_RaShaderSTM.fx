@@ -59,6 +59,7 @@ float4 OBF2SunDirection;       // from the sun to the scene, world space
 #endif
 #if OBF2_SHARP_SUN
 #include "shaders/OpenBF2_SunMap.hlsli"
+#include "shaders/OpenBF2_MoonLight.hlsli"
 #endif
 #ifndef OBF2_SWITCHSTATE
 #define OBF2_SWITCHSTATE
@@ -966,6 +967,10 @@ obf2WallColour(VS_OUT indata)
 		diffuse = OBF2_NightMoving(diffuse, lightmap.r, OBF2_NightLamps() * SinglePointColor.rgb);
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
+	#if OBF2_REALISM
+		diffuse += 0.5 * OBF2Night[3].rgb * OBF2_MoonShare(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), OBF2_MoonFacing(OBF2_FlatNormal(indata.OBF2Clip)) * lightmap.g);      // switch moonLight
+		diffuse += OBF2_NightBounce(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), diffuse, 0.5);      // night: light of the lamps from ground and walls
+	#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		vec3 obf2Albedo = FinalColor.rgb;
@@ -1070,6 +1075,10 @@ obf2WallColour(VS_OUT indata)
 	#if OBF2_TIER >= 2026 && _LIGHTMAP_
 		diffuse = OBF2_NightMoving(diffuse, lightmap.r, OBF2_NightLamps() * SinglePointColor.rgb);
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
+	#endif
+	#if OBF2_REALISM
+		diffuse += 0.5 * OBF2Night[3].rgb * OBF2_MoonShare(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), OBF2_MoonFacing(OBF2_FlatNormal(indata.OBF2Clip)) * lightmap.g);      // switch moonLight
+		diffuse += OBF2_NightBounce(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), diffuse, 0.5);      // night: light of the lamps from ground and walls
 	#endif
 #endif
 		FinalColor.rgb *= 2 * diffuse;

@@ -263,6 +263,9 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	light.rgb = OBF2_NightMoving(light.rgb, accumlights.w, 4 * vSunColor.rgb);
 #endif
 	light.rgb += obf2Many;
+#if OBF2_REALISM
+	light.rgb += OBF2_NightGroundBounce(indata.OBF2Clip, float3(0.0, 1.0, 0.0), light.rgb, 1.0);      // night: light of the lamps from ground and walls
+#endif
 #endif
 	final.rgb *= light.xyz;
 	final.rgb = OBF2_FogHere(final.rgb, indata.OBF2Clip);      // switch radialFog
