@@ -2,7 +2,7 @@
 
 What it is and every switch: [DX11 and DX12 renderer](dx11-dx12-renderer.md). This page shows how to use it.
 
-This renderer keeps the original look. For the new look of 2026 you need the branch with the enhanced shaders, `wip/maple`, which contains this renderer.
+This renderer keeps the original look. For the new look of 2026 you need the branch with the enhanced shaders, `experimental/ce/dx12-enhanced-shaders`, which contains this renderer.
 
 Nothing of it goes over the network, so it works with every server. You need Windows, the x64 client and your own
 Battlefield 2 1.50. `BF2.exe` and `RendDX9.dll` must come from the same build.

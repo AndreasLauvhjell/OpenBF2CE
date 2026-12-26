@@ -30,8 +30,8 @@ Built; not measured in the game yet.
 Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device can be created, the client falls back to Direct3D 11 and writes a line to its log.
 
 ## Where it stands (2026-12-26)
-- **Built:** all commits up to `03383833`, as a part of `wip/maple` `5b44b178` (MSVC, x64). This branch alone was not compiled.
-- **Run in the game:** `wip/maple` `2aadb600` on twelve maps (69 places, no crash), `dff4649b` and `73a04b9c` on Mashtuur City, and `5b44b178` on seven maps, all with Direct3D 12 on a Ryzen 9 7900X with an RX 7900 XTX; the same maps in part on a Core i5-8400 with a GTX 1060.
+- **Built:** all commits up to `03383833`, as a part of `experimental/ce/dx12-enhanced-shaders` `5b44b178` (MSVC, x64). This branch alone was not compiled.
+- **Run in the game:** `experimental/ce/dx12-enhanced-shaders` `2aadb600` on twelve maps (69 places, no crash), `dff4649b` and `73a04b9c` on Mashtuur City, and `5b44b178` on seven maps, all with Direct3D 12 on a Ryzen 9 7900X with an RX 7900 XTX; the same maps in part on a Core i5-8400 with a GTX 1060.
 - **Not built yet:** Alt+Tab in full screen (`BF2_DX_FULLSCREENFOCUS`), the commit after `03383833`.
 - **Built, but no result from the game yet:** `openbf2.gfx.autoLod`, `textureFit`, `hideCovered`, `particleRoom`, `particleFast`, `lodSteady`, `lowLatency`, `heightMaps`, `openbf2.renderer.pipScope` with Direct3D 11 and 12, `BF2_DX12_MEMBLOCKS`, `BF2_DX12_PIPEAHEAD`, and the shader pack maker for all settings. `openbf2.gfx.depthFirst` ran once in an older version, see its row.
 - **Built, but not confirmed in the game:** the loading screen during the first start, the repairs for a graphics device that does not come back, for a crash with mesh particles, and for the frame lines in the menu (white, dark or gone in place of yellow).
@@ -45,7 +45,7 @@ Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device c
 
 - On the i5-8400 with the GTX 1060 (Fushe Pass, 1920x1080, original shaders) Direct3D 9 is faster: 467 against 395. The six cores are the limit there, not the card.
 - Delay from the input to the present with Direct3D 12: 3.6 ms mean when the processor is the limit. When the card is the limit, frames queue up before it and the delay is longer: 28.8 ms on the GTX 1060 with the heavy shaders of 2026. `openbf2.gfx.lowLatency` is written against that.
-- `openbf2.gfx.smokeLayers`, time of the graphics card per frame, Mashtuur City 2026-12-26, commit `73a04b9c` of `wip/maple`, RX 7900 XTX, shaders of 2026 with `smokeLightFast 2`:
+- `openbf2.gfx.smokeLayers`, time of the graphics card per frame, Mashtuur City 2026-12-26, commit `73a04b9c` of `experimental/ce/dx12-enhanced-shaders`, RX 7900 XTX, shaders of 2026 with `smokeLightFast 2`:
 
 | Place | 2560x1440, off | on | 3840x2160, off | on |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device c
 | Burning wreck and a smoke grenade | 8.9 ms | 10.4 ms | 19.9 ms | 21.6 ms |
 
   So it helps only when smoke fills the picture. In the other places its extra draw costs more than it saves.
-- The same round without smoke, all effects of the 2026 Realistic shaders on: 5.4 and 4.8 ms at 2560x1440, 10.9 and 9.8 ms at 3840x2160 (two places). What each effect costs is described in `wip/maple`.
+- The same round without smoke, all effects of the 2026 Realistic shaders on: 5.4 and 4.8 ms at 2560x1440, 10.9 and 9.8 ms at 3840x2160 (two places). What each effect costs is described in `experimental/ce/dx12-enhanced-shaders`.
 - The picture with the original shaders was compared with Direct3D 9 in 69 places on twelve maps.
 - Known faults:
   - The game can stutter in the first minutes after you spawn. The likely cause is that the driver compiles a shader pair at its first draw. That is read from the code, not measured. `BF2_DX_SLOWFRAME=1` names what a slow frame waits for, and `BF2_DX12_PIPEAHEAD=1` is written against it.
@@ -263,7 +263,7 @@ texture that it belongs to, so all textures of an object can stay together. Exam
 - The ground and the roads have no normal maps: there the names start with the detail map of the ground, or with the picture of the road.
 - For many textures there can be one table instead of the small text files: `heightmaps.csv` with a line `<name of the texture without path and extension>,<height / width>`, mounted at `Objects` or `Common`. A file beside the texture wins.
 - `Geom/HeightMaps.cpp` finds and loads the files. Built, not tried in the game yet. Without the files, or with the switch at 0, no file is opened and the picture is the same as before.
-- **The shaders of the original game do not read height maps.** Depth is seen only with a shader that does, for example the 2026 shaders of the branch `wip/maple`. It is parallax: the surface looks deep, the mesh stays flat.
+- **The shaders of the original game do not read height maps.** Depth is seen only with a shader that does, for example the 2026 shaders of the branch `experimental/ce/dx12-enhanced-shaders`. It is parallax: the surface looks deep, the mesh stays flat.
   There is no tessellation in the renderer.
 
 Names for a shader of your own. A shader without them is drawn as before:

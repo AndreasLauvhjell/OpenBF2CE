@@ -3,7 +3,7 @@
 ## Work in progress: DX11 and DX12 renderer
 
 This branch is the engine part: it lets the original game draw with Direct3D 11 or Direct3D 12 in place of Direct3D 9, with the same picture. With a processor of many cores it is also faster.
-It does not make the game look new. The new look (light, shade, fog, water, smoke of 2026) is a set of shaders in another branch, `wip/maple`, which contains this branch and builds on it.
+It does not make the game look new. The new look (light, shade, fog, water, smoke of 2026) is a set of shaders in another branch, `experimental/ce/dx12-enhanced-shaders`, which contains this branch and builds on it.
 Take this branch if you want the original look, or a base for shaders of your own. Take the other one if you want the new look.
 
 - For the x64 Windows client, on top of the BF2CE base. Direct3D 9 is still the default: nothing changes until you ask for another renderer.
@@ -27,7 +27,7 @@ The command line wins over the environment variable. The first start of a new sh
 
 ### State on 2026-12-26
 
-- **Built:** everything up to commit `03383833`, as a part of `wip/maple` `5b44b178` (MSVC, x64). This branch alone was not compiled.
+- **Built:** everything up to commit `03383833`, as a part of `experimental/ce/dx12-enhanced-shaders` `5b44b178` (MSVC, x64). This branch alone was not compiled.
 - **Run in the game:** rounds on twelve maps on 2026-12-25, on Mashtuur City on 2026-12-25 and 2026-12-26, and on seven maps on 2026-12-26, on two computers.
 - **Not built yet:** Alt+Tab out of full screen and back with Direct3D 11 and 12. It passed 40 times on a small test program under Wine, not on Windows.
 - **Built, but no result from the game yet:** the scope with a picture of its own, `depthFirst` in its present form, `heightMaps`, `lowLatency`, `lodSteady`, `autoLod`, `textureFit`, `hideCovered`, `particleRoom`, `particleFast`, and the shader pack for all settings.
