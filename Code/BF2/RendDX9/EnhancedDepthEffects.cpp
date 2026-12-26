@@ -1122,6 +1122,8 @@ bool enhancedDrawBounceLight()
     setFog(effect, fog);
     setValue(effect, "FOGVSIZE", size);
     setValue(effect, "BOUNCESKY", sky);
+    const float sunLight[4] = { real[0], real[1], real[2], 1.0f };             // on a surface that looks at it: the shadow of smoke takes a part of it
+    setValue(effect, "BOUNCESUN", sunLight);
     float map[geom::kBouncePlaceFloats];
     const bool walls = switchedOn(::bf2gfx11::enhanced::get().objectLight) && geom::enhancedObjectBounce() > 0.0f;
     const bool file = geom::enhancedBounceMap(map) != 0;
