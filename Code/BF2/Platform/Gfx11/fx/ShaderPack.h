@@ -3,8 +3,9 @@
 // The game came with its shaders as text, and every computer compiled them itself. With the shaders of 2005 that took seconds; the enhanced ones take a computer
 // with six processors more than ten minutes. A mod can now bring the result: <mod>/openbf2-shaders.pack. It holds what the shader store
 // (Sm5Compiler.h) would hold after a complete first start, under the same names. A name is made from the text of the shader, so:
-//   - it does not matter on which computer the pack was made, and DX11 and DX12 use the same one
-//   - the text of some shaders depends on the terrain quality, the lighting quality, an NVIDIA card or not, and antialiasing (ShaderManager.cpp, EffectManager.cpp).
+//   - it does not matter for which graphics card or on which computer the pack was made (the layer always names a Radeon, Direct3D::GetAdapterIdentifier), and DX11
+//     and DX12 use the same one
+//   - the text of some shaders depends on the terrain quality, the lighting quality and antialiasing (ShaderManager.cpp, EffectManager.cpp).
 //     A pack holds the ones of the computer that made it; a player with other settings compiles the few that differ
 //   - a shader that was changed after the pack was made has another name, is not found, and is compiled as without a pack
 //   - an old pack is never wrong, only slower
