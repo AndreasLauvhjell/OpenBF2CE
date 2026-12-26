@@ -115,7 +115,11 @@ float3 obf2BounceNoLeak(float3 at, float3 place, float3 n)
 	float3 across = n.xzy, big = abs(across);
 	float3 axis = big.x >= max(big.y, big.z) ? float3(1, 0, 0) : big.y >= big.z ? float3(0, 1, 0) : float3(0, 0, 1);
 	float3 there = float3(OBF2BouncePlace[0].x + near.x / OBF2BouncePlace[0].z, obf2BounceGround(near.xy) + first + stretch * (exp(growth * near.z) - 1.0), OBF2BouncePlace[0].y + near.y / OBF2BouncePlace[0].z);
-	bool behind = dot(there - place, n) < 0.05;
+	// Under a slope "in front" is 0.15 of the distance. Over a curved roof 4 cm thick a point outside lay just in front of the flat face below it, and the roof got the light of its sunny upper side
+	// (hangar of Daqing). Against traced light: error there 0.125 before, 0.021 now. Walls and floors keep the old limit, they gain nothing from it.
+	float3 way = there - place;
+	bool slope = n.y < -0.1 && max(big.x, max(big.y, big.z)) < 0.98;
+	bool behind = dot(way, n) < (slope ? max(0.05, 0.15 * length(way)) : 0.05);
 	if (behind) near = clamp(near + axis * sign(across), 0.0, size - 1.0);
 
 	// A point inside a wall is not a good start: take the next one.
