@@ -239,7 +239,7 @@ The first start with an empty store builds all shaders of the level load, which 
 ### One zip for the files of a level
 
 `mods/<mod>/Levels/<level>/client_dx12.zip` can hold the files that only the DX11 and DX12 renderers need for that level, for example light files for the 2026 shaders. The client mounts it at `Objects` when the level loads
-and drops it when the level ends. No line in a `.con` file is needed. Without the zip nothing changes. Built; the tests of 2026-12-26 had their light files in it.
+and drops it when the level ends. No line in a `.con` file is needed. Without the zip nothing changes. Built, and in the test mods of 2026-12-26. No log has confirmed yet that a level reads its files from it.
 
 - A path inside the zip starts below `objects`: `bounce/<level>.bounce` in the zip is `objects/bounce/<level>.bounce` in the game. A texture has the same path as in `Objects_client.zip`.
 - The files of this zip win over the same files in an archive of the mod. They are gone again in the next level.

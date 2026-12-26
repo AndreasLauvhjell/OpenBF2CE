@@ -63,7 +63,7 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | No flicker between two levels of detail | `openbf2.gfx.lodSteady 1` | built, not run |
 | Very large textures of mods fit into the memory of the card | `openbf2.gfx.textureFit 1` | built, not run |
 | Height maps beside the textures, for shaders that give flat walls, vehicles, ground and roads depth ([how to](docs/bf2ce/dx11-dx12-renderer.md#height-maps-beside-the-textures)) | `openbf2.gfx.heightMaps 1` | built, not tried; needs a shader that reads them |
-| One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | built, and used for the light files in the tests of 2026-12-26 |
+| One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | built, and in the test mods of 2026-12-26; no log has confirmed yet that a level reads its files from it |
 | Picture-in-picture scope: only the lens zooms, drawn with several threads ([page](docs/pip-scope.md), [tutorial](docs/tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | built, not tried with Direct3D 11 and 12 |
 | Objects behind houses and hills are not drawn | `openbf2.gfx.hideCovered 1` | built, not run |
 
