@@ -7,6 +7,7 @@
 
 #include "../../Core/LoadStat.h"
 
+#include <chrono>
 #include <cstdio>
 #include <string>
 
@@ -36,11 +37,14 @@ public:
 
     static bool shown() { return loadStat->m_loadCallback != 0; }
 
-    /// `ready` of the total are done. compiling = shaders are really made; otherwise the finished ones are only looked at. LoadStat paints
+    /// `ready` of the total are done. compiling = shaders are really made; otherwise the finished ones are only looked at. It paints
     /// at most twice a second, so this may be called often.
     void update(unsigned int ready, bool compiling)
     {
-        if (!shown())
+        if (!shown() || loadStat->m_inCallback)
+            return;
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        if (now < m_next)
             return;
         if (ready > m_total)
             ready = m_total;
@@ -52,10 +56,14 @@ public:
         loadStat->m_loadCounter = static_cast<int>(ready);
         loadStat->m_unknown38 = 0.0f;
         loadStat->m_unknown3C = 0.9f;                  // a full bar takes the movie on to "validating client data", and it does not come back
+        // As LoadStat::executeLoadCallback. That one is in BF2.exe and has its own clock; RendDX9.dll links none of its functions.
         const bool held = loadStat->m_unknown08;       // raised while an effect loads
         loadStat->m_unknown08 = false;
-        loadStat->executeLoadCallback();
+        loadStat->m_inCallback = true;
+        loadStat->m_loadCallback();
+        loadStat->m_inCallback = false;
         loadStat->m_unknown08 = held;
+        m_next = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     }
 
 private:
@@ -66,6 +74,7 @@ private:
     std::string  m_file, m_phase;
     int          m_counter, m_steps;
     float        m_from, m_to;
+    std::chrono::steady_clock::time_point m_next;
 };
 
 } // namespace dx9rend
