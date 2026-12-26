@@ -1,6 +1,6 @@
-# Tutorial: shader tiers for the DX11/DX12 renderer
+# Tutorial: new shaders for the DX11/DX12 renderer (2026 Realistic and 2026 Faithful)
 
-What it is: [feature page](dx12-enhanced.md). You need your own Battlefield 2 1.50 and a mod folder of your own, for example a copy of `mods/bf2ce-base`.
+What it is: [feature page](dx12-enhanced.md). The renderer itself has its own [tutorial](tutorial-dx11-dx12-renderer.md). You need your own Battlefield 2 1.50 and a mod folder of your own, for example a copy of `mods/bf2ce-base`.
 
 ## 1. Build
 
@@ -12,7 +12,7 @@ What it is: [feature page](dx12-enhanced.md). You need your own Battlefield 2 1.
 
 1. Copy the three zips from [content/dx12-enhanced](content/dx12-enhanced/requirements.md) into your mod folder.
 2. Open `ClientArchives.con` in that folder.
-3. Write this as the FIRST line. Use the zip of the tier that you want:
+3. Write this as the FIRST line. Use the zip of the look that you want: `2026_realistic`, `2026_faithful` or `2005_vanilla`:
 
    ```
    fileManager.mountArchive openbf2_shaders_2026_realistic_client.zip Shaders
@@ -35,30 +35,34 @@ What it is: [feature page](dx12-enhanced.md). You need your own Battlefield 2 1.
 
 ## 3. Start
 
-1. Start the client with your mod and Direct3D 12: `BF2.exe +modPath mods/<your mod> +dx12 1`. Direct3D 11 is `+dx11 1`.
-2. Look in the log for `[enhanced shaders] tier zip: tier 2026`. After a short time in a map it also writes `[enhanced shaders] SUMMARY: x of y overrides active`.
+1. Start the client with your mod and Direct3D 12: `BF2.exe +modPath mods/<your mod> +dx12 1`. With eight processor cores or more use `+dx12 2`, it is faster. Direct3D 11 is `+dx11 1`. Turn off multisampling in the video settings of the game.
+2. The first start with a new zip compiles about 1350 shaders. This takes some minutes, once.
+3. Look in the log for `[enhanced shaders] tier zip: tier 2026`. After a short time in a map it also writes `[enhanced shaders] SUMMARY: x of y overrides active`.
 
 ## 4. Turn effects on
 
-Type in the console, for example:
-
-```
-openbf2.gfx.enhanced.manyLights 1
-openbf2.gfx.enhanced.effectLights 1
-openbf2.gfx.enhanced.bloom 1
-openbf2.gfx.enhanced.postPolish 1
-openbf2.gfx.enhanced.heatHaze 1
-openbf2.gfx.enhanced.shockwave 1
-openbf2.gfx.enhanced.mirror 1
-openbf2.gfx.enhanced.shadowOvergrowth 1
-```
-
-To turn on everything that belongs to a zip, copy the lines of its settings file into `mods/<your mod>/settings/openbf2-clientsettings.con`:
+Copy all lines of the settings file that belongs to your zip into `mods/<your mod>/settings/openbf2-clientsettings.con`. Each line has a comment that says what it does, its values and its default:
 
 - [2026 realistic](content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con)
 - [2026 faithful](content/dx12-enhanced/openbf2-clientsettings-2026-faithful.con)
 
+Without these lines you see little of the new look: nearly all effects are off by default. To try one effect, type it in the console, for example `openbf2.gfx.enhanced.volumetricFog 0`, and `1` again. The [feature page](dx12-enhanced.md#console-commands) says which ones must be set before a map loads.
+
 Write `rem ` in front of a line to leave an effect out. The settings file loader comes from the branch `base/rf/feature/client-settings-file`, and this branch has it.
+
+### More frames per second
+
+Try one line at a time, in this order. The first ones change the picture least:
+
+| Line | What you lose |
+| --- | --- |
+| `openbf2.gfx.enhanced.fogDetail 1`, `bounceDetail 1`, `sunShadowDetail 1`, `mirrorDetail 1` | a little exactness in fog, bounced light, far shadow edges and mirrors (0 = least exact, 2 = standard, 3 = most exact) |
+| `openbf2.gfx.enhanced.lampShadowSoft 2` | soft edges of the shadows of explosions |
+| `openbf2.gfx.enhanced.lightMapDetail 1` or `2` | fine shade on walls and ground, but much less memory on the card is needed. Set it before the map loads |
+| `openbf2.gfx.enhanced.fsr 1` with `fsrMode 1` | some sharpness: the world is drawn in 67 % of the width and height, and FSR makes the full picture from it |
+| the 2026 faithful zip in place of realistic | the realistic light and fog |
+
+The gain of these lines is not measured yet (2026-12-26).
 
 ## 5. Turn it off
 

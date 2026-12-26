@@ -1,6 +1,6 @@
 rem All effects for the zip openbf2_shaders_2026_realistic_client.zip (DX11/DX12, MSAA off).
 rem Copy the lines into mods/<your mod>/settings/openbf2-clientsettings.con.
-rem Not tested as a whole yet (2026-12-23). A line with "rem " in front does nothing.
+rem Ran on twelve maps on 2026-12-25 and on Mashtuur City after that; single lines are newer. A line with "rem " in front does nothing.
 rem What each line does: docs/bf2ce/dx12-enhanced.md.
 
 rem ---- Light ----

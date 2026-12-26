@@ -11,4 +11,5 @@
 - Mount ONE zip, as the first line of `mods/<your mod>/ClientArchives.con`: `fileManager.mountArchive <zip name> Shaders`
 - The zips are made from `tools/gfx11/enhanced-shaders`. Do not edit them. How to make and check them: [folder README](../../../../tools/gfx11/enhanced-shaders/README.md).
 - Origin of the shaders and licences: [ORIGIN.md](../../../../tools/gfx11/enhanced-shaders/ORIGIN.md).
-- Status 2026-12-23: made from the present sources. All shaders in them compile outside the game. NOT run in the game yet. The zip files that ran on four maps are in the commit that the README names at its top.
+- Light files of a level are not here: they go into `Levels/<level>/client_dx12.zip`, see the [tutorial](../../tutorial-dx12-enhanced.md#light-files-of-a-level-only-2026-realistic-and-faithful). Each effect says in the [feature page](../../dx12-enhanced.md) what it does without its file.
+- Status 2026-12-26: made from the present sources, first in commit `73a04b9c`. Earlier forms of the 2026 zips ran on twelve maps. `BF2.exe`, `RendDX9.dll` and the zips must come from the same commit.

@@ -1,83 +1,62 @@
 # OpenBF2
 
-**Last commit of this branch that was built and run without a crash:** `616661dfe`, 2026-12-23, 8 short runs on Mashtuur City, Songhua Stalemate, Fushe Pass and Dragon Valley (23 minutes). It ran with extra test code that this public copy leaves out. Newer commits are not run yet, each one says so in its message.
+**State of this branch, 2026-12-26:** `1e3ce94d` was built with MSVC (x64) without errors. Run in the game without a crash: `2aadb600` on twelve maps (69 places) and `dff4649b` on Mashtuur City. `73a04b9c` is being tested on Mashtuur City. Later commits say in their message what is not built or not run.
 
-## BF2CE feature: shader tiers for the DX11/DX12 renderer
+## BF2CE feature: new shaders for the DX11/DX12 renderer (2005, 2026 Faithful, 2026 Realistic)
 
-This branch adds changed shaders and a few new passes to the DX11/DX12 renderer of the client.
-You choose one of three versions by mounting one zip in your own mod: 2005 (the original look), 2026 faithful (as bright as the original) and 2026 realistic (light and fog may differ). Tiers 2010, 2015 and 2020 are on hold: the sources hold them, there is no zip.
-New effects such as more lights, contact shadow, bloom and soft smoke are console switches, `openbf2.gfx.enhanced.*`, and are off by default.
-Direct3D 9 keeps its original picture. Requires: the DX11/DX12 renderer branch `wip/cedar`.
-The branch also holds the code of `theoretical/ce/feature/real-water` (wind, waves, water shader); all of it is off by default, see [real water](docs/bf2ce/real-water.md).
+This branch adds changed shaders and new passes to the DX11/DX12 renderer of the client. You choose the look by mounting one zip in your own mod:
 
-Work in progress. State on 2026-12-23:
+| Zip | Look | Frames per second, 2560x1440 |
+| --- | --- | --- |
+| none or `openbf2_shaders_2005_vanilla_client.zip` | the original game | 1660 |
+| `openbf2_shaders_2026_faithful_client.zip` | modern shadows, water, grass and smoke; light and colours stay close to the original | 310 |
+| `openbf2_shaders_2026_realistic_client.zip` | the main version: light, shade, fog and mirrors as in the real place, so the picture may differ from the original | 165 |
 
-**Tested** (one PC, Direct3D 12, 2560x1440, short runs with a fixed camera)
-- `BF2.exe` and `RendDX9.dll` (64 bit) were built from the working branch. No crash on Songhua Stalemate, Fushe Pass, Mashtuur City and Dragon Valley (14 short starts).
-- Tier 2026 with the switches of the look, side by side with Direct3D 9. The light level in the open is 0 to 4 % from Direct3D 9.
-- Tier 2005 on Songhua Stalemate, Fushe Pass and Mashtuur City: the light level is at most 2 steps (of 255) from Direct3D 9.
-- `volumetricFog` on Songhua Stalemate: 154 to 238 frames per second. `wind` and a test explosion every 2 seconds on Dragon Valley: no crash, the light level stays.
-- Better in this version: light from explosions has a limit, rock slopes near the camera have no stripes, ground and brick are less grainy, contact shadow at walls and vehicles.
+Mean of 69 places on twelve maps, Direct3D 12 with the speed set, Radeon RX 7900 XTX, Ryzen 9 7900X, commit `2aadb600`. In 3840x2160 on Mashtuur City, 2026 Realistic gives 95 to 132 and Faithful 168 at an open place (`dff4649b`). Thick smoke in front of the camera costs much more.
 
-**Not tested**
-- This public copy leaves out test code. The copy itself has not been compiled.
-- Cloud shadows, warm haze and depth of field: they ran in a crash test only. Tiers 2010 to 2020 in the game, Direct3D 11, expansion maps, long games.
+**Start here:** [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md). Every switch: [feature page](docs/bf2ce/dx12-enhanced.md#console-commands). Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 
-**Fixed after these runs, not run yet**
-- `volumetricFog` made the picture 3 to 8 % brighter. Hills at 50 to 150 m looked blurred in tier 2020 and 2026. Leaves towards the sun got nearly white.
-- Dark corners inside buildings were too dark, dark patches on the ground too strong, `wind` too weak to be seen, grass near an explosion too bright for a moment.
+- Client only, 64 bit, Windows. Nothing goes over the network. Direct3D 9 keeps its original picture.
+- It needs the DX11/DX12 renderer (`wip/cedar`), which is in this branch.
+- Each effect is a console switch, `openbf2.gfx.enhanced.*`. Ready settings files with a comment for each line: [2026 Realistic](docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con), [2026 Faithful](docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-faithful.con).
 
-**Newest: shader-checked, built 2026-12-24 (x64, no errors), not yet seen in the game in this form**
-- `radialFog`: fog by the real distance to the camera, so nobody sees farther at the side of the picture than in the middle. On by default, only with the 2026 zips.
-- `objectLight`: new ray traced light maps for walls, roofs and bridges, 5 cm per texel. The light map files are separate and not in this branch. The shade of a bridge goes away when the bridge is destroyed.
-- Exact light tiles for `manyLights`. Code for `ps_5_1` and three compute shaders that nothing calls yet.
-- Calmer edges in water, foam and sun lines, and no double near light on walls with new light maps.
-- 2026 realistic: light of the sky and shade in the houses, lit smoke, marks with the light of their place, trees and grass towards the sun, exposure that keeps sunny ground from getting white, and `closeDetail`, `skyDetail`, `streetMirror`, `waterDepthColor`.
-- Depth in compiled roads and on vehicles (`parallax`). The outline of a vehicle stays the same: this is not tessellation.
-- `waterFoam`: waves break on the shore and leave foam. Full waves on levels at the sea, a thin line of foam on lakes and rivers.
-- `vehicleShade`: soft dark shade on the ground under and beside vehicles, also under a grey sky.
-- `groundTiling`: ground without a pattern that repeats. Fields, wheel tracks and paving stay as they are.
-- `wetGround`: puddles mirror the sky and the houses, and the mud round them looks wet.
-- `lampDirection`: lamps light forward in a wide cone and not the wall behind them (not tested yet).
-- `hillShade`: mountains keep the sun off aircraft, soldiers, trees and smoke (not tested yet).
-- `thingShadows`: handles, hatches and ladders throw their own small shadow on a vehicle, 0.6 cm for each texel near the camera (not tested yet).
-- `roundEnds`: the flat ends of sandbag walls look round (not tested yet).
-- `grassTufts`: free-standing tufts of grass in place of wide cards, as much and as high as before (not tested yet).
-- `wind`: the air of rotors and low jets bends plants and makes rings on water; maps without a wind are nearly still (not tested yet).
-- `smokeLightFast`: cheaper light on smoke (not built yet; 2 in the Realistic settings file).
-- `fogDetail`, `bounceDetail`, `sunShadowDetail`, `mirrorDetail`: 0 to 3, the same light worked out more or less exactly (not built yet; 2 = as before).
-- `waterWake`, `wheelDust`, `smokeShape`, `barrelSmoke`: foam behind boats, dust and smoke with a light and a dark side, thin smoke from a barrel that is too hot (not tested yet).
-- `realGloss`, `localMirror`: one roughness for each texture, and shiny things mirror the room or the street that they stand in (not tested yet). The roughness table and the pictures are not in this branch.
-- `lampShadowSoft`, `lampShadowQuick`, `lampContact`: shadows of lamps get soft edges, short lights such as explosions throw shadows too, and boots and wheels stand on the ground (not tested yet).
-- `farShade`, `farRelief`: hills and houses far away keep their shade, and slopes far away show their gullies (not tested yet). The shade needs a file for each map that is not in this branch.
-- `skyMirror`, `specularAA`: shiny things and water mirror the sky as it is now, and far metal does not glitter (not tested yet).
-- `godRays`, `smokeShade`, `smokeAir`: rays of the sun in dusty air, smoke throws a soft shadow, and dark rays behind smoke (not tested yet).
-- `lodFade`: houses and vehicles change softly to their simpler shape (not tested yet).
-- `heatHazeBarrel`, `heatHazeExhaust`, `barrelGlow`, `sightBlur`: hot air over barrels and behind engines, a dull red glow of a barrel that is too hot, and a sharp front sight while you aim (not tested yet).
-- `flameLight`: fires and burning cars light what is round them, and the light flickers with the flame (not tested yet).
-- `realFlash`: shots and explosions give light as real ones do: strength, colour and time (not tested yet).
-- `fireSize`: the light of a fire or an explosion has the size of the flame, 1 is the default (not tested yet).
-- `rockRelief`: rough rock instead of smooth hills. Only light and shade, the ground keeps its shape.
-- `farRelief`: slopes and mountains far away show gullies in light and shade, also the hills round the level.
-- `grassShape` and `grassBlend`: grass without visible triangles, stars, rows and dark lines. As much grass and as high as before.
-- `weaponLights` and `tracerLights`: shots of ordinary weapons and their tracers give light. Off in the settings files.
-- Light: a clear sky lights by direction, no violet or green cast on walls and ground, no glow on things in the shade, bumps lit from the right side where a texture is mirrored, bright fog stays bright, and the eye opens far only inside houses.
-- `modelNormals`: normal maps for hand weapons and wrecks that do not name one. The table is separate and not in this branch.
-- The first start compiles the shaders on several threads (`BF2_SHADER_THREADS`, 0 = off).
-- Ready settings files for both 2026 versions: `docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con` and `-faithful.con`.
-- The depth effects were not drawn in a window that does not fit on the screen (3840x2160 on a 4K screen). Repaired, not run yet.
-- The multithreading work of `wip/cedar` up to `160458877` is merged. Its switches are environment variables (`BF2_DX_*`), off by default. Leave `openbf2.mt.drawContexts` at 0 with the 2026 versions. Leave `BF2_DX_REVDEPTH` off with them.
-- The three zip files hold exactly these sources. All shaders without permutations and a choice of the permutations of walls, vehicles and soldiers went through the compiler check (FXC) without a fault; an earlier state of today passed with all permutations at High. The zip files that ran in the game are in the commit that is named at the top.
+### What is in it
 
-**New, built 2026-12-23 (x64), not yet seen in the game in this form**
-- `parallax` (depth in walls, ground, roads and vehicles from height maps; the height maps are a separate zip that is not in this branch), `softShadows` (soft edges of sun shadows), `waterMirror` (calm water mirrors its banks). All off by default. Checked offline only: the shaders translate, and each was compared with an exact picture.
+| Part | Switches (`openbf2.gfx.enhanced.`) | 2026 version |
+| --- | --- | --- |
+| Sun and sky with the strength of the real weather, light that comes back from ground and walls (global illumination) | `realLight`, `skyDirection`, `globalLight`, `bounceFine`, `bounceLight`, `bumpLight`, `crownShade` | Realistic |
+| Sun shadows worked out beforehand by ray tracing, for the ground, walls and roofs | `groundShadows`, `objectLight`, `farShade` | ground: both; walls and far shade: Realistic |
+| Sharp sun shadows of houses, vehicles and soldiers near the camera | `sunMap`, `thingShadows`, `softShadows`, `hillShade`, `shadowOvergrowth`, `handShade` (Realistic) | both |
+| Mirrors by material: sky, street, and real pictures of the place in metal and windows | `surface`, `realGloss`, `skyMirror`, `skyShine`, `streetMirror`, `localMirror`, `specularAA` | Realistic; `surface`, `specularAA` both |
+| Fog with light in it, rays of the sun | `volumetricFog`, `godRays`, `lampFog`, `clearAir` | Realistic |
+| Fog by the real distance, so nobody sees farther at the side of the picture | `radialFog` (on by default) | both |
+| Many lamps, fires, shots and explosions with light and shadow | `manyLights`, `effectLights`, `flameLight`, `realFlash`, `fireSize`, `lampShadow`, `lampContact`, `lampDirection` | both |
+| Smoke and dust with light and shade | `smokeShape`, `wheelDust`, `smokeLightFast`, `smokeShade`, `smokeAir`, `softParticles`, `barrelSmoke` | mostly Realistic |
+| Water with depth, foam, wakes and mirrored banks | `water`, `waterFresnel`, `waterGlitter`, `waterMirror`, `waterDepthColor`, `waterFoam`, `waterWake` | both |
+| Ground, rock, grass and plants | `groundTiling`, `rockRelief`, `farRelief`, `wetGround`, `parallax`, `closeDetail`, `grassShape`, `grassTufts`, `grassBlend`, `wind` | both |
+| An eye that gets used to the light, glare, smooth edges | `exposure`, `localExposure`, `localExposureIndoors`, `glare` (Realistic), `temporalAA`, `fsr`, `fsrMode` | see names |
+| Detail against speed, 0 to 3 | `fogDetail`, `bounceDetail`, `sunShadowDetail`, `mirrorDetail`, `lightMapDetail` (0 to 2) | mostly Realistic |
 
-**Good to know**
-- `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix of old and new files can crash.
+### Light files of a level
 
-**Switches** (`openbf2.gfx.enhanced.<name>`, 0 = original path): `manyLights`, `effectLights`, `flameLight`, `realFlash`, `fireSize`, `realGloss`, `hillShade`, `lightFalloff`, `shadowOvergrowth`, `bloom`, `postPolish`, `heatHaze`, `shockwave`, `lampShadow`, `mirror`, `ssao`, `softParticles`, `dof`, `cloudShade`, `sunHaze`, `volumetricFog`, `godRays`, `objectLight`, `wind`, `surface`, `parallax`, `modelNormals`, `softShadows`, `waterMirror`, `streetMirror`, `localMirror`, `bumpLight`, `bounceFine`, `globalLight`, `lightMapDetail`, `closeDetail`, `skyDetail`, `water`, `waterFresnel`, `waterGlitter`, `waterDepthColor` (all 0 or 1, default 0), `lampGlow` (1 to 8, default 1), `radialFog` (0 or 1, default 1), `lightLimit` (1 to 1024 = no limit, default 1024), `weaponLights` and `tracerLights` (number of lights, 0 to 256 = no limit, default 0) and `lightFadeMeters` (metres, default 0).
-What each one does and needs: [feature page](docs/bf2ce/dx12-enhanced.md#console-commands). Steps: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md).
-Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
+The light that is worked out beforehand lies in one zip for each level: `Levels/<level>/client_dx12.zip`, beside `client.zip`. The files are not in this branch. Without them the game uses the original light maps, and Realistic works out bounced light from the picture alone.
+How to install or make the zip: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md#light-files-of-a-level-only-2026-realistic-and-faithful). What is in it: [feature page](docs/bf2ce/dx12-enhanced.md#one-zip-with-the-light-files-of-a-level).
+
+### Tested, and not
+
+- **Run on twelve maps:** both 2026 versions with their settings files, except the switches of the next two lines.
+- **Built, results not in yet:** `clearAir`, `smokeAir`, `smokeLightFast 2`, `lampShadowSoft 2`, `localExposureIndoors`, `globalLight 0`, `lightMapDetail`, the four `Detail` switches, `fsrMode`, `sixWaySmoke`.
+- **Not built with MSVC, not run:** `client_dx12.zip` in the level folder (`9b5918ac`).
+- FSR 3.1 and FSR 4.1 have run in full size. They cost time there; `fsrMode` (a smaller world, from 67 %) is meant to save time.
+- Not tested: expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions as a whole.
+
+### Good to know
+
+- `BF2.exe`, `RendDX9.dll` and the zip must come from the same commit. A mix can crash.
+- The first start with a new zip compiles about 1350 shaders and takes some minutes.
+- Turn off multisampling (MSAA). Leave `BF2_DX_REVDEPTH` off.
+- The roughness table, height maps and light files are made from game files and are not in this branch.
+- The branch also holds the code of `theoretical/ce/feature/real-water` (wind, waves), see [real water](docs/bf2ce/real-water.md).
 
 ## Work in progress: DX11 and DX12 renderer
 
@@ -87,7 +66,7 @@ With the original shaders, the picture of the new renderers is meant to be the s
 Direct3D 12 with the speed set can use many processor cores, and on a processor with eight or more cores it is faster than Direct3D 9 in the places that were measured.
 The branch also has switches for heavy content of mods, for thick smoke and for less mouse delay. They are all off by default.
 The server is not changed, and nothing of this goes over the network, so it works with every server.
-The new shaders of 2026 (light, shade, fog, water) are not here. They are in the branch `wip/maple`, which contains this one.
+The new shaders of 2026 (light, shade, fog, water) are the feature above. The renderer alone is the branch `wip/cedar`.
 
 **Start here:** [tutorial](docs/bf2ce/tutorial-dx11-dx12-renderer.md). Every switch: [feature page](docs/bf2ce/dx11-dx12-renderer.md).
 
