@@ -13,6 +13,8 @@ bool active();
 const char* rendererName();
 // The graphics card that the last device of DX11 or DX12 runs on (BF2_GFX_ADAPTER). Empty before the first one and with DX9.
 const char* cardName();
+// Why the last Reset of the DX11 or DX12 device failed, with the state of the window and of the card. Empty when none did.
+const char* resetFault();
 // Direct3DCreate9 of the chosen renderer. `home` is the folder of the game in Documents: the compiled shaders of DX11 and DX12 are kept in
 // <home>\cache\_shared\<dx11|dx12>, for all mods and shader sets together. Null or not usable: beside the game executable, as before.
 IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home = nullptr);
