@@ -144,10 +144,10 @@
 #define OBF2_FOG_MOST            OBF2_PICK(  0.60,  0.60,  0.60,  0.60,  0.70  )   // largest value the half-size target can hold; must be above the sum of the strengths
 
 // "2026 realistic" (OBF2_REALISM 1) has its own light model for the fog; the lines above are not used there.
-#define OBF2_RADIAL_PART         1.0                                               // switch radialFog: part of the extra fog at the sides of the picture, 0 = as in the original game
-// The distance that counts for the fog: ahead = straight ahead, real = to the camera, range = FogRange of calcFog. With 1 the fog is a circle round the camera: turning a little to the side shows nothing more
-// (order of the owner, 2026-12-24). The fog is complete at the same distance straight ahead as in the original game.
-#define OBF2_RADIAL_WAY(ahead, real, range) min(lerp((ahead), (real), OBF2_RADIAL_PART), lerp((ahead), max((ahead), (1.0 - (range).z) / max((range).x, 1e-6)), OBF2_RADIAL_PART))
+// The distance that counts for the fog: ahead = straight ahead, real = to the camera, range = FogRange of calcFog, strength = switch radialFogStrength. With 1 the fog is a circle round the camera: turning a
+// little to the side shows nothing more (order of the owner, 2026-12-24). With more, the sides of the picture get more fog than the middle has at the same distance. The middle never changes, and the fog
+// straight ahead is complete at the same distance as in the original game.
+#define OBF2_RADIAL_WAY(ahead, real, range, strength) min((ahead) + (strength) * ((real) - (ahead)), max((ahead), (1.0 - (range).z) / max((range).x, 1e-6)))
 #define OBF2_FOGR_GLOW           0.30                                              // most light that the fog gets on top of its own colour towards the sun, 0..1 on the screen
 #define OBF2_FOGR_SKY_LESS       0.70                                              // ... the part of it that is gone 14 degrees over the horizon, so clouds towards the sun keep their shape
 #define OBF2_FOGR_SHADE          0.70                                              // least light of fog in the shade, as a part of the fog colour of the map. Less made dark leaves of palms before a bright sky

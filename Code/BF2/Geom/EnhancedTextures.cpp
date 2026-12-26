@@ -569,7 +569,8 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.switches[0] = dx9rend::enhancedContactOwnsCorners() ? 1.0f : 0.0f;
     v.switches[1] = fogPass || (enhancedTierRealism() == 0 && dx9rend::enhancedFogOwnsGlow()) ? 1.0f : 0.0f;
     v.switches[2] = dx9rend::enhancedGlareDrawsView() ? 1.0f : 0.0f;
-    v.switches[3] = ::bf2gfx11::enhanced::get().radialFog.load(std::memory_order_relaxed) && viewRows(v) ? 1.0f : 0.0f;            // OpenBF2_RadialFog.hlsli
+    const float radialFog = ::bf2gfx11::enhanced::radialFogNow();
+    v.switches[3] = radialFog > 0.0f && viewRows(v) ? radialFog : 0.0f;            // OpenBF2_RadialFog.hlsli
     // OBF2ParallaxParams (OpenBF2_Parallax.hlsli). The height map itself belongs to a material: EnhancedHeightMaps.cpp.
     if (::bf2gfx11::enhanced::get().parallax.load(std::memory_order_relaxed))
     {

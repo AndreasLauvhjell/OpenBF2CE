@@ -274,7 +274,7 @@ bool readFog(const ViewValues& view, FogValues& out)
     }
     out.right[3] = view.m22;
     out.up[3] = view.m32;
-    out.forward[3] = ::bf2gfx11::enhanced::get().radialFog.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
+    out.forward[3] = ::bf2gfx11::enhanced::radialFogNow();
     out.sun[0] = -d.x; out.sun[1] = -d.y; out.sun[2] = -d.z; out.sun[3] = 0.0f;
     raShaderConstantsGetFog(out.range, out.color);
     return true;
@@ -987,7 +987,7 @@ void enhancedDrawContactShadow()
     const float depth[4] = { view.m22, view.m32, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height) };
     float sun[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     const float* const axes = rendererGetRenderView()->getViewMatrixPtr()->m;                     // camera to world: rows right, up, forward, position
-    const float up[4] = { axes[1], axes[5], axes[9], ::bf2gfx11::enhanced::get().radialFog.load(std::memory_order_relaxed) ? 1.0f : 0.0f };                                      // the world's up direction in view space
+    const float up[4] = { axes[1], axes[5], axes[9], ::bf2gfx11::enhanced::radialFogNow() };                                      // the world's up direction in view space
     world::LightSource* const sky = geom::g_LightManager ? geom::g_LightManager->getSkyLight() : 0;     // none in the menu: getSunDirection would read a null pointer
     if (sky)
     {

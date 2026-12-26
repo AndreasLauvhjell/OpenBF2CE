@@ -51,6 +51,7 @@ struct Switches {
     std::atomic<int> sunHaze{0};           // the fog is a little warmer towards the sun and cooler away from it (tier 2020 and up, needs depth as texture)
     std::atomic<int> volumetricFog{0};     // light, shade and beams in the fog; the amount of fog stays (tier 2020 and up, needs depth as texture)
     std::atomic<int> radialFog{1};         // ON by default (owner, 2026-12-23). Fog by the real distance to the camera, so nobody sees farther at the sides of the picture (only with the zips of 2026)
+    std::atomic<float> radialFogStrength{1.0f}; // ... 1 = as much fog at the side as in the middle at the same distance, up to 3 = more at the side. The middle of the picture never changes. Not below 1: the fog must not get weaker
     std::atomic<int> lampFog{0};           // lamps, flashes and explosions light the air round them (only with the zip "2026 realistic", needs manyLights and volumetricFog)
     std::atomic<int> wind{0};              // gusts that move over grass and trees; trunks bend with the leaves (tier 2015 and up)
     std::atomic<float> windTime{-1.0f};    // ... shared time in seconds, 0..512, written by the game from the world tick; below 0 = never written
@@ -205,6 +206,7 @@ inline Switches::Switches() {
     sunHaze = envFlag("BF2_GFX_ENHANCED_SUNHAZE");
     volumetricFog = envFlag("BF2_GFX_ENHANCED_VOLUMETRICFOG");
     radialFog = envInt("BF2_GFX_ENHANCED_RADIALFOG", 1);
+    radialFogStrength = envFloat("BF2_GFX_ENHANCED_RADIALFOGSTRENGTH", 1.0f);
     lampFog = envFlag("BF2_GFX_ENHANCED_LAMPFOG");
     flameLight = envFloat("BF2_GFX_ENHANCED_FLAMELIGHT", 0.0f);
     lampGlow = envFloat("BF2_GFX_ENHANCED_LAMPGLOW", 1.0f);
@@ -320,6 +322,14 @@ inline std::atomic<bool>& stockShaders() {          // Geom/EnhancedShaderRedire
 inline const Switches& get() {
     static const Switches none{Switches::Defaults()};
     return active() && !stockShaders().load(std::memory_order_relaxed) ? settings() : none;
+}
+
+// 0 = radialFog is off, else its strength: the w that the shaders read (OBF2_RADIAL_WAY in OpenBF2_Strength.fxh).
+inline float radialFogNow() {
+    const Switches& s = get();
+    if (!s.radialFog.load(std::memory_order_relaxed)) return 0.0f;
+    const float strength = s.radialFogStrength.load(std::memory_order_relaxed);
+    return strength > 1.0f ? (strength < 3.0f ? strength : 3.0f) : 1.0f;
 }
 
 // Whether FSR can run on this device and in this build. EnhancedDepthEffects.cpp asks the layer at the start of each frame in which `fsr` is on.

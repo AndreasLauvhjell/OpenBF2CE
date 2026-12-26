@@ -229,7 +229,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	// What is bright in the picture stands in the sun, also when its shape does not face the sun: grass is made of upright cards, it would get dark roots like logs.
 	float light = dot(scene.rgb, float3(0.299, 0.587, 0.114));
 	float sunlit = smoothstep(0.18, 0.5, light) * max(smoothstep(0.0, 0.3, dot(nrm, GtaoSun.xyz)), smoothstep(0.3, 0.5, light));
-	float2 fogVals = (GtaoUp.w > 0.5 ? OBF2_RADIAL_WAY(front, length(viewPos(uv, front)), GtaoFog) : front) * GtaoFog.xy + GtaoFog.zw;       // switch radialFog: the real distance
+	float2 fogVals = (GtaoUp.w > 0.5 ? OBF2_RADIAL_WAY(front, length(viewPos(uv, front)), GtaoFog, GtaoUp.w) : front) * GtaoFog.xy + GtaoFog.zw;       // switch radialFog: the real distance
 	float clear = saturate(max(fogVals.y, GtaoSun.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog. The fog itself is not darkened.
 	float fade = saturate((OBF2_GTAO_FADE_END - z) / (OBF2_GTAO_FADE_END - OBF2_GTAO_FADE_START));
 	// What kind of surface: there is no list of materials here, but the shape tells it. Walls, vehicles and bare ground are planes, so (almost) all filter samples lie on one plane; grass and

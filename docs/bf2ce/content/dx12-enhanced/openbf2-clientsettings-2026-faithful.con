@@ -66,6 +66,8 @@ rem Trees get the moving sun shadow. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shadowOvergrowth 1
 rem Fog by the real distance to the camera, so nobody sees farther at the sides of the picture. 0 or 1. Default 1.
 openbf2.gfx.enhanced.radialFog 1
+rem More of this fog towards the sides of the picture. 1 = as much as in the middle at the same distance, up to 3 = more. The middle never changes. Default 1. Needs radialFog.
+openbf2.gfx.enhanced.radialFogStrength 1
 rem Slow cloud shadows over the land. 0 or 1. Default 0.
 openbf2.gfx.enhanced.cloudShade 1
 
