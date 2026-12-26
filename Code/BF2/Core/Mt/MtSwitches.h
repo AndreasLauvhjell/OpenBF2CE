@@ -114,6 +114,7 @@ enum Item
     FenceLimit,         // 0|1  client: the wait for the graphics card after a frame ends after 1 s without an answer, instead of never (default 1)
     WorldBeside,        // 0|1  client, with listJob, listStages and overgrowthList: the draw flushes the world queues while the plants are recorded and draws the plants after them (default 1)
     FrameRest,          // 0|1  client, with frameValues and tailOverlap: the draw gets post-processing, the sun flare and the light colours as values of its own frame (default 1)
+    LensRing,           // 0|1  client, render 6: the lens of a PiP scope has its own visible objects, queues and packet, made on the game thread and the job pool before the draw, so lensSerial is not needed (default 1)
     FewCores,           // 0|1  client: with one physical core the spare thread (lists, HUD, extract, tail) is off (default 1)
     DeviceRestore,      // 0|1  client: a lost graphics device is restored by the game thread between two frames, not by the thread that presents (default 1; 0 hangs)
     PassLights,         // 0|1  client, with passEarly: also in frames with point or spot lights, when everything of the previous draw that reads them is a finished list (default 1)
@@ -139,6 +140,7 @@ enum Item
     DrawContexts,       // 0|1|2  DX11|DX12 layer, overlapped draw: engine lists (the shadow maps first; 2 = also the two terrain lists of the world pass) are recorded|1  DX11|DX12 layer, overlapped draw: engine lists (the shadow maps first) are recorded on a second thread into their own drawing context of the layer and joined in play order; 0 = every list plays on the draw thread as before (default 0). Needs openbf2.mt.render 4 or more
     DecalsEarly,        // 0|1  client, with decalList on the spare thread: the decal list is recorded before draw phase 1, because the decal draw reads records and owner transforms that the next tick changes (default 1)
     CollisionPoseOwner, // 0|1  client: a soldier's collision skeleton asked for off the game thread (a ray search on a worker or the draw thread) is returned as it is, without the switch of the live character mode and animation systems that only the game thread may do (default 1)
+    LensSerial,         // 0|1  client: while a PiP scope lens shows, the game thread waits for the draw (render 2), because the lens culls and queues game objects inside the draw (default 1)
     ItemCount
 };
 
@@ -146,7 +148,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire", "shaderTableLock", "drawContexts", "decalsEarly", "collisionPoseOwner" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "lensRing", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean", "queryLoops", "areaLean", "crushLean", "bspLoop", "unbuiltBones", "lightRetire", "shaderTableLock", "drawContexts", "decalsEarly", "collisionPoseOwner", "lensSerial" };
     return names[item];
 }
 
@@ -155,7 +157,7 @@ inline const char* itemName(int item)
 // header. kTableVersion is raised by hand whenever the layout or meaning of a field changes; the size and item count catch a forgotten bump.
 // [CHOSEN, not recovered]
 static const unsigned long kTableMagic = 0x4D543031UL;   // "MT01"
-static const unsigned long kTableVersion = 2;
+static const unsigned long kTableVersion = 3;
 
 struct Table
 {
@@ -190,6 +192,11 @@ struct Table
     // Above 0 while several threads run engine code that is normally serial (the object pass jobs). Lazy caches then
     // take their lock, and the measurement tables are left alone.
     alignas(64) std::atomic<int> parallelRegion;
+    // [CHOSEN, not recovered] PiP scope: where the weapon's animation has moved the scope, as tangents in the first-person view
+    // (right, up), and its size against that at rest.
+    std::atomic<float> lensModel[3];
+    int lensWanted;                     // PiP scope: 1 while the local player is zoomed with a lens weapon (game thread)
+    int lensRingOk;                     // PiP scope: 1 when its settings and the game allow openbf2.mt.lensRing (RendDX9, game thread)
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
     void* freeRemovedLights;            // openbf2.mt.lightRetire: set by RendDX9.dll while removed lights wait to be freed, else null
 };
@@ -223,6 +230,7 @@ inline void initialise(Table& t)
     t.value[RingView] = 1;
     t.value[RingNametags] = 1;
 #endif
+    t.lensModel[2].store(1.0f);
     t.value[RingExtractAsync] = 1;
     t.value[TerrainPrefill] = 1;
     t.value[CullJobs] = 1;
@@ -275,7 +283,9 @@ inline void initialise(Table& t)
     t.value[WorldBeside] = 1;
     t.value[FrameRest] = 1;
     t.value[HudJob] = 1;
+    t.value[LensRing] = 1;
     t.value[Domain] = 1;
+    t.value[LensSerial] = 1;
     t.value[FewCores] = 1;
     t.value[DeviceRestore] = 1;
     t.value[PassLights] = 1;
@@ -388,7 +398,17 @@ template <int N> void set(int v)
     ++table().generation;
 }
 
-/// The values the next frame uses: the chosen ones, held down where this computer has too few cores for them. Returns whether a
+/// openbf2.mt.lensRing can work with these switch values, openbf2.mt.listAhead aside: that one is off while a lens shows
+/// (limitedValues), because it would make the lists of the next frame while the lens has its own targets selected.
+inline bool lensRingWith(const int (&v)[ItemCount])
+{
+    return v[LensRing] && table().lensRingOk && v[Render] >= 6 && v[RingSafe] && v[RingView] && v[FrameValues] && v[Packet]
+        && v[PacketMaterials] && v[RingObjects] && v[ObjectsEarly];
+}
+inline bool lensInRing() { return lensRingWith(table().value) && !table().value[ListAhead]; }
+
+/// The values the next frame uses: the chosen ones, held down where this computer has too few cores for them or a
+/// lens shows. Returns whether a
 /// value changes. `physicalCores` are those the process may use. Game thread, at a frame boundary. Where nothing is held down
 /// the values are left alone.
 inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
@@ -396,9 +416,11 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
     const Table& t = table();
     static bool held = false;
     const bool few = t.chosen[FewCores] && physicalCores <= 1;
-    if (!few && !held)
+    const bool lens = t.lensWanted && t.chosen[LensSerial] && !lensRingWith(t.chosen);
+    const bool ahead = t.lensWanted && t.chosen[ListAhead] && lensRingWith(t.chosen);
+    if (!few && !lens && !ahead && !held)
         return false;
-    held = few;
+    held = few || lens || ahead;
     std::memcpy(wanted, t.chosen, sizeof(wanted));
     if (few)
     {
@@ -406,6 +428,10 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
         // setup is the fastest one.
         wanted[ListJob] = wanted[HudJob] = wanted[RingExtractAsync] = wanted[TailOverlap] = wanted[ShadowList] = 0;
     }
+    if (ahead)
+        wanted[ListAhead] = 0;
+    if (lens && wanted[Render] > 2)
+        wanted[Render] = 2;
     return std::memcmp(wanted, t.value, sizeof(wanted)) != 0;
 }
 

@@ -93,6 +93,15 @@ public:
     virtual void setFlag42F(bool value) override;               // +94, purpose unresolved
     virtual bool getFlag42F() override;                        // +98
 
+    // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h): replaces the zoom
+    // pair that setFov derived, so LOD and cull distances follow the magnification the scope
+    // shows instead of the scope view's narrower FOV. Valid until the next FOV change.
+    void overrideZoom(float zoom)
+    {
+        m_zoom = zoom;
+        m_invZoom = zoom != 0.0f ? 1.0f / zoom : 0.0f;
+    }
+
 private:
     void rebuildProjection();
 
@@ -812,6 +821,13 @@ void renderViewSetFov(RenderView* view, float fovRadians)
 void renderViewSetFarPlane(RenderView* view, float f)
 {
     view->setFarPlane(f);
+}
+
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype: see RenderView::overrideZoom. `view` must be
+// a RenderView made by this module (CID_RenderView), as the scope view is.
+void renderViewOverrideZoom(dx9rend::IRenderView* view, float zoom)
+{
+    static_cast<RenderView*>(view)->overrideZoom(zoom);
 }
 
 // PE 0x10125960: RenderView's implicit (compiler-generated) copy constructor, which the placement

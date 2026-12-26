@@ -3,6 +3,7 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "SmokeLayers.h"
 #include "DrawList.h"
+#include "PipScope.h"
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
 #include "Texture.h"
@@ -111,7 +112,7 @@ void smokeLayersMeasure(const SmokeLayersParameters& parameters)
     if (recorded<smokeLayersMeasure>(parameters))
         return;
     Kept& kept = t_kept;
-    kept.active = g_ready.load(std::memory_order_acquire);
+    kept.active = g_ready.load(std::memory_order_acquire) && !pipScopeInLens();     // the fields have the size of the main picture
     if (!kept.active)
     {
         setNumbers(parameters, 0.0f);          // the vertex shaders of both draws put everything into one point

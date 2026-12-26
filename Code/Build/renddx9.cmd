@@ -449,6 +449,8 @@ set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\LightmapGeneration\LightmapGen
 rem The StaticMeshRenderer atlas rows (loadAllLightMapFiles / loadAllLightMapFilesDLL) - native console ABI.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\StaticMeshRendererConsole.cpp"
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\TerrainCullerConsole.cpp"
+rem [CHOSEN, not recovered] OpenBF2 PiP scope prototype and its openbf2.renderer.pipScope* rows - native console ABI.
+set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\RendDX9\PipScope.cpp"
 rem Roads step 3 (2026-10-01): the native host's EventNode shape for the HeightmapEventNode
 rem RoadEditable::projectToTerrain posts.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\HeightmapEventNode.cpp"
