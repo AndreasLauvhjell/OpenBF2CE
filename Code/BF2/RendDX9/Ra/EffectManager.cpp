@@ -34,6 +34,7 @@
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
 #include "ProfileTable.h"
 #include "EffectCacheFile.h"    // [CHOSEN, not recovered] the header of a .cfx file
+#include "WarmupScreen.h"       // [CHOSEN, not recovered] the loading screen while shaders are built
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
 #include "ShaderPrecompile.h"   // [CHOSEN, not recovered] BF2_SHADER_THREADS
 #include "../../Platform/Gfx11/d9/LinkAhead.h"
@@ -273,7 +274,9 @@ public:
     void warmShaderCache();
     // [CHOSEN, not recovered] BF2_SHADER_THREADS: builds the effects of the warm-up on threads first (ShaderPrecompile.h).
     // `rest` (BF2_SHADER_FIRST) is built while the game runs.
-    void precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest);
+    void precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest, WarmupScreen& screen);
+    // Paints the loading screen in the middle of the warm-up. Its own effects are then built as in any other frame.
+    void showWarmup(WarmupScreen& screen, unsigned int ready, bool compiling);
     // The effects of the warm-up, each once, in the order they are built.
     void warmupEffects(std::vector<std::string>& keys) const;
 
@@ -2353,6 +2356,9 @@ compiled:
     raRelease(errors);
 
     loadStat->m_unknown08 = false;
+#if defined(_WIN32)
+    if (!d3dxcompile::failState().warmupProbe)                // [CHOSEN, not recovered] in the warm-up showWarmup paints
+#endif
     shaderLoadingEvent();                                     // PE 0x1003582C..0x100358A6
 
     ::renddx9abi::engineFree(source);                          // sub_1005F360 on Str1
@@ -2457,7 +2463,7 @@ void EffectManager::warmupEffects(std::vector<std::string>& keys) const
 // effect that the loop would compile is read and preprocessed here, on the calling thread. The threads fill the shader store,
 // and the .cfx file of a finished effect is written as compileEffect writes it. Without threads, on D3D9 or with a full cache
 // nothing happens.
-void EffectManager::precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest)
+void EffectManager::precompileShaders(const std::vector<std::string>& keys, const std::vector<std::string>& rest, WarmupScreen& screen)
 {
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
     const unsigned int threads = ShaderPrecompile::threadCount();
@@ -2468,6 +2474,7 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys, cons
     const unsigned long startTick = ::GetTickCount();
     const ::bf2gfx11::CompileCounts before = ::bf2gfx11::compileCounts();
 
+    unsigned int handled = 0;              // effects that were looked at; the threads may still have some of them
     m_sub->text.clear();   // the expanded copy is empty between two compiles, so the include handler has nothing to splice
     ShaderPrecompile precompile(threads, reinterpret_cast<LPD3DXINCLUDE>(m_sub),
         [this](const std::string& path, const std::string& effect)
@@ -2478,11 +2485,16 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys, cons
             ::memcpy(blob->GetBufferPointer(), effect.data(), effect.size());
             writeEffectCache(blob, path);
             blob->Release();
+        },
+        [this, &screen, &handled, &before](unsigned int open)
+        {
+            showWarmup(screen, handled > open ? handled - open : 0u, ::bf2gfx11::compileCounts().compiled != before.compiled);
         });
     {
         const Precompiling scope(precompile);
         for (std::size_t i = 0; i < keys.size(); ++i)
         {
+            ++handled;
             if (m_effectCache.find(keys[i]) != m_effectCache.end() || state.dead.count(raDeadKey(keys[i])) != 0)
                 continue;
             void* effect = 0;
@@ -2492,6 +2504,7 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys, cons
         for (std::size_t i = 0; i < rest.size(); ++i)
         {
             void* effect = 0;
+            ++handled;
             compileEffect(rest[i], 0, &effect);   // the same, and only the text is made
         }
     }
@@ -2512,6 +2525,39 @@ void EffectManager::precompileShaders(const std::vector<std::string>& keys, cons
 #else
     (void)keys;
     (void)rest;
+    (void)screen;
+#endif
+}
+
+// The loading screen has effects of its own, and at the first start nobody has built them yet. They must not go to the threads (the screen would
+// get nothing and remember them as dead), nor be answered with "is in the cache" as the warm-up is.
+void EffectManager::showWarmup(WarmupScreen& screen, unsigned int ready, bool compiling)
+{
+#if defined(_WIN32)
+    if (!WarmupScreen::shown())
+        return;
+    d3dxcompile::FailState& state = d3dxcompile::failState();
+    const bool probe = state.warmupProbe;
+    state.warmupProbe = false;
+    std::string text;
+    text.swap(m_sub->text);
+#if defined(BF2_GFX_DX11)
+    ShaderPrecompile* const precompile = g_precompile;
+    const bool rest = g_precompileRest;
+    g_precompile = 0;
+    g_precompileRest = false;
+#endif
+    screen.update(ready, compiling);
+#if defined(BF2_GFX_DX11)
+    g_precompile = precompile;
+    g_precompileRest = rest;
+#endif
+    text.swap(m_sub->text);
+    state.warmupProbe = probe;
+#else
+    (void)screen;
+    (void)ready;
+    (void)compiling;
 #endif
 }
 
@@ -2563,13 +2609,17 @@ void EffectManager::warmShaderCache()
     }
 #endif
 
+    WarmupScreen screen(static_cast<unsigned int>(keys.size() + rest.size()));
     ::renddx9abi::logf("[WARMUP] shader cache warm-up starts (%u MetaFx families)",
                        static_cast<unsigned int>(m_metaFxCache.size()));
 
 #if defined(BF2_GFX_DX11)
     ::bf2gfx11::linkAheadReset();
     ::bf2gfx11::linkAheadPause(true);          // the effects made here are released again, not drawn
-    precompileShaders(keys, rest);
+    precompileShaders(keys, rest, screen);
+    const bool threaded = ShaderPrecompile::threadCount() != 0;   // then the loop below only looks at what is ready
+#else
+    const bool threaded = false;
 #endif
 
     for (std::size_t i = 0; i < keys.size(); ++i)
@@ -2596,14 +2646,14 @@ void EffectManager::warmShaderCache()
         else
             ++cached;
 
-        // Keeps the window answering while a long compile runs (marks the thread as alive; no
-        // message is removed or dispatched).
+        // Keeps the window answering while a long compile runs. With a loading screen its messages are read as well, so the game can be closed.
         const unsigned long now = ::GetTickCount();
         if (now - lastPump >= 500u)
         {
             MSG message;
             ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
             lastPump = now;
+            showWarmup(screen, threaded ? static_cast<unsigned int>(keys.size() + rest.size()) : total, threaded || built != 0);
         }
         if (built != 0 && (built % 100u) == 0)
             ::renddx9abi::logf("[WARMUP] %u built, %u cached, %u dead of %u so far (%lu ms)",
@@ -2635,8 +2685,27 @@ void effectManagerLevelRuns()
 #endif
 }
 
-void effectManagerWarmShaderCache()
+namespace {
+bool g_warmupWanted = false;
+}
+
+// [CHOSEN, not recovered] A level is about to load and its shader files are chosen. The warm-up takes minutes when the shader store is empty, so it
+// waits for the loading screen: the event comes from GameLogic::beginLoadStats, before the first object of the level is read. What the loading
+// screen itself has to build until then is no miss.
+void effectManagerWarmLater()
 {
+    g_warmupWanted = true;
+#if defined(_WIN32)
+    if (d3dxcompile::warmupEnabled())
+        d3dxcompile::failState().warmupDone = false;
+#endif
+}
+
+void effectManagerLoadingScreenReady()
+{
+    if (!g_warmupWanted)
+        return;
+    g_warmupWanted = false;
     static_cast<EffectManager*>(g_effectManager)->warmShaderCache();
 }
 

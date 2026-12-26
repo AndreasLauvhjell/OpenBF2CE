@@ -589,7 +589,8 @@ struct RaShader;     // as Geom/BundledMeshTemplate.h declares it
 int  raLoadAllShaders(RaShaderTable* table, unsigned char flags);
 RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFileCheck);
 void effectManagerResetEffects();
-void effectManagerWarmShaderCache();      // [CHOSEN, not recovered] level-load cache warm-up
+void effectManagerWarmLater();            // [CHOSEN, not recovered] level-load cache warm-up, at the next CELoadingScreenReady
+void effectManagerLoadingScreenReady();
 void effectManagerLevelRuns();            // [CHOSEN, not recovered] BF2_SHADER_FIRST: frames of a level are drawn
 }
 extern void* g_renderEntryPool;
@@ -1203,6 +1204,13 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
         }
         return;
     }
+
+    // [CHOSEN, not recovered] CELoadingScreenReady (Core/Module.cpp)
+    case 40:
+#if defined(_WIN32)
+        Ra::effectManagerLoadingScreenReady();
+#endif
+        return;
 
     // id 3, CEPostLoad
     //     g_NametagManager->vslot[+0x44]();          <-- NO null test in the shipped body
@@ -8488,7 +8496,7 @@ void Renderer::handleLevelPreLoad(const char* levelName)
         Ra::effectManagerResetEffects();
         Ra::raLoadAllShaders(static_cast<Ra::RaShaderTable*>(g_renderQueues), 3);
 #if defined(_WIN32)
-        Ra::effectManagerWarmShaderCache();      // [CHOSEN, not recovered] BF2_SHADER_WARMUP=0 skips
+        Ra::effectManagerWarmLater();            // [CHOSEN, not recovered] when the loading screen stands. BF2_SHADER_WARMUP=0 skips
 #endif
 
         g_shaderSystemReloadPending = 0;
