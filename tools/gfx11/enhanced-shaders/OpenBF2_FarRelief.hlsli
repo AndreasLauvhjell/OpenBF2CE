@@ -15,6 +15,12 @@
 float4 OBF2SunDirection;                        // from the sun to the scene, world space (Geom/EnhancedTextures.cpp)
 float4 OBF2GroundLook;                          // x = groundTiling, y = rockRelief, w = wetGround (OpenBF2_WetGround.hlsli)
                                                 // z = 1: the far map of this level may be moved, and on top of it 2 * the whole number of 1/64 of farRelief
+#if OBF2_TIER >= 2026
+#include "shaders/OpenBF2_Night.hlsli"
+#define OBF2_GROUND_WAY OBF2_NightWay(OBF2SunDirection.xyz)      // of the light, from its source to the ground
+#else
+#define OBF2_GROUND_WAY OBF2SunDirection.xyz
+#endif
 bool obf2FarMapMoves() { return frac(OBF2GroundLook.z * 0.5) > 0.25; }
 float obf2FarStrength() { return floor(OBF2GroundLook.z * 0.5) / 64.0; }
 
@@ -25,7 +31,7 @@ float2 obf2SlopeLight(float3 normal, float3 rise, float most)
 {
 	rise -= normal * dot(rise, normal);
 	rise /= 1.0 + 0.5 * length(rise);                                       // no needles: at most 63 degrees
-	float3 toSun = -normalize(OBF2SunDirection.xyz);
+	float3 toSun = -normalize(OBF2_GROUND_WAY);
 	float more = -dot(rise, toSun) / max(dot(normal, toSun), 0.35);         // up and down slopes cancel: the mean light stays
 	more /= 1.0 + abs(more) / most;
 	// 4: a slope that the sun only touches (Mashtuur City, the gravel behind the fuel tanks) gets no hard black and white stripes, half of the light and shade at 7 degrees
@@ -97,6 +103,6 @@ float2 OBF2_FarSlope(float3 world, float3 normal, float pixel, float rock)
 float OBF2_FarRing(float3 world, float3 normal, float pixel, float rock)
 {
 	float2 slope = OBF2_FarSlope(world, normal, pixel, rock);
-	return lerp(slope.y, slope.x, OBF2_FAR_RING_SUN * saturate(2.0 * dot(normal, -normalize(OBF2SunDirection.xyz))));
+	return lerp(slope.y, slope.x, OBF2_FAR_RING_SUN * saturate(2.0 * dot(normal, -normalize(OBF2_GROUND_WAY))));
 }
 #endif

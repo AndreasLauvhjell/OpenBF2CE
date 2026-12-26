@@ -441,6 +441,9 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	}
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !defined(_POINTLIGHT_)
+#if OBF2_TIER >= 2026
+	vertexColor.rgb *= OBF2_NightAmbient(VsOut.OBF2Clip.w);
+#endif
 	vertexColor.rgb += OBF2_LeafLamps(VsOut.OBF2Side, VsOut.OBF2Clip);
 #endif
 	//tl: use compressed color register to avoid this being compiled as a 2.0 shader.

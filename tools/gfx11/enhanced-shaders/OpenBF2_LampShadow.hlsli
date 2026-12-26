@@ -42,9 +42,17 @@ float obf2LampAt(float2 texel, float2 sideCorner) { return tex2Dlod(OBF2LampShad
 static float obf2LampBlock = 0.0;                  // the lamp of this pixel: its block of the still world, blocks side by side ...
 static float obf2LampColumns = 1.0;
 static float4 obf2LampLive = float4(0, 0, 0, 0);   // ... and the pictures of this frame, as OBF2_FetchLampShadow(light + 1024) gives them. x, y, z = 0: none
+#if OBF2_TIER >= 2026
+static bool obf2LampOnlyMoving = false;            // true = only things that move, and only where no wall stops the light already (lamps of night levels, whose light is in the light map)
+#endif
 static float obf2LampSide = 0.0;                   // the side that the pixel lies in, 0..5
 
-// First texel of a side of this lamp. Things that move stand in a picture of their own.
+// First texel of a side of this lamp in the picture of the still world.
+float2 obf2LampStillCorner(float side)
+{
+	return (float2(fmod(obf2LampBlock, obf2LampColumns) * 3.0, floor(obf2LampBlock / obf2LampColumns + 0.001) * 2.0) + float2(fmod(side, 3.0), floor(side / 3.0))) * OBF2LampShadowParams.z;
+}
+// First texel of the side that counts. Things that move stand in a picture of their own.
 float2 obf2LampCorner(float side)
 {
 	float number = obf2LampBlock, two = side < 1.5 ? obf2LampLive.x : side < 3.5 ? obf2LampLive.y : obf2LampLive.z;
@@ -71,11 +79,12 @@ float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, flo
 	[loop] for (int i = 0; i < count; ++i, dir = float2(dot(dir, float2(-0.7373667, -0.6754927)), dot(dir, float2(0.6754927, -0.7373667))))      // turned by 2.39996 each time: a spiral with even spaces
 	{
 		float2 place = at + (radius * sqrt((i + 0.5) / count)) * dir, corner = sideCorner;
+		float side = obf2LampSide;
 		float3 plane = obf2LampPlane;
 		[branch] if (max(abs(place.x - middle), abs(place.y - middle)) > halfSide)
 		{
 			float3 to = obf2LampFromSide(float3((place.x - middle) / halfSide, (middle - place.y) / halfSide, 1.0), obf2LampSide);
-			float side = obf2LampSideOf(to);
+			side = obf2LampSideOf(to);
 			float3 there = obf2LampToSide(to, side);
 			place = float2(there.x, -there.y) / there.z * halfSide + middle;
 			corner = obf2LampCorner(side);
@@ -83,7 +92,11 @@ float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, flo
 		}
 		float2 texel = clamp(floor(place + 0.5), 0.0, size - 1.0);
 		float metres = obf2LampAt(texel, corner);
-		if (metres < obf2LampLimit(texel.x, texel.y, reach, plane).x) { way += metres; hits += 1.0; }
+		float limit = obf2LampLimit(texel.x, texel.y, reach, plane).x;
+#if OBF2_TIER >= 2026
+		[branch] if (obf2LampOnlyMoving && metres < limit) metres = obf2LampAt(texel, obf2LampStillCorner(side)) < limit ? 256.0 : metres;
+#endif
+		if (metres < limit) { way += metres; hits += 1.0; }
 	}
 	return float2(1.0 - hits / count, hits > 0.0 ? way / hits : 0.0);
 }
@@ -144,7 +157,15 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 	float2 corner = floor(at), part = at - corner;
 	float4 x = clamp(corner.x + float4(0, 1, 0, 1), 0.0, size - 1.0), y = clamp(corner.y + float4(0, 0, 1, 1), 0.0, size - 1.0);      // never into the next side
 	float4 there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
-	float4 open = there < obf2LampLimit(x, y, reach, obf2LampPlane) ? 0.0 : 1.0;
+	float4 limit = obf2LampLimit(x, y, reach, obf2LampPlane), open = there < limit ? 0.0 : 1.0;
+#if OBF2_TIER >= 2026
+	[branch] if (obf2LampOnlyMoving)
+	{
+		low = obf2LampStillCorner(obf2LampSide);
+		there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
+		open = there < limit ? 1.0 : open;
+	}
+#endif
 	open.xy = lerp(open.xz, open.yw, part.x);
 	return front * lerp(open.x, open.y, part.y);
 }

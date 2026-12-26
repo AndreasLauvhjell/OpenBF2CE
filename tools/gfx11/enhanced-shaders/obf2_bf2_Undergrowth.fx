@@ -361,6 +361,9 @@ float4 PShader(
 	terrainColor.rgb = tex2D(terrainColormap, indata.Tex1);
 	terrainColor.rgb = lerp(terrainColor.rgb, 1, indata.LightAndScale.w);
 	float3 terrainLightMap = tex2D(terrainLightmap, indata.Tex2);
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	terrainLightMap = OBF2_NightGrass(terrainLightMap, indata.OBF2Clip.w);
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #if OBF2_SHARP_SUN
 	terrainLightMap.y = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainLightMap.y, 1.0);      // switches groundShadows, sunMap
@@ -376,6 +379,7 @@ float4 PShader(
 		terrainShadow = 1;
 #if OBF2_SHARP_SUN
 	terrainShadow = OBF2_ThingPlantIn(terrainLightMap.y, terrainShadow.x, indata.OBF2WPos);      // switch thingShadows: soldiers and vehicles
+	if (OBF2_IsNight()) terrainShadow = 1.0;             // lamps: the shadow of the moon does not count
 #endif
 
 	vec3 pointColor;
@@ -457,6 +461,9 @@ VS2PS_Simple VShader_Simple(
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	indata.TerrainLightmap.y *= OBF2_CloudShade(pos.xyz);
 #endif
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	indata.TerrainLightmap.xyz = OBF2_NightGrass(indata.TerrainLightmap.xyz, outdata.Pos.w);
+#endif
 	float3 light = 0;
 
 	light += indata.TerrainLightmap.z * vGIColor;
@@ -535,6 +542,7 @@ float4 PShader_Simple(
 #if OBF2_SHARP_SUN
 		terrainShadow = OBF2_ThingPlant(terrainShadow.x, indata.OBF2WPos);      // switch thingShadows
 		terrainShadow = OBF2_GrassSun(indata.OBF2WPos, -OBF2SunDirection.xyz, terrainShadow.x, 0.0);      // switches groundShadows, sunMap
+		if (OBF2_IsNight()) terrainShadow = 1.0;             // lamps: the shadow of the moon does not count
 #endif
 
 		float3 light = indata.SunLight * terrainShadow;

@@ -451,7 +451,11 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun is darker when the soldier stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	const scalar obf2Free = OBF2_IsNight() ? 1.0 : 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+#else
 	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+#endif
 	#if OBF2_REALISM && !_HASNORMALMAP_
 	[branch] if (OBF2_Cloth(HemiMapSkyColor))
 	{
@@ -468,7 +472,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#else
 		const bool obf2Asked = any(input.DiffuseAndHemiLerp.rgb > 0.0) || any(input.Specular > 0.0);
 	#endif
-	const scalar obf2Level = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w, obf2Asked);
+	const scalar obf2Level = OBF2_IsNight() ? 1.0 : OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w, obf2Asked);
 	// Switch thingShadows, also where the game gives this soldier no shadow map, for example too far away. Where the level lets no sun through there is nothing to search for.
 	obf2ThingSelf = 1.0;
 	#if _HASSHADOWOCCLUSION_
@@ -535,6 +539,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if _HASNORMALMAP_
 	dot3Light *= dirShadow;
 	specular *= dirShadow;
+#if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5
+	specular *= OBF2_NightAmbient(input.OBF2Clip.w);
+#endif
 	
 	#if _POINTLIGHT_
 		outColor.rgb = dot3Light * Lights[0].color;
@@ -547,6 +554,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#ifdef SHADOW_CHANNEL
 		return vec4(outColor.rgb, 1);
 	#endif
+#if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5
+	outColor.rgb *= OBF2_NightAmbient(input.OBF2Clip.w);
+#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
 #endif
@@ -569,10 +579,16 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 			outColor.rgb = OBF2_RealLight(outColor.rgb, 2 * dirShadow * obf2Lum(input.DiffuseAndHemiLerp.rgb) / max(obf2Lum(Lights[0].color.rgb), 0.004), obf2SkyPart, obf2Open);
 		#endif
 	#endif
+#if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5
+	outColor.rgb *= OBF2_NightAmbient(input.OBF2Clip.w);
+#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
 #endif
 	outColor.rgb *= diffuseTex;
+#if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5
+	dirShadow *= OBF2_NightAmbient(input.OBF2Clip.w);
+#endif
 	outColor.rgb += (input.Specular * 2) * dirShadow * obf2Free;
 #endif
 

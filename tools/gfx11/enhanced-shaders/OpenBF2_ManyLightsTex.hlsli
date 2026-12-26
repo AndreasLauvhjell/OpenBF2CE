@@ -32,6 +32,9 @@ float4 OBF2_FetchLampShadow(float light) { return obf2FetchList(light, 1.0); }  
 float4 OBF2_FetchMasks(float tile, float part) { return obf2FetchList(tile * 4.0 + fmod(part, 4.0), 2.0 + floor(part * 0.25)); }
 
 #include "shaders/OpenBF2_LampShadow.hlsli"
+#if OBF2_TIER >= 2026
+#include "shaders/OpenBF2_Night.hlsli"
+#endif
 
 // A fire in a car (Geom/EnhancedFlamePlace.h): its light comes out of the windows, over the doors. up = how steep the light stands over this place, 0 = level, 1 = straight above. Dark under the car, full
 // light about a metre beside it. The mesh of a wreck often has no floor, and then its picture alone let hard patches of light through to the ground.
@@ -156,6 +159,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				bool real = false;
 				float3 outside = 0;                                  // of a fire in a window, on the wall round the window
 				bool isBurst = false;
+#if OBF2_TIER >= 2026
+				float night = 0.0;                                   // what a baked lamp gives here, when things that move stand in its light. -1 = such a lamp on a soldier or a vehicle
+#endif
 				obf2LampSize = isFlash ? 0.06 : 0.15;                 // a shot, a bulb with its shade. With 0.06 the boards of a hut threw thin dark lines over 15 metres of water (Dragon Valley)
 				if (b.w < -0.5) amount *= OBF2_BesideThing(dir.y);        // the light that the effect of a burning car has from the original game
 				if (b.w > 0.0)
@@ -216,7 +222,23 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						}
 						real = true;
 					}
+#if OBF2_TIER >= 2026
+					else if (d.w < -100.0 && obf2LampsBaked + obf2NightRed > 0.5)
+					{
+						// A lamp of a night level (-2000 - its strength, EnhancedLamps.cpp): the light map has its light, but not the shadow of a soldier. Only where things that move stand in its light
+						// the shader works out what it gives, with the formula of the light maps, and further down how much of that these things take away.
+						if (d.w > -1999.5) continue;
+						float number = OBF2_FetchLampShadow(id).w, far1 = rsqrt(a.w);
+						if (number < 0.0 || frac(number) < 0.25) continue;
+						night = min((-2000.0 - d.w) * saturate((far1 - sqrt(distSq)) / max(far1 - 0.5, 0.1)), 1.0) * saturate(dot(normal, dir)) * whole;
+						if (night < 0.004) continue;
+						real = true;
+						plain = night;
+					}
+					else if (d.w < -100.0 && OBF2_IsNight()) night = -1.0;
+#else
 					else if (obf2LampsBaked > 0.5 && d.w < -100.0) continue;
+#endif
 					if (obf2LampsBaked > 0.5 && d.w < -0.2 && d.w > -2.0)          // no light of a gun or a vehicle has such a wide cone
 					{
 						float own = d.w > -0.255 ? 1.0 / 16.0 : 1.0 / 4.0;         // reach of the original lamp against the one here, squared (kReachGlass and kReachOther in EnhancedLamps.cpp)
@@ -238,7 +260,15 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				float open = 0.5;                                     // too weak to be seen: half of it, without a search for its shadow
 				bool quick = isBurst && OBF2_LAMPS_CHEAP;
 				if (quick) obf2LampSize = 0.0;                          // a sharp shadow, 4 reads: it is over before the eye finds its edge
+#if OBF2_TIER >= 2026
+				obf2LampOnlyMoving = night > 0.0;
+				if (night < 0.0) { open = 1.0; faint = 0.0; }          // walls do not stop it, as in the original game: behind a wall a soldier would else be darker than he was, in a level that has no other light
+				else
+#endif
 				[branch] if (faint + unseen >= (quick ? OBF2_BURST_UNSEEN : OBF2_LIGHT_UNSEEN)) { open = OBF2_LampShadow(id, worldPos, normal); faint = 0.0; }      // last: it reads 4 to 40 texels
+#if OBF2_TIER >= 2026
+				if (night > 0.0) { obf2NightLost += night - night * open; continue; }
+#endif
 				unseen += faint;
 				plain *= open;
 				if (isBurst) burst += plain;

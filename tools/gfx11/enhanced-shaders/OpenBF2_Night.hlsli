@@ -1,0 +1,61 @@
+// OpenBF2: one shader for day and night (openbf2.gfx.enhanced.nightShaders, both zips of 2026). Own code. Include only inside `#if OBF2_SM5`.
+//
+// The three night levels of the expansion (Devils Perch, Leviathan, Night Flight) have shaders of their own in the original game. Their light differs from that of a day in four things only, and they stand here:
+//   1. Lamps: red of the light map times SinglePointColor. On walls twice as strong as by day. The ground of a day never reads red (it marks the water there); at night it is the lamps of the ground too.
+//   2. Green of the light map is no sun. It says where the shadow of the moon counts: 0 = open ground, about 0.5 = no shadow, 1 = counts too (abs(2 g - 1)). It takes light from the sky, blue.
+//   3. What is not lit by a lamp gets darker with the distance, down to OBF2Night[0].z ("ambient illumination"; night vision changes the numbers while you play).
+//   4. The sun of the level is black. What is left of the moon is a small glint.
+//
+//   OBF2Night (Geom/EnhancedNight.cpp, set per view). All zero = day: every function gives what the shader had without it.
+//     [0]  x = 1 at night, y = strength of the lamps on walls (2), z = least part of the light far away, w = part of the light that is left in the shadow of the moon
+//     [1]  AmbientIlluminationRange
+//     [2]  rgb = SinglePointColor
+#ifndef OBF2_NIGHT_HLSLI
+#define OBF2_NIGHT_HLSLI
+
+float4 OBF2Night[3];
+
+bool OBF2_IsNight() { return OBF2Night[0].x > 0.5; }
+
+// Part of sky, moon and glint that is left at this distance. w = that of the clip position. calcAmbientIllumination of the original.
+float OBF2_NightAmbient(float w)
+{
+	if (OBF2Night[0].x < 0.5) return 1.0;
+	float2 f = w * OBF2Night[1].xy + OBF2Night[1].zw;
+	return saturate(max(f.y, OBF2Night[0].z) - f.x * f.x * f.x);
+}
+
+// Part of the sky light that the shadow of the moon leaves on a vehicle. shadow = 0 in the shadow.
+float OBF2_NightMoon(float shadow) { return OBF2Night[0].x < 0.5 ? 1.0 : saturate(shadow + OBF2Night[0].w); }
+
+// Light maps. Before the shadows: gives back how much the moon counts here, and sets green to 1 ("in the light"), so that all shadows work on it as by day.
+float OBF2_NightBefore(inout float3 lightmap)
+{
+	if (OBF2Night[0].x < 0.5) return 0.0;
+	float counts = abs(2.0 * lightmap.g - 1.0);
+	lightmap.g = 1.0;
+	return counts;
+}
+// After the shadows: the sky loses what the moon does not reach, and gets darker with the distance. Green stays as the part of the glint.
+void OBF2_NightAfter(inout float3 lightmap, float counts, float w)
+{
+	if (OBF2Night[0].x < 0.5) return;
+	lightmap.b *= lerp(1.0, saturate(lightmap.g + OBF2Night[0].w), counts) * OBF2_NightAmbient(w);
+	lightmap.g *= OBF2_NightAmbient(w);
+}
+
+// Lamps on walls
+float OBF2_NightLamps() { return OBF2Night[0].x < 0.5 ? 1.0 : OBF2Night[0].y; }
+
+// Part of the red of the light map that soldiers and vehicles take away (OpenBF2_ManyLightsTex.hlsli adds it up). lamp = what the picture gets for red 1.
+static float obf2NightLost = 0.0;
+// OBF2Night[0].x on a surface with a light map or on the ground: the red has the lamps already. A name of its own, so that ground and roads do not get the code that walls have for the lamps of a day.
+static float obf2NightRed = 0.0;
+float3 OBF2_NightMoving(float3 light, float red, float3 lamp) { return OBF2Night[0].x < 0.5 ? light : max(light - min(obf2NightLost, red) * lamp, 0.0); }
+
+// Grass reads the light map itself. The original gives it half of the lamps and a quarter of the sky that the ground under it has: so it stays as dark as it was. What the grass shader calls sun is the lamps.
+float3 OBF2_NightGrass(float3 lightmap, float w) { return OBF2Night[0].x < 0.5 ? lightmap : float3(0.0, 0.5 * lightmap.x, 0.25 * lightmap.z * OBF2_NightAmbient(w)); }
+
+// The way of the light for small shapes in the ground. At night the lamps give it, from many sides, so it comes from above.
+float3 OBF2_NightWay(float3 sun) { return OBF2Night[0].x < 0.5 ? sun : float3(0.0, -1.0, 0.0); }
+#endif

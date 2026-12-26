@@ -177,7 +177,11 @@ float2 obf2RoadRelief(sampler2D heights, float ratio, float weight, float3 place
 		uv += shift;
 		other += OBF2_ParallaxFollow(shift, dx, dy, otherDx, otherDy);
 #if OBF2_REALISM
+#if OBF2_TIER >= 2026
+		float3 sun = -OBF2_NightWay(OBF2SunDirection.xyz);
+#else
 		float3 sun = -OBF2SunDirection.xyz;
+#endif
 		[branch] if (sunHere > 0.01) lit.x = OBF2_ParallaxSun(heights, uv, dx, dy, full, float3(dot(sun, alongU), dot(sun, alongV), dot(sun, up)));
 		lit.y = OBF2_ParallaxSky(heights, uv, dx, dy, full);
 #endif
@@ -251,7 +255,14 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	final.a = t0.a * indata.ZFade;
 	
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	light.xyz += 2.0 * OBF2_ManyLights(indata.OBF2Clip);   // [CHOSEN] x2 so the lit road matches the terrain's contribution (terrain adds 0.5 before its x4)
+#if OBF2_TIER >= 2026
+	obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+#endif
+	float3 obf2Many = 2.0 * OBF2_ManyLights(indata.OBF2Clip);   // [CHOSEN] x2 so the lit road matches the terrain's contribution (terrain adds 0.5 before its x4)
+#if OBF2_TIER >= 2026
+	light.rgb = OBF2_NightMoving(light.rgb, accumlights.w, 4 * vSunColor.rgb);
+#endif
+	light.rgb += obf2Many;
 #endif
 	final.rgb *= light.xyz;
 	final.rgb = OBF2_FogHere(final.rgb, indata.OBF2Clip);      // switch radialFog

@@ -499,7 +499,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 				float2 obf2AxisH = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
 				obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
 				#if OBF2_REALISM
-					float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm), accumlights.w);
+					float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3, -OBF2_GROUND_WAY, obf2AxisH, normalize(indata.Nrm), accumlights.w);
 					float obf2Less = (1.0 - obf2Lit.x) * obf2Sides(indata.Nrm).y;
 					obf2Relief = lerp(1.0, obf2Lit.y, obf2Sides(indata.Nrm).y);      // the hollows between stones see less of the sky (switch realLight)
 					light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
@@ -569,7 +569,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		// Relief: the detail texture is read as a height map, once a step towards the sun and once a step away from it. Where the ground rises towards the sun it
 		// faces away from the sun and gets darker, where it falls towards the sun it gets lighter. Only the SUN part of the baked light changes, so ground in shadow
 		// (accumlights.w = 0) stays flat. The average of a slope over a repeating texture is 0, so the average brightness stays.
-		float2 obf2ToSun = -OBF2SunDirection.xz;
+		float2 obf2ToSun = -(OBF2_GROUND_WAY).xz;
 		float obf2SunLen = max(length(obf2ToSun), 1e-3);
 		// Sign of the texture axes against the world x and z axes, measured from the pixel, not assumed.
 		float2 obf2Axis = sign(float2(obf2Dx.x * ddx(indata.OBF2WPos.x) + obf2Dy.x * ddy(indata.OBF2WPos.x), obf2Dx.y * ddx(indata.OBF2WPos.z) + obf2Dy.y * ddy(indata.OBF2WPos.z)));
@@ -584,9 +584,9 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 		{
 			float obf2Rise = dot(obf2Detail(obf2Uv + obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3) - obf2Detail(obf2Uv - obf2Shift, obf2Dx, obf2Dy, obf2W, obf2O1, obf2O2, obf2O3),
 			                     float3(0.299, 0.587, 0.114)) * obf2Keep / (2.0 * obf2E);
-			obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-OBF2SunDirection.y, 0.25), -0.5, 0.5) * obf2Much;
+			obf2Delta = clamp(-OBF2_GROUND_RELIEF * obf2Rise * obf2SunLen / max(-(OBF2_GROUND_WAY).y, 0.25), -0.5, 0.5) * obf2Much;
 		}
-		obf2Delta -= clamp(OBF2_CLOSE_GROUND * dot(obf2Grain.yz, obf2ToSun * obf2Axis) / max(-OBF2SunDirection.y, 0.25), -0.3, 0.3) * obf2Side.y;      // switch closeDetail: grains that look away from the sun
+		obf2Delta -= clamp(OBF2_CLOSE_GROUND * dot(obf2Grain.yz, obf2ToSun * obf2Axis) / max(-(OBF2_GROUND_WAY).y, 0.25), -0.3, 0.3) * obf2Side.y;      // switch closeDetail: grains that look away from the sun
 		light = max(light + (2 * accumlights.w * vSunColor.rgb) * obf2Delta, 0.0);
 	#if OBF2_REALISM
 		#if HIGHTERRAIN
@@ -600,7 +600,16 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	// Many dynamic lights (switch gfx.enhanced.manyLights). Result is 0 when off. The final colour is multiplied by 2, so the sum is halved here to land in
 	// the units of the lit result. The old point-light passes return 0 while this is on (see Hi_PS_PointLightGuard). [CHOSEN units, unverified]
-	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
+	{
+	#if OBF2_TIER >= 2026
+		obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+	#endif
+		float3 obf2Many = 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
+	#if OBF2_TIER >= 2026
+		light = OBF2_NightMoving(light, accumlights.w, 2 * vSunColor.rgb);
+	#endif
+		light += obf2Many;
+	}
 #endif
 	vec3 outColor = detailout * colormap * light;
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -809,7 +818,7 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
               obf2Uv += OBF2_ParallaxShiftGround(obf2Uv, obf2Dx, obf2Dy, obf2CellsTop.w, obf2CellsTop.o1, obf2CellsTop.o2, obf2CellsTop.o3, normalize(vCamerapos.xyz - indata.OBF2WPos), obf2AxisH, normalize(indata.Nrm)) * obf2Sides(indata.Nrm).y;
               obf2Top = obf2Uv;
               #if OBF2_REALISM
-                  float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, obf2CellsTop.w, obf2CellsTop.o1, obf2CellsTop.o2, obf2CellsTop.o3, -OBF2SunDirection.xyz, obf2AxisH, normalize(indata.Nrm), accumlights.w);
+                  float2 obf2Lit = OBF2_ParallaxLightGround(obf2Uv, obf2Dx, obf2Dy, obf2CellsTop.w, obf2CellsTop.o1, obf2CellsTop.o2, obf2CellsTop.o3, -OBF2_GROUND_WAY, obf2AxisH, normalize(indata.Nrm), accumlights.w);
                   float obf2Less = (1.0 - obf2Lit.x) * obf2Sides(indata.Nrm).y;
                   obf2Relief = lerp(1.0, obf2Lit.y, obf2Sides(indata.Nrm).y);      // the hollows between stones see less of the sky (switch realLight)
                   light -= 2 * accumlights.w * vSunColor.rgb * obf2Less;
@@ -863,7 +872,16 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 	OBF2_UseGroundLight(indata.OBF2Clip, normalize(indata.Nrm));
 	light = OBF2_RealGround(light, obf2SunPart, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
-	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
+	{
+	#if OBF2_TIER >= 2026
+		obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+	#endif
+		float3 obf2Many = 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
+	#if OBF2_TIER >= 2026
+		light = OBF2_NightMoving(light, accumlights.w, 2 * vSunColor.rgb);
+	#endif
+		light += obf2Many;
+	}   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
           vec3 outColor = detailout * colormap * light;
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -1091,7 +1109,16 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	OBF2_UseGroundLight(indata.OBF2Clip, normalize(indata.Nrm));
 	light = OBF2_RealGround(light, accumlights.w, accumlights.rgb, vSunColor.rgb, vGIColor.rgb);      // switch realLight
 	#endif
-	light += 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);   // many dynamic lights (see Hi_PS_FullDetail)
+	{
+	#if OBF2_TIER >= 2026
+		obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+	#endif
+		float3 obf2Many = 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
+	#if OBF2_TIER >= 2026
+		light = OBF2_NightMoving(light, accumlights.w, 2 * vSunColor.rgb);
+	#endif
+		light += obf2Many;
+	}   // many dynamic lights (see Hi_PS_FullDetail)
 #endif
 	vec3 outColor = detailout * colormap * light;
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -1331,15 +1358,29 @@ Hi_VS2PS_SoftShadow Hi_VS_SoftShadow(Shared_APP2VS_Default indata)
 #endif
 	return outdata;
 }
+#if OBF2_TIER >= 2026
+// Ground of a night level: red = lamps, green = where the shadow of the moon counts, blue = sky. The lamps go where the sun goes by day, vSunColor is their colour then. open = 0 in the shadow of a thing that moves.
+vec4 obf2NightGround(vec4 lightmap, float open, float w)
+{
+	float3 light = lightmap.xyz;
+	float counts = OBF2_NightBefore(light);
+	light.g = open;
+	OBF2_NightAfter(light, counts, w);
+	return vec4(saturate(light.b * vGIColor.rgb * 2) * 0.5, lightmap.x);
+}
+#endif
 vec4 Hi_PS_SoftShadow(Hi_VS2PS_SoftShadow indata) : COLOR
 {
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
 #if OBF2_SHARP_SUN
+	vec4 obf2Night = lightmap;
+	if (OBF2_IsNight()) lightmap.y = 1.0;
 	lightmap.y = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);      // switches groundShadows, sunMap
 	float lit;
 	if (OBF2SoftShadowParams.x <= 0.0) lit = getShadowFactor(ShadowMapSampler, indata.Stock.ShadowTex).z;
 	else lit = OBF2_SoftShadowOf(OBF2_ThingStock(indata.OBF2Clip) ? lightmap.y : 0.0, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
 	lit = OBF2_ThingPicturesIn(lightmap.y, lit, indata.OBF2Clip);       // switch thingShadows
+	if (OBF2_IsNight()) return obf2NightGround(obf2Night, lit, indata.OBF2Clip.w);
 #else
 	if (OBF2SoftShadowParams.x <= 0.0) return Hi_PS_DirectionalLightShadows(indata.Stock);
 	float lit = OBF2_SoftShadowOf(lightmap.y, ShadowMapSampler, indata.Stock.ShadowTex, mLightVP, mLightVPOrtho, indata.OBF2Clip);
@@ -1369,9 +1410,12 @@ Hi_VS2PS_GroundShadow Hi_VS_GroundShadow(Shared_APP2VS_Default indata)
 vec4 Hi_PS_GroundShadow(Hi_VS2PS_GroundShadow indata) : COLOR
 {
 	vec4 lightmap = tex2D(sampler0Clamp, indata.Stock.Tex0);
-	float sun = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);
+	float sun = 1.0;
+	if (!OBF2_IsNight()) sun = OBF2_GroundSun(indata.OBF2Place, indata.Nrm, -OBF2SunDirection.xyz, lightmap.y, indata.OBF2Clip);
+	float open = OBF2_ThingPicturesIn(sun, 1.0, indata.OBF2Clip);       // switch thingShadows
+	if (OBF2_IsNight()) return obf2NightGround(lightmap, open, indata.OBF2Clip.w);
 	// The game draws the pass with the moving shadows only on the squares of the ground close to the camera. That pass writes over this one.
-	return vec4(lightmap.z * vGIColor.rgb, min(sun, OBF2_ThingPicturesIn(sun, 1.0, indata.OBF2Clip)));       // switch thingShadows
+	return vec4(lightmap.z * vGIColor.rgb, min(sun, open));
 }
 #endif
 

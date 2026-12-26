@@ -613,16 +613,20 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun can be darker when the vehicle stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	const scalar obf2Free = OBF2_IsNight() ? 1.0 : 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+#else
 	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+#endif
 	#if !OBF2_REALISM
-		const scalar obf2FixedShade = dirShadow * dirOccShadow;         // what the original game darkens the light from all sides with
+		const scalar obf2FixedShade = OBF2_IsNight() ? 1.0 : dirShadow * dirOccShadow;         // what the original game darkens the light from all sides with
 	#endif
 	#if _HASPERPIXELLIGHTING_
 		const bool obf2Asked = any(dot3Light.rgb > 0.0) || any(specular > 0.0005);      // false: the sun gives nothing here, or less than a quarter of a step of the 255 of the screen
 	#else
 		const bool obf2Asked = input.DiffuseLight.w > 0.0 || any(specular * obf2Free > 0.0005);
 	#endif
-	dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free, Lights[0].specularColor.w, obf2Asked);
+	if (!OBF2_IsNight()) dirOccShadow = OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, dirOccShadow / obf2Free, Lights[0].specularColor.w, obf2Asked);
 	#if !_HASPERPIXELLIGHTING_ && !_USEHEMIMAP_
 		const scalar obf2Fixed = Lights[0].color.w;                     // light from all sides for a part without a hemi map. The vertex shader added it to the sun, but no shade takes it away
 		dot3Light = input.DiffuseLight.w * 2 * Lights[0].color.rgb;
@@ -638,7 +642,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	dirOccShadow *= obf2Lit.x;       // small shadows of the relief
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_ && OBF2_THINGS_LATE
-	dirShadow = OBF2_ThingPicturesIf(obf2Asked && dirOccShadow > 0.0, dirShadow, input.OBF2Clip) * obf2Clouds;      // switch thingShadows: soldiers and vehicles, this one too
+	dirShadow = OBF2_ThingPicturesIf((obf2Asked || OBF2_IsNight()) && dirOccShadow > 0.0, dirShadow, input.OBF2Clip) * obf2Clouds;      // switch thingShadows: soldiers and vehicles, this one too
 #endif
 	// killing both spec and dot3 if we are in shadows
 	dot3Light *= dirShadow * dirOccShadow;
@@ -709,6 +713,13 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	specular *= OBF2_RealSunTint();
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	// At night the shadow of the moon takes light from all sides from a vehicle, as in the original game, and the distance takes light too. Lamps keep theirs.
+	const vec3 obf2Many = OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light)
+	const scalar obf2NightPart = OBF2_NightMoon(dirShadow * dirOccShadow) * OBF2_NightAmbient(input.OBF2Clip.w);
+	specular *= OBF2_NightAmbient(input.OBF2Clip.w);
+	if (!OBF2_IsNight()) dot3Light.rgb += obf2Many;
+#else
 	dot3Light.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light)
 #endif
 #if _POINTLIGHT_
@@ -726,6 +737,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		#if OBF2_SHARP_SUN && OBF2_SM5
 			outColor.rgb += obf2Fixed * obf2FixedShade;
 		#endif
+	#endif
+	#if OBF2_TIER >= 2026 && OBF2_SM5
+		if (OBF2_IsNight()) outColor.rgb = outColor.rgb * obf2NightPart + obf2Many;
 	#endif
 #endif
 

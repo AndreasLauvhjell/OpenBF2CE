@@ -197,7 +197,14 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	light.rgb = 2 * OBF2_RealGround(light.rgb * 0.5, accumlights.w, accumlights.rgb, TerrainSunColor, OBF2GroundSky.rgb);      // switch realLight, as the ground
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	light.rgb += 2.0 * OBF2_ManyLights(VsOut.OBF2Clip);   // as obf2_bf2_RoadCompiled.fx
+#if OBF2_TIER >= 2026
+	obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+#endif
+	float3 obf2Many = 2.0 * OBF2_ManyLights(VsOut.OBF2Clip);   // as obf2_bf2_RoadCompiled.fx
+#if OBF2_TIER >= 2026
+	light.rgb = OBF2_NightMoving(light.rgb, accumlights.w, 4 * TerrainSunColor.rgb);
+#endif
+	light.rgb += obf2Many;
 #endif
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5

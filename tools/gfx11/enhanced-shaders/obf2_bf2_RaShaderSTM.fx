@@ -597,6 +597,9 @@ getDiffuseVertexLighting(vec3 lightmap, VS_OUT indata)
 	scalar obf2Face = obf2Lum(indata.ColorOrPointLightFog.rgb) / max(obf2Lum((vec3)CEXP(Lights[0].color)), 0.004);
 	diffuse = obf2RealLight(diffuse, lightmap.g * obf2Face, lightmap.b, indata.OBF2Clip, obf2Face);
 #endif
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	lightmap.r *= OBF2_NightLamps();
+#endif
 	diffuse += lightmap.r * SinglePointColor;
 	
 #else
@@ -663,6 +666,9 @@ getDiffusePixelLighting(vec3 lightmap, vec3 compNormals, vec3 normalizedLightVec
 	diffuse = obf2RealLight(diffuse, lightmap.g * saturate(dot(compNormals, normalizedLightVec)) * obf2SunKept(indata), lightmap.b, indata.OBF2Clip, obf2Face);
 #endif
 
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	lightmap.r *= OBF2_NightLamps();
+#endif
 	diffuse += lightmap.r * CEXP(SinglePointColor); //tl: Jonas, disable once we know which materials are actually affected.
 	
 	return diffuse;
@@ -805,6 +811,12 @@ obf2WallColour(VS_OUT indata)
 		
 		// directional light + lightmap etc	
 		vec3 lightmap = getLightmap(indata);
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	#if !_LIGHTMAP_
+		if (OBF2_IsNight()) lightmap = vec3(0, 1, 1);      // no light map: no baked lamp
+	#endif
+		scalar obf2Moon = OBF2_NightBefore(lightmap);      // green is no sun at night
+#endif
 #if OBF2_SHARP_SUN
 		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip), OBF2_SunMapSpan(OBF2_SunMapWorld(indata.OBF2Clip)));      // switch sunMap
 #endif
@@ -820,7 +832,7 @@ obf2WallColour(VS_OUT indata)
 		{
 			obf2Deeper = max(OBF2HeightParams.z, 1.0);
 			obf2Joint = lerp(1.0, OBF2_ParallaxSky(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy), obf2Raised);
-			[branch] if (lightmap.g * obf2Raised > 0.004) lightmap.g *= lerp(1.0, OBF2_ParallaxSunFrom(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec), obf2HeightHere), obf2Raised);      // OBF2_ParallaxSky has read the height here
+			[branch] if (lightmap.g * obf2Raised > 0.004 && !OBF2_IsNight()) lightmap.g *= lerp(1.0, OBF2_ParallaxSunFrom(OBF2HeightMapSampler, indata.Interpolated[OBF2_HEIGHT_INTER].xy, obf2Dx, obf2Dy, OBF2HeightParams.xy, normalize(normLightVec), obf2HeightHere), obf2Raised);      // OBF2_ParallaxSky has read the height here
 		}
 #endif
 		
@@ -849,6 +861,9 @@ obf2WallColour(VS_OUT indata)
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 		#endif
+#if OBF2_TIER >= 2026 && OBF2_SM5
+		OBF2_NightAfter(lightmap, obf2Moon, indata.OBF2Clip.w);
+#endif
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5
 		// Steeper bumps in the light of sun and sky. Slopes average to 0 over a normal map and z is kept, so the average brightness of the wall stays. Slopes that are
@@ -948,6 +963,7 @@ obf2WallColour(VS_OUT indata)
 	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
 	#if OBF2_TIER >= 2026 && _LIGHTMAP_
+		diffuse = OBF2_NightMoving(diffuse, lightmap.r, OBF2_NightLamps() * SinglePointColor.rgb);
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 #endif
@@ -992,6 +1008,12 @@ obf2WallColour(VS_OUT indata)
 		#endif
 		
 		vec3 lightmap = getLightmap(indata);
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	#if !_LIGHTMAP_
+		if (OBF2_IsNight()) lightmap = vec3(0, 1, 1);      // no light map: no baked lamp
+	#endif
+		scalar obf2Moon = OBF2_NightBefore(lightmap);      // green is no sun at night
+#endif
 #if OBF2_SHARP_SUN
 		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip), OBF2_SunMapSpan(OBF2_SunMapWorld(indata.OBF2Clip)));      // switch sunMap
 #endif
@@ -1027,6 +1049,9 @@ obf2WallColour(VS_OUT indata)
 				lightmap.g *= min(obf2Baked, obf2Moving) / max(obf2Baked, 0.004);
 			}
 		#endif
+#if OBF2_TIER >= 2026 && OBF2_SM5
+		OBF2_NightAfter(lightmap, obf2Moon, indata.OBF2Clip.w);
+#endif
 
 #if OBF2_REALISM && OBF2_SM5
 		OBF2_WallShine(indata.OBF2Clip, -1.0, obf2Surf, lightmap.b, 2.0 * FinalColor.rgb);      // switch skyShine
@@ -1043,6 +1068,7 @@ obf2WallColour(VS_OUT indata)
 	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
 	#if OBF2_TIER >= 2026 && _LIGHTMAP_
+		diffuse = OBF2_NightMoving(diffuse, lightmap.r, OBF2_NightLamps() * SinglePointColor.rgb);
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 #endif

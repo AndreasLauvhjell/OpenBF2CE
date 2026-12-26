@@ -136,6 +136,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);      // shade of houses and of the leaves over it, 1 with the switch sunMap off
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
+#if OBF2_TIER >= 2026
+	VsOut.Color.rgb *= OBF2_NightAmbient(VsOut.OBF2Clip.w);
+#endif
 	VsOut.Color.rgb += OBF2_TrunkLamps(VsOut.OBF2Side, VsOut.OBF2Clip);
 #endif
 	float3 color = diffuseMap.rgb * VsOut.Color.rgb;
