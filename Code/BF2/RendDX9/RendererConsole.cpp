@@ -1534,6 +1534,12 @@ bool getGfx_sixWaySmoke() { return ::bf2gfx11::enhanced::settings().sixWaySmoke.
 void setGfx_sixWaySmoke(bool v) { ::bf2gfx11::enhanced::settings().sixWaySmoke.store(v ? 1 : 0); }
 float getGfx_barrelGlow() { return ::bf2gfx11::enhanced::settings().barrelGlow.load(); }
 void setGfx_barrelGlow(float v) { ::bf2gfx11::enhanced::settings().barrelGlow.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_bulletWake() { return ::bf2gfx11::enhanced::settings().bulletWake.load(); }
+void setGfx_bulletWake(float v) { ::bf2gfx11::enhanced::settings().bulletWake.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+float getGfx_groundHeat() { return ::bf2gfx11::enhanced::settings().groundHeat.load(); }
+void setGfx_groundHeat(float v) { ::bf2gfx11::enhanced::settings().groundHeat.store(v > 0.0f ? (v < 4.0f ? v : 4.0f) : 0.0f); }
+float getGfx_heatMirage() { return ::bf2gfx11::enhanced::settings().heatMirage.load(); }
+void setGfx_heatMirage(float v) { ::bf2gfx11::enhanced::settings().heatMirage.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_barrelSmoke() { return ::bf2gfx11::enhanced::settings().barrelSmoke.load(); }
 void setGfx_barrelSmoke(float v) { ::bf2gfx11::enhanced::settings().barrelSmoke.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_smokeShade() { return ::bf2gfx11::enhanced::settings().smokeShade.load(); }
@@ -1731,6 +1737,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShape", float, true, getGfx_smo
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeLightFast", int, true, getGfx_smokeLightFast(), setGfx_smokeLightFast, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sixWaySmoke", bool, true, getGfx_sixWaySmoke(), setGfx_sixWaySmoke, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelGlow", float, true, getGfx_barrelGlow(), setGfx_barrelGlow, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bulletWake", float, true, getGfx_bulletWake(), setGfx_bulletWake, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundHeat", float, true, getGfx_groundHeat(), setGfx_groundHeat, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatMirage", float, true, getGfx_heatMirage(), setGfx_heatMirage, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.barrelSmoke", float, true, getGfx_barrelSmoke(), setGfx_barrelSmoke, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShade", float, true, getGfx_smokeShade(), setGfx_smokeShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeAir", float, true, getGfx_smokeAir(), setGfx_smokeAir, kRendererConsoleTag)

@@ -116,6 +116,9 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.barrelSmoke 0..1` | 0 | A thin line of smoke from the barrel of an overheated weapon. The original game has none. MSAA off. |
 | `openbf2.gfx.enhanced.redDotGlass 0..1` | 0 | Real glass in red dot sights: a weak tint, a weak mirror picture, a soft glow round the dot. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.scopeGlass 0..1` | 0 | Real glass in scopes that magnify: a weak tint, and a softer, darker rim. The middle and the reticle stay the same. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.bulletWake 0..4` | 0 | The trail that your own bullets leave in the air. Best in a scope, brightest towards a low sun. 1 = as calculated. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.groundHeat 0..4` | 0 | The air over ground in the sun trembles. 1 = as calculated, it shows in a scope. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.heatMirage 0..1` | 0 | Hot flat ground far away shows the sky, as water on a road. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.sightBlur 0..2` | 0 | While you aim the front sight is sharp and the weapon gets softer towards the eye. 1 = as a real eye, 0 = off. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |

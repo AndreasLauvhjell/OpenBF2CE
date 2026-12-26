@@ -18,6 +18,8 @@ constexpr int kRealSurfaceFloats = 28;      // OBF2RealLight in OpenBF2_RealLigh
 bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats]);
 // How bright open ground of the level is meant to be, as light: 1 = an ordinary day, less in a dim morning or evening with a low sun (0.29 on Operation Clean Sweep). For the eye (exposure). Draw thread.
 float enhancedLevelDim();
+// How much the sun warms open ground, 0..1: its height times how clear the sky is, 0 at night and without a level. toSun = direction to the sun, clear = 0 with clouds. Works with all zips. Draw thread.
+float enhancedGroundWarmth(float toSun[3], float& clear);
 // Name of the folder of the level that is loaded, in small letters. Any thread that may read settings.
 std::string enhancedLevelName();
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.

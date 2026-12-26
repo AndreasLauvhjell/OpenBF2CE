@@ -110,6 +110,9 @@ struct Switches {
     std::atomic<int> sixWaySmoke{0};              // 0/1: smoke with the light pictures X_6a.dds and X_6b.dds gets light and shade on its lumps from the real direction of the light, 2026 realistic
                                                   // (Geom/ParticleSystem/SixWayPictures.h, tools/gfx11/six-way-smoke). It hides as much as before. Read when a level loads
     std::atomic<float> barrelGlow{0.0f};           // 0..1: the metal of a barrel that is too hot glows dull red in the dark, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
+    std::atomic<float> bulletWake{0.0f};           // 0..4: the trail that your own bullets leave in the air for a third of a second, tier 2020+ (Geom/BulletWakes.h, openbf2_air.fx). 1 = as calculated
+    std::atomic<float> groundHeat{0.0f};           // 0..4: the air over ground in the sun trembles, by the height of the sun and the clouds of the map. 1 = as calculated: it shows in a scope
+    std::atomic<float> heatMirage{0.0f};           // 0..1: hot flat ground far away shows the sky, as water on a road
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
     std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
     std::atomic<float> smokeAir{0.0f};             // 0..1: dark rays in the fog and dust behind smoke, away from the sun. Part of volumetricFog, 2026 realistic (Geom/EnhancedSmokeShade.h)
@@ -278,6 +281,9 @@ inline Switches::Switches() {
     smokeLightFast = envInt("BF2_GFX_ENHANCED_SMOKELIGHTFAST", 0);
     sixWaySmoke = envInt("BF2_GFX_ENHANCED_SIXWAYSMOKE", 0);
     barrelGlow = envFloat("BF2_GFX_ENHANCED_BARRELGLOW", 0.0f);
+    bulletWake = envFloat("BF2_GFX_ENHANCED_BULLETWAKE", 0.0f);
+    groundHeat = envFloat("BF2_GFX_ENHANCED_GROUNDHEAT", 0.0f);
+    heatMirage = envFloat("BF2_GFX_ENHANCED_HEATMIRAGE", 0.0f);
     barrelSmoke = envFloat("BF2_GFX_ENHANCED_BARRELSMOKE", 0.0f);
     smokeShade = envFloat("BF2_GFX_ENHANCED_SMOKESHADE", 0.0f);
     smokeAir = envFloat("BF2_GFX_ENHANCED_SMOKEAIR", 0.0f);

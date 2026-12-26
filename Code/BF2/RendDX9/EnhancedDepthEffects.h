@@ -122,6 +122,8 @@ bool enhancedDrawShockwaveFlat(EngineTexture* picture);
 void enhancedDrawBarrelGlow(bool own);
 /// Smoke of overheated barrels (openbf2.gfx.enhanced.barrelSmoke, "2026 realistic" only): just before the depth of field. Does nothing while no barrel smokes.
 void enhancedDrawBarrelSmoke();
+/// Light that the air bends (openbf2.gfx.enhanced.bulletWake, groundHeat and heatMirage): just before the shock wave. Does nothing while no bullet of the own player flies and no ground is warm.
+void enhancedDrawAir();
 /// Depth of field: after the last effect of the scene, before the depth clear for the first person weapon.
 void enhancedDrawDepthOfField();
 

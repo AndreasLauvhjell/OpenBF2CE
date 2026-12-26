@@ -277,6 +277,20 @@ bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
     return out[3] > 0.0f;
 }
 
+float enhancedGroundWarmth(float toSun[3], float& clear)
+{
+    Vec3 direction;
+    toSun[0] = toSun[2] = clear = 0.0f; toSun[1] = 1.0f;
+    if (!level(direction)) return 0.0f;
+    const float size = (std::max)(std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z), 1e-3f);
+    toSun[0] = -direction.x / size; toSun[1] = -direction.y / size; toSun[2] = -direction.z / size;
+    const float height = (std::max)(toSun[1], 0.05f);
+    float gain[3], side[3];
+    whiteBalance(g_level.light->v, height, gain);
+    clear = skySide(g_level.light->v, gain, height, side);
+    return height * clear;
+}
+
 float enhancedLevelDim()
 {
     Vec3 direction;

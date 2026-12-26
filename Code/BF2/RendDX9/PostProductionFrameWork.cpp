@@ -1099,7 +1099,7 @@ static bool enhancedPassOn()
     if (set(on.exposure) || (set(on.glare) && geom::enhancedTierRealism() != 0)) return true;
     return !rendererPostMultisampleActive()     // the others read the depth of the scene
         && (set(on.bounceLight) || set(on.volumetricFog) || set(on.sunHaze) || ::bf2gfx11::enhanced::temporalOn() || set(on.waterMirror) || set(on.sightBlur) || set(on.redDotGlass) || set(on.scopeGlass) || (set(on.water) && set(on.waterDepthColor)) || set(on.streetMirror)
-            || ((::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::barrelSmoke) > 0.0f || set(on.barrelGlow)) && geom::enhancedTierYear() >= 2026) || (set(on.lampContact) && set(on.manyLights) && geom::enhancedTierYear() >= 2026) || ((set(on.heatHaze) || set(on.shockwave)) && geom::enhancedTierYear() >= 2020)
+            || ((::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::barrelSmoke) > 0.0f || set(on.barrelGlow)) && geom::enhancedTierYear() >= 2026) || (set(on.lampContact) && set(on.manyLights) && geom::enhancedTierYear() >= 2026) || ((set(on.heatHaze) || set(on.shockwave) || set(on.bulletWake) || set(on.groundHeat) || set(on.heatMirage)) && geom::enhancedTierYear() >= 2020)
             || (geom::enhancedTierYear() >= 2020 && (set(on.grassBlend) || set(on.wetGround))));
 }
 

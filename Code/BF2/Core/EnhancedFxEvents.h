@@ -54,7 +54,13 @@ struct Ring
     std::atomic<int> barrelsWanted;
     std::atomic<int> sightFlat;      // 1 = the weapon shows a flat picture of the sight then (zoomLod), 0 = its 3D model
     std::atomic<unsigned> sights;    // counts on with each step of the simulation in which the player that looks aims with a weapon in the hands (openbf2.gfx.enhanced.sightBlur)
-    Ring() : wanted(0), dropped(0), tracersWanted(0), glowReach(1.0f), barrelsWanted(0), sightFlat(0), sights(0) {}
+    // Rounds of the player that looks, one slot per round as above: openbf2.gfx.enhanced.bulletWake. start = where the round began its flight.
+    static const unsigned kBullets = 64;
+    struct Bullet { unsigned long long key; float start[3], pos[3], speed, calibre; };          // metres per second, metres
+    Bullet bullets[kBullets];
+    unsigned bulletCount = 0;
+    std::atomic<int> bulletsWanted;
+    Ring() : wanted(0), dropped(0), tracersWanted(0), glowReach(1.0f), barrelsWanted(0), sightFlat(0), sights(0), bulletsWanted(0) {}
 };
 
 inline Ring& ring()
@@ -64,7 +70,7 @@ inline Ring& ring()
     if (!shared)
     {
         char value[48] = { 0 };
-        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING6", value, sizeof(value));
+        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING7", value, sizeof(value));
         void* p = 0;
         unsigned long owner = 0;
         if (n > 0 && n < sizeof(value) && std::sscanf(value, "%lu %p", &owner, &p) == 2 && owner == GetCurrentProcessId() && p)
@@ -73,7 +79,7 @@ inline Ring& ring()
         {
             static Ring own;
             std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
-            SetEnvironmentVariableA("BF2_ENHANCED_FXRING6", value);
+            SetEnvironmentVariableA("BF2_ENHANCED_FXRING7", value);
             shared = &own;
         }
     }
@@ -173,6 +179,37 @@ template <class F> inline void drainTracers(F f)
     r.tracerCount = 0;
     r.lock.clear(std::memory_order_release);
     for (unsigned i = 0; i < n; ++i) f(local[i].key, local[i].mesh, local[i].pos[0], local[i].pos[1], local[i].pos[2]);
+}
+
+// A round of the player that looks moved (GenericProjectile::handleUpdate). More than 64 of them between two frames: the newest ones are left out.
+inline bool bulletsWanted() { return ring().bulletsWanted.load(std::memory_order_relaxed) != 0; }
+inline void wantBullets(bool value) { ring().bulletsWanted.store(value ? 1 : 0, std::memory_order_relaxed); }
+inline void noteBullet(unsigned long long key, const float start[3], const float pos[3], float speed, float calibre)
+{
+    Ring& r = ring();
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    unsigned i = 0;
+    while (i < r.bulletCount && r.bullets[i].key != key) ++i;
+    if (i < Ring::kBullets)
+    {
+        if (i == r.bulletCount) ++r.bulletCount;
+        Ring::Bullet& b = r.bullets[i];
+        b.key = key; b.speed = speed; b.calibre = calibre;
+        for (int k = 0; k < 3; ++k) { b.start[k] = start[k]; b.pos[k] = pos[k]; }
+    }
+    r.lock.clear(std::memory_order_release);
+}
+template <class F> inline void drainBullets(F f)
+{
+    Ring& r = ring();
+    Ring::Bullet local[Ring::kBullets];
+    unsigned n;
+    while (r.lock.test_and_set(std::memory_order_acquire)) {}
+    n = r.bulletCount;
+    for (unsigned i = 0; i < n; ++i) local[i] = r.bullets[i];
+    r.bulletCount = 0;
+    r.lock.clear(std::memory_order_release);
+    for (unsigned i = 0; i < n; ++i) f(local[i]);
 }
 
 // The player that looks aims through the sight of the weapon in the hands. The renderer only looks whether the number changes.

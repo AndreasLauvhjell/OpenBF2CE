@@ -54,6 +54,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `OpenBF2_ShoreWet.hlsli` | 2020, 2026: the ground beside the water is wet: darker, with a shine at a flat angle (`waterFoam`) |
 | `OpenBF2_CloseDetail.hlsli` | 2026: fine grains on walls, ground, roads, vehicles and weapons where the texture is too coarse for the screen (`closeDetail`) |
 | `openbf2_sightglass.fx` | 2020+: glass in red dot sights and in scopes that magnify (`redDotGlass`, `scopeGlass`) |
+| `openbf2_air.fx` | 2020+: light that the air bends: trails of your own bullets, trembling air and mirages over hot ground (`bulletWake`, `groundHeat`, `heatMirage`) |
 | `openbf2_sightblur.fx` | 2020+: the weapon gets softer towards the eye while you aim (`sightBlur`) |
 | `openbf2_handdepth.fx`, `OpenBF2_HandShade.hlsli` | 2026 realistic: the weapon in your hands throws shadows on itself and on the hands (`handShade`). The first file keeps its distances, the second one reads them in the next frame |
 | `OpenBF2_RealGloss.hlsli` | 2026 realistic: one mirror by roughness and metal for vehicles, weapons, crates and houses (`realGloss`), in place of the picture of the surroundings and `skyShine` on them |

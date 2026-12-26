@@ -13,6 +13,7 @@
 #include "../Geom/XpLightManager.h"
 #include "../Geom/BarrelSmoke.h"
 #include "../Geom/HeatHazeSources.h"
+#include "../Geom/BulletWakes.h"
 #include "../Geom/EnhancedObjectLight.h"
 #include "../Geom/EnhancedRealLight.h"
 #include "../Geom/EnhancedVehicleShade.h"
@@ -597,6 +598,11 @@ bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::me
 bool barrelWanted() { return ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::barrelSmoke) > 0.0f && geom::enhancedTierYear() >= 2026; }
 bool glowWanted() { return ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2026; }
 bool shockWanted() { return switchedOn(::bf2gfx11::enhanced::get().shockwave) && geom::enhancedTierYear() >= 2020; }
+bool bentWanted()
+{
+    const auto& on = ::bf2gfx11::enhanced::get();
+    return (on.bulletWake.load(std::memory_order_relaxed) > 0.0f || on.groundHeat.load(std::memory_order_relaxed) > 0.0f || on.heatMirage.load(std::memory_order_relaxed) > 0.0f) && geom::enhancedTierYear() >= 2020;
+}
 bool airWanted() { return switchedOn(::bf2gfx11::enhanced::get().heatHaze) && geom::enhancedTierYear() >= 2020; }
 bool handWanted() { return ::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierRealism() != 0; }
 // Each side of a pixel of that texture, in pixels of the depth buffer.
@@ -773,7 +779,7 @@ void enhancedSceneDepthBeginFrame()
         std::string news;
         while (::bf2gfx11::upscalerNews(news))
             ::renddx9abi::logf("[upscale] %s", news.c_str());
-        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) != 0 || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || glassWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
+        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) != 0 || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || glassWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted() || bentWanted();
         ++g_temporalState.stage;
         if (!::bf2gfx11::enhanced::temporalOn())
             releaseTemporalTargets();
@@ -1552,6 +1558,7 @@ void enhancedDrawSightBlur(bool afterGlass)
 }
 
 #include "EnhancedSightGlass.inl"
+#include "EnhancedAir.inl"
 
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4])
 {

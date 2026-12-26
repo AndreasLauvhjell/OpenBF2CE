@@ -672,6 +672,21 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         }
     }
 
+#if !DEDICATED
+    if (::dice::hfe::enhancedfx::bulletsWanted() && !m_byte181 && isCreatedByLocalPlayer())
+    {   // [CHOSEN, not recovered] dx12-enhanced: where a round of the own player is now, for its trail in the air (openbf2.gfx.enhanced.bulletWake). Only reads.
+        if (IPhysicsNode* const node = objectPhysicsNode(this))
+        {
+            const Vec3 speed = node->getPositionalSpeed();
+            const Vec3& at = getAbsolutePosition();
+            const float start[3] = { m_startPos.x, m_startPos.y, m_startPos.z }, pos[3] = { at.x, at.y, at.z };
+            // The templates do not tell the calibre. The third root of the damage fits: 6 mm for an assault rifle, 10 mm for a sniper rifle.
+            const float calibre = 0.0022f * std::cbrt(getProjectileDamage() > 1.0f ? getProjectileDamage() : 1.0f);
+            ::dice::hfe::enhancedfx::noteBullet(static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(this)), start, pos,
+                sqrtf(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z), calibre < 0.005f ? 0.005f : (calibre > 0.02f ? 0.02f : calibre));
+        }
+    }
+#endif
     m_vec210 = getAbsolutePosition();
     if (m_trailEffectObject)
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
