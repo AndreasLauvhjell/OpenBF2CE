@@ -5,7 +5,7 @@
 
 LEVEL   name of the level folder, for example mashtuur_city
 OUT     the zip, or a level folder: then OUT/client_dx12.zip is written
-SOURCE  a light file, a folder (searched with its subfolders), or a zip that holds light files, for example an older openbf2-objectlight-<level>_client.zip
+SOURCE  a light file, <level>.heat.txt, a folder (searched with its subfolders), or a zip that holds light files, for example an older openbf2-objectlight-<level>_client.zip
 
 Files of other levels and all other files are left out. When two sources have the same file with other content, the script stops and names both: old and new light do not fit
 together. It also stops when the files were made for different suns, and when a page of the wall light is missing. A file that is not there is only named: each is optional."""
@@ -28,6 +28,7 @@ KINDS = {
     ".mirrors": ("mirrors", b"MIRROR01"),
     ".objmaps.csv": ("lightmaps-new", None),
     ".objbreak": ("lightmaps-new", b"OBJBRK02"),
+    ".heat.txt": ("heat", None),            # text: temperature, materials
 }
 SUN_AT = {".sunground": 28, ".sunshade": 36, ".bounce": 64, ".bounce2": 64, ".mirrors": 64}         # byte of the direction to the sun, three floats
 STEP = 1 << 20          # bytes read at a time: a ground map of 0.125 m has 268 MB

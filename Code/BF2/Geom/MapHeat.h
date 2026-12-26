@@ -1,16 +1,18 @@
 // [CHOSEN, not recovered] Own feature, no part of the original game: how hot a level is, and which ground shows a mirage there. For openbf2.gfx.enhanced.groundHeat and heatMirage. Client only, renderer image.
-//   openbf2.gfx.enhanced.mapTemperature <level> <degrees Celsius>
-//   openbf2.gfx.enhanced.mapMirageMaterials <level> <material/material/...>
-// level = name of its folder, or "all" for every level without a line of its own. The materials are those of the material manager of the game, by name or number. Without a line the sun, the clouds and
-// the shape of the ground decide alone.
+// Each level brings its own values: objects/heat/<level>.heat.txt, in Levels/<level>/client_dx12.zip as heat/<level>.heat.txt. A text file, for example:
+//   # How hot the map is, degrees Celsius
+//   temperature 42
+//   # Ground that shows a mirage
+//   materials sand/asphalt
+// The materials are those of the material manager of the game, by name or number. A line that is not there: the sun, the clouds and the shape of the ground decide, as without the file.
 #pragma once
 #include <string>
 
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } namespace geom {
 
-/// From the console, any thread.
-void mapHeatSetTemperature(const std::string& level, float celsius);
-void mapHeatSetMaterials(const std::string& level, const std::string& materials);
+/// From the console, any thread: tries a value on the level that runs now, in place of its file. Gone with the next level, so a line in a settings file does nothing.
+void mapHeatTryTemperature(float celsius);
+void mapHeatTryMaterials(const std::string& materials);
 
 /// How warm open ground is, 0..1.3. sun = height of the sun (sine), clear = how clear the sky is. A temperature takes the place of `clear`: who gives one knows the weather of the level. Draw thread.
 float mapHeatOf(float sun, float clear);

@@ -22,6 +22,8 @@ float enhancedLevelDim();
 float enhancedGroundWarmth(float toSun[3], float& clear);
 // Name of the folder of the level that is loaded, in small letters. Any thread that may read settings.
 std::string enhancedLevelName();
+// Counts on when a level starts to load and when it is loaded. Any thread.
+unsigned int enhancedLevelNumber();
 // The light of the sky on open ground in the original game (Terrain, GIColor): the engine gives the shaders of road objects only the sun. Draw thread, with a level.
 void enhancedGroundSky(float out[4]);
 // Switch glare: the disc of the sun in the sky, OBF2SunDisc in obf2_bf2_SkyDome.fx. toGround = way of the light that the flare of the level uses. False = no disc: switch off, night, grey weather.

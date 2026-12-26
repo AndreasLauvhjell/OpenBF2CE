@@ -1010,5 +1010,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
 
 std::string enhancedLevelName() { return levelName(); }
 
+unsigned int enhancedLevelNumber() { return g_levelNumber.load(std::memory_order_acquire); }
+
 } } }
 #endif

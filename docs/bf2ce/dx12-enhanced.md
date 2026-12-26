@@ -76,8 +76,8 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.bulletWake` | 0 to 4 | 0 | tier 2020+, MSAA off | The trail that your own bullets leave in the air for a third of a second (rounds faster than sound). Bullets of others have none: it would show where they shoot from. The bullet warms the air on its way, and that tube bends the light. From the side it is far too weak to see, from right behind it is a hundred times as strong, so it shows for the shooter, mostly in a scope. In damp air (a map with clouds) there is also a thin line of fine drops. Its light follows the angle to the sun: bright towards a low sun, weak with the sun behind, nearly nothing at right angles or at noon. 1 = as calculated. Costs a pass only while a bullet flies. No wind on it. Not seen in the game yet |
 | `openbf2.gfx.enhanced.groundHeat` | 0 to 4 | 0 | tier 2020+, MSAA off | The air over ground in the sun trembles, by the height of the sun, the clouds of the map, the shade on the ground, the distance and how low the view goes over the ground. 1 = as calculated (text book turbulence): about a pixel in a scope, more when you lie down, nothing with the bare eye. The middle of the picture stays still. Not seen in the game yet |
 | `openbf2.gfx.enhanced.heatMirage` | 0 to 1 | 0 | tier 2020+, MSAA off | Hot flat ground that is seen at less than 0.3 degrees shows the sky, as water on a road. Standing up that begins about 300 m away. Only ground changes, never soldiers or things, and not the sea. Not seen in the game yet |
-| `openbf2.gfx.enhanced.mapTemperature <level> <degrees>` | Celsius | none | `groundHeat` or `heatMirage` | One line for each level, `all` = every level without a line. The temperature takes the place of the clouds: 5 degrees and less = no hot air, 20 = half, 35 = full, 44 and more = 1.3 times. The height of the sun counts too, and a night map has none. No return value. Not seen in the game yet |
-| `openbf2.gfx.enhanced.mapMirageMaterials <level> <list>` | names or numbers with `/` between them | none | `heatMirage` | Which ground shows a mirage, from the material map of the level (one value per 4 m). It is the ground itself: a road that lies on sand counts as sand, and things (houses, containers, vehicles) have no part in it. With a list the renderer log tells once per level which materials the ground has and how much of each, and names that the game does not know. Without a line all flat ground does. No return value. Not seen in the game yet |
+| `openbf2.gfx.enhanced.mapTemperature <degrees>` | Celsius | none | `groundHeat` or `heatMirage` | Tries a temperature on the level that runs now. Gone with the next level, and without effect in a settings file: the lasting value stands in [`client_dx12.zip` of the level](#heat-of-a-level). No return value. Not seen in the game yet |
+| `openbf2.gfx.enhanced.mapMirageMaterials <list>` | names or numbers with `/` between them | none | `heatMirage` | Tries a list of materials on the level that runs now, as above. No return value. Not seen in the game yet |
 | `openbf2.gfx.enhanced.sightBlur` | 0 to 2 | 0 | tier 2020+, MSAA off | The weapon as the eye sees it while you aim: the front sight is sharp, and the weapon gets softer towards the eye. The real distances count, so a rifle gets softer at the back than a pistol. 1 = a pupil of 4 mm. Only the weapon and the hands change, never the world. A red dot or the picture in a glass stays sharp, its tube gets soft. Many weapons of the original game show a flat picture of the sight (`zoomLod 1`). It has no distances, so there the blur grows from the middle outwards. Scopes that magnify do not change. On foot only |
 | `openbf2.gfx.enhanced.dof` | 0, 1 | 0 | tier 2020+, MSAA off | very light depth of field |
 | `openbf2.gfx.enhanced.cloudShade` | 0, 1 | 0 | tier 2020+, not on night maps, terrain quality above Low | slow cloud shadows over the land |
@@ -227,12 +227,31 @@ FSR 4.1 has run in the game in full size: 166 frames per second against 208 with
 | `lightmaps-new/<level>.objmaps.csv`, `<level>_objlight-K.dds`, `<level>.objbreak` | light on walls, roofs and bridges |
 | `bounce/<level>.bounce`, `.bounce2`, `.groundlight` | sky light and light that comes back from ground and walls |
 | `mirrors/<level>.mirrors` | what metal, windows and water mirror |
+| `heat/<level>.heat.txt` | how hot the level is and which ground shows a mirage, see below |
 
 - Each file is optional, and so is the zip. The sections below say what the game does without a file.
 - `tools/gfx11/enhanced-shaders/pack-level-light.py` makes the zip from finished files and from older zips: `python pack-level-light.py mashtuur_city <level folder> <folders, files or zips>`.
 - The files of this zip win over the same files in an archive of the mod (`FileManager::searchFirst`). An older zip with light files in the mod folder still serves levels without a zip of their own.
 - Never put these files into the original `client.zip`: servers compare that file. A server that compares contents (`archive.md5` in the level folder) also counts `client_dx12.zip`, as it counts the shader zip, and can refuse the player.
 - When a house is moved or the sun of the level changes, all files must be made again. Files from different calculations do not fit together.
+
+### Heat of a level
+
+`heat/<level>.heat.txt` in `client_dx12.zip` of the level is a text file for `groundHeat` and `heatMirage`. For example `heat/gulf_of_oman.heat.txt`:
+
+```
+# How hot the map is, degrees Celsius
+temperature 42
+# Ground that shows a mirage: materials of the game by name or number
+materials sand/asphalt
+```
+
+- `temperature` takes the place of the clouds: 5 degrees and less = no hot air, 20 = half, 35 = full, 44 and more = 1.3 times. The height of the sun counts too, and a night map has none.
+- `materials` uses the material map of the level (one value per 4 m). It is the ground itself: a road that lies on sand counts as sand, and things (houses, containers, vehicles) have no part in it. The renderer log tells once per level which materials the ground has and how much of each, and names that the game does not know.
+- Each line is optional, and so is the file. Without `temperature` the sun and the clouds of the level decide. Without `materials` all flat ground can show a mirage.
+- The file only says how the level is. The player turns the effects on with `groundHeat` and `heatMirage`.
+- To find good values, try them in the console with `mapTemperature` and `mapMirageMaterials` while the level runs, then write them into the file. The file is read again at each level load.
+- `pack-level-light.py` puts the file into the zip with the light files.
 
 ### Extra maps beside a texture
 

@@ -32,6 +32,14 @@ What it is: [feature page](dx12-enhanced.md). The renderer itself has its own [t
    ```
 
    The script stops when files of two different calculations are mixed.
+5. To say how hot the level is and which ground shows a mirage, put a text file `<level>.heat.txt` with the light files before step 4, or into the zip as `heat/<level>.heat.txt`:
+
+   ```
+   temperature 42
+   materials sand/asphalt
+   ```
+
+   What the lines mean: [heat of a level](dx12-enhanced.md#heat-of-a-level).
 
 ### Depth, roughness and metal for your own objects
 

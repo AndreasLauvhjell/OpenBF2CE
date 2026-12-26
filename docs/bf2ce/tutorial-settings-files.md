@@ -119,8 +119,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.bulletWake 0..4` | 0 | The trail that your own bullets leave in the air. Best in a scope, brightest towards a low sun. 1 = as calculated. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.groundHeat 0..4` | 0 | The air over ground in the sun trembles. 1 = as calculated, it shows in a scope. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.heatMirage 0..1` | 0 | Hot flat ground far away shows the sky, as water on a road. Tier 2020+, MSAA off. |
-| `openbf2.gfx.enhanced.mapTemperature gulf_of_oman 42` | none | How hot a level is, in Celsius, for `groundHeat` and `heatMirage`. `all` = every level without a line. 5 = no hot air, 35 = a hot day. |
-| `openbf2.gfx.enhanced.mapMirageMaterials gulf_of_oman sand/asphalt` | none | Which ground of a level shows a mirage: materials of the game by name or number. The renderer log lists the numbers of the level. |
+| `openbf2.gfx.enhanced.mapTemperature 42` | none | Only to try a value in the console, not for a settings file: how hot the level that runs now is, in Celsius, for `groundHeat` and `heatMirage`. 5 = no hot air, 35 = a hot day. Gone with the next level. The lasting value stands in [`client_dx12.zip` of the level](dx12-enhanced.md#heat-of-a-level). |
+| `openbf2.gfx.enhanced.mapMirageMaterials sand/asphalt` | none | Only to try a value in the console, as above: which ground of the level shows a mirage, materials of the game by name or number. The renderer log lists the numbers of the level. |
 | `openbf2.gfx.enhanced.sightBlur 0..2` | 0 | While you aim the front sight is sharp and the weapon gets softer towards the eye. 1 = as a real eye, 0 = off. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |

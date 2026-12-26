@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See MapHeat.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "MapHeat.h"
+#include "EnhancedHeightMaps.h"                   // enhancedReadText
 #include "EnhancedRealLight.h"
 #include "../Physics/HeightmapCluster.h"
 #include "../Physics/MaterialManager.h"
@@ -12,57 +13,104 @@
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../../RendDX9Abi/PluginEntry.h"       // classManager
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <map>
 #include <mutex>
 
 namespace dice { namespace hfe { namespace geom {
 
 namespace {
+struct Values
+{
+    bool warm = false, listed = false;          // false = the level does not say
+    float celsius = 0.0f;
+    std::string materials;
+};
+
 std::mutex g_lock;
-std::map<std::string, float> g_temperatures;
-std::map<std::string, std::string> g_materials;
-unsigned int g_changed = 1;                     // counts on with each command
-
-std::string lower(std::string text)
+struct Try
 {
-    for (char& c : text) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return text;
-}
+    unsigned int level = 0;                     // enhancedLevelNumber() when the command came
+    Values values;
+} g_try;                                        // under g_lock
+std::atomic<unsigned int> g_tried{0};           // counts on with each command
 
-template <class T> bool lineOf(const std::map<std::string, T>& lines, const std::string& level, T& out)
-{
-    typename std::map<std::string, T>::const_iterator found = lines.find(level);
-    if (found == lines.end()) found = lines.find("all");
-    if (found == lines.end()) return false;
-    out = found->second;
-    return true;
-}
-
-// The values of the level that runs now. Looked up when a command came or the level changed; the name of the level costs a read of the settings, so it is asked for once in 64 frames.
 struct Now
 {
-    unsigned int changed = 0, counter = 0;
-    std::string level, materials;
-    bool warm = false, listed = false;
-    float celsius = 0.0f;
+    bool looked = false;
+    unsigned int level = 0, tried = 0;          // at the last look
     unsigned int number = 0;                    // counts on with each new value
+    std::string name;
+    Values file, values;
 } g_now;                                        // draw thread only
 
+// heat/<level>.heat.txt: a word, a blank, the value. Lines with # and empty lines are left out.
+Values readFile(const std::string& level)
+{
+    Values values;
+    std::string text;
+    const std::string file = "objects/heat/" + level + ".heat.txt";
+    if (!enhancedReadText(file.c_str(), text))
+    {
+        ::renddx9abi::logf("[enhanced heat] %s: no file, the sun and the clouds decide", file.c_str());
+        return values;
+    }
+    const char* const blank = " \t\r";
+    std::size_t from = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;            // some editors begin a text with these
+    while (from < text.size())
+    {
+        const std::size_t to = (std::min)(text.find('\n', from), text.size());
+        std::string line = text.substr(from, to - from);
+        from = to + 1;
+        line.erase(line.find_last_not_of(blank) + 1);
+        line.erase(0, (std::min)(line.find_first_not_of(blank), line.size()));
+        if (line.empty() || line[0] == '#') continue;
+        const std::size_t end = (std::min)(line.find_first_of(blank), line.size());
+        std::string word = line.substr(0, end);
+        for (char& c : word) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        const std::size_t start = line.find_first_not_of(blank, end);
+        const std::string value = start == std::string::npos ? std::string() : line.substr(start);
+        char* rest = 0;
+        const float number = std::strtof(value.c_str(), &rest);
+        if (word == "temperature" && rest != value.c_str() && number > -100.0f && number < 100.0f) { values.warm = true; values.celsius = number; }
+        else if (word == "materials" && !value.empty()) { values.listed = true; values.materials = value; }
+        else ::renddx9abi::logf("[enhanced heat] %s: can not read the line \"%s\"", file.c_str(), line.c_str());
+    }
+    ::renddx9abi::logf("[enhanced heat] %s: read, temperature %s, materials %s", file.c_str(), values.warm ? std::to_string(static_cast<int>(values.celsius)).c_str() : "not given",
+                       values.listed ? values.materials.c_str() : "not given");
+    return values;
+}
+
+// The values of the level that runs now. The file is read again with each level load, also of the same level.
 void look()
 {
-    std::lock_guard<std::mutex> guard(g_lock);
-    if (g_temperatures.empty() && g_materials.empty() && !g_now.warm && !g_now.listed) return;
-    if (g_now.changed == g_changed && (++g_now.counter & 63u) != 0) return;
-    const std::string level = enhancedLevelName();
-    if (g_now.changed == g_changed && level == g_now.level) return;
-    g_now.changed = g_changed;
+    const unsigned int level = enhancedLevelNumber(), tried = g_tried.load(std::memory_order_acquire);
+    if (g_now.looked && g_now.level == level && g_now.tried == tried) return;
+    if (!g_now.looked || g_now.level != level)
+    {
+        g_now.name = enhancedLevelName();
+        g_now.file = readFile(g_now.name);
+    }
+    g_now.looked = true;
     g_now.level = level;
-    g_now.warm = lineOf(g_temperatures, level, g_now.celsius);
-    g_now.listed = lineOf(g_materials, level, g_now.materials);
+    g_now.tried = tried;
+    g_now.values = g_now.file;
     ++g_now.number;
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (tried == 0 || g_try.level != level) return;
+    if (g_try.values.warm) { g_now.values.warm = true; g_now.values.celsius = g_try.values.celsius; }
+    if (g_try.values.listed) { g_now.values.listed = true; g_now.values.materials = g_try.values.materials; }
+}
+
+// The values of the console for this level; those of the level before are gone. Under g_lock.
+Values& tryNow()
+{
+    const unsigned int level = enhancedLevelNumber();
+    if (g_try.level != level) g_try = Try();
+    g_try.level = level;
+    return g_try.values;
 }
 
 struct Ground
@@ -87,12 +135,14 @@ void numbersOf(const std::string& list, bool (&wanted)[256])
     while (from < list.size())
     {
         const std::size_t to = (std::min)(list.find_first_of("/,;", from), list.size());
-        const std::string one = list.substr(from, to - from);
+        std::string one = list.substr(from, to - from);
         from = to + 1;
+        one.erase(one.find_last_not_of(' ') + 1);
+        one.erase(0, (std::min)(one.find_first_not_of(' '), one.size()));
         if (one.empty()) continue;
         const bool number = one.find_first_not_of("0123456789") == std::string::npos;
         const unsigned int id = number ? static_cast<unsigned int>(std::atoi(one.c_str())) : manager ? manager->getMaterialId(renddx9abi::HostString(one.c_str())) : 0u;
-        if (id > 255u || (id == 0u && !number)) ::renddx9abi::logf("[enhanced heat] mapMirageMaterials: no material \"%s\"", one.c_str());
+        if (id > 255u || (id == 0u && !number)) ::renddx9abi::logf("[enhanced heat] the game has no material \"%s\"", one.c_str());
         else wanted[id] = true;
     }
 }
@@ -104,7 +154,7 @@ bool fill(dx9rend::EngineTexture* texture, int size)
     D3DLOCKED_RECT rect;
     if (!ground || !target || FAILED(target->LockRect(0, &rect, 0, D3DLOCK_DISCARD))) return false;
     bool wanted[256];
-    numbersOf(g_now.materials, wanted);
+    numbersOf(g_now.values.materials, wanted);
     unsigned int found[256] = {}, all = 0;
     for (int z = 0; z < size; ++z)
     {
@@ -122,37 +172,41 @@ bool fill(dx9rend::EngineTexture* texture, int size)
     std::string text;
     for (int i = 0; i < 256; ++i)
         if (found[i] * 200u > all) text += " " + std::to_string(i) + (wanted[i] ? "* " : " ") + std::to_string(found[i] * 100u / all) + " %,";
-    ::renddx9abi::logf("[enhanced heat] level %s, materials of the ground (* = shows a mirage):%s", g_now.level.c_str(), text.c_str());
+    ::renddx9abi::logf("[enhanced heat] level %s, materials of the ground (* = shows a mirage):%s", g_now.name.c_str(), text.c_str());
     return true;
 }
 } // namespace
 
-void mapHeatSetTemperature(const std::string& level, float celsius)
+void mapHeatTryTemperature(float celsius)
 {
     std::lock_guard<std::mutex> guard(g_lock);
-    g_temperatures[lower(level)] = celsius;
-    ++g_changed;
+    Values& values = tryNow();
+    values.warm = true;
+    values.celsius = celsius;
+    g_tried.fetch_add(1, std::memory_order_acq_rel);
 }
 
-void mapHeatSetMaterials(const std::string& level, const std::string& materials)
+void mapHeatTryMaterials(const std::string& materials)
 {
     std::lock_guard<std::mutex> guard(g_lock);
-    g_materials[lower(level)] = materials;
-    ++g_changed;
+    Values& values = tryNow();
+    values.listed = true;
+    values.materials = materials;
+    g_tried.fetch_add(1, std::memory_order_acq_rel);
 }
 
 float mapHeatOf(float sun, float clear)
 {
     look();
     // The ground gets its heat from the sun, the temperature says how much of that is left over: 5 degrees and less = none, 35 = a hot day.
-    return sun * (g_now.warm ? (std::min)((std::max)((g_now.celsius - 5.0f) / 30.0f, 0.0f), 1.3f) : clear);
+    return sun * (g_now.values.warm ? (std::min)((std::max)((g_now.values.celsius - 5.0f) / 30.0f, 0.0f), 1.3f) : clear);
 }
 
 dx9rend::EngineTexture* mapMirageGround(int size)
 {
     look();
     size /= 2;                                  // one value per 4 m
-    if (!g_now.listed || size < 32) return 0;
+    if (!g_now.values.listed || size < 32) return 0;
     if (g_ground.texture && g_ground.size == size && g_ground.number == g_now.number) return g_ground.good ? g_ground.texture : 0;
     if (g_ground.texture && g_ground.size != size) dx9rend::textureReleaseRef(g_ground.texture);
     if (!g_ground.texture)
