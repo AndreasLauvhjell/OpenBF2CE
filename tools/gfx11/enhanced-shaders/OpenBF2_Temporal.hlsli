@@ -67,7 +67,7 @@ float2 ownMovement(float2 centre, float2 middleUv, float2 from)
 		}
 		float least = 0.0;
 		for (int n = 0; n < 5; ++n) least += abs(brightness(tex2Dlod(OldSampler, float4(from + arm[n], 0, 0)).rgb) - now[n]);
-		least = least * 0.8 - 0.01;                                                        // a still thing is more likely
+		least = least * 0.8 - 0.01 * clamp((now[0] + now[1] + now[2] + now[3] + now[4]) * 2.0, 0.15, 1.0);      // a still thing is more likely. In the shade all differences are small
 		for (int t = 0; t < 4; ++t)
 		{
 			if (abs(tile[t].x) + abs(tile[t].y) > 0.0)

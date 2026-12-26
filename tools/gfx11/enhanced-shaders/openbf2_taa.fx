@@ -117,7 +117,7 @@ float4 motionPS(VS_OUT i) : COLOR
 	float now[16];
 	float2 at[16];
 	float2 still = 0.0;
-	float limit = OBF2_TAA_MOVED;
+	bool weapon = false;
 	for (int k = 0; k < 16; ++k)
 	{
 		float2 cell = float2(k % 4, k / 4);
@@ -126,10 +126,17 @@ float4 motionPS(VS_OUT i) : COLOR
 		float2 uv = (q + 0.5) * TaaSize.xy;
 		now[k] = brightness(tex2Dlod(SoftSampler, float4(uv + TaaView.zw * TaaSize.xy, 0, 0)).rgb);      // the picture without its shift
 		float raw = rawDepth(uv);
-		if (raw < 0.0) limit = 0.3 * OBF2_TAA_MOVED;                                       // the weapon is near and always sways a little
+		if (raw < 0.0) weapon = true;
 		float2 stride = stepOfStill(q, raw);
 		at[k] = uv + stride;
 		still += stride / 16.0;
+	}
+	float limit = OBF2_TAA_MOVED;
+	if (weapon)                                                                            // it is near and always sways a little. In the shade all differences on it are small, so there the limit is lower too
+	{
+		float light = 0.0;
+		for (int l = 0; l < 16; ++l) light += now[l] / 16.0;
+		limit *= 0.3 * clamp(light * 10.0, 0.15, 1.0);
 	}
 	float none = misfit(now, at, float2(0.0, 0.0));
 	if (none < limit) return float4(0.0, 0.0, none, none);                                  // almost the whole picture ends here
@@ -194,7 +201,8 @@ float4 resolvePS(VS_OUT i) : COLOR
 	// Still view, full-size scene: how often did this pixel show the same as 8 frames before? The alpha of the old picture counts it, 1 = 32 times.
 	float again = 0.0, steady = 0.0;
 	float2 range = 0.0;                                                                    // darkest and brightest of the last 8 frames
-	[branch] if (TaaUse.x > 0.5 && TaaUse.y > 0.5 && stretch.x < 1.01)
+	// Not for the weapon in our hands: it moves while the camera stands still. In the shade it differs so little from the ground that it seemed to repeat itself, and its old pixels stayed where it had been.
+	[branch] if (TaaUse.x > 0.5 && TaaUse.y > 0.5 && stretch.x < 1.01 && nearest >= 0.0)
 	{
 		float4 at = float4((pixel + 0.5) * TaaSize.xy, 0, 0), older = tex2Dlod(OldSampler, float4(from, 0, 0));
 		float4 first = tex2Dlod(FirstSampler, at), second = tex2Dlod(SecondSampler, at);
@@ -203,7 +211,7 @@ float4 resolvePS(VS_OUT i) : COLOR
 		float4 part = TaaUse.z > 3.5 ? second : first;
 		float then = dot(part, float4(abs(TaaUse.zzzz - (TaaUse.z > 3.5 ? 4.0 : 0.0) - float4(0, 1, 2, 3)) < 0.5));
 		float now = brightness(tex2Dlod(SceneSampler, at).rgb);
-		float differs = abs(now - then) / (OBF2_TAA_AGAIN + OBF2_TAA_AGAIN_PART * abs(brightness(older.rgb) - now));
+		float differs = abs(now - then) / (min(OBF2_TAA_AGAIN, 0.002 + OBF2_TAA_AGAIN_DARK * max(now, then)) + OBF2_TAA_AGAIN_PART * abs(brightness(older.rgb) - now));
 		again = older.a * 32.0;
 		again = differs > 2.5 ? 0.0 : differs < 1.0 ? min(again + 1.0, 32.0) : max(again - 3.0 * (differs - 1.0), 0.0);
 		steady = saturate((again - 7.0) / 8.0) * saturate((range.y - range.x - OBF2_TAA_THIN) / 0.03);
