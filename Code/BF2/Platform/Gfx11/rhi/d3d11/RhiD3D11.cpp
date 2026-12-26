@@ -121,6 +121,7 @@ struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; std::
 
 class D3D11Device final : public Device {
 public:
+    ~D3D11Device() override { releaseChain(); }
     bool init(const DeviceDesc& desc, std::string& error);
 
     BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) override;
@@ -151,6 +152,7 @@ private:
     bool check(HRESULT hr, const char* what);
     TextureRef wrap(ID3D11Texture2D* texture, const TextureDesc& desc);
     bool createViews(D3D11Texture& texture);
+    void releaseChain();
 
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
@@ -1073,6 +1075,18 @@ TextureRef D3D11Device::wrap(ID3D11Texture2D* texture, const TextureDesc& desc)
     return out;
 }
 
+// DXGI does not allow a swap chain to go while it is in full screen. A window has only one chain of the flip model, so the old one must really be gone before the next one is made: D3D11 keeps it until
+// the context has let go of its buffer and was flushed.
+void D3D11Device::releaseChain()
+{
+    if (!chain_) return;
+    BOOL fullscreen = FALSE;
+    if (SUCCEEDED(chain_->GetFullscreenState(&fullscreen, nullptr)) && fullscreen) chain_->SetFullscreenState(FALSE, nullptr);
+    context_->ClearState();
+    chain_.Reset();
+    context_->Flush();
+}
+
 TextureRef D3D11Device::createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen)
 {
     ComPtr<IDXGIDevice> dxgi;
@@ -1105,7 +1119,7 @@ TextureRef D3D11Device::createSwapChain(void* window, uint32_t width, uint32_t h
         chainFlags_ = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
     }
     d.Flags = chainFlags_;
-    chain_.Reset();
+    releaseChain();
     if (!check(factory->CreateSwapChain(device_.Get(), &d, &chain_), "CreateSwapChain")) return nullptr;
     factory->MakeWindowAssociation(d.OutputWindow, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
     return resizeSwapChain(width, height, fullscreen);
