@@ -5,6 +5,9 @@
 // of the coarser points, so there is no edge to see.
 //
 //   In OBF2BounceAtlas: a block is 3 rows of pictures (0 sky, 1 light that comes back, 2 its direction: the same as the points every 2 m), one picture for each layer.
+//   In the third row b and a are the low and the high byte of a number that says where a wall stands beside the point, for walls of dark rooms with much brighter light behind them:
+//   (x-) + 6 (x+) + 36 (z-) + 216 (z+) + 1296 (down) + 7776 (up). Each is 0 = no such wall, 1 to 4 = it stands (value - 1) / 8 of the way to the next point, 5 = it is nearer to that point.
+//   Files from before 2026-12-26 have 0 everywhere, and look as they did. tools: light-simulation/v2/tools/walls.py
 //   Picture of the blocks: b, g = x of the corner of the block in the atlas (low and high byte), r = low byte of y, a = high byte of y + 64 (points every 1 m) or 128 (every 0.5 m), 0 = no block
 //   OBF2BouncePlace[4] z = the file has blocks (1, more with switch bounceSky), w = row where the picture of the blocks starts     5: lowest corner of the blocks (world), 1 / metres on a side     6: blocks in x, y (up) and z, layers of blocks side by side in their picture
 #define OBF2_FINE_FRONT 0.5                                  // read this far in front of a surface (metres): the distance between two points, so that none of the points read lies behind a thin roof
@@ -30,4 +33,35 @@ float3 obf2BounceFine(float3 place)
 		}
 	}
 	return ((at - block) * (obf2FineSize - 1.0)).xzy;
+}
+
+// The walls beside a point on the side where `off` goes, in the order of `off` (x, z, up)
+float3 obf2BounceWallsAt(float3 near, float3 off)
+{
+	float4 known = tex2Dlod(OBF2BounceSampler, float4((obf2FineCorner + float2(near.z, 2.0) * obf2FineSize + near.xy + 0.501) * OBF2BouncePlace[4].xy, 0, 0));
+	float number = floor(known.b * 255.0 + 0.5) + floor(known.a * 255.0 + 0.5) * 256.0;
+	float3 both = floor((number + 0.5) / float3(1.0, 36.0, 1296.0));
+	both -= floor((both + 0.5) / 36.0) * 36.0;                                               // the two walls of each direction
+	float3 upper = floor((both + 0.5) / 6.0);
+	return off > 0.0 ? upper : both - upper * 6.0;
+}
+
+// Keeps a place on its own side of the walls. In the corner of a room some of the points round it stand outside in the sun, and mixing them in drew a bright strip along the corner and under the ceiling
+// (house by the mosque on Mashtuur City, 2026-12-26).
+float3 obf2BounceBeside(float3 at)
+{
+	float3 near = clamp(floor(at + 0.5), 0.0, obf2FineSize - 1.0), off = at - near;
+	float3 wall = obf2BounceWallsAt(near, off);
+	[branch] if (any(wall > 0.5))
+	{
+		bool3 over = wall > 0.5 && wall < 4.5 && abs(off) > (wall - 1.0) / 8.0;              // the nearest point is on the other side: take the next one
+		[branch] if (any(over))
+		{
+			near += over ? (off > 0.0 ? 1.0 : -1.0) : 0.0;
+			off = at - near;
+			wall = obf2BounceWallsAt(near, off);
+		}
+		at = near + (wall > 0.5 ? 0.0 : off);
+	}
+	return at;
 }

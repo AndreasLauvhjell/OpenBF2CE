@@ -96,6 +96,7 @@ float3 obf2BounceFind(float3 place)
 {
 	float3 at = obf2BounceFine(place);
 	[branch] if (obf2FineSize == 0.0) at = obf2BouncePoint(place);
+	else at = obf2BounceBeside(at);
 	return at;
 }
 
@@ -153,7 +154,7 @@ float4 OBF2_BounceMap(float3 place, float3 n)
 	float share = obf2BounceShare(place);
 	if (share <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
 
-	// With the fine points nothing has to be known about walls: points inside things hold the light of the open points beside them.
+	// The fine points know the walls of dark rooms (obf2BounceBeside). Everywhere else points inside things hold the light of the open points beside them, and that is enough.
 	[branch] if (OBF2BouncePlace[4].z > 0.5) return float4(obf2BounceLight(obf2BounceFind(place + n * OBF2_FINE_FRONT), n), share);
 
 	// Read a little in front of the surface. The way to the camera must not count here: which of the points is the nearest one then changed with the angle of view, and a wall with a window, where a point of the sunny
