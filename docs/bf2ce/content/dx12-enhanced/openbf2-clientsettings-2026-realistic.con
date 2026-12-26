@@ -222,14 +222,14 @@ rem How far a shock wave moves the picture. 0.1 to 4. Default 1.6. 1 = weaker. N
 openbf2.gfx.enhanced.shockwaveStrength 1.6
 
 rem ---- Detail: the same light, worked out more or less exactly ----
-rem How exactly light in fog, dust and sun rays is worked out. 0 cheapest, 2 as before, 3 finer. Default 2.
-openbf2.gfx.enhanced.fogDetail 2
-rem How exactly light and shade between things near each other is worked out. 0 cheapest (and no short shade of grass), 2 as before, 3 finer. Default 2.
-openbf2.gfx.enhanced.bounceDetail 2
+rem How exactly light in fog, dust and sun rays is worked out. 0 cheapest (Realistic), 2 exact, 3 finer. Default 2.
+openbf2.gfx.enhanced.fogDetail 0
+rem How exactly light and shade between things near each other is worked out. 0 cheapest (Realistic; no short shade of grass), 2 exact, 3 finer. Default 2.
+openbf2.gfx.enhanced.bounceDetail 0
 rem Edges of sun shadows. 1 cheaper far away, 0 cheaper everywhere, 2 as before. Default 2.
 openbf2.gfx.enhanced.sunShadowDetail 2
-rem How exactly surfaces mirror the street and rooms. 0 cheapest (dull surfaces mirror only sky and rooms), 2 as before, 3 finer. Default 2.
-openbf2.gfx.enhanced.mirrorDetail 2
+rem How exactly surfaces mirror the street and rooms. 0 cheapest (Realistic; dull surfaces mirror only sky and rooms), 2 exact, 3 finer. Default 2.
+openbf2.gfx.enhanced.mirrorDetail 0
 
 rem ---- Edges and speed ----
 rem Smooth edges over time, less flicker. 0 or 1. Default 0. MSAA must be off in the video settings.

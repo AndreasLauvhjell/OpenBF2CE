@@ -98,10 +98,10 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.smokeShade 0..1` | 0 | Smoke and dust throw a soft shadow of the sun. 0.6 = half as dark as the shadow of a vehicle. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.smokeAir 0..1` | 0 | Dark rays in fog and dust behind smoke. 2026 realistic. Needs `volumetricFog 1`. |
-| `openbf2.gfx.enhanced.fogDetail 0\|1\|2\|3` | 2 | How exactly light in fog, dust and sun rays is worked out. 0 cheapest, 2 as before, 3 finer. |
-| `openbf2.gfx.enhanced.bounceDetail 0\|1\|2\|3` | 2 | How exactly light and shade between things near each other is worked out. 0 cheapest (and no short shade of grass), 2 as before, 3 finer. |
+| `openbf2.gfx.enhanced.fogDetail 0\|1\|2\|3` | 2 | How exactly light in fog, dust and sun rays is worked out. 0 cheapest (used by 2026 realistic), 2 exact, 3 finer. |
+| `openbf2.gfx.enhanced.bounceDetail 0\|1\|2\|3` | 2 | How exactly light and shade between things near each other is worked out. 0 cheapest (used by 2026 realistic; no short shade of grass), 2 exact, 3 finer. |
 | `openbf2.gfx.enhanced.sunShadowDetail 0\|1\|2\|3` | 2 | Edges of sun shadows. 1 cheaper far away, 0 cheaper everywhere, 2 as before. |
-| `openbf2.gfx.enhanced.mirrorDetail 0\|1\|2\|3` | 2 | How exactly surfaces mirror the street and rooms. 0 cheapest (dull surfaces mirror only sky and rooms), 2 as before, 3 finer. |
+| `openbf2.gfx.enhanced.mirrorDetail 0\|1\|2\|3` | 2 | How exactly surfaces mirror the street and rooms. 0 cheapest (used by 2026 realistic; dull surfaces mirror only sky and rooms), 2 exact, 3 finer. |
 | `openbf2.gfx.enhanced.vehicleShade 0..1` | 0 | Soft dark shade on the ground under and beside vehicles. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.wheelDust 0..1` | 0 | Dust from wheels and tracks rolls and has a light and a dark side. |
