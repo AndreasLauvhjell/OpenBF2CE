@@ -1,14 +1,24 @@
 # Tutorial: new shaders for the DX11/DX12 renderer (2026 Realistic and 2026 Faithful)
 
-What it is: [feature page](dx12-enhanced.md). The renderer itself has its own [tutorial](tutorial-dx11-dx12-renderer.md). You need your own Battlefield 2 1.50 and a mod folder of your own, for example a copy of `mods/bf2ce-base`.
+Shaders are the small programs that work out light, shade, water, smoke and fog on the graphics card. This branch brings new ones. The branch with the renderer alone (`wip/cedar`) keeps the original look; this branch has the same renderer in it.
+
+What each effect does: [feature page](dx12-enhanced.md). The renderer itself has its own [tutorial](tutorial-dx11-dx12-renderer.md). You need your own Battlefield 2 1.50 and a mod folder of your own. A clean one is best for a first test: a copy of `mods/bf2ce-base`, or a mod that points to the original `bf2`, with only the files of this page in it.
+
+There are three looks. You choose one with one zip:
+
+| Look | Zip | Choose it when |
+| --- | --- | --- |
+| 2005 | `openbf2_shaders_2005_vanilla_client.zip` | you want the picture of the original game |
+| 2026 Faithful | `openbf2_shaders_2026_faithful_client.zip` | you want modern shadows, water and grass, but the light and colours of the original |
+| 2026 Realistic | `openbf2_shaders_2026_realistic_client.zip` | you want light, shade, fog and mirrors as in the real place. This is the main version |
 
 ## 1. Build
 
 1. Take this branch. It must stand on the DX11/DX12 renderer.
 2. Build the x64 client as in [building](../building.md). The files that matter are `BF2.exe` and `RendDX9.dll`.
-3. Put them where your OpenBF2 client is started from.
+3. Put them where your OpenBF2 client is started from. Both files and the zip must come from the same commit, else the game can crash.
 
-## 2. Install a tier
+## 2. Install a look
 
 1. Copy the three zips from [content/dx12-enhanced](content/dx12-enhanced/requirements.md) into your mod folder.
 2. Open `ClientArchives.con` in that folder.
@@ -25,14 +35,15 @@ What it is: [feature page](dx12-enhanced.md). The renderer itself has its own [t
 1. Copy `client_dx12.zip` of the level into `mods/<your mod>/Levels/<level>/`, beside `client.zip`. Do not change `client.zip`.
 2. That is all. The game finds the zip when the level loads. A level without this zip uses its original light maps.
 3. Look in the renderer log for lines such as `[enhanced light] bounce light of mashtuur_city: read`. `no file` means that the zip does not hold this file or is in the wrong folder.
-4. To make the zip from finished light files, or from older zips such as `openbf2-objectlight-<level>_client.zip`:
+4. Light files made before 2026-12-26 work, but the corners of dark rooms are too bright with them (Realistic, `bounceFine 1`). The newer `.bounce2` files say where the walls stand.
+5. To make the zip from finished light files, or from older zips such as `openbf2-objectlight-<level>_client.zip`:
 
    ```
    python tools/gfx11/enhanced-shaders/pack-level-light.py <level> mods/<your mod>/Levels/<level> <folders, files or zips>
    ```
 
    The script stops when files of two different calculations are mixed.
-5. To say how hot the level is and which ground shows a mirage, put a text file `<level>.heat.txt` with the light files before step 4, or into the zip as `heat/<level>.heat.txt`:
+6. To say how hot the level is and which ground shows a mirage, put a text file `<level>.heat.txt` with the light files before step 5, or into the zip as `heat/<level>.heat.txt`:
 
    ```
    temperature 42
@@ -62,7 +73,7 @@ More: [Extra maps beside a texture](dx12-enhanced.md#extra-maps-beside-a-texture
 ## 3. Start
 
 1. Start the client with your mod and Direct3D 12: `BF2.exe +modPath mods/<your mod> +dx12 1`. With eight processor cores or more use `+dx12 2`, it is faster. Direct3D 11 is `+dx11 1`. Turn off multisampling in the video settings of the game.
-2. The first start with a new zip compiles about 1350 shaders. This takes some minutes, once.
+2. The first start with a new zip compiles about 1350 shaders. This takes some minutes, once (about 11 minutes on a laptop with six cores). The window can look frozen meanwhile. Later starts are much faster.
 3. Look in the log for `[enhanced shaders] tier zip: tier 2026`. After a short time in a map it also writes `[enhanced shaders] SUMMARY: x of y overrides active`.
 
 ## 4. Turn effects on
@@ -72,7 +83,9 @@ Copy all lines of the settings file that belongs to your zip into `mods/<your mo
 - [2026 realistic](content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con)
 - [2026 faithful](content/dx12-enhanced/openbf2-clientsettings-2026-faithful.con)
 
-Without these lines you see little of the new look: nearly all effects are off by default. To try one effect, type it in the console, for example `openbf2.gfx.enhanced.volumetricFog 0`, and `1` again. The [feature page](dx12-enhanced.md#console-commands) says which ones must be set before a map loads.
+The file for Realistic belongs only to the Realistic zip, and the file for Faithful only to the Faithful zip. The 2005 zip needs none.
+
+Without these lines you see little of the new look: nearly all effects are off by default. To try one effect, type it in the console, for example `openbf2.gfx.enhanced.volumetricFog 0`, and `1` again. The [feature page](dx12-enhanced.md#console-commands) says which ones must be set before a map loads, and it has [one table with every switch, its default and the value of both files](dx12-enhanced.md#all-switches-and-their-values).
 
 Write `rem ` in front of a line to leave an effect out. The settings file loader comes from the branch `base/rf/feature/client-settings-file`, and this branch has it.
 
@@ -88,7 +101,8 @@ Try one line at a time, in this order. The first ones change the picture least:
 | `openbf2.gfx.enhanced.thirdPartyFsr 1` (or `amdFsr 1`) with `fsrMode 1` | some sharpness: the world is drawn in 67 % of the width and height, and FSR makes the full picture from it |
 | the 2026 faithful zip in place of realistic | the realistic light and fog |
 
-Measured on Mashtuur City with an RX 7900 XTX: the detail lines at 0, together with `sunShadowDetail 0`, save about 0.8 ms of 5 ms at 1440p and about 1.7 ms of 10 ms at 4K. Leave `sunShadowDetail` at 2: it saves almost nothing, and at 0 the shadow of a cable breaks into dots. `lampShadowSoft 2` saves about 1 ms while something explodes. The other lines are not measured yet (2026-12-26).
+At 2560x1440 with an RX 7900 XTX, Mashtuur City gives 1132 frames per second with 2005, 323 with Faithful and 278 with Realistic (`5b44b178`, mean of two places, no bots).
+Measured on the same map and card: the detail lines at 0, together with `sunShadowDetail 0`, save about 0.8 ms of 5 ms at 1440p and about 1.7 ms of 10 ms at 4K. Leave `sunShadowDetail` at 2: it saves almost nothing, and at 0 the shadow of a cable breaks into dots. `lampShadowSoft 2` saves about 1 ms while something explodes. The other lines are not measured yet (2026-12-26).
 
 ### Smoke: switches that work at once
 
@@ -114,13 +128,50 @@ All lines work while the game runs, so you can compare two values in the same cl
 
 `sixWaySmoke` and `openbf2.gfx.particleRoom` are read when the map loads.
 
-## 5. Turn it off
+If the smoke of a smoke grenade shows round dark and light spots in Realistic, set `openbf2.gfx.enhanced.smokeShape 0`. The smoke is smooth then and hides the same.
+
+### Effects that are off in both settings files
+
+They are finished, but there is no result from the game yet. Turn them on one at a time:
+
+| Line | What you should see |
+| --- | --- |
+| `openbf2.gfx.enhanced.redDotGlass 1` | glass in a red dot sight: weak tint, weak mirror picture. The dot stays in its place |
+| `openbf2.gfx.enhanced.scopeGlass 1` | a scope that is softer and darker at the rim. The middle stays sharp |
+| `openbf2.gfx.enhanced.bulletWake 1` | a short trail of your own bullets in the air, best in a scope towards a low sun |
+| `openbf2.gfx.enhanced.groundHeat 1` | air that trembles over hot ground, about a pixel in a scope |
+| `openbf2.gfx.enhanced.heatMirage 1` | hot flat ground far away shows the sky, as water on a road |
+| `openbf2.gfx.enhanced.tracerLights 6`, `weaponLights 8` | weak light of tracers and of shots on what is beside them |
+| `openbf2.gfx.enhanced.bounceSky 1` | a little more light from the sky between houses. Needs a `.bounce2` file and Realistic |
+
+### Picture-in-picture scope
+
+With this scope only the lens zooms, and the world round it keeps its size. The new effects work in the lens too.
+
+1. Type `openbf2.renderer.pipScope 1` in the console, or write it into the settings file. It is off by default.
+2. Keep multithreading on (`openbf2.mt.*`, on by default). Without it the frame takes about three times as long while the lens shows.
+3. Aim with a weapon from the list. How to add weapons: [tutorial of the scope](../tutorial-pip-scope.md).
+
+It was built on 2026-12-26. There is no result with DX11 or DX12 from the game yet.
+
+## 5. If something looks wrong
+
+| You see | Try |
+| --- | --- |
+| the original picture, though the zip is mounted | the zip must be the FIRST line of `ClientArchives.con`, and the game must run with `+dx12 1` or `+dx11 1` |
+| smears round the weapon while it moves | take the zips of `5b44b178` or newer. `openbf2.gfx.enhanced.temporalAA 0` shows if this effect is the cause |
+| the flame of a jet beside its engines | the same zips. `openbf2.gfx.enhanced.smokeBlown 0` shows if this effect is the cause |
+| bright corners in dark rooms | newer `.bounce2` files, see step 2. `openbf2.gfx.enhanced.bounceFine 0` shows if they are the cause |
+| Alt+Tab in full screen stops the game | take `af01a00e` or newer (not tested on Windows yet), or play in a window |
+| text of the HUD is not sharp | your mod has fonts of the kind SDF (`Sdf` in the file name). This branch has no code for them; use the original fonts |
+
+## 6. Turn it off
 
 1. Set the commands back to `0`.
 2. Remove the line from `ClientArchives.con`, or name the 2005 zip in it.
 3. Or start without `+dx12 1` and `+dx11 1`. With Direct3D 9 every tier acts as 2005.
 
-## 6. Change a shader
+## 7. Change a shader
 
 1. Edit the source in `tools/gfx11/enhanced-shaders`. For a strength, edit `OpenBF2_Strength.fxh`.
 2. Make the zips again and check them. The two commands are in the [folder README](../../tools/gfx11/enhanced-shaders/README.md).

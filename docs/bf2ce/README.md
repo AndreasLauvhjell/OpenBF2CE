@@ -49,7 +49,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 - No console overlays or `openbf2.stats.*` commands, no test logging (`[TEMP]` lines).
 - No Linux or macOS support yet (see Known issues).
 - Bot skill switches (`openbf2.sv.bot.*FollowsTickrate`) are in this branch; see [tickrate](tickrate.md).
-- No picture-in-picture scopes, no ragdoll or other features from the test builds.
+- No picture-in-picture scopes in the base (the branches with the DX11 and DX12 renderer have them, [page](../pip-scope.md)), no ragdoll or other features from the test builds.
 
 ## Build from source (Windows x64)
 

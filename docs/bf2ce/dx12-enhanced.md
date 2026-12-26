@@ -1,6 +1,6 @@
 # Shader tiers for the DX11/DX12 renderer
 
-Status, 2026-12-26: work in progress. Both versions of 2026 ran with their settings files on twelve maps on 2026-12-25 (`2aadb600`, Direct3D 12, no crash) and later on Mashtuur City (`dff4649b`). In the table of switches, a row without a word on its state was on in those runs. That does not mean that each effect was judged alone. The other rows say what is missing. The newest build without errors is `1e3ce94d` (MSVC, x64). See [What was tested](#what-was-tested).
+Status, 2026-12-26: work in progress. The newest build without errors is `5b44b178` (MSVC, x64). It ran on seven maps with the settings files (Realistic on Mashtuur City only, Direct3D 12, no crash). Before that, both versions of 2026 ran on twelve maps (`2aadb600`). In the table of switches, a row without a word on its state was on in those runs. That does not mean that each effect was judged alone. The other rows say what is missing. See [What was tested](#what-was-tested).
 
 This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture. All switches `openbf2.gfx.enhanced.*` do nothing there, whatever a settings file says.
 
@@ -12,7 +12,7 @@ This branch adds changed shaders and some new passes on top of the DX11/DX12 ren
 ## Two parts
 
 1. **The tier zip** changes the shaders of the ground, roads, houses, vehicles, soldiers, trees and sky. It works as soon as the zip is mounted. It has no console switch. To turn it off, mount the 2005 zip or none: then all console switches of this list count as off too (the log says it once), so a settings file of the 2026 shaders costs nothing. Only `timing` and `sm6` still work.
-2. **The console switches** `openbf2.gfx.enhanced.*` turn on new things: more lights, bloom, haze and so on. All but `radialFog` are off by default, and that one does something only with the zips of 2026. With all of them off and the 2005 zip, the renderer takes the original path.
+2. **The console switches** `openbf2.gfx.enhanced.*` turn on new things: more lights, bloom, haze and so on. The main switches are off by default, except `radialFog`, which does something only with the zips of 2026. Some finer switches stand at 1, for example `smokeLight`, `crownShade` and `globalLight`; they do something only when the switch in their column "Needs" is on. [All switches and their values](#all-switches-and-their-values). With all of them off and the 2005 zip, the renderer takes the original path.
 
 ## Tiers
 
@@ -56,19 +56,19 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.heatHaze` | 0, 1 | 0 | tier 2015+ | hot air over explosions and fires. From tier 2020 on, without MSAA, walls in front hide it and the weapon in the hands is not bent. Nothing moves within 6 % of the picture height round the middle of the screen, and nothing moves more than 3 pixels at 1080 lines. The 8 largest sources in the picture count |
 | `openbf2.gfx.enhanced.heatHazeBarrel` | 0, 1 | 0 | `heatHaze 1` | Hot air over the barrel of a weapon that has fired much: from a heat of 0.2 on, weak at 0.3, full just before the weapon gets too hot. The heat is that of the game itself; nothing is sent |
 | `openbf2.gfx.enhanced.heatHazeExhaust` | 0, 1 | 0 | `heatHaze 1`, tier 2020+ | Hot air behind the engines of helicopters (while the rotor turns), jets, and the tanks M1A2, T-90 and Type 98 (while they drive and 6 seconds after, so a tank that waits gives nothing away). The places are worked out from the size of the hull, not read from the game |
-| `openbf2.gfx.enhanced.heatHazeStrength` | 0.1 to 4 | 1.6 | `heatHaze 1`, tier 2020+ | How far all hot air moves the picture, live: explosions, fires, barrels, engines. 1 = as before 2026-12-26. Not run in the game yet. [CHOSEN] |
+| `openbf2.gfx.enhanced.heatHazeStrength` | 0.1 to 4 | 1.6 | `heatHaze 1`, tier 2020+ | How far all hot air moves the picture, live: explosions, fires, barrels, engines. 1 = as before 2026-12-26. On in the run of `5b44b178`, not judged alone. [CHOSEN] |
 | `openbf2.gfx.enhanced.barrelGlow` | 0 to 1 | 0 | both zips of 2026, MSAA off | The first 14 cm of a barrel that is too hot glow dull red, only where the picture is dark. It gives no light to other things. Up to 25 m |
 | `openbf2.gfx.enhanced.shockwave` | 0, 1 | 0 | tier 2020+ | The shock wave of an explosion is a thin ball of dense air that bends the light for 0.1 to 0.6 seconds. Its speed and strength follow the charge (grenade 0.18 kg, large bomb 89 kg): much faster than sound close to it, 340 m/s farther out. It bends 24 times as much as a real one, or nobody would see it, and moves the picture by 7 pixels at most (1080 lines). Walls and soldiers in front hide it, and the weapon in the hands is not bent. Dry bare ground close by throws up thin dust for about a second; plants and water do not. With MSAA there is no depth: then the wave is drawn over everything, without dust |
-| `openbf2.gfx.enhanced.shockwaveStrength` | 0.1 to 4 | 1.6 | `shockwave 1` | How far a shock wave moves the picture, live. 1 = as before 2026-12-26 (24 times the real bend). Not run in the game yet. [CHOSEN] |
+| `openbf2.gfx.enhanced.shockwaveStrength` | 0.1 to 4 | 1.6 | `shockwave 1` | How far a shock wave moves the picture, live. 1 = as before 2026-12-26 (24 times the real bend). Built 2026-12-26, not judged in the game yet. [CHOSEN] |
 | `openbf2.gfx.enhanced.mirror` | 0, 1 | 0 | tier 2020+; houses also `manyLights 1` | shiny vehicles, windows and metal show the surroundings more clearly |
 | `openbf2.gfx.enhanced.ssao` | 0, 1 | 0 | tier 2020+, MSAA off | contact shadow: soft dark shade where things touch the ground or a wall |
 | `openbf2.gfx.enhanced.softParticles` | 0, 1 | 0 | tier 2020+, MSAA off | smoke, dust and fire end softly at the ground and at walls. A soldier in smoke is hidden as before (calculated: 1.5 points of 100 less to 0.1 points more visible) |
-| `openbf2.gfx.enhanced.smokeEffects` | 0, 1 | 1 | a zip of 2015 or later | Not built yet (2026-12-26). One live switch for all smoke. 0 = `smokeLight`, `smokeLamps`, `smokeBlown`, `softParticles`, `wheelDust`, `smokeShape`, `smokeLightFast`, `sixWaySmoke`, `smokeShade`, `smokeAir` and `barrelSmoke` count as off. They keep their values. Fog over smoke stays, because it belongs to `volumetricFog` and `radialFog`. Smoke hides the same with 0 and 1 |
-| `openbf2.gfx.enhanced.smokeLight` | 0, 1 | 1 | tier 2020+ | Not built yet (2026-12-26); before, this light had no switch of its own. Smoke, dust and trails are lit as balls by the sun, in 2026 Realistic by the sky and the walls round them too, with the shade of houses (`sunMap`). 0 = the light of the original game. Flying pieces of debris keep their light |
-| `openbf2.gfx.enhanced.smokeLamps` | 0, 1 | 1 | `manyLights 1` | Not built yet (2026-12-26). Lamps, fires and explosions light smoke, dust and trails |
-| `openbf2.gfx.enhanced.smokeBlown` | 0, 1 | 1 | 2026 Realistic, `wind 1` | Not built yet (2026-12-26). Rotors and jets blow smoke and dust aside |
-| `openbf2.gfx.enhanced.wheelDust`, `openbf2.gfx.enhanced.smokeShape` | 0 to 1 | 0 | `particles` override of the enhanced shaders | Billows that roll, with a light and a dark side: dust of wheels and tracks (`wheelDust`), and large lit smoke with pictures of 4 m and more, such as smoke grenades and smoke launchers (`smokeShape`). Number, size, life and place of the pictures are the original ones. Cover is checked outside the game with `test-cloud-cover.py`. |
-| `openbf2.gfx.enhanced.smokeLightFast` | 0, 1, 2 | 0 | `manyLights 1`, effects on High | Built 2026-12-26, results not in yet. Only for speed: the light of lamps, fires and explosions on smoke and dust is worked out in the vertex shader, at five places of each picture (one in 2026 Faithful), not in each pixel. By the AMD compiler the smoke pixel shader is 62 % less work (4514 to 1694). Where a small lamp stands inside a large cloud its light is softer; else the picture is nearly the same (calculated: 3 % off on average near a lamp). It is the first shader here that reads textures in a vertex shader. 2 (Realistic, else as 1): the shade of houses inside the smoke and the light of sky and walls come from the vertices too, 78 % less work in the pixel shader than with 0. The edge of a shadow in the smoke is then as wide as one picture of smoke, so a palm no longer draws a sharp bar through a cloud. The smoke hides the same: alpha is equal bit for bit in the test scene. |
+| `openbf2.gfx.enhanced.smokeEffects` | 0, 1 | 1 | a zip of 2015 or later | Built 2026-12-26; 1 has run, 0 has not been judged. One live switch for all smoke. 0 = `smokeLight`, `smokeLamps`, `smokeBlown`, `softParticles`, `wheelDust`, `smokeShape`, `smokeLightFast`, `sixWaySmoke`, `smokeShade`, `smokeAir` and `barrelSmoke` count as off. They keep their values. Fog over smoke stays, because it belongs to `volumetricFog` and `radialFog`. Smoke hides the same with 0 and 1 |
+| `openbf2.gfx.enhanced.smokeLight` | 0, 1 | 1 | tier 2020+ | Built 2026-12-26, on in the run of `5b44b178`; before, this light had no switch of its own. Smoke, dust and trails are lit as balls by the sun, in 2026 Realistic by the sky and the walls round them too, with the shade of houses (`sunMap`). 0 = the light of the original game. Flying pieces of debris keep their light |
+| `openbf2.gfx.enhanced.smokeLamps` | 0, 1 | 1 | `manyLights 1` | Built 2026-12-26, on in the run of `5b44b178`. Lamps, fires and explosions light smoke, dust and trails |
+| `openbf2.gfx.enhanced.smokeBlown` | 0, 1 | 1 | 2026 Realistic, `wind 1` | Built 2026-12-26. Rotors and jets blow smoke and dust aside. The air of a jet moves only large pictures (clouds) since `5b44b178`; before, it pushed the flame of the jet itself out to the sides. That repair is not seen in the game yet |
+| `openbf2.gfx.enhanced.wheelDust`, `openbf2.gfx.enhanced.smokeShape` | 0 to 1 | 0 | `particles` override of the enhanced shaders | Billows that roll, with a light and a dark side: dust of wheels and tracks (`wheelDust`), and large lit smoke with pictures of 4 m and more, such as smoke grenades and smoke launchers (`smokeShape`). `smokeShape 1` can show round dark and light spots in the smoke of a smoke grenade (seen in Realistic on 2026-12-26); 0 gives smooth smoke. Number, size, life and place of the pictures are the original ones. Cover is checked outside the game with `test-cloud-cover.py`. |
+| `openbf2.gfx.enhanced.smokeLightFast` | 0, 1, 2 | 0 | `manyLights 1`, effects on High | Ran on Mashtuur City on 2026-12-26: a picture full of smoke took 16.2 ms with 2 and 25.5 ms with 0 (2560x1440, RX 7900 XTX). Only for speed: the light of lamps, fires and explosions on smoke and dust is worked out in the vertex shader, at five places of each picture (one in 2026 Faithful), not in each pixel. By the AMD compiler the smoke pixel shader is 62 % less work (4514 to 1694). Where a small lamp stands inside a large cloud its light is softer; else the picture is nearly the same (calculated: 3 % off on average near a lamp). It is the first shader here that reads textures in a vertex shader. 2 (Realistic, else as 1): the shade of houses inside the smoke and the light of sky and walls come from the vertices too, 78 % less work in the pixel shader than with 0. The edge of a shadow in the smoke is then as wide as one picture of smoke, so a palm no longer draws a sharp bar through a cloud. The smoke hides the same: alpha is equal bit for bit in the test scene. |
 | `openbf2.gfx.enhanced.sixWaySmoke` | 0, 1 | 0 | 2026 Realistic, effects with light pictures; set it before the map loads | Built 2026-12-26, results not in yet. Smoke pictures `X.dds` with `X_6a.dds` and `X_6b.dds` beside them get light and shade on their lumps from the real direction of the sun, the sky, lamps and fires. The opacity stays, so the smoke hides as much as before. `tools/gfx11/six-way-smoke` makes the light pictures from the smoke that a mod has. |
 | `openbf2.gfx.enhanced.barrelSmoke` | 0 to 1 | 0 | both zips of 2026, MSAA off | A thin line of smoke for up to 6 seconds after a weapon got too hot. The original has no such smoke: `GenericFireArm::postFire` only stops the sound of the fire. The place is that of the first `e_muzz_*` effect of the weapon. It hides at most 22 % of what is behind it. |
 | `openbf2.gfx.enhanced.redDotGlass` | 0 to 1 | 0 | tier 2020+, MSAA off | A red dot sight has real glass: a little less light and less red come through, a weak red mirror picture lies on it, and the dot glows softly. The dot does not move. The dot is found in the picture, so iron sights do not change. On foot only. Not seen in the game yet |
@@ -86,7 +86,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.clearAir` | 0 to 1 | 0 | 2026 realistic, `volumetricFog 1` | Built 2026-12-26, results not in yet. 1 = in the open the dust in the air is only as thick as the light of the sun on the level says (Mashtuur City: about 12 km of sight, in place of 700 m), so it lays no veil over near shade. One rule for all levels, no table. Beams through doors and windows of dark rooms stay; beams between houses in the open nearly go. The fog of the map is not touched |
 | `openbf2.gfx.enhanced.godRays` | 0, 1 | 0 | 2026 realistic, `volumetricFog 1` | Stronger and finer rays of the sun in the dust of the air: between houses, through trees, windows and hangar doors. With `sunMap 1` they have the shape of the real walls and leaves. The dust follows the air of the map: twice as much on Strike at Karkand, 1.6 times on Mashtuur City, 1.2 times on clear maps, almost none on Songhua Stalemate, whose white fog stays as it is. No rays on maps with a grey sky (Daqing Oilfields, Operation Blue Pearl, Operation Harvest): the sun is behind clouds there. A beam in a dark room or wood is up to 7 times as strong as before; open sunny places only get the thicker dust. Vehicles and aircraft throw their shade into the dust (`thingShadows`), soldiers do not, so no dark beam shows where one stands. Only light is added, so nobody sees less or farther |
 | `openbf2.gfx.enhanced.radialFog` | 0, 1 | **1** | 2026 realistic or faithful | Fog by the real distance to the camera. The original game counts only the distance straight ahead, so with 90 degrees from side to side a player sees 1.4 times as far at the edge of the picture as in the middle. The middle stays, the sides get more fog. Walls, roads and water count it for each pixel, the rest for each corner of a triangle. The only switch that is on by default; the 2005 zip has the original fog |
-| `openbf2.gfx.enhanced.radialFogStrength` | 1 to 3 | 1 | `radialFog 1`, 2026 realistic or faithful | More of this fog towards the sides of the picture, live. 1 = as much as in the middle at the same distance. 2 = twice the extra distance: calculated for Mashtuur City, a thing 120 m away and 30 degrees to the side keeps 16 percent of its colour in place of 27. The middle of the picture never changes, and nothing is seen farther away than with 1. The settings file of 2026 realistic sets 2. Not run in the game yet. [CHOSEN] |
+| `openbf2.gfx.enhanced.radialFogStrength` | 1 to 3 | 1 | `radialFog 1`, 2026 realistic or faithful | More of this fog towards the sides of the picture, live. 1 = as much as in the middle at the same distance. 2 = twice the extra distance: calculated for Mashtuur City, a thing 120 m away and 30 degrees to the side keeps 16 percent of its colour in place of 27. The middle of the picture never changes, and nothing is seen farther away than with 1. The settings file of 2026 realistic sets 2. 2 (Realistic) was on in the run of `5b44b178`, not judged alone. [CHOSEN] |
 | `openbf2.gfx.enhanced.lampFog` | 0, 1 | 0 | 2026 realistic, `manyLights 1`, `volumetricFog 1` | Lamps, muzzle flashes, fires and explosions light the fog round them. How strong follows the fog of the map: much on a foggy map, very little on a clear one. The amount of fog does not change. Walls do not stop this light |
 | `openbf2.gfx.enhanced.lampDirection` | 0, 1 | 0 | both zips of 2026, `manyLights 1` | The lamps of a map light forward in a wide soft cone, two to four times as far as in the original, with the falloff of a real lamp but 8 times its strength (2026 faithful: 28 times), so that one sees by day that it is on, and not the wall behind them. In the original they are point lights that reach 3 to 5 m, so the wall behind a lamp gets the most light and the plane in front of it none. Near a lamp its own light takes the place of the light in the light map. Such a lamp throws no shadow |
 | `openbf2.gfx.enhanced.vanillaLightGlow` | 0, 1 | 1 | - | The bright card that the original game (vanilla) hangs at each lamp of the map (`glow2`, `glow3`, `glow4` and so on). 0 = it is not drawn; the light on the walls stays. 0 has not run in the game yet. Until 26 December 2026 this was `lampGlow 0` |
@@ -94,7 +94,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.flameLight` | 0 to 4 | 0 | both zips of 2026, `manyLights 1` | The flames of a map (fires, burning cars and barrels, wrecks) light the ground, walls, things, soldiers and smoke round them. The light is made from the pictures of the flame that live at that moment, so its strength and place follow the animation. Its colour is that of real burning wood and candles (1880 K, orange with some yellow). Big fires breathe slowly, small ones flicker fast. The light moves by about 25 %, as that of real fires, so one sees it by day too. 1 = the usual strength. It takes the place of the fires of `effectLights`. No shadows. A soldier beside a fire on a dark map is easier to see |
 | `openbf2.gfx.enhanced.realFlash` | 0 to 4 | 0 | both zips of 2026, `manyLights 1` | The lights of `effectLights`, `weaponLights` and `tracerLights` get the strength, size, colour and time of real shots and explosions. Before, a grenade gave 110 times too much light at 10 m, a rifle 300 times at 3 m and 14 times too long, and all fireballs were too white. Now a fireball is orange with some yellow, as cameras measured it (2090 K, then 1980 K; burning fuel 1850 K); a shot is over in 2 ms and by day hardly shows; the burning gas before the gun of a tank lights the ground for 80 ms. The burning motor of a rocket or missile in flight and a decoy flare light the ground below them. Small sources get 8 times the real light, as the lamps and flames do. The light is the mean over each picture, so it does not change with the frame rate. It adds no lights to a map. 1 = the usual strength |
 | `openbf2.gfx.enhanced.fireSize` | 0, 1 | 1 | both zips of 2026, `flameLight` or `realFlash` | The light of flames, shots and explosions has the size of the flame, and the light of a fire has its shape too (high or wide): a large fire lights farther and stronger than a small one. 0 = each is a ball of 1 m, to compare. |
-| `openbf2.gfx.enhanced.flashFade` | 0 to 2 | 1 | `realFlash` | Only the second explosion of a vehicle, the one of its wreck (`e_vexp_tank_2nd`, `e_vexp_armoredcar_2nd`, `e_vexp_heli_generic_2nd`, `e_vexp_airgeneric_2nd`): the flash stays for a moment longer, then the light fades all the way down in about 3 seconds in place of 1.2. The fire of the wreck goes out with this explosion, so before the place was dark at once. The explosion of the vehicle itself, C4 and grenades keep their times. 0 = no change, 2 = 5 seconds. Not run in the game yet. [CHOSEN] |
+| `openbf2.gfx.enhanced.flashFade` | 0 to 2 | 1 | `realFlash` | Only the second explosion of a vehicle, the one of its wreck (`e_vexp_tank_2nd`, `e_vexp_armoredcar_2nd`, `e_vexp_heli_generic_2nd`, `e_vexp_airgeneric_2nd`): the flash stays for a moment longer, then the light fades all the way down in about 3 seconds in place of 1.2. The fire of the wreck goes out with this explosion, so before the place was dark at once. The explosion of the vehicle itself, C4 and grenades keep their times. 0 = no change, 2 = 5 seconds. Built 2026-12-26, not judged in the game yet. [CHOSEN] |
 | `openbf2.gfx.enhanced.realGloss` | 0 to 1 | 0 | 2026 realistic, `realLight 1`, not on night maps; `surface 1` with its table for the right roughness | Vehicles, weapons, crates and houses have one mirror in place of three: the picture of the surroundings of the original game, `mirror` and `skyShine` do not count on them any more. How much and how sharply they mirror follows from roughness and metal: paint and rubber little from the front and much at a flat angle, metal in its own colour from all sides. The light in the mirror is that of the sky and the ground of the map, as much of it as reaches the place, so a jet in a hangar does not mirror the open sky. With `streetMirror 1` (needs `skyShine` above 0) houses and cars show in it. Only smooth things (roughness below 0.45) show the picture of the surroundings, so without the table of `surface` none of it is left. Calculated: the mean brightness of a vehicle changes by -4 to +5 %. The gloss picture of a texture moves its roughness by up to 0.15, so scratches and dirt stay visible. With `localMirror 1` the mirror shows the pictures of the level in place of sky and ground, and the glass of vehicles shows them too. Soldiers stay as they are. 1 = on |
 | `openbf2.gfx.enhanced.specularAA` | 0 to 1 | 0 | tier 2020+ | No glittering pixels far away on metal, glass, walls, soldiers and water. Where the normal turns inside one pixel, or a pixel covers more than one texel of the normal map, the surface counts as rougher: the highlight gets wider and weaker, its light in all stays. Close to a surface nothing changes. Glints on far water become an even lane of light. On maps of the expansion the walls use only the turn from pixel to pixel. The ground and its puddles have no bumps in their mirror, so nothing changes there. 1 = full |
 | `openbf2.gfx.enhanced.realLight` | 0, 1 | 0 | 2026 realistic, not on night maps | Sun and sky get the strength and the colour of the real weather of each map, with the white balance of a camera: shade is bluer and darker, a shed is dark inside, also on a floor of soil. How much sky a place sees comes from the light maps of the game, with a curve from 17 600 traced points in 13 buildings (`EnhancedLightMapLift.inl` has the numbers of each map). Soldiers, vehicles and the weapon in your hands follow: under a roof they get only the light of the sky that comes in from the sides (up to 8 extra rays for each of them, only under a roof), and in the shade of a house they lose the sun but keep the blue light of the sky. A helicopter high over a forest is no longer dark. Bullet marks, craters and blood get the light of the place where they are: in the original game they shine in a dark room and in the shade of a house (up to 18 rays for a new mark, once, for two marks in each frame). Night maps do not change |
@@ -103,7 +103,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.crownShade` | 0 to 1 | 1 | `realLight 1`, 2026 realistic | A tree has depth: leaves inside the crown and under it get less sun and less sky than leaves on the outside, and the branches are in the shade of the leaves. Seen towards the sun a crown is dark with a little green light through it, as in nature. The renderer finds the size and the density of each crown when the mesh is loaded. 0 = every leaf as bright as those on the outside |
 | `openbf2.gfx.enhanced.skyDirection` | 0, 1 | 0 | 2026 realistic, `realLight 1` | A clear sky is not the same on all sides: bright low down and round the sun, dark high up on the other side. A surface gets light by the part of the sky that it sees. So a wall under arches, that sees only the low sky, gets more light than before, and the floor under a bridge less. Low down the sky is also whiter. Clouds: even light, walls a little darker than the ground. |
 | `openbf2.gfx.enhanced.bumpLight` | 0, 1 | 0 | 2026 realistic, `realLight 1`, a level with a `.bounce` file | Bricks, sheet iron, vehicles and soldiers in the shade get their light from the side it really comes from: blue sky from above, light of the sunny ground from below, light of the door from the side. In the original game bumps in the shade are always lit from the top of the texture. Vehicles and soldiers have round shade in place of one step for each triangle. In direct sun nothing changes but a little in the shaded sides |
-| `openbf2.gfx.enhanced.bounceFine` | 0, 1 | 0 | 2026 realistic, `realLight 1`, a level with a `.bounce2` file | Ran on Mashtuur City on 2026-12-25. Version 2 of the light of sky, ground and walls: points every 0.5 to 1 m near houses in place of 2 m everywhere, so sheds, alleys and things under a roof get their own light. The file goes beside `NAME.bounce` (`objects/bounce/` or `common/bounce/`). Without it, or with 0, the game uses `NAME.bounce`. Changes at once, so both can be compared from one place (a short stop while the file is read). On in the settings file of 2026 realistic since 2026-12-26: against 16 traced views the mean error on walls and things fell from 0.38 to 0.20 stops, and dark rooms with the light maps of the original game are no longer too bright. Costs 114 MB on the card in place of 42 (Mashtuur City) |
+| `openbf2.gfx.enhanced.bounceFine` | 0, 1 | 0 | 2026 realistic, `realLight 1`, a level with a `.bounce2` file | Ran on Mashtuur City on 2026-12-25. Version 2 of the light of sky, ground and walls: points every 0.5 to 1 m near houses in place of 2 m everywhere, so sheds, alleys and things under a roof get their own light. The file goes beside `NAME.bounce` (`objects/bounce/` or `common/bounce/`). Without it, or with 0, the game uses `NAME.bounce`. Changes at once, so both can be compared from one place (a short stop while the file is read). On in the settings file of 2026 realistic since 2026-12-26: against 16 traced views the mean error on walls and things fell from 0.38 to 0.20 stops, and dark rooms with the light maps of the original game are no longer too bright. Costs 114 MB on the card in place of 42 (Mashtuur City). Since `5b44b178` the file also says where walls of dark rooms stand, so the light outside does not come through in the corners; see [Bounce light of a level](#bounce-light-of-a-level) |
 | `openbf2.gfx.enhanced.bounceSky` | 0, 1 | 0 | 2026 realistic, `bounceFine 1`, a level with a `.bounce2` file | Another rule for the light of the sky from the same file. Where houses, hills and trees hide the low sky, surfaces that face up got too little light. Calculated on five maps, the difference to traced light falls from 10.1 to 8.0 % on average, and the light rises by 2 to 4 %. Walls and floors with new light maps and terrain with a `.groundlight` file do not change. Changes at once. Not seen in the game yet |
 | `openbf2.gfx.enhanced.skyShine` | 0 to 2 | 0 | 2026 realistic, `realLight 1`; `surface 1` for the right roughness | The sky shows in roads, sheet iron, windows, walls, vehicles and weapons when you look at them at a flat angle: asphalt 30 m down the road is about 9 % lighter in the sun and 20 % in the shade, at your feet it does not change. 1 = as in nature. Not on grass, sand and soldiers, and not in rooms |
 | `openbf2.gfx.enhanced.streetMirror` | 0 to 1 | 0 | 2026 realistic, `realLight 1`, `skyShine` above 0, MSAA off; best with `temporalAA 1` | The houses, trees and cars of the street show in windows, roads, sheet iron and vehicles, where `skyShine` alone shows the open sky. A road before a house no longer shines as if the house were not there. A rough road mirrors a wide, soft picture, a window a sharp one. Only things that are in the picture count, up to 70 m; everything else keeps the sky. The mirror shows the frame before. The ray goes through the picture in steps of texels, so a thing is mirrored right from its foot. Without `temporalAA` there is a fine grain. 1 = as in nature |
@@ -111,9 +111,9 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.skyMirror` | 0, 1 | 0 | 2026 realistic, `realLight 1` | No reflection map of the original game is read any more. The dome of the sky is drawn into a picture of 768 x 512 four times each second (`Geom/EnhancedSkyPicture.cpp`), with blurred versions for rough surfaces. Metal, glass, scope lenses, water and puddles read it for the sky; ground and things come from `streetMirror` and `localMirror`. |
 | `openbf2.gfx.enhanced.handShade` | 0 to 1 | 0 | 2026 realistic, MSAA off; `realLight 1` for the corners | The weapon in your hands throws shadows on itself and on the hands: the carrying handle on the receiver, the sight on the rail, the fingers on the grip. Corners between its parts see less of the sky. In a cockpit the frame of the window does the same. The game keeps the distances of the weapon from the last frame; nothing is drawn twice. Without `temporalAA` a soft shadow shows a fine grain. 1 = as in a traced picture |
 | `openbf2.gfx.enhanced.closeDetail` | 0 to 1 | 0 | 2026 realistic or faithful; `surface 1` for the right roughness | Walls, ground, roads, vehicles and weapons close to the eye are no longer a blur. On a 4K screen one point of a wall texture covers ten to forty pixels when you stand beside the wall. There the shader adds fine grains that lie still on the surface: soft borders get rough, and the grains tilt a little in the light. Rough stone gets more than wood, wood more than painted metal. The colours, the brightness and everything farther away stay. Not on soldiers, plants, glass and the marks of a sight. 1 = full |
-| `openbf2.gfx.enhanced.groundRelief` | 0 to 1 | 0 | both zips of 2026 | Ground and roads only: the part of all made-up shape that is shown, live. It covers the height maps (`parallax`), the grains of `closeDetail`, the stones that are lit from the brightness of the picture, and the stronger contrast. 0 = the plain picture of the original game in the light of this version. 1 = all of it, as before 2026-12-26. Walls, vehicles and weapons are not touched. Not run in the game yet. [CHOSEN] |
+| `openbf2.gfx.enhanced.groundRelief` | 0 to 1 | 0 | both zips of 2026 | Ground and roads only: the part of all made-up shape that is shown, live. It covers the height maps (`parallax`), the grains of `closeDetail`, the stones that are lit from the brightness of the picture, and the stronger contrast. 0 = the plain picture of the original game in the light of this version. 1 = all of it, as before 2026-12-26. Walls, vehicles and weapons are not touched. 1 was on in the run of Faithful with `5b44b178`, other values have not been judged. [CHOSEN] |
 | `openbf2.gfx.enhanced.skyDetail` | 0 to 1 | 0 | 2026 realistic or faithful | The clouds have fine, torn edges instead of soft stains. One point of the sky picture covers 8 pixels on a 4K screen, and 40 in a rifle scope. The shader moves the place where it reads the picture by up to two points, in eddies of all sizes. Clear sky and the colours stay, clouds stay where they are, drifting clouds take their eddies along. Hills that are painted at the horizon keep nearly straight edges. 1 = full |
-| `openbf2.gfx.enhanced.globalLight` | 0, 1 | 1 | 2026 realistic, `realLight 1` | Built 2026-12-26, results not in yet. The light of sky, ground and walls that was worked out beforehand (`NAME.bounce`, `.bounce2`, `.groundlight` and the blue of the new light maps). 0 = these files are not used; the light of the sky comes from the light maps then, as on a level without the files. The new light maps work without it. Changes at once |
+| `openbf2.gfx.enhanced.globalLight` | 0, 1 | 1 | 2026 realistic, `realLight 1` | 1 has run, 0 has not been judged. The light of sky, ground and walls that was worked out beforehand (`NAME.bounce`, `.bounce2`, `.groundlight` and the blue of the new light maps). 0 = these files are not used; the light of the sky comes from the light maps then, as on a level without the files. The new light maps work without it. Changes at once |
 | `openbf2.gfx.enhanced.groundShadows` | 0, 1 | 0 | 2026 realistic or faithful, a `.sunground` file of the level, terrain quality above Low | Sharp sun shadows of houses and trees on the ground, on roads and in grass, ray traced beforehand. They replace the shadows in the light map of the game; the light on slopes stays. The same shade falls over soldiers, vehicles and weapons that stand on the ground, pixel by pixel; on a bridge or a roof they keep the shade of the game. In 2026 faithful the light of the sky stays, so full shade is as bright as in the original game. A level without the file does not change |
 | `openbf2.gfx.enhanced.objectLight` | 0, 1 | 0 | 2026 realistic, the `.objmaps.csv` and `_objlight-K.dds` files of the level | New light maps for walls, roofs and bridges, ray traced beforehand, 5 cm per texel: sharper shade of the sun, and light of the sky without the lift of the original light maps. Read when a level loads. A mesh that the table does not name keeps its original light map |
 | `openbf2.gfx.enhanced.lightMapDetail` | 0, 1, 2 | 0 | `objectLight 1` or `groundShadows 1` | Built 2026-12-26, results not in yet. For cards with little memory. 0 = the new light maps and the ground shadows as fine as the files. 1 = half, 2 = a quarter of the texels in each direction, so a quarter and a sixteenth of the memory, from the same files. The texture quality of the video options makes the light maps of the walls smaller too, and both count together. Walls and roofs: read when a level loads |
@@ -121,7 +121,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.hillShade` | 0, 1 | 0 | 2026 realistic or faithful, not on Special Forces maps | Hills and mountains keep the sun off everything that has no light map: helicopters and jets in the air, soldiers and vehicles on objects, things that can be destroyed, trees, smoke, and the beams in the fog. In the original game all of these stand in the sun behind a mountain. Worked out from the height map when a level starts (about 0.1 to 0.3 s), so it needs no file. The edge is soft by the real size of the sun |
 | `openbf2.gfx.enhanced.sunMapSize` | 2048, 4096, 8192 | 4096 | `sunMap 1` | finer shadows, more memory on the graphics card: 9 cm and 64 MB, 5 cm and 256 MB, 2 cm and 1 GB. Farther away than 60 m the texels are four times as wide |
 | `openbf2.gfx.enhanced.thingShadows` | 0, 1 | 0 | `sunMap 1`, both zips of 2026 | Soldiers and vehicles throw a sharp sun shadow on themselves, on each other, on the ground and on houses: a handle, a hatch or a ladder has its own small shadow. In the shadow map of the game one texel is a decimetre or more, so a low sun drew steps like a comb on the side of a tank. Two more pictures from the sun hold only the things that move, drawn anew in each frame with the same mesh that you see: 26 m wide with 0.6 cm for each texel, and 128 m wide with 3 cm. Farther away, and for your own hands, the shadow map of the game stays. The shadow distance of the game still counts. 260 MB more memory on the graphics card with `sunMapSize 4096`. For the graphics card only; the processor draws the vehicles near you twice more Vehicles up to 400 m away have their shadow too, in a third picture with 20 cm for each texel. |
-| `openbf2.gfx.enhanced.ownHandShadow` | 0, 1 | 0 | `thingShadows 1` | 1 = your own hands and weapon in the first-person view stand in the shadow pictures too. Then floating arms throw a shadow on the ground, and the weapon has a second shadow of itself beside the one of `handShade`. 0 = they stay out, as in the original game. A vehicle that you sit in keeps its shadow. A shadow of the whole soldier for the own player is work for later. Not run in the game yet. |
+| `openbf2.gfx.enhanced.ownHandShadow` | 0, 1 | 0 | `thingShadows 1` | 1 = your own hands and weapon in the first-person view stand in the shadow pictures too. Then floating arms throw a shadow on the ground, and the weapon has a second shadow of itself beside the one of `handShade`. 0 = they stay out, as in the original game. A vehicle that you sit in keeps its shadow. A shadow of the whole soldier for the own player is work for later. Built 2026-12-26, not judged in the game yet. |
 | `openbf2.gfx.enhanced.sunMapQuick` | 0, 1 | 1 | `sunMap 1` and `thingShadows 1` | Built and measured 2026-12-25 (x64, Direct3D 12, GTX 1060, one place on Fushe Pass, 2026 Realistic): 34.6 ms of the graphics card without it, 30.2 ms with it, two runs each, and the two pictures look the same. Not looked at yet: driving vehicles and the shadow of your own soldier. Only for speed: the picture stays the same. Small pictures say for each 8 x 8 texels how near the light is stopped at all, so a place with nothing near needs one read in place of 17 for each of up to five pictures. Of the pictures with soldiers and vehicles only the part is made new where such a thing is or was. Calculated for 6 million places: no difference. 0 = search everywhere, to compare |
 | `openbf2.gfx.enhanced.bounceLight` | 0, 1 | 0 | `realLight 1`, 2026 realistic, MSAA off | Light goes from one surface to the next: a sunny road lights the shaded wall beside it. Corners get a little darker. Grass, bushes, stones and boxes throw a short sun shadow (up to 2 m). Only things that are in the picture count. Takes the place of `ssao` |
 | `openbf2.gfx.enhanced.bounceLightStrength` | 0 to 1 | 1 | `bounceLight 1` | how strong |
@@ -136,13 +136,13 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.exposure` | 0, 1 | 0 | `realLight 1`, 2026 realistic | The eye gets used to the light: a dark shed becomes readable after about 3 seconds, and the street outside is too bright for a moment. Rooms are darker with it (4 % of the light of the sky at least, 10 % without it), because the eye makes up for it. Not with night vision, camera screens or while a scope is up |
 | `openbf2.gfx.enhanced.exposureStrength` | 0 to 1 | 1 | `exposure 1` | how strong |
 | `openbf2.gfx.enhanced.localExposure` | 0 to 1 | 0 | `exposure 1`, 2026 realistic | Each part of the picture gets an exposure of its own: seen from a dark shed, the shed is lighter and the sunny street outside keeps its houses. An open street does not change. 1 = as tuned on pictures of the game |
-| `openbf2.gfx.enhanced.localExposureIndoors` | 0 to 1 | 0 | `localExposure` above 0, 2026 realistic | Built 2026-12-26, results not in yet. 1 = `localExposure` makes common shade lighter only while the player is in a house or in the shade under a roof, as it always did. In the open, shade under balconies and vehicles keeps its depth, and only dark rooms seen through a door get lighter. It changes slowly on the way in and out. Rays from the camera find roof, walls and sun: at most two in a frame. 0 = the same everywhere |
+| `openbf2.gfx.enhanced.localExposureIndoors` | 0 to 1 | 0 | `localExposure` above 0, 2026 realistic | Ran with 1 on Mashtuur City on 2026-12-26, not judged alone. 1 = `localExposure` makes common shade lighter only while the player is in a house or in the shade under a roof, as it always did. In the open, shade under balconies and vehicles keeps its depth, and only dark rooms seen through a door get lighter. It changes slowly on the way in and out. Rays from the camera find roof, walls and sun: at most two in a frame. 0 = the same everywhere |
 | `openbf2.gfx.enhanced.glare` | 0, 1 | 0 | 2026 realistic; the sun also needs `realLight 1` and is only bright with `floatScene 1` | Bright light spreads as in the eye. The sun becomes a round disc of the real size in the sky, behind trees and houses, and the glow round it follows the glare that was measured for the eye. Glints, lamps, fire (with `floatScene 1`) and a door seen from a dark room glow too. Only light that is too bright for the screen spreads, so dark places stay dark. Works at night. Takes the place of `bloom`, and a third of the original sun flare stays. No disc on maps with grey weather |
 | `openbf2.gfx.enhanced.glareStrength` | 0 to 2 | 1 | `glare 1` | how strong the glow is. 1 = as in the eye, for a sun that is eight times weaker than the real one |
 | `openbf2.gfx.enhanced.depthLift` | 0, 1 | 0 | 2026 zip, set it before the level loads (off works at once, except for the triangles that are left out) | Less flicker where a window frame, a sign or dirt lies on a wall, where two triangles of one material lie on each other, and where two pieces of a fence, a wall, a rail or a sidewalk overlap. The list comes from a study of all original houses: 549 materials in 241 meshes, each with the distance up to which the shift may grow; 1038 triangles that others cover are not drawn. The overlapping pieces are found when a level starts, also between different meshes of one family (not on night maps and Special Forces maps). The parts get a depth a little closer to the eye (1 cm at 50 m, 13 cm at most); nothing moves on the screen and no draw calls are added: the shift stands in the vertices. A mesh with another number of triangles is left alone. Two other objects that stand in each other need a more precise depth buffer. Roads (tier 2020 and up), bullet holes, scorch and blood (2026 realistic) no longer paint over what stands close in front of them: the original game pulls a road by 2.4 m at 100 m towards the eye and a mark by 1 m at 20 m; now both rise only as far above their own surface as the simpler ground and walls far away need  |
 | `openbf2.gfx.enhanced.timing` | 0, 1 | 0 | any version of the zip | Runs in the game. For tests: one line per second in the renderer log, how long the processor and the graphics card need for a frame, and the graphics card for each pass (contact shadow, bounce light, fog, water source, bloom and so on). The names in brackets are the draws inside bounce light and fog: do not add them to the others. A second line has the parts of the frame of the game: shadow maps, terrain, houses, vehicles, plants, water and so on (with `+dx12 2` drawing on other threads is counted where the draw thread waits for it, so use it without) |
 | `openbf2.gfx.enhanced.lodFade` | 0, 1 | 0 | both zips of 2026, works at once | Houses, things and vehicles change to their simpler mesh and back in 0.3 seconds: both meshes are drawn, each on its own pixels, and with `temporalAA` the eye sees a smooth change. The shading also stays the same at each distance; the original game takes simpler shaders far away. The second mesh is drawn only during the change, for 48 things at a time at most; more change at once. Not for your own weapon and vehicle, trees (overgrowth has a soft change of its own), roads, water, glass, and levels of the expansion. |
-| `openbf2.gfx.enhanced.temporalAA` | 0, 1 | 0 | 2026 zip, MSAA off | Smooth edges over time: leaves, grass, wires and roofs flicker less. With a still camera, things thinner than a pixel (railings, wires, the edge of a low wall) are kept steady too; this needs two more small pictures (29 MB at 2560x1440). The shader finds the movement of soldiers and vehicles in the pictures. The first person weapon is smoothed too |
+| `openbf2.gfx.enhanced.temporalAA` | 0, 1 | 0 | 2026 zip, MSAA off | Smooth edges over time: leaves, grass, wires and roofs flicker less. With a still camera, things thinner than a pixel (railings, wires, the edge of a low wall) are kept steady too; this needs two more small pictures (29 MB at 2560x1440). The shader finds the movement of soldiers and vehicles in the pictures. The first person weapon is smoothed too. Until `5b44b178` a dark weapon that moved in the shade left smears of its old places; the repair is calculated, nobody has looked at it in the game |
 | `openbf2.gfx.enhanced.temporalScale` | 0.5 to 1 | 1 | `temporalAA 1`, DX11/DX12, MSAA off | Size of the world picture, in parts of the width and height of the screen. 1 = as today. 0.67 on a 4K screen draws the world in 2560 x 1440, and the frames together make the 4K picture. HUD, names and text always have full size. A change takes about 8 frames. Worked out on made-up scenes: as good as 4K without temporalAA and with less flicker, but a little softer than 4K with it |
 | `openbf2.gfx.enhanced.thirdPartyFsr` | 0, 1 | 0 | DX12, 2026 zip, MSAA off | FSR 3.1, built into the game (code of AMD, MIT, on every card with DX12) smooths the edges over time in place of `temporalAA`, and makes the full-size picture from a smaller world (`fsrMode`). In full size FSR 3.1 has run in the game: GTX 1060, 1920x1080, 2.7 ms per frame more than without it. The smaller sizes: Built 2026-12-26, results not in yet. `temporalScale` does not count while it runs. The first start compiles its shaders on a thread of its own (about 10 seconds); until then `temporalAA` draws, if it is on. The log says when FSR is ready, or why not. FSR also gets a number for each pixel that says how little the older frames can be trusted there (rotor blades, smoke, leaves); the shader `openbf2_fsrinput.fx` makes it, with `OBF2_FSR_DOUBT` and `OBF2_FSR_DOUBT_MISFIT`. Calculated, not measured: about 0.7 ms at 2560x1440 and 1.5 ms at 3840x2160 on an RX 7900 XTX, without the time for memory. |
 | `openbf2.gfx.enhanced.amdFsr` | 0, 1 | 0 | as above, 64-bit | FSR 4.1 from the file of AMD that you add yourself (below). When it is missing or the card cannot run it, FSR 3.1 draws, and the log says so. The switch that you turn on last counts: 4.1 and 3.1 never run together. The older `openbf2.gfx.enhanced.fsr` still works: 0 off, 1 `amdFsr`, 2 `thirdPartyFsr` |
@@ -184,9 +184,157 @@ These commands exist, but nothing uses them yet. They have no effect:
 `openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
 
 Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`). On eight levels with a dusty or smoky sky (Highway Tampa, Kubra Dam, Smoke Screen, Sharqi, Karkand, Taraba Quarry, Mass Destruction, Warlord) the light in the shade has the colour of the sky that the level draws, not of a clear blue sky.
-With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map. Neither is built yet. Smoke hides as much as before.
+With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map (`smokeLight 0` turns the ball light off). Smoke hides as much as before.
 
 Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md). Ready files with all effects of 2026 realistic and of 2026 faithful are in [content/dx12-enhanced](content/dx12-enhanced/requirements.md).
+
+### All switches and their values
+
+The names go after `openbf2.gfx.enhanced.`. Default = the value without a settings file. The two other columns are the values in the [settings files](content/dx12-enhanced/requirements.md); `-` = the file does not name it, so the default counts. The 2005 zip needs no settings: every switch but `timing` counts as off there.
+
+| Switch | Default | 2026 Realistic | 2026 Faithful |
+| --- | --- | --- | --- |
+| `amdFsr` | 0 | 0 | 0 |
+| `barrelGlow` | 0 | 1 | 1 |
+| `barrelSmoke` | 0 | 1 | 1 |
+| `bloom` | 0 | 0 | 1 |
+| `bounceDetail` | 2 | 0 | - |
+| `bounceFine` | 0 | 1 | - |
+| `bounceLight` | 0 | 1 | - |
+| `bounceLightStrength` | 1 | 1 | - |
+| `bounceSky` | 0 | 0 | - |
+| `bulletWake` | 0 | 0 | 0 |
+| `bumpLight` | 0 | 1 | - |
+| `clearAir` | 0 | 0 | - |
+| `closeDetail` | 0 | 1 | 1 |
+| `cloudShade` | 0 | 1 | 1 |
+| `crownShade` | 1 | 1 | - |
+| `depthLift` | 0 | 1 | 1 |
+| `dof` | 0 | 0 | - |
+| `effectLights` | 0 | 1 | 1 |
+| `exposure` | 0 | 1 | - |
+| `exposureStrength` | 1 | 1 | - |
+| `farRelief` | 0 | 1 | 1 |
+| `farShade` | 0 | 1 | - |
+| `fireSize` | 1 | 1 | 1 |
+| `flameLight` | 0 | 1 | 1 |
+| `flashFade` | 1 | 1 | 1 |
+| `floatScene` | 0 | 1 | - |
+| `fogDetail` | 2 | 0 | - |
+| `fsrMode` | 1 | 1 | 1 |
+| `fsrSharpness` | 0.5 | 0.5 | 0.5 |
+| `fsrTextureDetail` | 0 | 0 | 0 |
+| `glare` | 0 | 1 | - |
+| `glareStrength` | 1 | 1 | - |
+| `globalLight` | 1 | 1 | - |
+| `godRays` | 0 | 1 | - |
+| `grassBlend` | 0 | 1 | 1 |
+| `grassShade` | 1 | 1 | 1 |
+| `grassShape` | 0 | 1 | 1 |
+| `grassTufts` | 0 | 1 | 1 |
+| `groundHeat` | 0 | 0 | 0 |
+| `groundRelief` | 0 | 0 | 1 |
+| `groundShadows` | 0 | 1 | 1 |
+| `groundTiling` | 0 | 1 | 1 |
+| `handShade` | 0 | 1 | - |
+| `heatHaze` | 0 | 1 | 1 |
+| `heatHazeBarrel` | 0 | 1 | 1 |
+| `heatHazeExhaust` | 0 | 1 | 1 |
+| `heatHazeStrength` | 1.6 | 1.6 | 1.6 |
+| `heatMirage` | 0 | 0 | 0 |
+| `hillShade` | 0 | 1 | 1 |
+| `lampContact` | 0 | 1 | 1 |
+| `lampDirection` | 0 | 1 | 1 |
+| `lampFog` | 0 | 1 | - |
+| `lampShadow` | 0 | -1 | -1 |
+| `lampShadowMoving` | 0 | -1 | -1 |
+| `lampShadowQuick` | 0 | -1 | -1 |
+| `lampShadowSize` | 256 | 256 | 256 |
+| `lampShadowSoft` | 0 | 2 | 1 |
+| `lightFadeMeters` | 0 | 0 | - |
+| `lightFalloff` | 0 | 1 | 1 |
+| `lightLimit` | 1024 | 1024 | 1024 |
+| `lightMapDetail` | 0 | 0 | 0 |
+| `localExposure` | 0 | 1 | - |
+| `localExposureIndoors` | 0 | 1 | - |
+| `localMirror` | 0 | 1 | - |
+| `lodFade` | 0 | 1 | 1 |
+| `manyLights` | 0 | 1 | 1 |
+| `mirror` | 0 | 1 | 1 |
+| `mirrorDetail` | 2 | 0 | - |
+| `modelNormals` | 0 | 1 | 1 |
+| `objectLight` | 0 | 1 | - |
+| `ownHandShadow` | 0 | 0 | 0 |
+| `parallax` | 0 | 1 | 1 |
+| `parallaxShadow` | 0.8 | 0.8 | - |
+| `parallaxStrength` | 1 | 1 | 1 |
+| `postPolish` | 0 | 1 | 1 |
+| `radialFog` | 1 | 1 | 1 |
+| `radialFogStrength` | 1 | 2 | 1 |
+| `realFlash` | 0 | 1 | 1 |
+| `realGloss` | 0 | 1 | - |
+| `realLight` | 0 | 1 | - |
+| `realLightContrast` | 1.5 | 1.5 | - |
+| `realLightStrength` | 1 | 1 | - |
+| `redDotGlass` | 0 | 0 | 0 |
+| `rockRelief` | 0 | 1 | 1 |
+| `roundEnds` | 0 | 1 | 1 |
+| `scopeGlass` | 0 | 0 | 0 |
+| `shadowOvergrowth` | 0 | 1 | 1 |
+| `shockwave` | 0 | 1 | 1 |
+| `shockwaveStrength` | 1.6 | 1.6 | 1.6 |
+| `sightBlur` | 0 | 1 | 1 |
+| `sixWaySmoke` | 0 | 0 | 0 |
+| `skyDetail` | 0 | 1 | 1 |
+| `skyDirection` | 0 | 1 | - |
+| `skyMirror` | 0 | 1 | - |
+| `skyShine` | 0 | 1 | - |
+| `smokeAir` | 0 | 0 | - |
+| `smokeBlown` | 1 | 1 | - |
+| `smokeEffects` | 1 | 1 | 1 |
+| `smokeLamps` | 1 | 1 | 1 |
+| `smokeLight` | 1 | 1 | 1 |
+| `smokeLightFast` | 0 | 2 | 0 |
+| `smokeShade` | 0 | 0.6 | - |
+| `smokeShape` | 0 | 1 | - |
+| `softParticles` | 0 | 1 | 1 |
+| `softShadows` | 0 | 1 | 1 |
+| `softShadowsStrength` | 1 | 1 | - |
+| `specularAA` | 0 | 1 | 1 |
+| `ssao` | 0 | 1 | 1 |
+| `streetMirror` | 0 | 1 | - |
+| `sunHaze` | 0 | 0 | - |
+| `sunMap` | 0 | 1 | 1 |
+| `sunMapQuick` | 1 | - | - |
+| `sunMapSize` | 4096 | 4096 | 4096 |
+| `sunShadowDetail` | 2 | 2 | 2 |
+| `surface` | 0 | 1 | 1 |
+| `surfaceMetal` | 0 | 0 | - |
+| `surfaceRoughness` | 0 | 0 | - |
+| `temporalAA` | 0 | 1 | 1 |
+| `temporalScale` | 1 | 1 | 1 |
+| `thingShadows` | 0 | 1 | 1 |
+| `thirdPartyFsr` | 0 | 0 | 0 |
+| `timing` | 0 | 0 | - |
+| `tracerLights` | 0 | 0 | 0 |
+| `vanillaLightGlow` | 1 | 1 | 1 |
+| `vanillaLightGlowReach` | 1 | 6 | 6 |
+| `vehicleShade` | 0 | 1 | - |
+| `volumetricFog` | 0 | 1 | 1 |
+| `water` | 0 | 1 | 1 |
+| `waterDepthColor` | 0 | 1 | 1 |
+| `waterFoam` | 0 | 1 | 1 |
+| `waterFresnel` | 0 | 1 | 1 |
+| `waterGlitter` | 0 | 1 | 1 |
+| `waterMirror` | 0 | 1 | 1 |
+| `waterMirrorStrength` | 1 | 1 | - |
+| `waterWake` | 0 | 1 | 1 |
+| `weaponLights` | 0 | 0 | 0 |
+| `wetGround` | 0 | 1 | 1 |
+| `wheelDust` | 0 | 1 | - |
+| `wind` | 0 | 1 | 1 |
+
+The renderer has more switches under `openbf2.gfx.` and `openbf2.renderer.`, for speed and for heavy mods: [DX11 and DX12 renderer](dx11-dx12-renderer.md) and [picture-in-picture scope](../pip-scope.md).
 
 ## FSR 4.1: a file that you add yourself
 
@@ -220,7 +368,7 @@ FSR 4.1 has run in the game in full size: 166 frames per second against 208 with
 
 ### One zip with the light files of a level
 
-`mods/<mod>/Levels/<level>/client_dx12.zip` holds all light files of one level. The client mounts it at `Objects` when the level loads and drops it when the level ends. No line in a `.con` file is needed. Not built with MSVC and not run yet (2026-12-26).
+`mods/<mod>/Levels/<level>/client_dx12.zip` holds all light files of one level. The client mounts it at `Objects` when the level loads and drops it when the level ends. No line in a `.con` file is needed. Built 2026-12-26. That a level reads its files from this zip is not confirmed by a log of the game yet.
 
 | In the zip | Says |
 | --- | --- |
@@ -269,7 +417,7 @@ All pictures of an object can lie in one folder, with the names of the original 
 - The older places still work: one line for each texture in `heightmaps.csv` and `surface.csv`, and maps in `objects/surface/<name>_rm.dds`. A file beside the texture wins.
 - This is parallax: the surface looks deep, the mesh stays as it is. There is no tessellation in the renderer.
 - The height maps are loaded by the renderer itself (`Geom/HeightMaps.cpp`, [renderer page](dx11-dx12-renderer.md#height-maps-beside-the-textures)); `parallax 1` turns that on.
-- `<normal map>_h.csv` and `_rm.dds` beside the texture are new (2026-12-26): not built with MSVC and not run yet.
+- `<normal map>_h.csv` and `_rm.dds` beside the texture are new (2026-12-26): built, not run yet.
 
 ### Sun shadow map of a level
 
@@ -326,7 +474,12 @@ renderer log says why.
 `realLight` with 2026 realistic reads `objects/bounce/<level>.bounce` or `common/bounce/<level>.bounce` from a mounted archive. It says for a grid of places how much sky they see and how much light
 comes back from ground and walls. Ground, roads, houses, vehicles, soldiers and grass use it in place of the light of the sky. Without this file they use the light maps of the level as before.
 A second file beside it, `<level>.groundlight`, is optional: the light on the ground itself every 0.5 m, for the ground, the roads and the grass. Without it they use the points of the first file, which are 2 m
-apart, and some light leaks in under bridges and in sheds. It must be made for the same grid. All numbers are little endian:
+apart, and some light leaks in under bridges and in sheds. It must be made for the same grid.
+
+A third file, `<level>.bounce2`, is optional too (`bounceFine 1`): points every 0.5 to 1 m near houses. The mark is `BOUNCE02`. Since 2026-12-26 it also says beside which points the wall of a dark room stands, with much brighter light behind it. The shader stays on its own side of such a wall, so the corners of the room are no longer lit from outside. A file from before that has 0 in these bytes: it works as before, with the bright corners.
+The numbers of the walls are described in `tools/gfx11/enhanced-shaders/OpenBF2_BounceFine.hlsli`. Known fault of the first `.bounce2` files: roofs higher than about 30 m are too dark from below.
+
+Parts of `<level>.bounce`. All numbers are little endian:
 
 | Part | Type | Content |
 | --- | --- | --- |
@@ -370,7 +523,7 @@ The game thread writes plain data only. All Direct3D calls are made on the threa
 
 ### The lens of a picture in picture scope
 
-A picture in picture scope draws the world a second time, in its own small picture. It comes after the world of the main view and before the weapon in your hands ([renderer side](../pip-scope.md), switch `openbf2.renderer.pipScope 1`). The effects take part in it (not built with MSVC, not run):
+A picture in picture scope draws the world a second time, in its own small picture. It comes after the world of the main view and before the weapon in your hands ([renderer side](../pip-scope.md), switch `openbf2.renderer.pipScope 1`). The effects take part in it (built 2026-12-26, no result from the game yet):
 
 | In the lens | Effects |
 |---|---|
@@ -383,6 +536,22 @@ A picture in picture scope draws the world a second time, in its own small pictu
 `enhancedLensBegin` and `enhancedLensEnd` in `RendDX9/EnhancedDepthEffects.h` go round the second view (`Renderer::renderPipScope`). Between them the same passes work for the lens, so the renderer calls them in the same order as for the main view. `enhancedLensDisc` tells where the lens lies on the screen: `temporalAA` and FSR use no older frames there, because the depth under it belongs to the world behind it. `Geom/EnhancedLens.h` tells each thread if it works for the lens. The textures of the lens go 10 seconds after the last one was shown. With `openbf2.renderer.pipScopeMainInterval` above 1, hot air, bullet trails, shock waves and barrel smoke outside the lens show only in the frames that draw the world.
 
 ## What was tested
+
+### 2026-12-26, seven maps, `5b44b178`
+
+One PC (Ryzen 9 7900X, Radeon RX 7900 XTX), 2560x1440, Direct3D 12 with the speed set, clean mods with only the zip, its settings file and the light files. A fixed camera, two places for each map, no bots. No crash. Mean frames per second:
+
+| Map | 2005 | 2026 Faithful | 2026 Realistic |
+| --- | --- | --- | --- |
+| Mashtuur City | 1132 | 323 | 278 |
+| Operation Clean Sweep | 1671 | 276 | not run |
+| Songhua Stalemate | 1738 | 284 | not run |
+| Daqing Oilfields | 1754 | 325 | not run |
+| FuShe Pass | 1920 | 313 | not run |
+| Strike at Karkand | 1727 | 322 | not run |
+| Sharqi Peninsula | 1981 | 328 | not run |
+
+Smoke and fire were in the picture at four places of Mashtuur City. Seen fault: smoke in Realistic has round dark and light spots (`smokeShape`). The `.bounce2` file of this round had no walls yet, so the repair of bright corners was not tested. Nothing moved in this round, so it says nothing about smears or the flames of jets.
 
 ### 2026-12-25 and 2026-12-26, twelve maps and Mashtuur City
 
