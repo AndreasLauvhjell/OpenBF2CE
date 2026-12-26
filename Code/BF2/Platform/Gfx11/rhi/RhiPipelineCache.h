@@ -24,6 +24,9 @@ public:
     // Sweeps so far, the size before the last one and the entries dropped in total (the perf line shows them: a map change must make 'dropped' grow).
     void sweepStats(size_t& sweeps, size_t& lastBefore, size_t& dropped) const { std::lock_guard<std::mutex> l(lock_); sweeps = sweeps_; lastBefore = lastBefore_; dropped = dropped_; }
     void clear();
+    // Pipelines that a draw had to wait for since the last call. Any thread.
+    struct DrawCost { unsigned count, ms, longestMs; };
+    DrawCost takeDrawCost() { return { drawCount_.exchange(0), drawUs_.exchange(0) / 1000, drawLongestUs_.exchange(0) / 1000 }; }
     // BF2_DX_INSTANCE: the pipeline for a group of draws whose vertex constants stand `rows` apart. Null until it is ready.
     const PipelineRef* instanced(Device& device, const PipelineRef& pipeline, uint32_t rows) { return instances_.twin(device, pipeline, rows); }
 
@@ -44,6 +47,7 @@ private:
     void sweep();   // lock_ held
     PipelineRef make(Device& device, const PipelineDesc& desc);          // lock_ not held
     void finish(const std::string& key, const PipelineRef& ref);         // empty: it could not be made, that is not cached
+    std::atomic<unsigned> drawCount_{ 0 }, drawUs_{ 0 }, drawLongestUs_{ 0 };
     size_t nextSweep_ = 512, sweeps_ = 0, lastBefore_ = 0, dropped_ = 0;
     std::unordered_map<std::string, Entry> pipelines_;
     EarlyDepthMaker early_;                       // BF2_DX_EARLYDEPTH

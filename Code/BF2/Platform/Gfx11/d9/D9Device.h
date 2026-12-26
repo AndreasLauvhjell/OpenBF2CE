@@ -489,6 +489,7 @@ public:
     // textures used to pile up in one list (its memory doubled as it grew, and the list, the translated copy and the upload pages were kept).
     void handOverUploads();
     void dropCopies();      // BF2_DX_DROPCOPY=1, at Present: the system memory copy of textures that nobody locked for 600 frames is given back, a part of the list per frame
+    void noteDrawWork();                               // what draws had to wait for, every five seconds
     void memoryLog();       // BF2_DX_MEMLOG=1, at Present: every 10 s where the memory is
     void depthWindow(bool open);     // bf2gfx11::depthWindow
     bool askDepthPicture(const float worldToClip[16], unsigned serial);   // bf2gfx11::askDepthPicture

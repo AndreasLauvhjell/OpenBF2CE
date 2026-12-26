@@ -2990,6 +2990,7 @@ std::atomic<void (*)()>& quietEngine()
     static std::atomic<void (*)()> wait{ nullptr };
     return wait;
 }
+std::atomic<void (*)(const char*)> g_rendererLog{ nullptr };
 char g_resetFault[512] = "";
 // For the renderer log: the lines of log() go to stderr, which nobody keeps in a normal start.
 HRESULT resetFailed(const char* what, const std::string& reason, const D3DPRESENT_PARAMETERS& p, HWND window)
@@ -3333,6 +3334,24 @@ void Device::dumpFrameIfAsked()
     }
 }
 
+// A stutter in play is often a pipeline or a shader that is made at its first draw. The line tells how much of that there was, and when.
+void Device::noteDrawWork()
+{
+    static unsigned long long last = GetTickCount64();
+    const unsigned long long now = GetTickCount64();
+    if (now - last < 5000) return;
+    const bf2rhi::PipelineCache::DrawCost pipelines = pipelines_.takeDrawCost();
+    const bf2gfx11::LateLinks shaders = bf2gfx11::takeLateLinks();
+    if (pipelines.count || shaders.count) {
+        char line[256];
+        std::snprintf(line, sizeof line, "made in a draw in the last %.0f s: %u pipelines (%u ms together, the longest %u ms), %u shaders (%u ms together, the longest %u ms)",
+                      (now - last) / 1000.0, pipelines.count, pipelines.ms, pipelines.longestMs, shaders.count, shaders.ms, shaders.longestMs);
+        if (void (*const write)(const char*) = g_rendererLog.load()) write(line);
+        else log("%s", line);
+    }
+    last = now;
+}
+
 HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
     markDrawThread();   // the thread that presents (BF2_DX_LOCKSTATS classes, BF2_DX_NOSTATELOCK)
@@ -3342,6 +3361,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     frameCount_.fetch_add(1, std::memory_order_relaxed);   // arena lifetimes (trimLimbo)
     dropCopies();
     memoryLog();
+    noteDrawWork();
     if (swapTexture_) {
         bf2rhi::Region all;
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
@@ -4086,4 +4106,5 @@ void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepMask, bool wait
 
 const char* bf2gfx11::cardName() { return bf2d9::card().c_str(); }
 const char* bf2gfx11::resetFault() { return bf2d9::g_resetFault; }
+void bf2gfx11::setRendererLog(void (*write)(const char*)) { bf2d9::g_rendererLog = write; }
 void bf2gfx11::setQuietEngine(void (*wait)()) { bf2d9::quietEngine() = wait; }

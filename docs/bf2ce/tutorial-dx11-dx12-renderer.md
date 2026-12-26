@@ -115,6 +115,7 @@ How to write shaders that work in all renderers: [dos and don'ts](shader-dx9-to-
 | --- | --- |
 | The game stands still at the first start | Look at the counter on the loading screen. If it goes up, wait |
 | Single short stops in the first minutes | A new shader or effect. The shaders are kept on the disk. If it goes on, try `set BF2_DX12_PIPEAHEAD=1` with Direct3D 12: the pipelines of the last game are then made before their first draw. Not tried in the game yet |
+| Stutter after you spawn, and you want to know why | Look in `RendDX9Rebuilt.log` for lines with `[DRAW] made in a draw`. They say how long new pipelines and shaders held the picture back |
 | Alt+Tab in full screen freezes the picture | Take a build with the repair of 2026-12-26 "Alt+Tab in full screen minimises the game" (not confirmed on Windows yet), or play in a window |
 | Wrong picture or a crash with `+dx12 2` | Try `+dx12 1`, then `+dx11 1`, then Direct3D 9. The first one that is right tells where the fault is |
 | Frame lines in the menu are white or missing in place of yellow | Take a build of 2026-12-26 or later that has the repair "the frame lines of the menu keep their own colour" |

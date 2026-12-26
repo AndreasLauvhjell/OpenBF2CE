@@ -342,8 +342,14 @@ bool takeLinked(const std::shared_ptr<const PixelSource>& source, const std::str
     return true;
 }
 
+static std::atomic<unsigned> g_lateCount{ 0 }, g_lateMs{ 0 }, g_lateLongestMs{ 0 };
+LateLinks takeLateLinks() { return { g_lateCount.exchange(0), g_lateMs.exchange(0), g_lateLongestMs.exchange(0) }; }
+
 void noteLateLink(const PixelSource& source, const PostProcess& post, unsigned ms)
 {
+    ++g_lateCount;
+    g_lateMs += ms;
+    for (unsigned most = g_lateLongestMs.load(); ms > most && !g_lateLongestMs.compare_exchange_weak(most, ms);) {}
     Pool& p = pool();
     p.lateMs += ms;
     unsigned longest = p.longestMs.load();
