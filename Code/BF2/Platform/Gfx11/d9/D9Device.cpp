@@ -2858,8 +2858,11 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
     const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
     const D3DVIEWPORT9& v = state.viewport;
-    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height &&
-                       !(state.render[D3DRS_SCISSORTESTENABLE]);
+    // A scissor rectangle round the whole target cuts nothing off. The passes of the game leave the scissor test on, and a drawn clear of the large shadow pictures is not a fast one.
+    const RECT& cut = state.scissor;
+    const bool cuts = l && state.render[D3DRS_SCISSORTESTENABLE] &&
+                      (cut.left > 0 || cut.top > 0 || cut.right < static_cast<LONG>(l->width) || cut.bottom < static_cast<LONG>(l->height));
+    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height && !cuts;
     if (whole || !l) {
         list_.clear(what, rgba, z, static_cast<uint8_t>(stencil));
         return D3D_OK;
