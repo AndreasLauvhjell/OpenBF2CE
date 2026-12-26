@@ -1,6 +1,6 @@
 # Tutorial: shader sets and the shader cache of a mod
 
-> Status: written and tested outside the game (choice of the set, reading from real zip files, cache files). Not built with MSVC and not run in
+> Status: written and tested outside the game (choice of the set, reading from real zip files, cache files). Built with MSVC, not run in
 > the game yet. `[CHOSEN, not recovered]`: Battlefield 2 has no such feature. Off by default; off = the shaders and the order of today.
 
 A mod can carry several sets of shaders in one zip: one for day, one for night, a default, and as many named sets as it likes. A map can ask for a

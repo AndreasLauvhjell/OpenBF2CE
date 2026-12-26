@@ -2,13 +2,14 @@
 
 ## Work in progress: DX11 and DX12 renderer
 
-This branch adds a Direct3D 11 and a Direct3D 12 renderer to the x64 Windows client, on top of the BF2CE base.
-Direct3D 9 is still the default: the game looks and plays as before until you ask for another renderer.
-With the original shaders, the picture of the new renderers is meant to be the same as that of Direct3D 9.
-Direct3D 12 with the speed set can use many processor cores, and on a processor with eight or more cores it is faster than Direct3D 9 in the places that were measured.
-The branch also has switches for heavy content of mods, for thick smoke and for less mouse delay. They are all off by default.
-The server is not changed, and nothing of this goes over the network, so it works with every server.
-The new shaders of 2026 (light, shade, fog, water) are not here. They are in the branch `wip/maple`, which contains this one.
+This branch is the engine part: it lets the original game draw with Direct3D 11 or Direct3D 12 in place of Direct3D 9, with the same picture. With a processor of many cores it is also faster.
+It does not make the game look new. The new look (light, shade, fog, water, smoke of 2026) is a set of shaders in another branch, `wip/maple`, which contains this branch and builds on it.
+Take this branch if you want the original look, or a base for shaders of your own. Take the other one if you want the new look.
+
+- For the x64 Windows client, on top of the BF2CE base. Direct3D 9 is still the default: nothing changes until you ask for another renderer.
+- Direct3D 12 with the speed set uses many processor cores. With eight or more cores it is faster than Direct3D 9 in the places that were measured.
+- There are switches for heavy content of mods, for thick smoke, for less mouse delay and for a scope with a picture of its own. They are all off by default.
+- The server is not changed, and nothing of this goes over the network, so it works with every server.
 
 **Start here:** [tutorial](docs/bf2ce/tutorial-dx11-dx12-renderer.md). Every switch: [feature page](docs/bf2ce/dx11-dx12-renderer.md).
 
@@ -22,14 +23,15 @@ The new shaders of 2026 (light, shade, fog, water) are not here. They are in the
 | Direct3D 11 | `+dx11 1` | `BF2_GFX_DX11=1` |
 | Direct3D 11 with the speed set | `+dx11 2` | `BF2_GFX_DX11=1` and `BF2_DX12_SPEED=1` |
 
-The command line wins over the environment variable. The first start of a new shader set takes some minutes, because the game compiles its shaders once.
+The command line wins over the environment variable. The first start of a new shader set takes from some minutes to more than ten, because the game compiles its shaders once.
 
 ### State on 2026-12-26
 
-- **Built:** everything up to commit `80d55603`, as a part of `wip/maple` `1e3ce94d` (MSVC, x64, no errors). This branch alone was not compiled.
-- **Run in the game:** rounds on twelve maps on 2026-12-25, and on Mashtuur City on 2026-12-25 and 2026-12-26, on two computers.
-- **Built, but not run yet:** `lowLatency`, `lodSteady`, `autoLod`, `textureFit`, `hideCovered`, `particleRoom` and `particleFast`. The last round on Mashtuur City was made shorter, so their turn did not come.
-- **Not built yet:** height maps beside the textures, `client_dx12.zip` of a level, and two repairs of 2026-12-26: a crash when the game removes a mesh while its smoke or debris is drawn, and white or missing frame lines in the menu with Direct3D 11 and 12.
+- **Built:** everything up to commit `03383833`, as a part of `wip/maple` `5b44b178` (MSVC, x64). This branch alone was not compiled.
+- **Run in the game:** rounds on twelve maps on 2026-12-25, on Mashtuur City on 2026-12-25 and 2026-12-26, and on seven maps on 2026-12-26, on two computers.
+- **Not built yet:** Alt+Tab out of full screen and back with Direct3D 11 and 12. It passed 40 times on a small test program under Wine, not on Windows.
+- **Built, but no result from the game yet:** the scope with a picture of its own, `depthFirst` in its present form, `heightMaps`, `lowLatency`, `lodSteady`, `autoLod`, `textureFit`, `hideCovered`, `particleRoom`, `particleFast`, and the shader pack for all settings.
+- **Repaired and built, not confirmed in the game:** a crash when the game removes a mesh while its smoke or debris is drawn, and white or missing frame lines in the menu with Direct3D 11 and 12.
 
 Frames per second, Direct3D 9 against Direct3D 12 with the speed set. Original shaders, camera still, one run each; one run varies by 5 to 8 %:
 
@@ -48,8 +50,10 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | --- | --- | --- |
 | Speed set: drawing on many threads, less work for each draw | `+dx12 2` or `+dx11 2` | DX12: run on twelve maps. DX11: built, not measured |
 | Compiled shaders kept on the disk, built on up to 6 threads | on | run |
-| Loading screen with a counter while shaders are compiled, and the game can be closed meanwhile | on | built, not run yet |
-| Shader pack: a mod brings its compiled shaders ([how to](docs/bf2ce/dx11-dx12-renderer.md#finished-shaders-in-the-mod-openbf2-shaderspack)) | `openbf2-shaders.pack` in the mod folder | built, a first pack was made, not in a release |
+| Loading screen with a counter while shaders are compiled, and the game can be closed meanwhile | on | built, not checked in the game |
+| Shader pack: a mod brings its compiled shaders ([how to](docs/bf2ce/dx11-dx12-renderer.md#finished-shaders-in-the-mod-openbf2-shaderspack)) | `openbf2-shaders.pack` in the mod folder; made with `BF2_SHADER_PACKMAKE=1` | built. A first pack was made before the maker went through all terrain, lighting and antialiasing settings; that part ran only on a test bench. Not in a release |
+| Alt+Tab out of full screen minimises the game, and the way back is quick | on; `BF2_DX_FULLSCREENFOCUS=0` turns it off | not built yet, test bench only |
+| Less work for a slow graphics card with heavy shaders: what is covered later is not shaded | `openbf2.gfx.depthFirst 1`, before the map loads | built, not tried. An older version saved 2.1 ms per frame on a GTX 1060, but the sky and the brightness were not the same, and the cause is not known |
 | Shader sets of a mod: day, night, or one map ([tutorial](docs/bf2ce/tutorial-shader-sets.md)) | `openbf2.gfx.useModShaders 1` | built, not run |
 | Less mouse delay when the graphics card is the slow part | `openbf2.gfx.lowLatency 1` | built, not run |
 | Coarser shading where it is hard to see (needs a card with variable rate shading tier 2) | `openbf2.gfx.coarseShading`, `coarseSmoke`, `coarseWater`, 0 to 3 | run: thick smoke 118 to 148 FPS, no gain on a street or on water at 1440p |
@@ -58,9 +62,9 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | Heavy models of mods get lighter with the distance | `openbf2.gfx.autoLod 0.5` | built, not run |
 | No flicker between two levels of detail | `openbf2.gfx.lodSteady 1` | built, not run |
 | Very large textures of mods fit into the memory of the card | `openbf2.gfx.textureFit 1` | built, not run |
-| Height maps beside the textures, for shaders that give flat walls, vehicles, ground and roads depth ([how to](docs/bf2ce/dx11-dx12-renderer.md#height-maps-beside-the-textures)) | `openbf2.gfx.heightMaps 1` | not built yet; needs a shader that reads them |
-| One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | not built yet |
-| Picture-in-picture scope: only the lens zooms, drawn with several threads ([page](docs/pip-scope.md), [tutorial](docs/tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | not built yet |
+| Height maps beside the textures, for shaders that give flat walls, vehicles, ground and roads depth ([how to](docs/bf2ce/dx11-dx12-renderer.md#height-maps-beside-the-textures)) | `openbf2.gfx.heightMaps 1` | built, not tried; needs a shader that reads them |
+| One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | built, and used for the light files in the tests of 2026-12-26 |
+| Picture-in-picture scope: only the lens zooms, drawn with several threads ([page](docs/pip-scope.md), [tutorial](docs/tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | built, not tried with Direct3D 11 and 12 |
 | Objects behind houses and hills are not drawn | `openbf2.gfx.hideCovered 1` | built, not run |
 
 ### Good to know
@@ -69,6 +73,7 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 - Windows x64 client only. Not covered: x86, Linux, macOS, multisampling with all effects, Intel cards.
 - Direct3D 12 is used without the parts of "DirectX 12 Ultimate", except for variable rate shading. No ray tracing on the card, no mesh shaders.
 - Test code marked `[TEMP]` is still in the code.
+- Open fault: the game can stutter in the first minutes after you spawn. The likely cause is that the graphics driver prepares shaders at their first draw; it is not measured yet. `BF2_DX12_PIPEAHEAD=1` is written against that and has not been tried in the game.
 - Open fault: on one laptop the game could not get its graphics device back after the first shader compile in full screen. Since 2026-12-26 the game can be closed then, and the renderer log says why.
 
 Build the x64 client as described in [docs/building.md](docs/building.md).

@@ -2,6 +2,8 @@
 
 What it is and every switch: [DX11 and DX12 renderer](dx11-dx12-renderer.md). This page shows how to use it.
 
+This renderer keeps the original look. For the new look of 2026 you need the branch with the enhanced shaders, `wip/maple`, which contains this renderer.
+
 Nothing of it goes over the network, so it works with every server. You need Windows, the x64 client and your own
 Battlefield 2 1.50. `BF2.exe` and `RendDX9.dll` must come from the same build.
 
@@ -62,8 +64,11 @@ Type these in the console, or write them in `mods/<your mod>/settings/openbf2-cl
 | Less work for the card when smoke fills the whole picture (shaders of 2020 and later). With a small or burning cloud it costs more than it saves, so measure your own scene | `openbf2.gfx.smokeLayers 1` | at any time |
 | Less work for the processor in smoke, same picture | `openbf2.gfx.particleFast 1` | at any time |
 | No flicker of a house or vehicle that stands exactly at a limit between two models | `openbf2.gfx.lodSteady 1` | at any time |
+| A scope where only the lens zooms (first the F2000; [how to add weapons](../tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | at any time |
 | Do not draw objects that stand behind houses and hills | `openbf2.gfx.hideCovered 1` | at any time |
 | More FPS when the graphics card is the slow part, with the shaders of 2026: the card does not shade what is covered later. The processor does a little more | `openbf2.gfx.depthFirst 1` | before the map loads |
+
+Most of these have not been tried in the game yet. The [README](../../README.md) says which. `depthFirst` once gave another sky and brightness on a GTX 1060, so compare the picture with it on and off.
 
 `coarseSmoke`, `coarseShading` and `coarseWater` go from 0 (off) to 3 (coarsest). They change the picture a little. They do nothing with
 Direct3D 9, with Direct3D 11 and on older cards.
@@ -93,10 +98,14 @@ Files that belong to one level and only to the DX11 and DX12 renderers go into `
 
 So that your players do not wait for the shaders, make a shader pack after your last change to the shaders:
 
-1. Write `set BF2_SHADER_PACKMAKE=1` in your start file and load a day map. This can take many minutes.
-2. Look in the renderer log for `[WARMUP] BF2_SHADER_PACKMAKE:`. It names the file, `openbf2-shaders.pack`.
-3. Write `set BF2_SHADER_PACKMAKE=2` and load a night map and one map of each other kind. The new shaders are added to the pack.
-4. Remove the line, and ship the file in your mod folder. Do not put it in a public source repository.
+1. Write `set BF2_SHADER_PACKMAKE=1` in your start file and load a day map. The maker goes through every terrain quality, every lighting quality, and antialiasing on and off by itself, so your own settings do not matter. That can be up to six times the work of a normal first start. `set BF2_SHADER_THREADS=16` (at most 16, not more than your processors) makes it shorter.
+2. Play for a minute. The file is written again if the level used shaders that the loading screen did not know.
+3. Load a night map in the same game. Its shaders are added.
+4. Look in the renderer log for `[WARMUP] BF2_SHADER_PACKMAKE:`. It names the file, `openbf2-shaders.pack`, and has a line for each group of settings.
+5. To add shaders in a later start of the game, write `set BF2_SHADER_PACKMAKE=2`.
+6. Remove the line, and ship the file in your mod folder. Do not put it in a public source repository.
+
+Each shader zip needs a pack of its own. A shader that is not in the pack is compiled on the computer of the player, so an old pack never gives a wrong picture. The part for all settings ran only on a test bench so far.
 
 How to write shaders that work in all renderers: [dos and don'ts](shader-dx9-to-dx12.md).
 
@@ -105,7 +114,8 @@ How to write shaders that work in all renderers: [dos and don'ts](shader-dx9-to-
 | What you see | What to do |
 | --- | --- |
 | The game stands still at the first start | Look at the counter on the loading screen. If it goes up, wait |
-| Single short stops in the first minutes | A new shader or effect. They are kept on the disk and do not come back |
+| Single short stops in the first minutes | A new shader or effect. The shaders are kept on the disk. If it goes on, try `set BF2_DX12_PIPEAHEAD=1` with Direct3D 12: the pipelines of the last game are then made before their first draw. Not tried in the game yet |
+| Alt+Tab in full screen freezes the picture | Take a build with the repair of 2026-12-26 "Alt+Tab in full screen minimises the game" (not confirmed on Windows yet), or play in a window |
 | Wrong picture or a crash with `+dx12 2` | Try `+dx12 1`, then `+dx11 1`, then Direct3D 9. The first one that is right tells where the fault is |
 | Frame lines in the menu are white or missing in place of yellow | Take a build of 2026-12-26 or later that has the repair "the frame lines of the menu keep their own colour" |
 | Wrong picture after new shader files | Close the game and delete the folder `Documents\Battlefield 2\cache\_shared`. The next start compiles everything again |

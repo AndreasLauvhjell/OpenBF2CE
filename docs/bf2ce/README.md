@@ -38,6 +38,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
 [DX11 and DX12 renderer](dx11-dx12-renderer.md) ([tutorial](tutorial-dx11-dx12-renderer.md)),
 [shader sets and shader cache of a mod](tutorial-shader-sets.md),
+[picture-in-picture scope](../pip-scope.md) ([tutorial](../tutorial-pip-scope.md)), only in the branches with the DX11 and DX12 renderer,
 [shaders from DX9 to DX11 and DX12: dos and don'ts](shader-dx9-to-dx12.md) for modders.
 [Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md)); mouse and tickrate have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
@@ -49,7 +50,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 - No console overlays or `openbf2.stats.*` commands, no test logging (`[TEMP]` lines).
 - No Linux or macOS support yet (see Known issues).
 - Bot skill switches (`openbf2.sv.bot.*FollowsTickrate`) are in this branch; see [tickrate](tickrate.md).
-- No picture-in-picture scopes, no ragdoll or other features from the test builds.
+- No ragdoll or other features from the test builds.
 
 ## Build from source (Windows x64)
 
