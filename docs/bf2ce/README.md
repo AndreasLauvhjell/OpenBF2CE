@@ -40,7 +40,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [shader sets and shader cache of a mod](tutorial-shader-sets.md),
 [picture-in-picture scope](../pip-scope.md) ([tutorial](../tutorial-pip-scope.md)), only in the branches with the DX11 and DX12 renderer,
 [shaders from DX9 to DX11 and DX12: dos and don'ts](shader-dx9-to-dx12.md) for modders.
-[Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md)); mouse and tickrate have their own pages from their owner threads. General tutorials:
+[Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md), [dos and don'ts](multithreading-dos-and-donts.md) for modders); mouse and tickrate have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
 [multithreading switches](tutorial-multithreading.md), [HRTF setup](tutorial-hrtf.md).
 
