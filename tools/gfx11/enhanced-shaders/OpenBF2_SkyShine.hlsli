@@ -45,7 +45,7 @@ float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, f
 		street.a *= seen;
 		obf2StreetSeen = street.a;
 	}
-	[branch] if (OBF2LocalMirror[0].w > 0.5 && seen > 0.0)
+	[branch] if (OBF2LocalMirror[0].w > 0.5 && seen > 0.0 && street.a < 1.0)      // 1: a thing on the screen covers all of it, and obf2SkyShineOf would throw the picture of the level away
 	{
 		float3 look = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 		here = OBF2_LocalMirror(look + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w) + n * 0.4, reflect(normalize(look), n), rough);      // switch localMirror

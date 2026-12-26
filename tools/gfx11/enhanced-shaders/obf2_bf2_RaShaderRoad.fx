@@ -151,6 +151,9 @@ string InstanceParameters[] = {
 float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
 //	return float4(1,0,0,1);
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	clip(VsOut.ZFade > 0.0 ? 1.0 : -1.0);   // as obf2_bf2_RoadCompiled.fx
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float3 obf2RoadGrain = float3(0.0, 0.0, 0.0);      // switch closeDetail
 	float3 obf2Place = float3(dot(OBF2ClipToWorld[0].xyz, VsOut.OBF2Clip.xyw), dot(OBF2ClipToWorld[1].xyz, VsOut.OBF2Clip.xyw), dot(OBF2ClipToWorld[2].xyz, VsOut.OBF2Clip.xyw));

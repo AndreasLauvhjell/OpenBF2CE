@@ -188,6 +188,9 @@ float2 obf2RoadRelief(sampler2D heights, float ratio, float weight, float3 place
 
 vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 {
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	clip(indata.ZFade > 0.0 ? 1.0 : -1.0);   // behind the distance where the road has faded away the blend adds nothing: no light either
+#endif
 //	return 0;
 //	return vec4(indata.Tex0AndZFade.z, 0, 0, 1);
 	

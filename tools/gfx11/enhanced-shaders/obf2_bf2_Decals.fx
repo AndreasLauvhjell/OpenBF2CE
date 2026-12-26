@@ -182,6 +182,10 @@ float3 obf2DecalLight(OUT_vsDecal i, float3 stock)
 vec4 psDecal(	OUT_vsDecal indata) : COLOR
 {
 	//return 1;
+#if OBF2_TIER >= 2015 && OBF2_SM5
+	vec4 outColor = tex2D(sampler0, indata.Texture0);
+	clip(outColor.a * indata.Alpha.a > 0.0 ? 1.0 : -1.0);      // the alpha test of the pass drops these pixels anyway, but only after all the light was worked out for them
+#endif
 	vec3 lighting =  ambientColor + indata.Diffuse;
 #if OBF2_REALISM && OBF2_SM5
 	lighting = obf2DecalLight(indata, lighting);
@@ -189,7 +193,9 @@ vec4 psDecal(	OUT_vsDecal indata) : COLOR
 #if OBF2_TIER >= 2015 && OBF2_SM5
 	lighting += OBF2_ManyLights(indata.OBF2Clip);
 #endif
+#if !(OBF2_TIER >= 2015 && OBF2_SM5)
 	vec4 outColor = tex2D(sampler0, indata.Texture0);// * indata.Color;
+#endif
 	
 	outColor.rgb *= indata.Color * lighting;
 	outColor.a *= indata.Alpha;
