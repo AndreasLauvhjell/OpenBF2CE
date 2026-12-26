@@ -22,6 +22,7 @@
 float4 OBF2RealLight[7];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
+static float obf2AroundFine = 0.0;                          // 1 = obf2Around comes from the fine points of the level (switch bounceFine): no leaks, so OBF2_RealWall takes it as it is
 static float obf2BakedWall = 0.0;                           // 1 = `seen` of OBF2_RealWall comes from a light map: then it holds the light of the file of the level in its place
 static float obf2SkyKnown = -1.0;                           // light of the sky on this wall, 1 = open level ground, from a new light map (OpenBF2_ObjectLight.hlsli). Below 0 = not known
 static float obf2BackKnown = -1.0;                          // ... and brightness of the light that comes back from ground and walls
@@ -258,7 +259,9 @@ float3 OBF2_RealWall(float3 stock, float sun, float seen, float3 n, float3 open,
 	// something: the file may differ from the light map by this factor, not more. Against 31 389 traced points on 11 buildings the mean error goes from 1.37 to 0.89 stops, that of a whole building from
 	// 0.34 to 0.21 stops.
 	// With a new light map (obf2BackKnown) the file gives only the colour, and nothing has to be held.
-	[branch] if (obf2BakedWall * obf2Around.w > 0.0 && obf2BackKnown < 0.0)
+	// The fine points (switch bounceFine) do not leak and need no limit either. The limit made it worse: a crate in a dark garage has six times too much light in the light map of the original game, and with it the
+	// crate got that light, less the factor (Mashtuur City on a computer without the new light maps, 2026-12-26). In 16 traced views the mean error of walls and things is 0.38 stops with the points every 2 m, 0.20 with these.
+	[branch] if (obf2BakedWall * obf2Around.w > 0.0 && obf2BackKnown < 0.0 && obf2AroundFine < 0.5)
 	{
 		float known = obf2Lum(OBF2RealLight[1].rgb) * sky * obf2SkyWay + obf2Lum(obf2GroundLight), file = max(obf2Lum(obf2Around.rgb), 1e-4);
 		obf2Around.rgb *= clamp(file, known / OBF2_REAL_FILE_HOLD, known * OBF2_REAL_FILE_HOLD) / file;

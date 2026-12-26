@@ -210,6 +210,7 @@ float3 OBF2_BumpLight(float4 clip, float3 normal, float3 toSun, float3 toEye, fl
 void OBF2_UseBounceMap(float4 clip, float3 n)
 {
 	if (OBF2BouncePlace[0].w < 0.5 || OBF2RealLight[0].w <= 0.0) return;
+	obf2AroundFine = OBF2BouncePlace[4].z;
 	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
 	obf2Around = OBF2_BounceMap(fromCam + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), n);
 }
