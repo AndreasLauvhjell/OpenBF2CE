@@ -22,7 +22,7 @@
 float4 OBF2RealLight[7];
 static float4 obf2Around = float4(0.0, 0.0, 0.0, 0.0);      // light without the direct sun from the file of the level (OpenBF2_BounceMap.hlsli), w = its share. 0 = the light of the sky as below
 
-static float obf2AroundFine = 0.0;                          // 1 = obf2Around comes from the fine points of the level (switch bounceFine): no leaks, so OBF2_RealWall takes it as it is
+static float obf2AroundFine = 0.0;                          // 1 and more = obf2Around comes from the fine points of the level (switch bounceFine): no leaks, so OBF2_RealWall takes it as it is
 static float obf2BakedWall = 0.0;                           // 1 = `seen` of OBF2_RealWall comes from a light map: then it holds the light of the file of the level in its place
 static float obf2SkyKnown = -1.0;                           // light of the sky on this wall, 1 = open level ground, from a new light map (OpenBF2_ObjectLight.hlsli). Below 0 = not known
 static float obf2BackKnown = -1.0;                          // ... and brightness of the light that comes back from ground and walls

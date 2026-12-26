@@ -11,7 +11,7 @@
 //   OBF2BouncePlace[4] 0: lowest x, lowest z, 1 / metres between two points, 1 = the level has a map, + 1 = switch bumpLight is on, + 2 = the level has a file of the ground     1: points in x, z and up, height of the first layer
 //                      2: largest light that comes back (rgb), stretch of the layers                     3: lowest ground, range of the ground, growth of the layers, light that
 //                      a full blue of a new light map stands for (OpenBF2_ObjectLight.hlsli), 0 = the light maps have none
-//                      4: 1 / width and height of the picture, 1 = the file has fine points too (switch bounceFine), then this and 5, 6 are read by OpenBF2_BounceFine.hlsli
+//                      4: 1 / width and height of the picture, above 0.5 = the file has fine points too (switch bounceFine), then this and 5, 6 are read by OpenBF2_BounceFine.hlsli. What is above 1 = strength of bounceSky
 #ifndef OBF2_BOUNCEMAP_HLSLI
 #define OBF2_BOUNCEMAP_HLSLI
 
@@ -66,7 +66,10 @@ float3 obf2BounceLight(float3 at, float3 n)
 	[branch] if (obf2BackKnown < 0.0 || obf2FineShare > 0.0) turn = obf2BounceAt(2.0, at).xy;                           // a new light map has the brightness of the light that comes back: this would be thrown away below
 	sky.rgb = sky.rgb * 2.0 - 1.0;
 	obf2SkyWay = obf2SkyThere(sky.rgb, n);
-	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb, n), 0.0);
+	float face = dot(sky.rgb, n), narrow = dot(sky.rgb, sky.rgb);
+	// Switch bounceSky: where houses and hills hide the low sky the light comes from a narrower part of it, and four numbers give a surface that faces up too little. The length of the direction tells how narrow: 0.5 =
+	// the open sky, there and below nothing changes. Difference to a trace on five maps 10.1 to 8.0 % (light-simulation/v2/tools/sky-rule). Not for the light that comes back: that got worse.
+	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * face + max(OBF2BouncePlace[4].z - 1.0, 0.0) * max(sqrt(narrow) - 0.5, 0.0) * (face * face / max(narrow, 1e-4) - 1.0 / 3.0), 0.0);
 	float3 light = back.rgb * back.rgb * OBF2BouncePlace[2].rgb;
 	if (obf2BackKnown >= 0.0)                                                                    // a new light map has the brightness: only the colour is taken from here
 	{

@@ -78,6 +78,7 @@ struct Switches {
     std::atomic<int> skyDirection{0};      // the sky is not the same on all sides: brighter round the sun, whiter low down (only with realLight 1)
     std::atomic<int> bumpLight{0};         // bricks, vehicles and soldiers in the shade get their light from where it really comes (only with realLight 1 and the .bounce file of the level)
     std::atomic<int> bounceFine{0};        // the light worked out beforehand has points every 0.5 to 1 m near houses (file NAME.bounce2, without it NAME.bounce). Changes at once
+    std::atomic<int> bounceSky{0};         // ... with these finer points: a better rule for the light of a sky that is partly hidden (OpenBF2_BounceMap.hlsli). Changes at once
     std::atomic<int> globalLight{1};       // light of sky, ground and walls worked out beforehand (files NAME.bounce, .bounce2, .groundlight and the blue of the new light maps). 0 = these files are not used, for weak cards. Changes at once
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zips of 2026)
     std::atomic<int> farShade{0};          // beyond the sun map, plants and things without a light map read NAME.sunshade of the level ("2026 realistic")
@@ -246,6 +247,7 @@ inline Switches::Switches() {
     skyDirection = envFlag("BF2_GFX_ENHANCED_SKYDIRECTION");
     bumpLight = envFlag("BF2_GFX_ENHANCED_BUMPLIGHT");
     bounceFine = envFlag("BF2_GFX_ENHANCED_BOUNCEFINE");
+    bounceSky = envFlag("BF2_GFX_ENHANCED_BOUNCESKY");
     globalLight = envInt("BF2_GFX_ENHANCED_GLOBALLIGHT", 1);
     groundShadows = envFlag("BF2_GFX_ENHANCED_GROUNDSHADOWS");
     farShade = envFlag("BF2_GFX_ENHANCED_FARSHADE");

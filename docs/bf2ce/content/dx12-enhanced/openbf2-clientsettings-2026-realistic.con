@@ -16,6 +16,8 @@ rem Bricks, vehicles and soldiers in the shade are lit from the side the light r
 openbf2.gfx.enhanced.bumpLight 1
 rem Finer light in and near houses, from the file NAME.bounce2 of the level. 0 or 1. Default 0. Needs realLight. A level without the file is not changed.
 openbf2.gfx.enhanced.bounceFine 1
+rem A better rule for the light of a sky that is partly hidden by houses and hills. 0 or 1. Default 0. Needs bounceFine. Not seen in the game yet.
+openbf2.gfx.enhanced.bounceSky 0
 rem Light from one surface to the next, and dark corners. 0 or 1. Default 0. Takes the place of ssao.
 openbf2.gfx.enhanced.bounceLight 1
 rem Soft dark shade on the ground under and beside vehicles. 0 to 1. Default 0. Needs bounceLight.

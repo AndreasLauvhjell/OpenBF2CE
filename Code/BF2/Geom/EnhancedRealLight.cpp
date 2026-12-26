@@ -999,6 +999,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
     if (!g_bounceMap.texture) return 0;
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
     if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] += 1.0f;
+    if (place[18] > 0.5f && ::bf2gfx11::enhanced::get().bounceSky.load(std::memory_order_relaxed)) place[18] += 2.775f;       // fitted on five maps against traced light; only for the fine points
     float gain[3];
     whiteBalance(g_level.light->v, (std::max)(-toGround.y, 0.05f), gain);
     const Vec3 raw = { place[8], place[9], place[10] };
