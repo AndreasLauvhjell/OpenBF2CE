@@ -502,6 +502,7 @@ void RD9_THUNK psm_togglePause(void* self RD9_THUNK_EDX)
 // exact observable effect is to retain storage and empty the list.
 void RD9_THUNK psm_reserved40(void* self RD9_THUNK_EDX)
 {
+    const std::lock_guard<std::mutex> lock(meshParticlesQueueLock());      // [CHOSEN, not recovered]
     meshParticlesRendererMeshes(static_cast<ParticleSystemManager*>(self)->m_meshParticlesRenderer).clear();
 }
 
@@ -1538,6 +1539,7 @@ void psmDestroyTrailRenderer(unsigned char* renderer)
 // PE 0x101751F0.
 void psmDestroyMeshParticleRenderer(unsigned char* renderer)
 {
+    meshParticlesQueueGone();                                              // [CHOSEN, not recovered]
     psmDestroyRendererList<MeshParticleMesh*>(renderer, psmMeshRendererOffset(0x1D80));
 }
 

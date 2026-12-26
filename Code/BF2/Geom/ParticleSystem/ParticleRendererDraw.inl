@@ -539,6 +539,7 @@ static bool psmDrawMeshParticleRenderer(unsigned char* renderer, dx9rend::IRende
 // PE 0x101753E0
 static bool psmDrawMeshParticleExtras(unsigned char* renderer, bool pass)
 {
+    const std::lock_guard<std::mutex> lock(meshParticlesQueueLock());      // [CHOSEN, not recovered] no mesh of the list is freed meanwhile
     if (!psmDrawPointerVectorSize<MeshParticleMesh*>(renderer, psmMeshRendererOffset(0x1D80))
         || !psmMeshField<unsigned char>(renderer, 0x1D6C))
         return false;
