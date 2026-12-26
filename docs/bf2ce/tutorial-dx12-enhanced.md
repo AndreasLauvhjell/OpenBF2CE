@@ -1,6 +1,6 @@
 # Tutorial: new shaders for the DX11/DX12 renderer (2026 Realistic and 2026 Faithful)
 
-Shaders are the small programs that work out light, shade, water, smoke and fog on the graphics card. This branch brings new ones. The branch with the renderer alone (`wip/cedar`) keeps the original look; this branch has the same renderer in it.
+Shaders are the small programs that work out light, shade, water, smoke and fog on the graphics card. This branch brings new ones. The branch with the renderer alone (`experimental/ce/dx12-renderer`) keeps the original look; this branch has the same renderer in it.
 
 What each effect does: [feature page](dx12-enhanced.md). The renderer itself has its own [tutorial](tutorial-dx11-dx12-renderer.md). You need your own Battlefield 2 1.50 and a mod folder of your own. A clean one is best for a first test: a copy of `mods/bf2ce-base`, or a mod that points to the original `bf2`, with only the files of this page in it.
 

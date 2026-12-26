@@ -101,8 +101,8 @@ technique Main
 }
 ```
 
-`OBF2_SM5` is 1 with DX11 and DX12 and does not exist with DX9. It is in the branch with the enhanced shaders (`wip/maple`), not in the branch that only has the
-renderer (`wip/cedar`). Without it the `#if` part is left out, and the shader still works.
+`OBF2_SM5` is 1 with DX11 and DX12 and does not exist with DX9. It is in the branch with the enhanced shaders (`experimental/ce/dx12-enhanced-shaders`), not in the branch that only has the
+renderer (`experimental/ce/dx12-renderer`). Without it the `#if` part is left out, and the shader still works.
 
 ## Step by step
 

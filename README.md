@@ -1,8 +1,8 @@
 # OpenBF2
 
-**What this branch is:** Battlefield 2 with new shaders, the small programs that work out light, shade, water, smoke and fog on the graphics card. It holds the whole DX11 and DX12 renderer too, because the new shaders run only on that. The other branch, `wip/cedar`, is the renderer alone: it can make the game faster (most with eight or more processor cores), and the picture is meant to stay the same as in the original.
+**What this branch is:** Battlefield 2 with new shaders, the small programs that work out light, shade, water, smoke and fog on the graphics card. It holds the whole DX11 and DX12 renderer too, because the new shaders run only on that. The other branch, `experimental/ce/dx12-renderer`, is the renderer alone: it can make the game faster (most with eight or more processor cores), and the picture is meant to stay the same as in the original.
 
-Take this branch if you want the new look. Take `wip/cedar` if you want only the speed and the original look, or if you want to build your own shaders on it.
+Take this branch if you want the new look. Take `experimental/ce/dx12-renderer` if you want only the speed and the original look, or if you want to build your own shaders on it.
 
 **State on 2026-12-26:** `5b44b178` was built with MSVC (x64) and run in the game on seven maps without a crash. `af01a00e` adds one repair in the renderer (Alt+Tab in full screen); that one is not built with MSVC and not run. More under [Tested, and not](#tested-and-not).
 
@@ -21,7 +21,7 @@ Mean of two places for each map, 2560x1440, Direct3D 12 with the speed set, no b
 **Start here:** [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md). Every switch: [feature page](docs/bf2ce/dx12-enhanced.md#console-commands). Sources and origin of the shaders: [tools/gfx11/enhanced-shaders](tools/gfx11/enhanced-shaders/README.md).
 
 - Client only, 64 bit, Windows. Nothing goes over the network. Direct3D 9 keeps its original picture.
-- It needs the DX11/DX12 renderer (`wip/cedar`), which is in this branch.
+- It needs the DX11/DX12 renderer (`experimental/ce/dx12-renderer`), which is in this branch.
 - Each effect is a console switch, `openbf2.gfx.enhanced.*`. Nearly all are off until you turn them on. [All switches with their default and the value of each settings file](docs/bf2ce/dx12-enhanced.md#all-switches-and-their-values). Ready settings files with a comment for each line: [2026 Realistic](docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-realistic.con), [2026 Faithful](docs/bf2ce/content/dx12-enhanced/openbf2-clientsettings-2026-faithful.con).
 
 ### What is in it
@@ -85,7 +85,7 @@ With the original shaders, the picture of the new renderers is meant to be the s
 Direct3D 12 with the speed set can use many processor cores, and on a processor with eight or more cores it is faster than Direct3D 9 in the places that were measured.
 The branch also has switches for heavy content of mods, for thick smoke and for less mouse delay. They are all off by default.
 The server is not changed, and nothing of this goes over the network, so it works with every server.
-The new shaders of 2026 (light, shade, fog, water) are the feature above. The renderer alone is the branch `wip/cedar`.
+The new shaders of 2026 (light, shade, fog, water) are the feature above. The renderer alone is the branch `experimental/ce/dx12-renderer`.
 
 **Start here:** [tutorial](docs/bf2ce/tutorial-dx11-dx12-renderer.md). Every switch: [feature page](docs/bf2ce/dx11-dx12-renderer.md).
 

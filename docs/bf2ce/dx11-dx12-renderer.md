@@ -30,8 +30,8 @@ Built; not measured in the game yet.
 Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device can be created, the client falls back to Direct3D 11 and writes a line to its log.
 
 ## Where it stands (2026-12-26)
-- **Built:** all commits up to `03383833`, as a part of `wip/maple` `5b44b178` (MSVC, x64). This branch alone was not compiled.
-- **Run in the game:** `wip/maple` `2aadb600` on twelve maps (69 places, no crash), `dff4649b` and `73a04b9c` on Mashtuur City, and `5b44b178` on seven maps, all with Direct3D 12 on a Ryzen 9 7900X with an RX 7900 XTX; the same maps in part on a Core i5-8400 with a GTX 1060.
+- **Built:** all commits up to `03383833`, as a part of `experimental/ce/dx12-enhanced-shaders` `5b44b178` (MSVC, x64). This branch alone was not compiled.
+- **Run in the game:** `experimental/ce/dx12-enhanced-shaders` `2aadb600` on twelve maps (69 places, no crash), `dff4649b` and `73a04b9c` on Mashtuur City, and `5b44b178` on seven maps, all with Direct3D 12 on a Ryzen 9 7900X with an RX 7900 XTX; the same maps in part on a Core i5-8400 with a GTX 1060.
 - **Not built yet:** Alt+Tab in full screen (`BF2_DX_FULLSCREENFOCUS`), the commit after `03383833`.
 - **Built, but no result from the game yet:** `openbf2.gfx.autoLod`, `textureFit`, `hideCovered`, `particleRoom`, `particleFast`, `lodSteady`, `lowLatency`, `heightMaps`, `openbf2.renderer.pipScope` with Direct3D 11 and 12, `BF2_DX12_MEMBLOCKS`, `BF2_DX12_PIPEAHEAD`, and the shader pack maker for all settings. `openbf2.gfx.depthFirst` ran once in an older version, see its row.
 - **Built, but not confirmed in the game:** the loading screen during the first start, the repairs for a graphics device that does not come back, for a crash with mesh particles, and for the frame lines in the menu (white, dark or gone in place of yellow).

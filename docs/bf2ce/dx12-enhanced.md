@@ -4,7 +4,7 @@ Status, 2026-12-26: work in progress. The newest build without errors is `5b44b1
 
 This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture. All switches `openbf2.gfx.enhanced.*` do nothing there, whatever a settings file says.
 
-- Requires: the DX11/DX12 renderer (branch `wip/cedar`). It does not work without it.
+- Requires: the DX11/DX12 renderer (branch `experimental/ce/dx12-renderer`). It does not work without it.
 - Side: client only. No change to the network, the server or saved data.
 - Steps to use it: [tutorial](tutorial-dx12-enhanced.md). Files: [requirements](content/dx12-enhanced/requirements.md).
 - Where each shader comes from, and licences: [ORIGIN.md](../../tools/gfx11/enhanced-shaders/ORIGIN.md).
