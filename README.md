@@ -46,6 +46,15 @@ Mean of two places for each map, 2560x1440, Direct3D 12 with the speed set, no b
 ### Light files of a level
 
 The light that is worked out beforehand lies in one zip for each level: `Levels/<level>/client_dx12.zip`, beside `client.zip`. The zip holds the sun shadows of the ground, the light maps of walls and roofs, the bounced light (`.bounce`, `.bounce2`, `.groundlight`), the mirror pictures and, if you like, a text file that says how hot the level is. The files are not in this branch. Without them the game uses the original light maps, and Realistic works out bounced light from the picture alone.
+
+The bounced light has three versions. The game reads all of them with the same code, and an older file never stops the level from loading:
+
+| Version | File | Better than the one before |
+| --- | --- | --- |
+| v1 | `.bounce` | a light point every 2 m |
+| v2 | `.bounce`, `.bounce2` | a point every 0.5 to 1 m in and near houses |
+| v3 (2026-12-26) | the same files, same size | the light in dark rooms is nearer the right light, and roofs higher than about 30 m are no longer black. Calculated on Sharqi Peninsula: mean error in dark rooms 29 % (v2: 52 %), on high roofs 5 % (v2: 41 %). Only Sharqi Peninsula is made; not seen in the game yet |
+
 How to install or make the zip: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md#light-files-of-a-level-only-2026-realistic-and-faithful). What is in it: [feature page](docs/bf2ce/dx12-enhanced.md#one-zip-with-the-light-files-of-a-level).
 
 ### Repairs of 2026-12-26
@@ -67,7 +76,7 @@ How to install or make the zip: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md#
 - **Built, no result from the game yet:** the picture-in-picture scope with the new effects in the lens, `bounceSky`, `redDotGlass`, `scopeGlass`, `bulletWake`, `groundHeat`, `heatMirage`, the heat file of a level.
 - **Built, not judged in the game:** `fsrMode` 1 to 3 after the repair, `sixWaySmoke`, `lightMapDetail`, `clearAir`, `smokeAir`, `vanillaLightGlow 0`, `globalLight 0`, the smoke switches at 0.
 - FSR 3.1 and FSR 4.1 have run in full size. They cost time there; `fsrMode` (a smaller world, from 67 %) is meant to save time.
-- Not tested: Realistic with the light files of 2026-12-26 on other maps than these seven, expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions.
+- Not tested: the v3 light files, Realistic with the light files of 2026-12-26 on other maps than these seven, expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions.
 
 ### Good to know
 

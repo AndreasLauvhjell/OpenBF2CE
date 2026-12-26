@@ -477,7 +477,20 @@ A second file beside it, `<level>.groundlight`, is optional: the light on the gr
 apart, and some light leaks in under bridges and in sheds. It must be made for the same grid.
 
 A third file, `<level>.bounce2`, is optional too (`bounceFine 1`): points every 0.5 to 1 m near houses. The mark is `BOUNCE02`. Since 2026-12-26 it also says beside which points the wall of a dark room stands, with much brighter light behind it. The shader stays on its own side of such a wall, so the corners of the room are no longer lit from outside. A file from before that has 0 in these bytes: it works as before, with the bright corners.
-The numbers of the walls are described in `tools/gfx11/enhanced-shaders/OpenBF2_BounceFine.hlsli`. Known fault of the first `.bounce2` files: roofs higher than about 30 m are too dark from below.
+The numbers of the walls are described in `tools/gfx11/enhanced-shaders/OpenBF2_BounceFine.hlsli`.
+
+Known fault of v1 and v2 files: on roofs higher than about 30 m the top points of the grid can lie inside the house, and the roof, or what stands on it, is black.
+
+**Version 3 (2026-12-26)** has the same format and size as version 2; the mark stays `BOUNCE02`, so no switch or new shader is needed. The points inside high houses are moved over the roof, and the stored numbers are fitted to traced light through the reading rule of the shader (0.5 m from the surface, with the walls, `bounceSky 1`). Mean difference to traced light, at places that were not used for the fit:
+
+| Sharqi Peninsula, both with `bounceSky 1` | v2 | v3 |
+| --- | --- | --- |
+| all walls, floors and things | 9.3 % | 7.5 % |
+| dark rooms | 52 % | 29 % |
+| roofs over 20 m | 41 % | 5 % |
+| in the air (soldiers, vehicles) | 6.1 % | 6.0 % |
+
+With `bounceSky 0`, v3 has 8.1 % on all walls, floors and things, and 30 % in dark rooms. On Daqing Oilfields, where only the walls and the fit were tried, dark rooms went from 41 to 29 %. These numbers are calculated: no v3 file has been seen in the game, and frames per second were not measured. [How the light is calculated](tutorial-dx12-enhanced.md#how-the-bounced-light-is-calculated).
 
 Parts of `<level>.bounce`. All numbers are little endian:
 

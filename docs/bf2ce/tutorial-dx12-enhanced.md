@@ -35,7 +35,7 @@ There are three looks. You choose one with one zip:
 1. Copy `client_dx12.zip` of the level into `mods/<your mod>/Levels/<level>/`, beside `client.zip`. Do not change `client.zip`.
 2. That is all. The game finds the zip when the level loads. A level without this zip uses its original light maps.
 3. Look in the renderer log for lines such as `[enhanced light] bounce light of mashtuur_city: read`. `no file` means that the zip does not hold this file or is in the wrong folder.
-4. Light files made before 2026-12-26 work, but the corners of dark rooms are too bright with them (Realistic, `bounceFine 1`). The newer `.bounce2` files say where the walls stand.
+4. Light files made before 2026-12-26 work, but the corners of dark rooms are too bright with them (Realistic, `bounceFine 1`). The newer `.bounce2` files say where the walls stand. See [which version do I have](#which-version-of-the-bounced-light-do-i-have).
 5. To make the zip from finished light files, or from older zips such as `openbf2-objectlight-<level>_client.zip`:
 
    ```
@@ -51,6 +51,35 @@ There are three looks. You choose one with one zip:
    ```
 
    What the lines mean: [heat of a level](dx12-enhanced.md#heat-of-a-level).
+
+#### Which version of the bounced light do I have?
+
+| Version | How to know it | What to expect |
+| --- | --- | --- |
+| v1 | the zip has `.bounce` but no `.bounce2` | light leaks into sheds and small houses |
+| v2 | `.bounce2`, made before the evening of 2026-12-26 | good near houses. Dark rooms are too bright, and roofs higher than about 30 m can be black. Files of 2026-12-26 already mark the walls of dark rooms |
+| v3 | the maker of the file says v3. The format and the size are those of v2 | dark rooms nearer the right light, high roofs repaired |
+
+1. Take all files of a level from the same version. `.mirrors` belongs to the `.bounce` it was made from, so take that from the same set too.
+2. Use v3 with shaders of `5b44b178` or newer. The numbers in the file are fitted to how these shaders read it.
+3. Use `openbf2.gfx.enhanced.globalLight 1` and `bounceFine 1` (the 2026 realistic settings file has both).
+4. Try `openbf2.gfx.enhanced.bounceSky 1`. v3 is fitted to this rule. With 0 the calculated error is a little larger (Sharqi Peninsula: 8.1 % in place of 7.5 %).
+5. To compare, stand still in a dark room and change `openbf2.gfx.enhanced.bounceFine` between 0 and 1: 0 shows v1, 1 shows v2 or v3.
+
+#### How the bounced light is calculated
+
+This is for people who make or judge light files. The programs and the finished files are not in this branch, because the files are made from the content of the game.
+
+1. Read the level: ground, houses, trees, mean colours of the textures, direction of the sun. Game files are only read.
+2. Trace rays from points in the air: how much sky does the point see, and how much sun and sky light comes back from ground and walls? Points every 2 m everywhere, and every 0.5 to 1 m near houses.
+3. Move points that lie inside a high house to the air over its roof (v3).
+4. Mark the walls of dark rooms (since 2026-12-26).
+5. Fit (v3): trace the right light on about two million places on walls, floors and in the air. Then change the stored numbers a little until the light that the shader reads is as near as possible. Neighbour points must change alike, so that walls get no blotches. Doors and windows set into a wall count little, because points 0.5 m apart cannot hold them.
+6. Check against traced light on other places than those of the fit.
+
+Move a house, or change the sun, and you must calculate the level again.
+
+Known limits: water reads 2 to 10 % too dark from `.bounce2` (the `.groundlight` file covers the water). Some walls keep weak blotches. The mean error in dark rooms is still 29 % (Sharqi Peninsula). Night levels of the expansion have no files yet.
 
 ### Depth, roughness and metal for your own objects
 
@@ -162,6 +191,7 @@ It was built on 2026-12-26. There is no result with DX11 or DX12 from the game y
 | smears round the weapon while it moves | take the zips of `5b44b178` or newer. `openbf2.gfx.enhanced.temporalAA 0` shows if this effect is the cause |
 | the flame of a jet beside its engines | the same zips. `openbf2.gfx.enhanced.smokeBlown 0` shows if this effect is the cause |
 | bright corners in dark rooms | newer `.bounce2` files, see step 2. `openbf2.gfx.enhanced.bounceFine 0` shows if they are the cause |
+| black roofs or masts on high houses | the `.bounce2` or `.bounce` file is v1 or v2. Take a v3 file of the level if there is one. `openbf2.gfx.enhanced.globalLight 0` shows if the light files are the cause |
 | Alt+Tab in full screen stops the game | take `af01a00e` or newer (not tested on Windows yet), or play in a window |
 | text of the HUD is not sharp | your mod has fonts of the kind SDF (`Sdf` in the file name). This branch has no code for them; use the original fonts |
 
