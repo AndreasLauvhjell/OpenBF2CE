@@ -2113,7 +2113,8 @@ uint64_t Device::framesDone()
 
 void Device::depthWindow(bool open)
 {
-    if (!bf2rhi::depthFirstMode() || !async_ || owner_ || t_context_ || (!open && !openWindow_)) return;
+    open = open && bf2rhi::depthFirstMode() != 0;      // a window that is open is closed, also when the switch went off in between
+    if (!async_ || owner_ || t_context_ || (!open && !openWindow_)) return;
     D9_DEVICE_LOCK();
     if (!items_.empty() || !list_.empty()) enqueue(false, 0);   // what stands before the border
     openWindow_ = 0;

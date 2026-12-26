@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] DX11/DX12 renderer: the depth test before the pixel shader for things that are not in a lod change (BF2_DX_EARLYDEPTH=1, off by default). No graphics API here.
+// [CHOSEN, not recovered] DX11/DX12 renderer: the depth test before the pixel shader for things that are not in a lod change (on with openbf2.gfx.depthFirst, or alone with BF2_DX_EARLYDEPTH=1; off by default). No graphics API here.
 //
 // The shaders of 2026 for houses, vehicles and other things hold one `clip`, for the soft lod change (OpenBF2_LodFade.hlsli). It is almost never used, but a graphics card that sees a `clip` in a
 // shader and a draw that writes depth must write the depth after the shader, and the exact test moves behind the shader with it. Only blocks of pixels that are hidden as a whole are left out before.
@@ -8,6 +8,7 @@
 // The second pipeline is made on a thread of low priority after the first draw. Until it is ready the draws use the normal one, so nothing waits for it.
 #pragma once
 #include "RhiCommandStream.h"
+#include "RhiDepthFirstSwitch.h"
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -27,10 +28,11 @@
 
 namespace bf2rhi {
 
+// Goes with the depth of the solid things first: only the exact test in front of the shader makes use of every pixel of that depth. BF2_DX_EARLYDEPTH=0 or 1 decides alone, for tests.
 inline bool earlyDepthOn()
 {
-    static const bool on = [] { const char* const e = std::getenv("BF2_DX_EARLYDEPTH"); return e && std::atoi(e) != 0; }();
-    return on;
+    static const int alone = [] { const char* const e = std::getenv("BF2_DX_EARLYDEPTH"); return e ? static_cast<int>(std::atoi(e) != 0) : -1; }();
+    return alone < 0 ? depthFirstMode() != 0 : alone != 0;
 }
 
 // The checksum of a DXBC container over everything behind it: the rounds of MD5 with another last block.
