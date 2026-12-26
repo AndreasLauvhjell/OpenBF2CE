@@ -14,7 +14,7 @@ This branch adds changed shaders and new passes to the DX11/DX12 renderer of the
 | --- | --- | --- | --- |
 | none or `openbf2_shaders_2005_vanilla_client.zip` | 2005: the original game | 1132 | 1671 to 1981 |
 | `openbf2_shaders_2026_faithful_client.zip` | 2026 Faithful: modern shadows, water, grass and smoke; light and colours stay close to the original | 323 | 276 to 328 |
-| `openbf2_shaders_2026_realistic_client.zip` | 2026 Realistic, the main version: light, shade, fog and mirrors as in the real place, so the picture may differ from the original | 278 | not run in this round |
+| `openbf2_shaders_2026_realistic_client.zip` | 2026 Realistic, the main version: light, shade, fog and mirrors as in the real place, so the picture may differ from the original | 273 | 243 to 305 |
 
 Mean of two places for each map, 2560x1440, Direct3D 12 with the speed set, no bots, Radeon RX 7900 XTX, Ryzen 9 7900X, commit `5b44b178`, 2026-12-26. The other maps are Operation Clean Sweep, Songhua Stalemate, Daqing Oilfields, FuShe Pass, Strike at Karkand and Sharqi Peninsula. In an older round on twelve maps (`2aadb600`, before the cheaper settings) Realistic had 165 and Faithful 310. Thick smoke in front of the camera costs much more. A GTX 1060 gives 20 to 40 with Realistic at 1920x1080.
 
@@ -54,20 +54,20 @@ How to install or make the zip: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md#
 | --- | --- | --- |
 | The weapon smears while it moves in the shade (`temporalAA`) | old pixels of a dark, moving weapon are no longer kept | `5b44b178`, calculated; nobody has looked at it in the game |
 | The flame of a jet stands far out to the sides at speed | a jet no longer blows its own flame aside (`smokeBlown`) | the same |
-| Bright corners in dark rooms, Realistic | the shader stays on its own side of a wall. The `.bounce2` file must say where the walls are; an older file works, but keeps the bright corners | the same; the new files have not been in the game |
+| Bright corners in dark rooms, Realistic | the shader stays on its own side of a wall. The `.bounce2` file must say where the walls are; an older file works, but keeps the bright corners | the same; the new files ran on seven maps, but nobody has judged a dark corner yet |
 | Smoke of a smoke grenade throws no shadow on dark ground | `smokeShade` uses the known light of the sun | built, not judged |
 | Alt+Tab in full screen: the game stands still and is not minimised | the renderer minimises the game itself | `af01a00e`, not built with MSVC |
 
 ### Tested, and not
 
 - **Built with MSVC (x64) without errors:** everything up to `5b44b178`, on two computers.
-- **Run on 2026-12-26 with `5b44b178`:** 2005 and Faithful on seven maps, Realistic on Mashtuur City with its light files, with the settings files as they are. A fixed camera, 14 places, smoke and fire at four of them. No crash.
+- **Run on 2026-12-26 with `5b44b178`:** all three looks on seven maps, with the settings files as they are and, for Realistic, the light files of 2026-12-26 in `client_dx12.zip`. A fixed camera, 14 places, and smoke and fire at four more. No crash.
 - **Run earlier:** both 2026 versions on twelve maps (`2aadb600`), and Realistic in play on a laptop with a GTX 1060.
-- **Seen fault:** smoke in Realistic had round dark and light spots in this run. The cause is most likely `smokeShape 1`, so the settings file has it at 0 now. The smoke with 0 has not been looked at in the game yet.
+- **Seen fault:** smoke in Realistic had round dark and light spots in this run. The cause is most likely `smokeShape 1`, so the settings file has it at 0 now. Two pictures with 0 show no spots; the cloud is even, with little shape.
 - **Built, no result from the game yet:** the picture-in-picture scope with the new effects in the lens, `bounceSky`, `redDotGlass`, `scopeGlass`, `bulletWake`, `groundHeat`, `heatMirage`, the heat file of a level.
 - **Built, not judged in the game:** `fsrMode` 1 to 3 after the repair, `sixWaySmoke`, `lightMapDetail`, `clearAir`, `smokeAir`, `vanillaLightGlow 0`, `globalLight 0`, the smoke switches at 0.
 - FSR 3.1 and FSR 4.1 have run in full size. They cost time there; `fsrMode` (a smaller world, from 67 %) is meant to save time.
-- Not tested: Realistic with the light files of 2026-12-26 on other maps than Mashtuur City, expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions.
+- Not tested: Realistic with the light files of 2026-12-26 on other maps than these seven, expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions.
 
 ### Good to know
 
@@ -139,7 +139,7 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | No flicker between two levels of detail | `openbf2.gfx.lodSteady 1` | built, not run |
 | Very large textures of mods fit into the memory of the card | `openbf2.gfx.textureFit 1` | built, not run |
 | Height maps beside the textures, for shaders that give flat walls, vehicles, ground and roads depth ([how to](docs/bf2ce/dx11-dx12-renderer.md#height-maps-beside-the-textures)) | `openbf2.gfx.heightMaps 1` | built, not tried; needs a shader that reads them |
-| One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | built; that a level reads its files from it is not confirmed by a log yet |
+| One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | built, and used for the light files on seven maps on 2026-12-26 |
 | Picture-in-picture scope: only the lens zooms, drawn with several threads ([page](docs/pip-scope.md), [tutorial](docs/tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | built, not tried with Direct3D 11 and 12 |
 | Objects behind houses and hills are not drawn | `openbf2.gfx.hideCovered 1` | built, not run |
 

@@ -101,7 +101,7 @@ Try one line at a time, in this order. The first ones change the picture least:
 | `openbf2.gfx.enhanced.thirdPartyFsr 1` (or `amdFsr 1`) with `fsrMode 1` | some sharpness: the world is drawn in 67 % of the width and height, and FSR makes the full picture from it |
 | the 2026 faithful zip in place of realistic | the realistic light and fog |
 
-At 2560x1440 with an RX 7900 XTX, Mashtuur City gives 1132 frames per second with 2005, 323 with Faithful and 278 with Realistic (`5b44b178`, mean of two places, no bots).
+At 2560x1440 with an RX 7900 XTX, Mashtuur City gives 1132 frames per second with 2005, 323 with Faithful and 273 with Realistic (`5b44b178`, mean of two places, no bots).
 Measured on the same map and card: the detail lines at 0, together with `sunShadowDetail 0`, save about 0.8 ms of 5 ms at 1440p and about 1.7 ms of 10 ms at 4K. Leave `sunShadowDetail` at 2: it saves almost nothing, and at 0 the shadow of a cable breaks into dots. `lampShadowSoft 2` saves about 1 ms while something explodes. The other lines are not measured yet (2026-12-26).
 
 ### Smoke: switches that work at once

@@ -1,6 +1,6 @@
 # Shader tiers for the DX11/DX12 renderer
 
-Status, 2026-12-26: work in progress. The newest build without errors is `5b44b178` (MSVC, x64). It ran on seven maps with the settings files (Realistic on Mashtuur City only, Direct3D 12, no crash). Before that, both versions of 2026 ran on twelve maps (`2aadb600`). In the table of switches, a row without a word on its state was on in those runs. That does not mean that each effect was judged alone. The other rows say what is missing. See [What was tested](#what-was-tested).
+Status, 2026-12-26: work in progress. The newest build without errors is `5b44b178` (MSVC, x64). It ran on seven maps with the settings files (Direct3D 12, no crash). Before that, both versions of 2026 ran on twelve maps (`2aadb600`). In the table of switches, a row without a word on its state was on in those runs. That does not mean that each effect was judged alone. The other rows say what is missing. See [What was tested](#what-was-tested).
 
 This branch adds changed shaders and some new passes on top of the DX11/DX12 renderer. With Direct3D 9 the game keeps its original picture. All switches `openbf2.gfx.enhanced.*` do nothing there, whatever a settings file says.
 
@@ -368,7 +368,7 @@ FSR 4.1 has run in the game in full size: 166 frames per second against 208 with
 
 ### One zip with the light files of a level
 
-`mods/<mod>/Levels/<level>/client_dx12.zip` holds all light files of one level. The client mounts it at `Objects` when the level loads and drops it when the level ends. No line in a `.con` file is needed. Built 2026-12-26. That a level reads its files from this zip is not confirmed by a log of the game yet.
+`mods/<mod>/Levels/<level>/client_dx12.zip` holds all light files of one level. The client mounts it at `Objects` when the level loads and drops it when the level ends. No line in a `.con` file is needed. Used on seven maps on 2026-12-26.
 
 | In the zip | Says |
 | --- | --- |
@@ -543,15 +543,15 @@ One PC (Ryzen 9 7900X, Radeon RX 7900 XTX), 2560x1440, Direct3D 12 with the spee
 
 | Map | 2005 | 2026 Faithful | 2026 Realistic |
 | --- | --- | --- | --- |
-| Mashtuur City | 1132 | 323 | 278 |
-| Operation Clean Sweep | 1671 | 276 | not run |
-| Songhua Stalemate | 1738 | 284 | not run |
-| Daqing Oilfields | 1754 | 325 | not run |
-| FuShe Pass | 1920 | 313 | not run |
-| Strike at Karkand | 1727 | 322 | not run |
-| Sharqi Peninsula | 1981 | 328 | not run |
+| Mashtuur City | 1132 | 323 | 273 |
+| Operation Clean Sweep | 1671 | 276 | 243 |
+| Songhua Stalemate | 1738 | 284 | 253 |
+| Daqing Oilfields | 1754 | 325 | 259 |
+| FuShe Pass | 1920 | 313 | 283 |
+| Strike at Karkand | 1727 | 322 | 261 |
+| Sharqi Peninsula | 1981 | 328 | 305 |
 
-Smoke and fire were in the picture at four places of Mashtuur City. Seen fault: smoke in Realistic has round dark and light spots (`smokeShape 1`; the settings file has 0 now). The `.bounce2` file of this round had no walls yet, so the repair of bright corners was not tested. Nothing moved in this round, so it says nothing about smears or the flames of jets.
+Smoke and fire were in the picture at four places of Mashtuur City. Seen fault: smoke in Realistic has round dark and light spots (`smokeShape 1`; the settings file has 0 now). Two pictures taken again with 0 have no spots; the cloud is even, with little shape. The light files of Realistic came from `client_dx12.zip` of each level, with walls in `.bounce2`. No picture shows a corner of a dark room, so that repair is not judged. Nothing moved in this round, so it says nothing about smears or the flames of jets.
 
 ### 2026-12-25 and 2026-12-26, twelve maps and Mashtuur City
 
