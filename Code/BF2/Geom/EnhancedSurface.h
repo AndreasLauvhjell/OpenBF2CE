@@ -2,8 +2,9 @@
 //
 // The values come from a table made from the material ids of the original collision meshes (tools/gfx11/enhanced-shaders/gen-surface.py): objects/surface.csv
 //   <name of the detail or colour texture without path and extension>,<roughness 0.05..1>,<metal 0..1>,<1 = there is a map>
-// A texture that holds several materials has a small map too: objects/surface/<name>_rm.dds, red = roughness, green = metal, same coordinates as the texture.
-// The table is read once. A texture that is not in it keeps the highlight of the shader as it was.
+// A texture that holds several materials has a small map too: <path of the texture without extension>_rm.dds beside it, or objects/surface/<name>_rm.dds, red = roughness, green = metal,
+// same coordinates as the texture. A map beside the texture needs no line in the table and wins over the other one.
+// The table is read once. A texture without a line and without a map keeps the highlight of the shader as it was.
 #pragma once
 #include "MeshTemplate.h"
 

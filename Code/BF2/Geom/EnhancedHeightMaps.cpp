@@ -43,6 +43,7 @@ std::mutex g_tableLock;
 bool g_tableRead = false;
 struct Height { float alongU, alongV; };             // full height / width of one tile, and / its height (0 = the table does not say)
 std::unordered_map<std::string, Height> g_table;    // small letters, no path, no extension -> height
+std::unordered_map<std::string, Height> g_beside;   // path without extension -> height in <path>_h.csv, 0 = there is no such file
 bool g_patternRead = false;
 std::unordered_map<std::string, int> g_patterns;    // ... -> how a texture of the ground may be moved: 0 = not at all, 1 = moved (EnhancedHeightMaps.h)
 std::atomic<bool> g_listMissing{false};
@@ -59,6 +60,13 @@ std::string enhancedBaseName(const std::string& path)
     if (dot != std::string::npos) name.resize(dot);
     for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return name;
+}
+
+// Path without extension: what the names of the maps beside a texture start with.
+std::string enhancedStem(const std::string& path)
+{
+    const std::size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+    return dot != std::string::npos && (slash == std::string::npos || dot > slash) ? path.substr(0, dot) : path;
 }
 
 bool enhancedReadText(const char* const enginePath, std::string& out)
@@ -170,29 +178,49 @@ int patternOf(const std::string& name)
     return found == g_patterns.end() ? -1 : found->second;
 }
 
-// The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its line in the table, `alongV` = the height along v, 0 = not known.
+// The height that lies beside the texture, <stem>_h.csv: one line, height / width of a tile, and if wanted a comma and height / height of a tile. alongU 0 = no file. The caller holds g_tableLock.
+Height heightBeside(const std::string& stem)
+{
+    const std::unordered_map<std::string, Height>::const_iterator known = g_beside.find(stem);
+    if (known != g_beside.end()) return known->second;
+    Height height = { 0.0f, 0.0f };
+    std::string text;
+    if (enhancedReadText((stem + "_h.csv").c_str(), text))
+    {
+        const std::string line = text.substr(0, text.find('\n'));
+        const float alongU = static_cast<float>(std::atof(fieldOf(line, 0).c_str())), alongV = static_cast<float>(std::atof(fieldOf(line, 1).c_str()));
+        if (alongU > 0.0f && alongU <= kDeepest) height = { alongU, alongV > 0.0f ? alongV : 0.0f };
+        else ::renddx9abi::logf("[enhanced parallax] %s_h.csv: no height above 0 and up to %.2f in the first line, the file is not used", stem.c_str(), kDeepest);
+    }
+    return g_beside[stem] = height;
+}
+
+// The height map that belongs to `source` (path of a normal map or of a ground detail map), with one reference for the caller, or null. `ratio` = its height, `alongV` = the height along v, 0 = not known.
+// The file beside the texture wins over the table: two textures in different folders can have the same name, and a mod can keep all files of an object together.
 dx9rend::EngineTexture* loadHeights(const std::string& source, float& ratio, float* const alongV = 0)
 {
     if (!::bf2gfx11::active() || !::bf2gfx11::enhanced::get().parallax.load(std::memory_order_relaxed)) return 0;
-    const std::string key = enhancedBaseName(source);
+    const std::string key = enhancedBaseName(source), path = enhancedStem(source);
     {
         std::lock_guard<std::mutex> guard(g_tableLock);
-        readTable();
-        const std::unordered_map<std::string, Height>::const_iterator found = g_table.find(key);
-        if (found == g_table.end()) return 0;
-        ratio = found->second.alongU;
-        if (alongV) *alongV = found->second.alongV;
+        Height height = heightBeside(path);
+        if (height.alongU <= 0.0f)
+        {
+            readTable();
+            const std::unordered_map<std::string, Height>::const_iterator found = g_table.find(key);
+            if (found == g_table.end()) return 0;
+            height = found->second;
+        }
+        ratio = height.alongU;
+        if (alongV) *alongV = height.alongV;
     }
 
-    std::string path = source;
-    const std::size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
-    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) path.resize(dot);
     std::string file = path + "_h.dds";
     if (!enhancedFileExists(file)) file = path + "_h_est.dds";
     const bool exists = enhancedFileExists(file);
     {
         std::lock_guard<std::mutex> guard(g_tableLock);
-        if (g_reported.insert(key).second) ::renddx9abi::logf("[enhanced parallax] %s: height %.4f, %s %s", key.c_str(), ratio, file.c_str(), exists ? "FOUND" : "missing, stays flat");
+        if (g_reported.insert(path).second) ::renddx9abi::logf("[enhanced parallax] %s: height %.4f, %s %s", key.c_str(), ratio, file.c_str(), exists ? "FOUND" : "missing, stays flat");
     }
     return exists ? static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file)) : 0;
 }

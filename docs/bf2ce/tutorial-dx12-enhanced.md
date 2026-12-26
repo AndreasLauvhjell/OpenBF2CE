@@ -33,6 +33,24 @@ What it is: [feature page](dx12-enhanced.md). The renderer itself has its own [t
 
    The script stops when files of two different calculations are mixed.
 
+### Depth, roughness and metal for your own objects
+
+Put the extra maps into the same folder as the textures of the object:
+
+```
+objects/staticobjects/_texturemaps/my_wall_deb.dds       normal map, as before
+objects/staticobjects/_texturemaps/my_wall_deb_h.dds     height map
+objects/staticobjects/_texturemaps/my_wall_deb_h.csv     one number, for example 0.015
+objects/staticobjects/_texturemaps/my_wall_de.dds        detail texture, as before
+objects/staticobjects/_texturemaps/my_wall_de_rm.dds     roughness (red) and metal (green)
+```
+
+1. Pack them with these paths into `Objects_dx12_client.zip` (without `objects/` in front, because it is mounted there) and add `fileManager.mountArchive Objects_dx12_client.zip Objects` to `ClientArchives.con`. Or put them into your own `Objects_client.zip`.
+2. Set `openbf2.gfx.enhanced.parallax 1` and `openbf2.gfx.enhanced.surface 1` before the map loads.
+3. Look in the renderer log for `[enhanced parallax] my_wall_deb: height 0.0150, ... FOUND`.
+
+More: [Extra maps beside a texture](dx12-enhanced.md#extra-maps-beside-a-texture).
+
 ## 3. Start
 
 1. Start the client with your mod and Direct3D 12: `BF2.exe +modPath mods/<your mod> +dx12 1`. With eight processor cores or more use `+dx12 2`, it is faster. Direct3D 11 is `+dx11 1`. Turn off multisampling in the video settings of the game.

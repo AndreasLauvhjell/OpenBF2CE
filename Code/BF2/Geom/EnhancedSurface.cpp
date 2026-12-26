@@ -26,6 +26,7 @@ struct Surface { float roughness, metal; bool map; };
 std::mutex g_lock;
 bool g_read = false;
 std::unordered_map<std::string, Surface> g_table;
+std::unordered_map<std::string, bool> g_beside;             // <path of a texture without extension>_rm.dds: is it there?
 
 void readTable()
 {
@@ -75,17 +76,21 @@ void enhancedBindSurface(RaMaterialParameters& material)
     const dx9rend::EngineTexture* const source = static_cast<const dx9rend::EngineTexture*>(material.detailMap.value ? material.detailMap.value : material.diffuseMap.value);
     if (!source) return;
     const std::string key = enhancedBaseName(source->name);
-    Surface found;
+    std::string file = enhancedStem(source->name) + "_rm.dds";    // beside the texture first: all files of an object can lie together
+    Surface found = { 0.6f, 0.0f, false };                      // for a map without a line in the table: closeDetail asks how rough the whole surface is
     {
         std::lock_guard<std::mutex> guard(g_lock);
         readTable();
+        const std::unordered_map<std::string, bool>::const_iterator known = g_beside.find(file);
+        const bool beside = known != g_beside.end() ? known->second : (g_beside[file] = enhancedFileExists(file));
         const std::unordered_map<std::string, Surface>::const_iterator at = g_table.find(key);
-        if (at == g_table.end()) return;
-        found = at->second;
+        if (at == g_table.end() && !beside) return;
+        if (at != g_table.end()) found = at->second;
+        if (beside) found.map = true;
+        else file = "objects/surface/" + key + "_rm.dds";
     }
     material.surfaceRow.value[0] = found.roughness;
     material.surfaceRow.value[1] = found.metal;
-    const std::string file = "objects/surface/" + key + "_rm.dds";
     if (!found.map || !enhancedFileExists(file)) return;
     dx9rend::EngineTexture* const map = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file));
     if (!map) return;

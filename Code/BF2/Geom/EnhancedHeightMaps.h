@@ -1,10 +1,12 @@
 // [CHOSEN, not recovered] Height maps for walls and ground (openbf2.gfx.enhanced.parallax, branch ce/feature/dx12-enhanced). The shader side is OpenBF2_Parallax.hlsli.
 //
-// A height map belongs to a normal map: <normal map>_h.dds beside it (DXT5, height in the alpha channel, white = high), and one line in heightmaps.csv:
+// A height map belongs to a normal map: <normal map>_h.dds beside it (DXT5, height in the alpha channel, white = high). Its height stands beside it too, in <normal map>_h.csv:
+//   <full height / width of one tile>[,<full height / height of one tile>]
+// or, for all textures of a mod in one place, as a line in heightmaps.csv:
 //   <name of the normal map without path and extension>,<full height / width of one tile>
 // An archive made for the objects of the expansion brings a table of its own: the expansion has other textures under some of the same names.
 // The ground has no normal maps: there the name of the detail map is used in both places.
-// Only listed files are opened. Without the table, or with the switch off when a level loads, nothing is opened and every wall is drawn as before.
+// Without the height a map is not opened. Without the files, or with the switch off when a level loads, nothing is opened and every wall is drawn as before.
 #pragma once
 #include "MeshTemplate.h"
 #include <string>
@@ -48,6 +50,7 @@ void enhancedRoadHeightRelease(const void* texture);                            
 
 // Shared with EnhancedSurface.cpp.
 std::string enhancedBaseName(const std::string& path);                            // small letters, no path, no extension
+std::string enhancedStem(const std::string& path);                                // as it is, without extension: <stem>_h.dds and <stem>_rm.dds lie beside the texture
 bool enhancedReadText(const char* enginePath, std::string& out);                  // a whole file out of the mounted archives
 void enhancedDropReference(dx9rend::EngineTexture* texture);                      // gives back the reference that textureManagerGetTexture took
 
