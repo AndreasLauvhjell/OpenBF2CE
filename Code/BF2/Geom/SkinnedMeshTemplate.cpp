@@ -16,6 +16,7 @@
 #include "../RendDX9/RendDX9Base.h"        // resourceManagerIsReady
 #include "SkinnedMesh.h"                   // the 0x598 instance this factory builds
 #include "SkinnedMeshTemplate.h"
+#include "HeightMaps.h"                    // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "MeshDetail.h"                   // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../GeomMisc/Debug.h"
 
@@ -1201,6 +1202,7 @@ void SkinnedMeshTemplate::finalizeMaterials()
                     skinnedMeshAssignTextureSlot(block.diffuseMap, textures[0]);   // 244
                     if (record->hasNormalMap)                                // 392
                         skinnedMeshAssignTextureSlot(block.normalMap, textures[1]);   // 276
+                    if (record->hasNormalMap) bindHeightMap(block);          // [CHOSEN, not recovered] openbf2.gfx.heightMaps
                 }
             }
         }

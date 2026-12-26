@@ -105,11 +105,14 @@ struct RaMaterialParameters
     // not fit the four-byte value[2] on x64, so the native block gives it its own slot.
     void*         shader;
 #endif
+    // [CHOSEN, not recovered] openbf2.gfx.heightMaps (HeightMaps.h). Behind the retail fields, so none of them moves.
+    Texture       heightMap;               // "OBF2HeightMap"
+    Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there, 0
 };
 
 #if defined(_M_IX86)
-static_assert(sizeof(RaMaterialParameters) == 0x150,
-              "raMaterialParametersConstruct fills 0x150 bytes; its last store is +0x14C");
+static_assert(offsetof(RaMaterialParameters, heightMap) == 0x150,
+              "raMaterialParametersConstruct fills 0x150 bytes in retail; its last store is +0x14C");
 static_assert(offsetof(RaMaterialParameters, normalUnpack) == 0x140, "NormalUnpack holder at +0x140");
 #endif
 

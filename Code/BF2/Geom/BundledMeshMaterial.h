@@ -52,7 +52,8 @@ public:
 };
 #if defined(_M_IX86)
 static_assert(offsetof(BundledMeshMaterial,m_parameters)==0x10, "material parameters");
-static_assert(offsetof(BundledMeshMaterial,m_kind)==0x160, "material kind");
+// [CHOSEN, not recovered] 0x160 in retail; the block has fields of its own at its end (MeshTemplate.h), so all after it moves by the same length.
+static_assert(offsetof(BundledMeshMaterial,m_kind)==0x160 + sizeof(RaMaterialParameters) - 0x150, "material kind");
 #endif
 // The material's Ra parameter block, typed.
 inline RaMaterialParameters& bundledMeshMaterialParameters(BundledMeshMaterial* material)

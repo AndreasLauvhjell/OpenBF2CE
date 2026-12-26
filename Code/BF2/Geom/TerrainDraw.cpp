@@ -17,6 +17,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 #include "Terrain.h"
+#include "HeightMaps.h"                 // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "TerrainArithmetic.h"
 #include "TerrainLayerDraw.h"           // [CHOSEN, not recovered]
 #include "QuadPatch.h"
@@ -1550,6 +1551,7 @@ void Terrain::reloadForLowQuality()
     reader.open(m_levelPath, 2, 0, 0);                                    // sub_100763A0(+0x740, 2, 0, 0)
     if (m_lowQuality)
     {
+        groundHeightsClear();                                               // [CHOSEN, not recovered] openbf2.gfx.heightMaps
         for (int i = 0; i < m_detailTextureCount; ++i)
         {
             TerrainDetailTexture* const record = m_detailTextures.data()[i];   // unchecked, as shipped

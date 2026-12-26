@@ -10,6 +10,7 @@
 #include "RoadCompiledTemplate.h"
 #include "../RendDX9/RendDX9Math.h"   // rendmath::unitScale (sub_1007B220)
 #include "RoadCompiled.h"
+#include "HeightMaps.h"                  // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "Terrain.h"                     // TerrainRawReader - the raw reader family 0x10075DE0..0x100763A0
 
 #include "../RendDX9/RendDX9Base.h"      // textureManagerGetTexture, resourceManagerIsReady
@@ -66,6 +67,8 @@ RoadCompiledTemplate::RoadCompiledTemplate()
 // PE 0x1013AFE0
 RoadCompiledTemplate::~RoadCompiledTemplate()
 {
+    roadHeightRelease(m_texture0);                                             // [CHOSEN, not recovered] openbf2.gfx.heightMaps
+    roadHeightRelease(m_texture1);
     releaseOwnedTexture(m_texture0);
     releaseOwnedTexture(m_texture1);
 }
@@ -165,9 +168,11 @@ bool RoadCompiledTemplate::load()
     reader.readLine(line, '\n');
     m_texture0 = static_cast<dx9rend::EngineTexture*>(
         dx9rend::textureManagerGetTexture(line));
+    roadHeightLoad(m_texture0, line);                                          // [CHOSEN, not recovered] openbf2.gfx.heightMaps
     reader.readLine(line, '\n');
     m_texture1 = static_cast<dx9rend::EngineTexture*>(
         dx9rend::textureManagerGetTexture(line));
+    roadHeightLoad(m_texture1, line);
     reader.readU32(&m_blendFactor);                                          // sub_10075FA0 (f32)
     reader.readVec2(m_fadeOff);
     reader.readU32(&m_priority);

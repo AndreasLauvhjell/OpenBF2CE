@@ -78,6 +78,15 @@ Set these before a map loads, best in the settings file of the mod:
 | Much smoke and fire at the same time | `openbf2.gfx.particleRoom 4` (1 to 16 times the original number). Thick smoke then stays thick. It is cover, so all players of a server should have the same value |
 | Shaders of its own for day, night or one map | `openbf2.gfx.useModShaders 1`, see [shader sets](tutorial-shader-sets.md) |
 
+Height maps lie beside the textures that they belong to, in the same folder and in the same zip: `my_wall_deb.dds`, `my_wall_deb_h.dds` and `my_wall_deb_h.csv` with one number, the height. Turn them on with
+`openbf2.gfx.heightMaps 1` and use a shader that reads them. The whole list is in [height maps beside the textures](dx11-dx12-renderer.md#height-maps-beside-the-textures).
+
+To keep the original zips as they are, put such files into a zip of your own with the same paths, for example `Objects_dx12_client.zip`, and add this line to `ClientArchives.con` of your mod:
+
+```
+fileManager.mountArchive Objects_dx12_client.zip Objects
+```
+
 Files that belong to one level and only to the DX11 and DX12 renderers go into `Levels/<level>/client_dx12.zip`, beside `client.zip`. The game opens it by itself:
 [one zip for the files of a level](dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level). Do not change `client.zip`.
 

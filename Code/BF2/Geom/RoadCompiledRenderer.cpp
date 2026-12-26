@@ -14,6 +14,7 @@
 #include "RoadCompiledTemplate.h"
 #include "QuadPatch.h"                          // TerrainCuller
 #include "TerrainArithmetic.h"
+#include "HeightMaps.h"                         // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "Terrain.h"                            // Terrain, terrainOriginScratch
 #include "../Core/PerfCache.h"
 #include "XpLightManager.h"                     // lightManagerSetRenderTargetTexture (sub_10005920)
@@ -398,6 +399,8 @@ void RoadCompiledRenderer::bindEffect()
     m_paramTexLayer3      = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER3"));
     m_paramTexLayer4      = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER4"));
     m_paramTexLayer2      = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("TEXLAYER2"));
+    m_paramTexLayer3      = static_cast<dx9rend::ShaderParameter*>(roadLayerHandle(m_paramTexLayer3, m_effect, 0));      // [CHOSEN, not recovered] openbf2.gfx.heightMaps
+    m_paramTexLayer4      = static_cast<dx9rend::ShaderParameter*>(roadLayerHandle(m_paramTexLayer4, m_effect, 1));
     m_paramScaleY         = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("SCALEY"));
     m_paramSunColor       = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("SUNCOLOR"));
     m_paramGIColor        = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("GICOLOR"));

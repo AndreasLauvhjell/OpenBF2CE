@@ -12,6 +12,7 @@
 #include "../RendDX9/RendDX9Math.h"   // rendmath::unitScale (sub_1007B220)
 #include "BundledMesh.h"
 #include "BundledMeshMaterial.h"
+#include "HeightMaps.h"                       // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "BundledMeshStateManager.h"
 #include "MeshDetail.h"                 // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../../RendDX9Abi/BfMemory.h"
@@ -643,6 +644,7 @@ void BundledMeshTemplate::finalizeMaterials()
                 assignTexture(p.diffuseMap,textures.data()[0]);                                   // +0xCC
                 if(m->m_state->m_normalMap) assignTexture(p.normalMap,textures.data()[1]);        // +0xEC
                 if(m->m_state->m_extraMap) assignTexture(p.giMap,textures.data()[textures.size()-1]);   // +0xFC
+                if(m->m_state->m_normalMap) bindHeightMap(p);              // [CHOSEN, not recovered] openbf2.gfx.heightMaps
                 p.posUnpack.value[0]=m_decompressScale.x; p.posUnpack.value[1]=m_decompressScale.y;   // +0x138, +0x13C
                 p.posUnpack.value[2]=m_decompressScale.z; p.texUnpack.value=m_uvDecompress;           // +0x140, +0x14C
                 if(getCompressVertexData())
