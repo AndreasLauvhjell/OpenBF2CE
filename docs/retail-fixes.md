@@ -143,6 +143,22 @@ Each entry is a heading that names the fix, followed by these fields:
   [#36](https://github.com/kr4uzi/OpenBF2/issues/36)).
 - **Source:** `Code/BF2/RendDX9/RendDX9Draw.cpp`
 
+### A game that waits for its graphics device can be closed
+
+- **Retail:** `waitWhileAppInactive` (`RendDX9.dll` `0x100055B0`) runs at every effect load. It
+  reads the window messages while the game has no focus. Then it waits for the device in a second
+  loop, without reading messages and without an end. A device that does not come back leaves a game
+  that ignores Alt+F4 and the close button. The window procedure (`BF2.exe` `0x58DF40`) posts the
+  quit message only for `WM_DESTROY`, after `DestroyWindow` has taken the focus away.
+- **OpenBF2:** The second loop reads the messages too, and `WM_CLOSE` posts the quit message before
+  the window goes, as `Window::close` does. With DirectX 11 and 12 the device answers "lost" when
+  its window is gone or a full screen window is minimised, so the engine does not try the reset
+  thousands of times. An endless wait of this kind was logged on a laptop on 2026-12-26. What made
+  that reset fail is not known yet; the log now names the state of the window.
+- **Applies to:** Client; Windows.
+- **Source:** `Code/BF2/RendDX9/BF2Render.cpp`, `Code/BF2/Game/Main/BF2Window.cpp`,
+  `Code/BF2/Platform/Gfx11/d9/D9Device.h`
+
 ### Terrain colour passes no longer leave black patches in the middle distance
 
 - **Retail:** `Terrain::drawMain` writes the terrain's depth in pass 0 (`ZFillLightmap`, ZFUNC LESS)

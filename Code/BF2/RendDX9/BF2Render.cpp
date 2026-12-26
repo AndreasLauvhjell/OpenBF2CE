@@ -8512,6 +8512,8 @@ bool Renderer::waitWhileAppInactive()
         do
         {
             hostSystemSleep(100);
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "A game that waits for its graphics device can be closed": retail reads no messages here.
+            ::dice::hfe::eventManager->postEvent(ECCore, 16, static_cast<void*>(0), 0.0f);
         }
         while (!handleLostDevice(this));
     }

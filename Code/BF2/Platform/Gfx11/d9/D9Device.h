@@ -513,7 +513,13 @@ public:
     HRESULT STDMETHODCALLTYPE BeginStateBlock() override;
     HRESULT STDMETHODCALLTYPE EndStateBlock(IDirect3DStateBlock9** out) override;
 
-    HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override { return D3D_OK; }
+    // Without its window (the game is closing), or with a full screen window that is minimised, a Reset cannot succeed: lost, as with D3D9.
+    // Always D3D_OK made the engine try the Reset again without an end.
+    HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override
+    {
+        if (!window_) return D3D_OK;
+        return !IsWindow(window_) || (!parameters_.Windowed && IsIconic(window_)) ? D3DERR_DEVICELOST : D3D_OK;
+    }
     UINT STDMETHODCALLTYPE GetAvailableTextureMem() override { return 0xFFF00000u; }
     HRESULT STDMETHODCALLTYPE EvictManagedResources() override { return D3D_OK; }
     HRESULT STDMETHODCALLTYPE GetDirect3D(IDirect3D9** out) override;
