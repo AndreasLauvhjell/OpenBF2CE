@@ -270,6 +270,9 @@
 #define OBF2_TAA_SAMPLED         4.0                                               // smaller scene (temporalScale) only: how much a sample near the middle of the pixel is worth. Lower = steadier, but slower to get sharp
 #define OBF2_TAA_USUAL           0.75                                              // ... how much of the usual change of a place is allowed before old colours are limited. More = steadier wires, longer trails
 #define OBF2_TAA_USUAL_NEW       0.10                                              // ... and how fast that usual change is learned
+#define OBF2_TAA_AGAIN           0.02                                              // still view: a pixel shows the same as 8 frames ago when its brightness differs by less than this
+#define OBF2_TAA_AGAIN_PART      0.25                                              // ... plus this part of the distance to the old picture. More = also steady in moving smoke, but longer trails
+#define OBF2_TAA_THIN            0.02                                              // ... and it is steadied where its brightness differs by more than this within the 8 frames. Less = also flat walls, which then follow the light late
 #define OBF2_TAA_SHARPEN         0.80                                             // sharpness given back afterwards. No rims: the result stays within the range of its neighbours
 
 // ---- sky (SkyDome) ----                                           2005   2010   2015   2020   2026

@@ -78,6 +78,7 @@ float              g_handView[2] = { 1.0f, 1.0f };     // ... tangent of half it
 std::atomic<unsigned int> g_stage{ 1 };        // counts the draw stages
 std::atomic<unsigned int> g_ownViewStage{ 0 }; // the last one in which a mesh had a field of view of its own
 EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
+EngineTexture*     g_steady[2] = { 0, 0 };     // ... the brightness of the last 8 frames, one colour channel each. Only for a full-size scene, made in the first still view
 EngineTexture*     g_worldDepth = 0;           // ... the depth of the world, kept while the first person weapon uses the depth buffer
 EngineTexture*     g_fsrStep = 0;              // ... for FSR: the way of each pixel since the last frame
 EngineTexture*     g_fsrDepth = 0;             // ... and the depth of world and weapon together
@@ -358,10 +359,13 @@ struct TemporalState
     float              shift[2] = { 0.0f, 0.0f };
     float              axes[16] = {};          // the camera of `last`: rows right, up, forward, position
     float              tangent[2] = { 1.0f, 1.0f };
+    unsigned int       still = 0;              // so many frames in a row, up to `last`, have the same camera and are in g_steady
+    bool               failedSteady = false;   // no memory for g_steady: thin things flicker as before
     bool               byFsr = false;          // `last` was made by FSR. The two keep different pictures, so a change starts again
     std::chrono::steady_clock::time_point when;      // of `last`
 };
 TemporalState g_temporalState;
+const unsigned int kShiftPlaces = 8u;           // so many places inside the pixel, for a full-size scene. openbf2_taa.fx keeps this many frames
 
 void releaseFsrTargets()
 {
@@ -378,6 +382,9 @@ void releaseTemporalTargets()
     for (EngineTexture*& target : g_temporal)
         if (target)
             textureReleaseRef(target);
+    for (EngineTexture*& target : g_steady)
+        if (target)
+            textureReleaseRef(target);
     if (g_movement)
         textureReleaseRef(g_movement);
     releaseFsrTargets();
@@ -385,6 +392,8 @@ void releaseTemporalTargets()
         textureReleaseRef(g_worldDepth);
     g_temporalState.last = 0;
     g_temporalState.failedWidth = 0;
+    g_temporalState.still = 0;
+    g_temporalState.failedSteady = false;
 }
 
 Effect* temporalEffect()
@@ -468,7 +477,7 @@ float halton(unsigned int index, unsigned int base)
 void framePattern(float values[4])
 {
     const bool together = g_temporalState.shifted;
-    const double step = static_cast<double>(g_temporalState.frame % 1024u);
+    const double step = static_cast<double>(g_temporalState.frame % (g_temporalState.still ? kShiftPlaces : 1024u));       // still view: it repeats with the shift, so that openbf2_taa.fx knows a still thing again
     values[0] = together ? static_cast<float>(std::fmod(0.5 + step * 0.7548776662466927, 1.0)) : 0.5f;
     values[1] = together ? static_cast<float>(std::fmod(0.5 + step * 0.5698402909980532, 1.0)) : 0.5f;
     values[2] = together ? 1.0f : 0.0f;
@@ -1495,7 +1504,7 @@ void enhancedJitterBegin()
         return;
     ++state.frame;                                                                      // not before: a camera screen in between is no frame of this picture
     // Eight places inside the pixel, spread evenly. A smaller world needs more, so that each pixel of the screen gets its own: 18 for two thirds of the width.
-    const unsigned int places = static_cast<unsigned int>(8.0f * (g_world.now ? g_world.stretch * g_world.stretch : 1.0f) + 0.5f);
+    const unsigned int places = static_cast<unsigned int>(static_cast<float>(kShiftPlaces) * (g_world.now ? g_world.stretch * g_world.stretch : 1.0f) + 0.5f);
     const unsigned int step = static_cast<unsigned int>(state.frame % places) + 1u;
     state.shift[0] = halton(step, 2u) - 0.5f;
     state.shift[1] = halton(step, 3u) - 0.5f;
@@ -1659,8 +1668,13 @@ void drawTemporal(EngineTexture* whole)
     {
         for (EngineTexture*& target : g_temporal)
             textureReleaseRef(target);
+        for (EngineTexture*& target : g_steady)
+            if (target)
+                textureReleaseRef(target);
         textureReleaseRef(g_movement);
         state.last = 0;
+        state.still = 0;
+        state.failedSteady = false;
     }
     if (!g_temporal[0])
     {
@@ -1698,7 +1712,30 @@ void drawTemporal(EngineTexture* whole)
     const float viewValues[4] = { view.m22, view.m32, state.shift[0], state.shift[1] };
     const float size[4] = { view.params[0], view.params[1], static_cast<float>(view.width), static_cast<float>(view.height) };
     const float finished[4] = { 1.0f / static_cast<float>(whole->width), 1.0f / static_cast<float>(whole->height), static_cast<float>(whole->width), static_cast<float>(whole->height) };
-    const float use[4] = { usable ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+    // Still = no point of the picture moved by a twentieth of a pixel, and the camera by less than a tenth of a millimetre.
+    float turned = 0.0f;
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            turned += std::fabs(place[row][column] - (row == column ? 1.0f : 0.0f));
+    const bool byShader = !fsr && switchedOn(::bf2gfx11::enhanced::get().temporalAA);
+    const bool still = usable && byShader && whole->width == view.width && whole->height == view.height && turned * 0.5f * static_cast<float>(view.width) < 0.05f
+                    && step[0] * step[0] + step[1] * step[1] + step[2] * step[2] < 1.0e-8f && effectHasTechnique(effect, "OpenBF2TaaKeep0");      // no technique: the zip is older than the program
+    if (!still)
+        state.still = 0;
+    else if (!g_steady[0] && !state.failedSteady)
+    {
+        for (EngineTexture*& target : g_steady)
+            target = createTarget(view.width, view.height, D3DFMT_A8R8G8B8, D3DUSAGE_RENDERTARGET);
+        state.failedSteady = !g_steady[0] || !g_steady[1];
+        ::renddx9abi::logf("[enhanced depth] steady thin things %ux%u %s", view.width, view.height, state.failedSteady ? "FAILED, they flicker in a still view" : "created");
+        if (state.failedSteady)
+            for (EngineTexture*& target : g_steady)
+                if (target)
+                    textureReleaseRef(target);
+    }
+    const bool steady = still && !state.failedSteady;
+    const unsigned int turn = static_cast<unsigned int>(state.frame % kShiftPlaces);
+    const float use[4] = { usable ? 1.0f : 0.0f, steady && state.still >= kShiftPlaces ? 1.0f : 0.0f, static_cast<float>(turn), 0.0f };
     const float tiles[4] = { 1.0f / static_cast<float>(tilesX), 1.0f / static_cast<float>(tilesY), static_cast<float>(tilesX), static_cast<float>(tilesY) };
     float fogRange[4], fogColor[4];
     raShaderConstantsGetFog(fogRange, fogColor);
@@ -1733,13 +1770,24 @@ void drawTemporal(EngineTexture* whole)
     const FsrValue same[] = { { "TAAX", place[0] }, { "TAAY", place[1] }, { "TAAZ", place[2] }, { "TAAVIEW", viewValues }, { "TAASIZE", size }, { "TAAUSE", use }, { "TAATILES", tiles },
                               { "HAZEFOG", fogRange }, { "HAZEFOGCOLOR", fogColor } };
     const bool byFsr = fsr && drawFsr(view, scene, old, fresh, whole, same, sizeof same / sizeof same[0], usable);
-    const bool byShader = !byFsr && switchedOn(::bf2gfx11::enhanced::get().temporalAA);
-    if (byShader)
+    const bool drawn = !byFsr && switchedOn(::bf2gfx11::enhanced::get().temporalAA);
+    if (drawn)
     {
         setValue(effect, "TEXLAYER3", g_movement);
+        setValue(effect, "TEXLAYER5", steady ? g_steady[0] : 0);
+        setValue(effect, "TEXLAYER6", steady ? g_steady[1] : 0);
         geom::lightManagerSetRenderTargetTexture(0, fresh);
         drawPass(effect, "OpenBF2TaaResolve");
         setValue(effect, "TEXLAYER2", 0);
+        setValue(effect, "TEXLAYER5", 0);
+        setValue(effect, "TEXLAYER6", 0);
+        if (steady)                                                           // before Apply, which draws into the scene when both have one size
+        {
+            static const char* const kKeep[4] = { "OpenBF2TaaKeep0", "OpenBF2TaaKeep1", "OpenBF2TaaKeep2", "OpenBF2TaaKeep3" };
+            geom::lightManagerSetRenderTargetTexture(0, g_steady[turn / 4u]);
+            drawPass(effect, kKeep[turn % 4u]);
+            ++state.still;
+        }
         geom::lightManagerSetRenderTargetTexture(0, whole);
         setValue(effect, "TEXLAYER2", fresh);
         drawPass(effect, "OpenBF2TaaApply");
@@ -1747,7 +1795,7 @@ void drawTemporal(EngineTexture* whole)
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
 
-    if (!byFsr && !byShader)                                                  // FSR gave up and temporalAA is off: this frame keeps its shift, the next one has none
+    if (!byFsr && !drawn)                                                  // FSR gave up and temporalAA is off: this frame keeps its shift, the next one has none
     {
         ::bf2gfx11::enhanced::upscalerReady().store(false, std::memory_order_relaxed);
         state.last = 0;
