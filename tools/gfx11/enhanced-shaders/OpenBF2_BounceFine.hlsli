@@ -7,7 +7,7 @@
 //   In OBF2BounceAtlas: a block is 3 rows of pictures (0 sky, 1 light that comes back, 2 its direction: the same as the points every 2 m), one picture for each layer.
 //   Picture of the blocks: b, g = x of the corner of the block in the atlas (low and high byte), r = low byte of y, a = high byte of y + 64 (points every 1 m) or 128 (every 0.5 m), 0 = no block
 //   OBF2BouncePlace[4] z = the file has blocks, w = row where the picture of the blocks starts     5: lowest corner of the blocks (world), 1 / metres on a side     6: blocks in x, y (up) and z, layers of blocks side by side in their picture
-#define OBF2_FINE_FRONT 0.35                                 // read this far in front of a surface (metres)
+#define OBF2_FINE_FRONT 0.5                                  // read this far in front of a surface (metres): the distance between two points, so that none of the points read lies behind a thin roof
 static float obf2FineSize = 0.0;                             // points on a side of the block, 0 = no block here
 static float2 obf2FineCorner = float2(0.0, 0.0);             // its corner in the atlas
 
