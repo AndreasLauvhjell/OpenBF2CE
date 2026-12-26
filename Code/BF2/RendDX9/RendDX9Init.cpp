@@ -1962,7 +1962,8 @@ void noteResetFailure(HRESULT hr)
         return;
     ::renddx9abi::logf("resetDevice: IDirect3DDevice9::Reset failed with a known code, hr=0x%08X "
                        "(hit #%u)%s", static_cast<unsigned int>(hr), hits,
-                       hr == D3DERR_INVALIDCALL
+                       ::bf2gfx11::active() ? (std::string(" - ") + ::bf2gfx11::resetFault()).c_str()
+                       : hr == D3DERR_INVALIDCALL
                            ? " - D3DERR_INVALIDCALL: a D3DPOOL_DEFAULT resource or an un-lost "
                              "ID3DXEffect is still alive (no listener released it)"
                            : "");

@@ -153,7 +153,7 @@ Each entry is a heading that names the fix, followed by these fields:
 - **OpenBF2:** The second loop reads the messages too, and `WM_CLOSE` posts the quit message before
   the window goes, as `Window::close` does. With DirectX 11 and 12 the device answers "lost" when
   its window is gone or a full screen window is minimised, so the engine does not try the reset
-  thousands of times. An endless wait of this kind was logged on a laptop on 2026-12-26. What made
+  thousands of times, and nothing is reset while another window is in front. An endless wait of this kind was logged on a laptop on 2026-12-26. What made
   that reset fail is not known yet; the log now names the state of the window.
 - **Applies to:** Client; Windows.
 - **Source:** `Code/BF2/RendDX9/BF2Render.cpp`, `Code/BF2/Game/Main/BF2Window.cpp`,

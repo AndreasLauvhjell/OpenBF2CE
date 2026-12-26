@@ -8500,7 +8500,10 @@ bool Renderer::waitWhileAppInactive()
         {
             b->inScene = 0;
             hostSystemSleep(100);
-            handleLostDevice(this);                         // answer discarded
+            // [CHOSEN, not recovered] A DX11/DX12 device is not lost while another window is in front. A reset here left and entered full screen
+            // several times each second (laptop, 2026-12-26); the one below, when the game is in front again, is enough.
+            if (!::bf2gfx11::active())
+                handleLostDevice(this);                     // answer discarded
             waited = true;
         }
         inactive = isAppInactive();                         // virtual +0xC0

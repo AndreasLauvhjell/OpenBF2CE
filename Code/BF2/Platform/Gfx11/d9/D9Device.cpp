@@ -2979,6 +2979,21 @@ void Device::defaults()
     if (autoDepth_) SetDepthStencilSurface(autoDepth_);
 }
 
+namespace {
+char g_resetFault[512] = "";
+// For the renderer log: the lines of log() go to stderr, which nobody keeps in a normal start.
+HRESULT resetFailed(const char* what, const std::string& reason, const D3DPRESENT_PARAMETERS& p, HWND window)
+{
+    std::snprintf(g_resetFault, sizeof g_resetFault, "%s not created, %ux%u %s, window %s%s%s; %s", what, p.BackBufferWidth, p.BackBufferHeight,
+                  p.Windowed ? "windowed" : "full screen", IsWindow(window) ? "there" : "GONE", IsIconic(window) ? ", minimised" : "",
+                  GetForegroundWindow() == window ? ", in front" : ", not in front", reason.c_str());
+    static unsigned hits = 0;                   // the engine asks again and again: hits 1 to 4, then powers of two
+    ++hits;
+    if (hits <= 4u || (hits & (hits - 1u)) == 0u) log("[TEMP reset] %s (hit %u)", g_resetFault, hits);
+    return D3DERR_INVALIDCALL;
+}
+} // namespace
+
 HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
 {
     struct ResetGuard {   // audit G: no context opens while a reset runs (a context started during it would bind the buffers being freed)
@@ -3048,24 +3063,16 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     backBuffer_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->BackBufferFormat,
                                     D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
-    if (!backBuffer_) { log("[TEMP reset] back buffer %ux%u not created", p->BackBufferWidth, p->BackBufferHeight); creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
+    if (!backBuffer_) { creatingSamples_ = 1; return resetFailed("back buffer", gpuRef_->lastError(), *p, window_); }
     if (p->EnableAutoDepthStencil) {
         autoDepth_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->AutoDepthStencilFormat,
                                        D3DUSAGE_DEPTHSTENCIL, D3DPOOL_DEFAULT);
-        if (!autoDepth_) { log("[TEMP reset] depth buffer not created"); creatingSamples_ = 1; return D3DERR_INVALIDCALL; }
+        if (!autoDepth_) { creatingSamples_ = 1; return resetFailed("depth buffer", gpuRef_->lastError(), *p, window_); }
     }
     creatingSamples_ = 1;
     if (window_) {
         swapTexture_ = gpuRef_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
-        if (!swapTexture_) {
-            static unsigned int hits = 0;           // the engine asks again and again: hits 1 to 4, then powers of two
-            ++hits;
-            if (hits <= 4u || (hits & (hits - 1u)) == 0u)
-                log("swap chain: %s (hit %u, %ux%u, %s, window %s%s%s)", gpuRef_->lastError().c_str(), hits, p->BackBufferWidth, p->BackBufferHeight,
-                    p->Windowed ? "windowed" : "full screen", IsWindow(window_) ? "there" : "GONE", IsIconic(window_) ? ", minimised" : "",
-                    GetForegroundWindow() == window_ ? ", in front" : "");
-            return D3DERR_INVALIDCALL;
-        }
+        if (!swapTexture_) return resetFailed("swap chain", gpuRef_->lastError(), *p, window_);
     }
     defaults();
     return D3D_OK;
@@ -4031,3 +4038,4 @@ void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepMask, bool wait
 } // namespace bf2gfx11
 
 const char* bf2gfx11::cardName() { return bf2d9::card().c_str(); }
+const char* bf2gfx11::resetFault() { return bf2d9::g_resetFault; }
