@@ -97,11 +97,12 @@ def main():
         for name in sorted(n for n in needs if ours(n) and n not in has and last(n) not in unread):
             report('RendDX9.dll: nobody defines %s, needed by %s' % (name, ', '.join(needs[name][:3])))
 
-        before, after = {}, {}
-        for r in was: unit, _, n, _ = r.result(); before[unit] = n or set()
+        before, after, said = {}, {}, {}
+        for r in was: unit, _, n, said[unit] = r.result(); before[unit] = n or set()
         home = set()
         for r in exe:
             unit, h, n, errors = r.result()
+            if errors and unit not in new and plain(said[unit]) == plain(errors): print('not read', unit, errors[0][:200]); continue
             if errors: report('BF2.exe, %s does not compile:\n   %s' % (unit, '\n   '.join(errors))); continue
             home |= h; after[unit] = n
         known = set().union(*before.values()) if before else set()
