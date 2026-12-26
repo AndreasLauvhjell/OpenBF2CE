@@ -128,7 +128,7 @@ All lines work while the game runs, so you can compare two values in the same cl
 
 `sixWaySmoke` and `openbf2.gfx.particleRoom` are read when the map loads.
 
-If the smoke of a smoke grenade shows round dark and light spots in Realistic, set `openbf2.gfx.enhanced.smokeShape 0`. The smoke is smooth then and hides the same.
+If the smoke of a smoke grenade shows round dark and light spots in Realistic, your settings file is from before the evening of 2026-12-26: set `openbf2.gfx.enhanced.smokeShape 0`. The smoke hides the same.
 
 ### Effects that are off in both settings files
 

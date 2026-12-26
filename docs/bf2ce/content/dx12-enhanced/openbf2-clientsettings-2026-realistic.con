@@ -208,8 +208,8 @@ rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1
 rem Dust from wheels and tracks rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.
 openbf2.gfx.enhanced.wheelDust 1
-rem Large smoke (smoke grenades, smoke launchers, fires) rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.
-openbf2.gfx.enhanced.smokeShape 1
+rem Large smoke (smoke grenades, smoke launchers, fires) rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0. Off since 2026-12-26: 1 shows round dark and light spots.
+openbf2.gfx.enhanced.smokeShape 0
 rem Cheaper light on smoke, worked out at a few places of each picture and not in each pixel. 0 = off, 1 = lamps and fires, 2 = shade of houses and light of the sky too (Realistic). Default 0.
 openbf2.gfx.enhanced.smokeLightFast 2
 rem Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. 2026 Realistic only. 0 or 1. Default 0.
