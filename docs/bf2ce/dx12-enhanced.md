@@ -198,6 +198,23 @@ NOT BUILT, NOT RUN IN THE GAME, and FSR 4 itself has not run at all yet. In the 
 
 | Sun and sky of each map, ray traced sun shadow map | `Geom/EnhancedRealLight.cpp` |
 
+### One zip with the light files of a level
+
+`mods/<mod>/Levels/<level>/client_dx12.zip` holds all light files of one level. The client mounts it at `Objects` when the level loads and drops it when the level ends. No line in a `.con` file is needed. NOT BUILT, NOT TESTED YET.
+
+| In the zip | Says |
+| --- | --- |
+| `sunshade/<level>.sunground`, `sunshade/<level>.sunshade` | where the sun reaches the ground |
+| `lightmaps-new/<level>.objmaps.csv`, `<level>_objlight-K.dds`, `<level>.objbreak` | light on walls, roofs and bridges |
+| `bounce/<level>.bounce`, `.bounce2`, `.groundlight` | sky light and light that comes back from ground and walls |
+| `mirrors/<level>.mirrors` | what metal, windows and water mirror |
+
+- Each file is optional, and so is the zip. The sections below say what the game does without a file.
+- `tools/gfx11/enhanced-shaders/pack-level-light.py` makes the zip from finished files and from older zips: `python pack-level-light.py mashtuur_city <level folder> <folders, files or zips>`.
+- The files of this zip win over the same files in an archive of the mod (`FileManager::searchFirst`). An older zip with light files in the mod folder still serves levels without a zip of their own.
+- Never put these files into the original `client.zip`: servers compare that file. A server that compares contents (`archive.md5` in the level folder) also counts `client_dx12.zip`, as it counts the shader zip, and can refuse the player.
+- When a house is moved or the sun of the level changes, all files must be made again. Files from different calculations do not fit together.
+
 ### Sun shadow map of a level
 
 `volumetricFog` with 2026 realistic reads `objects/sunshade/<level>.sunshade` or `common/sunshade/<level>.sunshade` from a mounted archive. It holds the shade of hills, houses and trees, ray traced beforehand.

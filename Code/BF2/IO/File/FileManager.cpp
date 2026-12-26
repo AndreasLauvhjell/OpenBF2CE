@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #endif
 
+#include <algorithm>                // std::find, std::rotate (searchFirst)
 #include <string>
 
 namespace dice {
@@ -531,6 +532,21 @@ int FileManager::readAhead(const char* name)
             if (static_cast<ZipArchive*>(*it)->readAhead(path))
                 return 1;
     return 0;
+}
+
+void FileManager::searchFirst(IArchive* const archive)
+{
+    if (!archive)
+        return;
+    for (auto& place : static_cast<FileManager*>(fileManager)->m_archives)
+    {
+        const auto it = std::find(place.second.begin(), place.second.end(), archive);
+        if (it != place.second.end())
+        {
+            std::rotate(place.second.begin(), it, it + 1);
+            return;
+        }
+    }
 }
 
 // Opens a virtual file. Reads search archives before loose files; writes go directly to the current write path.

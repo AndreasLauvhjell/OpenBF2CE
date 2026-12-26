@@ -20,6 +20,19 @@ What it is: [feature page](dx12-enhanced.md). You need your own Battlefield 2 1.
 
 4. Mount only one tier zip. To change the tier, change the name in this line and start the game again.
 
+### Light files of a level (only 2026 realistic and faithful)
+
+1. Copy `client_dx12.zip` of the level into `mods/<your mod>/Levels/<level>/`, beside `client.zip`. Do not change `client.zip`.
+2. That is all. The game finds the zip when the level loads. A level without this zip uses its original light maps.
+3. Look in the renderer log for lines such as `[enhanced light] bounce light of mashtuur_city: read`. `no file` means that the zip does not hold this file or is in the wrong folder.
+4. To make the zip from finished light files, or from older zips such as `openbf2-objectlight-<level>_client.zip`:
+
+   ```
+   python tools/gfx11/enhanced-shaders/pack-level-light.py <level> mods/<your mod>/Levels/<level> <folders, files or zips>
+   ```
+
+   The script stops when files of two different calculations are mixed.
+
 ## 3. Start
 
 1. Start the client with your mod and Direct3D 12: `BF2.exe +modPath mods/<your mod> +dx12 1`. Direct3D 11 is `+dx11 1`.

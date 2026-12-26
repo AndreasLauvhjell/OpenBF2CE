@@ -534,6 +534,9 @@ bool GameLogic::load(const std::string& levelPath)
     if (!isDedicated())
     {
         io::fileManager->mountArchive(m_levelPath + "/client.zip", m_levelPath, true);
+        // [CHOSEN, not recovered] The light files of the 2026 shaders for this level (docs/bf2ce/dx12-enhanced.md). Not there: nothing happens.
+        // Before the archives of the mod, so that an older light file there does not win. unmountArchive("*levels") drops it with the level.
+        io::FileManager::searchFirst(io::fileManager->mountArchive(m_levelPath + "/client_dx12.zip", std::string("Objects"), false));
         const std::string none;
         std::string out;
         io::mainConsole->runFullAccess(m_levelPath + "/ClientArchives.con",
