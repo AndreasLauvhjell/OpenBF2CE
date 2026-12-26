@@ -31,7 +31,7 @@ Mean of 69 places on twelve maps, Direct3D 12 with the speed set, Radeon RX 7900
 | Fog with light in it, rays of the sun | `volumetricFog`, `godRays`, `lampFog`, `clearAir` | Realistic |
 | Fog by the real distance, so nobody sees farther at the side of the picture | `radialFog` (on by default), `radialFogStrength` | both |
 | Many lamps, fires, shots and explosions with light and shadow | `manyLights`, `effectLights`, `flameLight`, `realFlash`, `fireSize`, `flashFade`, `lampShadow`, `lampContact`, `lampDirection` | both |
-| Smoke and dust with light and shade | `smokeShape`, `wheelDust`, `smokeLightFast`, `smokeShade`, `smokeAir`, `softParticles`, `barrelSmoke` | mostly Realistic |
+| Smoke and dust with light and shade | `smokeEffects` (all at once), `smokeLight`, `smokeLamps`, `smokeBlown`, `smokeShape`, `wheelDust`, `smokeLightFast`, `smokeShade`, `smokeAir`, `softParticles`, `barrelSmoke` | mostly Realistic |
 | Water with depth, foam, wakes and mirrored banks | `water`, `waterFresnel`, `waterGlitter`, `waterMirror`, `waterDepthColor`, `waterFoam`, `waterWake` | both |
 | Ground, rock, grass and plants | `groundTiling`, `rockRelief`, `farRelief`, `wetGround`, `parallax`, `closeDetail`, `groundRelief`, `grassShape`, `grassTufts`, `grassBlend`, `wind` | both |
 | An eye that gets used to the light, glare, smooth edges | `exposure`, `localExposure`, `localExposureIndoors`, `glare` (Realistic), `temporalAA`, `thirdPartyFsr` (FSR 3.1), `amdFsr` (FSR 4.1), `fsrMode` | see names |

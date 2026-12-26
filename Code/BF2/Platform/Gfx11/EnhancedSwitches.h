@@ -97,6 +97,10 @@ struct Switches {
     std::atomic<float> bounceLightStrength{1.0f};  // ... 0..1
     std::atomic<int> grassShade{1};        // ssao and bounceLight: 0 = grass throws no shade, 1 = only a short shadow of the sun (bounceLight), 2 = it also darkens the ground as a wall does (dark lines)
     std::atomic<float> waterWake{0.0f};            // 0..1: boats leave foam and bow waves on the water (needs water 1; Geom/EnhancedWake.h, OpenBF2_WaterWake.hlsli)
+    std::atomic<int> smokeEffects{1};              // 0/1: one switch for all smoke. 0 = every switch from here to smokeAir that belongs to smoke, and softParticles, counts as off. They keep their values (smokeNow)
+    std::atomic<int> smokeLight{1};                // 0/1: smoke and dust are lit as balls by the sun, the sky and the walls round them, with the shade of houses. 0 = the light of the original game
+    std::atomic<int> smokeLamps{1};                // 0/1: lamps, fires and explosions light smoke and dust (needs manyLights)
+    std::atomic<int> smokeBlown{1};                // 0/1: rotors and jets blow smoke and dust aside, 2026 realistic (needs wind)
     std::atomic<float> wheelDust{0.0f};            // 0..1: dust of wheels and tracks looks like a cloud and not like round pictures, 2026 realistic (OpenBF2_WheelDust.hlsli)
     std::atomic<float> smokeShape{0.0f};           // 0..1: the same for large smoke (smoke grenades, smoke launchers, wrecks). It hides as much as before
     std::atomic<int> smokeLightFast{0};           // 0..2: only for speed. 1 = the light of lamps, fires and explosions on smoke and dust is worked out at five places of each picture (one in "2026 faithful"), not in each pixel. 2 = the
@@ -259,6 +263,10 @@ inline Switches::Switches() {
     bounceLightStrength = envFloat("BF2_GFX_ENHANCED_BOUNCELIGHTSTRENGTH", 1.0f);
     grassShade = envInt("BF2_GFX_ENHANCED_GRASSSHADE", 1);
     waterWake = envFloat("BF2_GFX_ENHANCED_WATERWAKE", 0.0f);
+    smokeEffects = envInt("BF2_GFX_ENHANCED_SMOKEEFFECTS", 1);
+    smokeLight = envInt("BF2_GFX_ENHANCED_SMOKELIGHT", 1);
+    smokeLamps = envInt("BF2_GFX_ENHANCED_SMOKELAMPS", 1);
+    smokeBlown = envInt("BF2_GFX_ENHANCED_SMOKEBLOWN", 1);
     wheelDust = envFloat("BF2_GFX_ENHANCED_WHEELDUST", 0.0f);
     smokeShape = envFloat("BF2_GFX_ENHANCED_SMOKESHAPE", 0.0f);
     smokeLightFast = envInt("BF2_GFX_ENHANCED_SMOKELIGHTFAST", 0);
@@ -322,6 +330,12 @@ inline std::atomic<bool>& stockShaders() {          // Geom/EnhancedShaderRedire
 inline const Switches& get() {
     static const Switches none{Switches::Defaults()};
     return active() && !stockShaders().load(std::memory_order_relaxed) ? settings() : none;
+}
+
+// A switch that belongs to smoke, as it counts now: its value, or 0 while smokeEffects is off. All that draws smoke asks this and not get().
+template <class T> inline T smokeNow(std::atomic<T> Switches::* which) {
+    const Switches& s = get();
+    return s.smokeEffects.load(std::memory_order_relaxed) ? (s.*which).load(std::memory_order_relaxed) : T();
 }
 
 // 0 = radialFog is off, else its strength: the w that the shaders read (OBF2_RADIAL_WAY in OpenBF2_Strength.fxh).

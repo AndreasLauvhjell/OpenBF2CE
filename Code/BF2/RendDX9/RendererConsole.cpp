@@ -1507,6 +1507,14 @@ int getGfx_grassShade() { return ::bf2gfx11::enhanced::settings().grassShade.loa
 void setGfx_grassShade(int v) { ::bf2gfx11::enhanced::settings().grassShade.store(v < 0 ? 0 : (v > 2 ? 2 : v)); }
 float getGfx_waterWake() { return ::bf2gfx11::enhanced::settings().waterWake.load(); }
 void setGfx_waterWake(float v) { ::bf2gfx11::enhanced::settings().waterWake.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+bool getGfx_smokeEffects() { return ::bf2gfx11::enhanced::settings().smokeEffects.load() != 0; }
+void setGfx_smokeEffects(bool v) { ::bf2gfx11::enhanced::settings().smokeEffects.store(v ? 1 : 0); }
+bool getGfx_smokeLight() { return ::bf2gfx11::enhanced::settings().smokeLight.load() != 0; }
+void setGfx_smokeLight(bool v) { ::bf2gfx11::enhanced::settings().smokeLight.store(v ? 1 : 0); }
+bool getGfx_smokeLamps() { return ::bf2gfx11::enhanced::settings().smokeLamps.load() != 0; }
+void setGfx_smokeLamps(bool v) { ::bf2gfx11::enhanced::settings().smokeLamps.store(v ? 1 : 0); }
+bool getGfx_smokeBlown() { return ::bf2gfx11::enhanced::settings().smokeBlown.load() != 0; }
+void setGfx_smokeBlown(bool v) { ::bf2gfx11::enhanced::settings().smokeBlown.store(v ? 1 : 0); }
 float getGfx_wheelDust() { return ::bf2gfx11::enhanced::settings().wheelDust.load(); }
 void setGfx_wheelDust(float v) { ::bf2gfx11::enhanced::settings().wheelDust.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_smokeShape() { return ::bf2gfx11::enhanced::settings().smokeShape.load(); }
@@ -1702,6 +1710,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLight", bool, true, getGfx_bou
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceLightStrength", float, true, getGfx_bounceLightStrength(), setGfx_bounceLightStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassShade", int, true, getGfx_grassShade(), setGfx_grassShade, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.waterWake", float, true, getGfx_waterWake(), setGfx_waterWake, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeEffects", bool, true, getGfx_smokeEffects(), setGfx_smokeEffects, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeLight", bool, true, getGfx_smokeLight(), setGfx_smokeLight, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeLamps", bool, true, getGfx_smokeLamps(), setGfx_smokeLamps, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeBlown", bool, true, getGfx_smokeBlown(), setGfx_smokeBlown, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wheelDust", float, true, getGfx_wheelDust(), setGfx_wheelDust, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeShape", float, true, getGfx_smokeShape(), setGfx_smokeShape, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.smokeLightFast", int, true, getGfx_smokeLightFast(), setGfx_smokeLightFast, kRendererConsoleTag)

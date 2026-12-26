@@ -11,6 +11,7 @@ int OBF2_Active_bf2_MeshParticleMesh = OBF2_TIER;   // proof marker, read by the
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
+#define OBF2_NOT_SMOKE      // OpenBF2_SmokeSwitch.hlsli
 #include "shaders/OpenBF2_SmokeLight.hlsli"
 #include "shaders/OpenBF2_LateFog.hlsli"
 float4 OBF2SunDirection;       // from the sun to the scene, world space

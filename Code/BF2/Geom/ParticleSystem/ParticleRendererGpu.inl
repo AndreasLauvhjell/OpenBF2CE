@@ -41,8 +41,7 @@ static void psmParticleCopyParameters(unsigned char* destination, unsigned char*
 // tells the 2026 realistic shaders which cloud this is (OpenBF2_WheelDust.hlsli): float 4 = dust of wheels, float 5 = smoke. Only the copy for the shader changes, never the template.
 static void psmMarkClouds(unsigned char* parameters, const void* descriptor)
 {
-    const auto& on = ::bf2gfx11::enhanced::get();
-    const float dust = on.wheelDust.load(std::memory_order_relaxed), smoke = on.smokeShape.load(std::memory_order_relaxed);
+    const float dust = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::wheelDust), smoke = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeShape);
     if (!(dust > 0.0f) && !(smoke > 0.0f)) return;
     const bool lit = psmDrawField<float>(parameters, 11 * 4) > 0.05f;               // light factor: fire and sparks have 0
     const bool wheel = lit && enhancedfx::isWheelKind(descriptor);
@@ -216,7 +215,7 @@ static void psmParticleTechnique(unsigned char* renderer, bool additive)
         // [CHOSEN, not recovered] openbf2.gfx.enhanced.smokeLightFast: the techniques that work out light in the vertex shader (OpenBF2_SmokeLamps.hlsli), where the shader file has them.
         // 1 = the lamps, 2 = the shade of houses and the light of sky and walls too.
         static const std::string fast("ParticleHighFast"), fewLamps("ParticleHighFewLamps");
-        const int cheaper = additive || manager->m_shaderQuality != 3 ? 0 : ::bf2gfx11::enhanced::get().smokeLightFast.load(std::memory_order_relaxed);
+        const int cheaper = additive || manager->m_shaderQuality != 3 ? 0 : ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeLightFast);
         for (const std::string* const name : { cheaper >= 2 ? &fast : 0, cheaper >= 1 ? &fewLamps : 0 })
         {
             if (!name || !dx9rend::effectHasTechnique(psmSpriteField<void*>(renderer, 0x1DD0), *name)) continue;

@@ -6,6 +6,7 @@
 // "2026 faithful" gives the whole picture the light of its middle, in the pixel shader too: there one place is enough.
 #ifndef OBF2_SMOKELAMPS_HLSLI
 #define OBF2_SMOKELAMPS_HLSLI
+#include "shaders/OpenBF2_SmokeSwitch.hlsli"
 
 // Light at one place. clip = where it lies on the screen; the lights of the nearest tile count for a place beside the picture. turn = fixed for each picture of smoke, or a soft shadow flickers while it moves.
 float3 obf2SmokeLampsHere(float3 world, float4 clip, float turn)
@@ -22,7 +23,7 @@ float3 obf2SmokeLampsHere(float3 world, float4 clip, float turn)
 void OBF2_SmokeLampsVertex(float4 centre, float3 view, float4x4 proj, float amount, float turn, out float3 middle, out float3 right, out float3 up, out float3 rim)
 {
 	middle = right = up = rim = float3(0.0, 0.0, 0.0);
-	[branch] if (OBF2_ManyLightsOn() && amount > 0.002)
+	[branch] if (OBF2_ManyLightsOn() && OBF2_SMOKELAMPS_ON && amount > 0.002)
 	{
 		[loop] for (int k = 0; k < 5; ++k)
 		{
@@ -58,7 +59,7 @@ void OBF2_SmokeWorldVertex(float4 centre, float3 view, float4x4 proj, float amou
 	sunY = float4(1.0, 1.0, 1.0, 1.0);
 	middle = right = up = rim = float3(0.0, 0.0, 0.0);
 	known = float2(0.0, 0.0);
-	[branch] if (amount > 0.002)
+	[branch] if (amount > 0.002 && OBF2_SMOKELIGHT_ON)
 	{
 		float3 eye = float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
 		bool sunOn = OBF2_SunMapOn(), roomOn = OBF2BouncePlace[0].w > 0.5 && OBF2RealLight[0].w > 0.0;
@@ -118,7 +119,7 @@ void OBF2_SmokeBallFast(float2 ball, float4 clip, float3 toSun, float up, float4
 void OBF2_SmokeLampsVertex(float4 centre, float3 view, float4x4 proj, float amount, float turn, out float3 middle)
 {
 	middle = float3(0.0, 0.0, 0.0);
-	[branch] if (OBF2_ManyLightsOn() && amount > 0.002) middle = obf2SmokeLampsHere(centre.xyz, mul(float4(view, 1.0), proj), turn);
+	[branch] if (OBF2_ManyLightsOn() && OBF2_SMOKELAMPS_ON && amount > 0.002) middle = obf2SmokeLampsHere(centre.xyz, mul(float4(view, 1.0), proj), turn);
 }
 #endif
 #endif

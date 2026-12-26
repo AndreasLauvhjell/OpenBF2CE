@@ -18,13 +18,13 @@ namespace {
 // Each entry holds a reference on the texture too, so its address is not used again while the entry lives.
 std::map<const void*, Pictures> s_pictures;
 
-bool on() { return ::bf2gfx11::enhanced::get().sixWaySmoke.load(std::memory_order_relaxed) != 0; }
+bool on() { return ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::sixWaySmoke) != 0; }
 
 } // anonymous namespace
 
 void load(dx9rend::EngineTexture* texture, const std::string& name)
 {
-    if (!texture || name.empty() || !on() || s_pictures.count(texture))
+    if (!texture || name.empty() || !::bf2gfx11::enhanced::get().sixWaySmoke.load(std::memory_order_relaxed) || s_pictures.count(texture))
         return;
     const std::string a = name + "_6a", b = name + "_6b";
     if (!::renddx9abi::engineFileExists(a + ".dds") || !::renddx9abi::engineFileExists(b + ".dds"))

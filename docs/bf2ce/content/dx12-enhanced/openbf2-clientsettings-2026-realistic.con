@@ -192,6 +192,14 @@ rem The foot of the grass takes the colour of the ground. 0 to 1. Default 0.
 openbf2.gfx.enhanced.grassBlend 1
 rem Plants and water react to rotors, low jets and explosions. Nearly still without a wind on the map. 0 or 1. Default 0.
 openbf2.gfx.enhanced.wind 1
+rem One switch for all smoke. 0 = smoke as in the original game, the lines of single smoke effects keep their values. 0 or 1. Default 1.
+openbf2.gfx.enhanced.smokeEffects 1
+rem Smoke has a side in the sun and a side in the shade, and gets the shade of houses (Realistic). 0 or 1. Default 1.
+openbf2.gfx.enhanced.smokeLight 1
+rem Lamps, fires and explosions light the smoke. 0 or 1. Default 1. Needs manyLights 1.
+openbf2.gfx.enhanced.smokeLamps 1
+rem Rotors and jets blow smoke and dust aside. 0 or 1. Default 1. Needs wind 1.
+openbf2.gfx.enhanced.smokeBlown 1
 rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1
 rem Dust from wheels and tracks rolls and has a light and a dark side. It hides as much as before. 0 to 1. Default 0.

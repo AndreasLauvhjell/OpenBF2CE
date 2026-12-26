@@ -12,6 +12,7 @@
 // pixel, or each picture would show hard lines. Compared with traced rays in two streets of Mashtuur City: rms error 0.018 and 0.031 of the picture, with the original question 0.062 and 0.069.
 #ifndef OBF2_SMOKELIGHT_HLSLI
 #define OBF2_SMOKELIGHT_HLSLI
+#include "shaders/OpenBF2_SmokeSwitch.hlsli"
 #include "shaders/OpenBF2_RealLight.hlsli"
 #include "shaders/OpenBF2_BounceMap.hlsli"
 #include "shaders/OpenBF2_SunMap.hlsli"
@@ -209,7 +210,7 @@ float3 OBF2_SmokeLight(float lm, float lmOffset, float factor)
 	around = lerp(around, obf2SmokeAround.rgb, obf2SmokeAround.w) * obf2SmokeOpen;
 	float open = obf2Lum(sun + 0.5 * sky + 0.5 * ground * (sun * height + sky));
 	float3 real = obf2Lum(effectSunColor) * obf2Film((sun * lit + around) / max(open, 0.01));
-	return lerp(float3(1.0, 1.0, 1.0), lerp(stock, real, OBF2RealLight[0].w), factor);
+	return lerp(float3(1.0, 1.0, 1.0), lerp(stock, real, OBF2_SMOKELIGHT_ON ? OBF2RealLight[0].w : 0.0), factor);
 }
 #define calcParticleLighting(lm, lmOffset, lightFactor) OBF2_SmokeLight(lm, lmOffset, lightFactor)
 #endif

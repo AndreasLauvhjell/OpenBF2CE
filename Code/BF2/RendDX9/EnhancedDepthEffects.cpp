@@ -577,7 +577,7 @@ bool contactWanted()                           // the short shadows of lamps go 
 }
 bool streetWanted() { return thingsMirror() || wetWanted() || contactWanted(); }
 bool groundWanted() { return ::bf2gfx11::enhanced::get().grassBlend.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
-bool barrelWanted() { return ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2026; }
+bool barrelWanted() { return ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::barrelSmoke) > 0.0f && geom::enhancedTierYear() >= 2026; }
 bool glowWanted() { return ::bf2gfx11::enhanced::get().barrelGlow.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2026; }
 bool shockWanted() { return switchedOn(::bf2gfx11::enhanced::get().shockwave) && geom::enhancedTierYear() >= 2020; }
 bool airWanted() { return switchedOn(::bf2gfx11::enhanced::get().heatHaze) && geom::enhancedTierYear() >= 2020; }
@@ -756,7 +756,7 @@ void enhancedSceneDepthBeginFrame()
         std::string news;
         while (::bf2gfx11::upscalerNews(news))
             ::renddx9abi::logf("[upscale] %s", news.c_str());
-        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || switchedOn(on.softParticles) || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
+        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) != 0 || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
         ++g_temporalState.stage;
         if (!::bf2gfx11::enhanced::temporalOn())
             releaseTemporalTargets();
@@ -1138,7 +1138,7 @@ bool enhancedDrawBounceLight()
     setValue(effect, "VEHICLESHADE", vehicles);
     setValue(effect, "VEHICLEPARTS", parts);
     setValue(effect, "VEHICLECOUNT", count);
-    setSmoke(effect, camera, ::bf2gfx11::enhanced::get().smokeShade.load(std::memory_order_relaxed), geom::kSmokeShades);      // smoke and dust between the ground and the sun
+    setSmoke(effect, camera, ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeShade), geom::kSmokeShades);      // smoke and dust between the ground and the sun
     float pattern[4];
     framePattern(pattern);
     pattern[3] = geom::enhancedSunMapWhole() ? 1.0f : 0.0f;       // sunMap and thingShadows draw the shadows of all solid things
@@ -1269,7 +1269,7 @@ void enhancedDrawVolumetricFog()
     // Under clouds there is no sun to stop, as for the shadow on the ground.
     float real[geom::kRealSurfaceFloats];
     const float clearSky = geom::enhancedRealSurfaces(real) && real[15] > 0.5f ? real[27] : 1.0f;
-    setSmoke(effect, camera, ::bf2gfx11::enhanced::get().smokeAir.load(std::memory_order_relaxed) * clearSky, kSmokeRays);
+    setSmoke(effect, camera, ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeAir) * clearSky, kSmokeRays);
     setValue(effect, "TEXLAYER4", shade);
     float map[8];
     EngineTexture* const sunShade = geom::enhancedSunShade(map);                // ray traced shade of this level, when there is a file
@@ -2070,7 +2070,7 @@ void enhancedDrawBarrelSmoke()
     Effect* const effect = file.get("shaders/openbf2_barrelsmoke.fx", "shaders/openbf2_barrelsmoke");
     if (!effect)
         return;
-    const float values[4] = { view.m22, view.m32, static_cast<float>(view.width) / static_cast<float>(view.height), ::bf2gfx11::enhanced::get().barrelSmoke.load(std::memory_order_relaxed) };
+    const float values[4] = { view.m22, view.m32, static_cast<float>(view.width) / static_cast<float>(view.height), ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::barrelSmoke) };
     float sun[4] = {}, shade[4] = {};
     geom::enhancedFoamLight(sun, shade);
 

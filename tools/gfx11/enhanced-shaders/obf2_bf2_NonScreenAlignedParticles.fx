@@ -9,6 +9,7 @@ int OBF2_Active_bf2_NonScreenAlignedParticles = OBF2_TIER;   // proof marker, re
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
+#include "shaders/OpenBF2_SmokeSwitch.hlsli"
 #endif
 #if OBF2_REALISM && OBF2_SM5
 #include "shaders/OpenBF2_SmokeLight.hlsli"
@@ -145,7 +146,7 @@ vec4 psParticleLow(VS_PARTICLE_OUTPUT input) : COLOR
 {
 	vec4 color = tex2D( diffuseSampler, input.texCoords0);    
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_ManyLightsAtWorld(input.OBF2WPos, float3(0, 0, 0), input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
+	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
 #else
 	const float3 obf2Ml = 0;
 #endif
@@ -164,7 +165,7 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 	vec4 tDiffuse2 = tex2D( diffuseSampler2, input.texCoords1);
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactor.b);
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_ManyLightsAtWorld(input.OBF2WPos, float3(0, 0, 0), input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
+	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
 #else
 	const float3 obf2Ml = 0;
 #endif
@@ -173,7 +174,7 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 
 #if OBF2_REALISM && OBF2_SM5
-	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
+	[branch] if (OBF2_SMOKELIGHT_ON && input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
 #endif
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb *= 2*input.color.rgb * (calcParticleLighting(1, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b) + obf2Ml);      // the light of fires comes on top, as in Particles.fx
@@ -196,7 +197,7 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 	
 	vec4 color = lerp(tDiffuse, tDiffuse2, input.animBFactor.b);
 #if OBF2_TIER >= 2015 && OBF2_SM5
-	float3 obf2Ml = OBF2_ManyLightsAtWorld(input.OBF2WPos, float3(0, 0, 0), input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
+	float3 obf2Ml = OBF2_SmokeLampsAt(input.OBF2WPos, input.OBF2Clip) * input.LMapIntOffsetAndLFactor.b;
 #else
 	const float3 obf2Ml = 0;
 #endif
@@ -205,7 +206,7 @@ vec4 psParticleHigh(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 
 #if OBF2_REALISM && OBF2_SM5
-	[branch] if (input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
+	[branch] if (OBF2_SMOKELIGHT_ON && input.LMapIntOffsetAndLFactor.b * input.animBFactor.a * color.a > 0.002) { OBF2_SmokeLine(input.OBF2Clip, input.OBF2Air.y, 0.0, 1.0e6); OBF2_SmokePlace(); OBF2_SmokeRoom(float2(0.0, 0.0), input.OBF2Clip); }
 #endif
 #if OBF2_REALISM && OBF2_SM5
 	color.rgb *= 2*input.color.rgb * (calcParticleLighting(tLut.a, input.LMapIntOffsetAndLFactor.a, input.LMapIntOffsetAndLFactor.b) + obf2Ml);      // the light of fires comes on top, as in Particles.fx

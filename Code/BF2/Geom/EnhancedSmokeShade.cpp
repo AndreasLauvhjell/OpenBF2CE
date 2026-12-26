@@ -25,8 +25,8 @@ struct Choice { SmokeCloud cloud; float through, weight; };      // through = th
 bool enhancedSmokeShadeWanted()
 {
     const auto& on = ::bf2gfx11::enhanced::get();
-    const bool ground = on.smokeShade.load(std::memory_order_relaxed) > 0.0f && on.bounceLight.load(std::memory_order_relaxed) != 0;
-    const bool air = on.smokeAir.load(std::memory_order_relaxed) > 0.0f && on.volumetricFog.load(std::memory_order_relaxed) != 0;
+    const bool ground = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeShade) > 0.0f && on.bounceLight.load(std::memory_order_relaxed) != 0;
+    const bool air = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeAir) > 0.0f && on.volumetricFog.load(std::memory_order_relaxed) != 0;
     return (ground || air) && enhancedTierRealism() != 0;
 }
 

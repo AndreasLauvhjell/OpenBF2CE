@@ -104,6 +104,10 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.mirrorDetail 0\|1\|2\|3` | 2 | How exactly surfaces mirror the street and rooms. 0 cheapest (used by 2026 realistic; dull surfaces mirror only sky and rooms), 2 exact, 3 finer. |
 | `openbf2.gfx.enhanced.vehicleShade 0..1` | 0 | Soft dark shade on the ground under and beside vehicles. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.softParticles 0\|1` | 0 | Smoke ends softly at the ground and at walls. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.smokeEffects 0\|1` | 1 | One switch for all smoke. 0 = smoke as in the original game; the switches of single smoke effects keep their values. |
+| `openbf2.gfx.enhanced.smokeLight 0\|1` | 1 | Smoke and dust have a side in the sun and a side in the shade; 2026 realistic also shade of houses and light of the sky. 0 = the light of the original game. Tier 2020+. |
+| `openbf2.gfx.enhanced.smokeLamps 0\|1` | 1 | Lamps, fires and explosions light smoke and dust. Tier 2015+. Needs `manyLights 1`. |
+| `openbf2.gfx.enhanced.smokeBlown 0\|1` | 1 | Rotors and jets blow smoke and dust aside. 2026 realistic. Needs `wind 1`. |
 | `openbf2.gfx.enhanced.wheelDust 0..1` | 0 | Dust from wheels and tracks rolls and has a light and a dark side. |
 | `openbf2.gfx.enhanced.smokeShape 0..1` | 0 | The same for smoke grenades, smoke launchers and other large smoke. |
 | `openbf2.gfx.enhanced.smokeLightFast 0\|1\|2` | 0 | Only for speed: 1 = lamps and fires light smoke at a few places of each picture and not in each pixel. 2 = shade of houses and light of the sky too (2026 realistic). Needs effects on High. |

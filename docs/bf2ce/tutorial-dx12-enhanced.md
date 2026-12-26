@@ -84,10 +84,16 @@ Measured on Mashtuur City with an RX 7900 XTX: the detail lines at 0, together w
 
 ### Smoke: switches that work at once
 
-All lines work while the game runs, so you can compare two values in the same cloud. The 2026 realistic zip is needed for the first five.
+All lines work while the game runs, so you can compare two values in the same cloud. `smokeEffects` turns everything off and on at once. The other switches keep their values, so 1 brings back what you had.
+
+`smokeShade`, `smokeAir`, `smokeShape`, `wheelDust` and `smokeBlown` need the 2026 realistic zip.
 
 | Line | What you see |
 | --- | --- |
+| `openbf2.gfx.enhanced.smokeEffects 0`, `1` | all lines below down to `barrelSmoke`. 0 = smoke as in the original game |
+| `openbf2.gfx.enhanced.smokeLight 0`, `1` | smoke has a side in the sun and a side in the shade; in 2026 realistic also the shade of houses and the light of the sky. 0 = the flat light of the original |
+| `openbf2.gfx.enhanced.smokeLamps 0`, `1` | lamps, fires and explosions light the smoke. Needs `manyLights 1` |
+| `openbf2.gfx.enhanced.smokeBlown 0`, `1` | rotors and jets blow smoke aside. Needs `wind 1` |
 | `openbf2.gfx.enhanced.smokeShade 0` to `1` | soft shadow of smoke and dust on the ground, on walls and on things. Needs `bounceLight 1` |
 | `openbf2.gfx.enhanced.smokeAir 0` to `1` | dark rays in fog and dust behind the smoke. Needs `volumetricFog 1` |
 | `openbf2.gfx.enhanced.smokeLightFast 0`, `1`, `2` | how exactly smoke is lit. 0 = every pixel (slow), 2 = cheapest |

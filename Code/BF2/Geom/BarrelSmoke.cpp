@@ -64,7 +64,7 @@ void barrelSmokePump()
 {
     namespace P = ::dice::hfe::enhancedfx;
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
-    const bool smoke = on.barrelSmoke.load(std::memory_order_relaxed) > 0.0f && enhancedTierYear() >= 2026;
+    const bool smoke = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::barrelSmoke) > 0.0f && enhancedTierYear() >= 2026;
     const bool air = on.heatHaze.load(std::memory_order_relaxed) != 0 && on.heatHazeBarrel.load(std::memory_order_relaxed) != 0;
     const bool wanted = ::bf2gfx11::active() && (smoke || air || on.barrelGlow.load(std::memory_order_relaxed) > 0.0f);
     static bool was = false;
