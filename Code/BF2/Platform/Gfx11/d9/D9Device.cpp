@@ -3058,7 +3058,12 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (window_) {
         swapTexture_ = gpuRef_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
         if (!swapTexture_) {
-            log("swap chain: %s", gpuRef_->lastError().c_str());
+            static unsigned int hits = 0;           // the engine asks again and again: hits 1 to 4, then powers of two
+            ++hits;
+            if (hits <= 4u || (hits & (hits - 1u)) == 0u)
+                log("swap chain: %s (hit %u, %ux%u, %s, window %s%s%s)", gpuRef_->lastError().c_str(), hits, p->BackBufferWidth, p->BackBufferHeight,
+                    p->Windowed ? "windowed" : "full screen", IsWindow(window_) ? "there" : "GONE", IsIconic(window_) ? ", minimised" : "",
+                    GetForegroundWindow() == window_ ? ", in front" : "");
             return D3DERR_INVALIDCALL;
         }
     }

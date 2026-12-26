@@ -271,6 +271,12 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             PostQuitMessage(0);
             goto dispatch;
 
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A game that waits for its graphics device can be closed": the quit message comes before the window
+        // goes, as in Window::close. DestroyWindow takes the focus away first, and what waits for the focus then would never see the end.
+        case WM_CLOSE:                              // 0x10
+            PostQuitMessage(0);
+            break;
+
         case WM_SIZE:                               // 5
             w->m_width  = LOWORD(lParam);           //  `movzx edx, cx` then the +0x30 store
             w->m_height = HIWORD(lParam);           // `shr ecx, 10h` then the +0x34 store
