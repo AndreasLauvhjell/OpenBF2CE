@@ -429,6 +429,13 @@ void GameLogic::beginLoadStats(const std::string& levelPath)
     if (isDedicated())
         stat->setSecondsBetweenCallbacks(static_cast<double>(tickrate::tickSeconds()));
     stat->registerLoadCallback(&loadCallback);
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] CELoadingScreenReady: the renderer builds its missing shaders now (Renderer::handleLevelPreLoad), where the player
+    // sees that the level loads. Before, that ran behind the menu, without a sign of life for minutes at the first start.
+    if (!isDedicated())
+        eventManager->postEvent(static_cast<EventCategory>(5), 40, 0, 0.0f);
+#endif
 }
 
 namespace {

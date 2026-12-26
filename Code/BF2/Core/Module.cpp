@@ -113,7 +113,8 @@ enum CoreEvent
     CEUnloadLevel           = 13,
     CEAbortLoadLevel        = 14,
     CEActivateApp           = 15,
-    CEPeakWinMessages       = 16
+    CEPeakWinMessages       = 16,
+    CELoadingScreenReady    = 40            // [CHOSEN, not recovered] client: the loading screen of a level stands (GameLogic::beginLoadStats)
 };
 
 // [CHOSEN, not recovered] Macro spelling. Event names concatenate the category and event identifiers.
@@ -139,6 +140,7 @@ bool Module::init()
     REGISTER_CORE_EVENT(CEAbortLoadLevel);
     REGISTER_CORE_EVENT(CEActivateApp);
     REGISTER_CORE_EVENT(CEPeakWinMessages);
+    REGISTER_CORE_EVENT(CELoadingScreenReady);
     REGISTER_CORE_EVENT(CEStartPerformanceTest);
     REGISTER_CORE_EVENT(CEStopPerformanceTest);
     REGISTER_CORE_EVENT(CEReportPerformanceInfo);

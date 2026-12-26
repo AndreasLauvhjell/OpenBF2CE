@@ -438,6 +438,16 @@ struct ShaderPrecompile::Pool
             writer(ready[i].path, effect);
         }
         const DWORD now = ::GetTickCount();
+        if (progress && now - lastProgress >= 100u)
+        {
+            unsigned int left;
+            {
+                std::lock_guard<std::mutex> guard(lock);
+                left = open;
+            }
+            progress(left);
+            lastProgress = ::GetTickCount();
+        }
         if (now - lastPump < 500u)
             return;
         MSG message;
@@ -458,6 +468,8 @@ struct ShaderPrecompile::Pool
 
     IncludeStore include;
     Writer writer;                        // calling thread only
+    Progress progress;                    // calling thread only
+    DWORD lastProgress = 0;
     std::mutex lock;                      // guards the lists, queuedBytes, open and closing
     std::condition_variable work, room, answer;
     std::deque<Text> texts;               // for the threads
@@ -478,9 +490,10 @@ unsigned int ShaderPrecompile::threadCount()
     return bf2gfx11::active() ? bf2gfx11::shaderThreads() : 0u;
 }
 
-ShaderPrecompile::ShaderPrecompile(unsigned int threads, ID3DXInclude* include, const Writer& writer)
+ShaderPrecompile::ShaderPrecompile(unsigned int threads, ID3DXInclude* include, const Writer& writer, const Progress& progress)
     : m_pool(new Pool(include, writer))
 {
+    m_pool->progress = progress;
     m_pool->threads.reserve(threads);     // so that no thread is started that finish() does not know
     for (unsigned int i = 0; i < threads; ++i)
     {

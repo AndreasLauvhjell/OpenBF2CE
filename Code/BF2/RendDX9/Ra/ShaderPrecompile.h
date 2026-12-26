@@ -45,12 +45,14 @@ class ShaderPrecompile
 public:
     /// Writes one compiled effect to its .cfx file. Called on the thread that calls add() and finish().
     typedef std::function<void(const std::string& path, const std::string& effect)> Writer;
+    /// Called a few times each second on the same thread while add() and finish() run. `open` effects are not ready yet.
+    typedef std::function<void(unsigned int open)> Progress;
 
     /// 0 also when the layer does not render or has no shader store.
     static unsigned int threadCount();
 
     /// Starts the threads. `include` is the include handler of the engine; it is only called on the calling thread.
-    ShaderPrecompile(unsigned int threads, ID3DXInclude* include, const Writer& writer);
+    ShaderPrecompile(unsigned int threads, ID3DXInclude* include, const Writer& writer, const Progress& progress = Progress());
     /// Waits until every text is built.
     ~ShaderPrecompile();
 
