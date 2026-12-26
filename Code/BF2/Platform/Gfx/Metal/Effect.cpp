@@ -503,6 +503,7 @@ struct EffectLive {
     int current = -1;
     std::uint64_t techniqueWrites = 0, techniqueStart = 0;   // SetTechnique calls so far; the count of the source when this instance was made
     bool begun = false;
+    bool fixedPixel = false;                    // the pass that BeginPass opened last sets no pixel shader (Effect::passWithoutPixelShader)
     int active = -1;
     std::uint64_t applied = 0;
     std::shared_ptr<void> plans;                // the pass plans of this instance (Effect::planStore)
@@ -1680,9 +1681,20 @@ public:
     }
     void noteReopen(UINT pass) {
         reopen.manager = static_cast<const void*>(mgr()); reopen.technique = live().current; reopen.pass = int(pass); reopen.writes = bf2d9::stateWrites();
-        reopen.valid = reopen.manager != nullptr && !recording && !broken && !capture;
+        reopen.valid = reopen.manager != nullptr && !recording && !broken && !capture
+            && !live().fixedPixel;   // such a pass clears the stage of an empty texture, which a commit does not do
     }
 #endif
+    // [CHOSEN, not recovered] D3DX sends every texture of a pass at BeginPass, also the empty ones, and at CommitChanges only those whose parameter was written since. This facade sends them all at
+    // both, so an empty one leaves the stage alone: the engine may have put a texture there itself. A pass that sets no pixel shader is the exception. The fixed function stages show whatever
+    // texture is bound, so a texture that an earlier draw left there gave its colour to the frame lines of the menu (SwiffMenu.fx, technique Line: white or dark in place of yellow).
+    // There an empty texture clears the stage at BeginPass, as D3DX does.
+    static bool passWithoutPixelShader(const bf2fx::Pass& pass) {
+        bool none = false;
+        for (const auto& st : pass.states)
+            if (st.id == 147) none = st.value.expression.empty() && !st.value.words.empty() && st.value.words[0] == 0;
+        return none;
+    }
     bool forceConstants = false;   // the check packs the constants of every shader, whatever the stamps say
     // Device-facing setters; D3DX routes everything through the installed state manager. While
     // Begin records the technique's state (recording), they note the state they would set.
@@ -1913,7 +1925,9 @@ public:
         }
         // [CHOSEN, not recovered] An unset texture parameter leaves the device texture alone (BF2_DX_OLDNULLTEX=1: old behaviour, SetTexture(NULL)). The engine (RaDirect.cpp bindOne/raSetTexture)
         // may have put the texture on the stage directly; reissuing NULL here would blank it (black far trunks).
-        static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
+        // Not in a BeginPass without a pixel shader: see passWithoutPixelShader().
+        static const bool keepAlways = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
+        const bool keepNull = keepAlways && (commit || !live().fixedPixel);
         if (hasTexture && !(keepNull && !tex)) texture(index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
         for (std::size_t i = 0; i < s.stateIds.size(); ++i) {
             const auto id = s.stateIds[i];
@@ -1956,6 +1970,7 @@ public:
         pullShared();
         if (live().current < 0 || live().active < 0 || broken) return D3DERR_INVALIDCALL;
         Applier a(*this, live().runtime.description().techniques[std::size_t(live().current)].passes[std::size_t(live().active)], commit);
+        if (!commit) live().fixedPixel = passWithoutPixelShader(a.pass);
         const FlatPass* flat = commit ? nullptr : flatPass();
         if (flat) for (const auto& rs : flat->states) renderState(rs.first, rs.second);
         if (!live().runtime.applyPass(std::uint32_t(live().current), std::uint32_t(live().active), a, flat ? &flat->skip : nullptr)) return D3DERR_INVALIDCALL;

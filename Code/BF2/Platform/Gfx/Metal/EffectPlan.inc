@@ -15,7 +15,7 @@
 // BF2_DX_PLANCHECK=1 (implies the plan): every apply runs the old walk and the plan with the device setters switched to `capture` (Capture), compares
 // the two event lists (state, texture, shader and constant bytes call for call) and logs each difference with effect, technique and pass.
 //
-// Rules of the D3DX facade kept: an unset texture parameter leaves the stage alone (578086164), CommitChanges only re-sends constants and
+// Rules of the D3DX facade kept: an unset texture parameter leaves the stage alone (578086164; but see passWithoutPixelShader), CommitChanges only re-sends constants and
 // textures (a pass without expressions has no other dynamic state), the shared parameters come in through pullShared() before the plan runs.
 
     struct PlanSampler {
@@ -71,6 +71,7 @@
         std::vector<PlanDynamic> dynamics;
         std::vector<PlanShader> shaders;
         std::uint64_t serial = 0;               // BF2_DX_DRAWRUN: names this plan, never used twice
+        bool fixedPixel = false;                // the pass sets no pixel shader: a texture parameter without a texture clears its stage (passWithoutPixelShader)
         int runs = 0;                           // BF2_DX_DRAWRUN: 0 not looked at, 1 a draw of this pass can be recorded as a change to the draw before, 2 not
     };
     std::vector<std::vector<PassPlan>>& planStore() {   // [technique][pass] of the instance in use (owner or this context)
@@ -221,6 +222,7 @@
         const auto& desc = live().runtime.description();
         const auto& pass = desc.techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
         plan.ops.clear(); plan.commitOps.clear(); plan.samplers.clear(); plan.dynamics.clear(); plan.shaders.clear();
+        plan.fixedPixel = passWithoutPixelShader(pass);
         std::vector<const bf2fx::Shader*> order;
         for (const auto& st : pass.states) {
             const bf2fx::Value& v = st.value;
@@ -466,8 +468,9 @@
     }
 #endif
 
-    void planSamplerRun(const PlanSampler& p, bool commit) {
-        static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
+    void planSamplerRun(const PassPlan& plan, const PlanSampler& p, bool commit) {
+        static const bool keepAlways = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
+        const bool keepNull = keepAlways && (commit || !plan.fixedPixel);
         void* tex = nullptr;   // the pointer only: the effect holds the reference for the whole call (no reference-count pair per sampler per draw)
         if (p.hasHandle) live().runtime.getTextureRaw(p.texture, tex);
         if (p.hasTexture && !(keepNull && !tex)) texture(p.index, static_cast<IDirect3DBaseTexture9*>(tex));
@@ -606,7 +609,7 @@
 #endif
             }
         }
-        for (const std::uint32_t i : ps.samplers) planSamplerRun(plan.samplers[i], commit);
+        for (const std::uint32_t i : ps.samplers) planSamplerRun(plan, plan.samplers[i], commit);
     }
 
     // Runs a plan: the same device calls, in the same order, as the old walk.
@@ -662,10 +665,11 @@
         case PlanOp::Generic:      if (!commit) applyState(op.a, op.b, *op.value); break;
         case PlanOp::Dynamic:      planDynamicRun(plan, op); break;   // a state with an expression: the old walk evaluates it every time (commit too)
         case PlanOp::Shader:       if (!commit) bindShader(op.a, op.object); break;
-        case PlanOp::Sampler:      planSamplerRun(plan.samplers[op.sampler], commit); break;
+        case PlanOp::Sampler:      planSamplerRun(plan, plan.samplers[op.sampler], commit); break;
         }
     }
     void planRun(PassPlan& plan, bool commit) {
+        if (!commit) live().fixedPixel = plan.fixedPixel;
         std::size_t shaderIndex = 0;
         if (commit && commitOpsMode()) {
             if (commitOpsMode() == 2) {   // the check: the short list and the full list must make the same device calls
@@ -694,7 +698,7 @@
                         bindShader(op.a, op.object);
                 }
                 break;
-            case PlanOp::Sampler:      planSamplerRun(plan.samplers[op.sampler], commit); break;
+            case PlanOp::Sampler:      planSamplerRun(plan, plan.samplers[op.sampler], commit); break;
             }
         }
         for (PlanShader& ps : plan.shaders) planShaderRun(ps, plan, commit);
