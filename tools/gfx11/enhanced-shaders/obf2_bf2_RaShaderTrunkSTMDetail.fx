@@ -55,6 +55,9 @@ struct VS_OUTPUT
 	float3 OBF2Shade : TEXCOORD5;    // as Color, but without the sun
 #endif
 #endif
+#if OBF2_REALISM && OBF2_SM5
+	scalar OBF2Foot : TEXCOORD8;     // shade of the level at the foot of the tree, 1 = in the sun
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 OBF2Clip : TEXCOORD6;     // place in the picture (OpenBF2_PlantLight.hlsli)
 	float3 OBF2Side : TEXCOORD7;     // normal in the world
@@ -140,7 +143,13 @@ VS_OUTPUT basicVertexShader
 	#endif
 	LdotN *= obf2Crown.x;
 	float obf2Place = OBF2_TreePlace(OverGrowthAmbient);
-	obf2Crown.y *= OBF2_TRUNK_SKY * obf2Place;
+	Out.OBF2Foot = obf2Place;
+	#if OBF2_SHARP_SUN
+		float obf2Sun = 1.0;                                         // the shade at the foot goes to the pixel shader (OBF2_SunMapPlantFoot)
+	#else
+		float obf2Sun = obf2Place;
+	#endif
+	obf2Crown.y *= OBF2_TRUNK_SKY;
 	OBF2_TrunkGround();
 	#if _HASSHADOW_
 		Out.OBF2Sky = obf2Crown.y;
@@ -157,9 +166,9 @@ VS_OUTPUT basicVertexShader
 #else
 	Out.Color.rgb += OverGrowthAmbient * 1 / CEXP(1);
 	#if OBF2_REALISM && OBF2_SM5
-		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place) / CEXP(1);
+		Out.OBF2Shade = 0.5 * OBF2_RealLight(OverGrowthAmbient.rgb, 0.0, obf2Crown.y * obf2Place, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place) / CEXP(1);
 		// Switch realLight. The trunk has no light map: the sky is what the crown leaves.
-		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * obf2Place * obf2Place * OBF2_CloudShadeClip(Out.Pos), obf2Crown.y, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place) / CEXP(1);
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), LdotN * obf2Sun * obf2Sun * OBF2_CloudShadeClip(Out.Pos), obf2Crown.y * obf2Sun, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place) / CEXP(1);
 	#elif OBF2_SHARP_SUN
 		Out.OBF2Shade = 0.5 * OverGrowthAmbient.rgb / CEXP(1);
 	#endif
@@ -173,7 +182,11 @@ VS_OUTPUT basicVertexShader
 vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
 #if OBF2_SHARP_SUN
+	#if OBF2_REALISM && OBF2_SM5
+	float obf2Open = OBF2_SunMapPlantFoot(VsOut.OBF2World, OBF2_TRUNK_THICK, float2(VsOut.OBF2Foot * VsOut.OBF2Foot, OBF2_TRUNK_THICK));
+	#else
 	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_THICK);      // shade of houses and of the leaves over it, 1 with the switch sunMap off
+	#endif
 	#if !_HASSHADOW_
 		obf2Open *= OBF2_ThingPlantIn(obf2Open, 1.0, VsOut.OBF2World);                          // switch thingShadows: soldiers and vehicles
 		VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);
@@ -202,7 +215,12 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	#if OBF2_REALISM && OBF2_SM5
 		OBF2_TrunkGround();
 		scalar obf2Place = OBF2_TreePlace(OverGrowthAmbient);
-		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart * obf2Place * obf2Place, VsOut.OBF2Sky, obf2SunFull * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place);      // switch realLight
+		#if OBF2_SHARP_SUN
+			scalar obf2Sun = 1.0, obf2Sky = lerp(obf2Place, 1.0, obf2Open);
+		#else
+			scalar obf2Sun = obf2Place, obf2Sky = obf2Place;
+		#endif
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2, obf2SunPart * obf2Sun * obf2Sun, VsOut.OBF2Sky * obf2Sky, obf2SunFull * OBF2RealLight[1].w / (obf2Place * obf2Place) + OverGrowthAmbient.rgb / obf2Place);      // switch realLight
 	#endif
 #endif
 

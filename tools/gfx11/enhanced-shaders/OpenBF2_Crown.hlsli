@@ -44,6 +44,9 @@ float3 OBF2_CrownFar(float w)
 
 // Metres of its own leaves that can lie before a leaf, for the reader of the sun map. Many distant trees share one draw, so this is one number for all: a tree of the usual size.
 float OBF2_CrownDepth() { return 4.0; }
+
+// Metres from a leaf to the end of its crown on the way to the sun, a little more than that. sun = what the crown leaves of it (OBF2_CrownFar); 0.3 = density of a usual tree.
+float OBF2_CrownEnd(float sun) { return min(-log(max(sun, 0.03)) / 0.3, 4.0) + 0.7; }
 #else
 float4 OBF2CrownCentre;      // place in the tree, w = density for each metre
 float4 OBF2CrownSize;        // 1 / half size, w = thickness, 0 = no crown
@@ -55,6 +58,15 @@ float OBF2_TreePlace(float4 ambient) { return OBF2RealLight[0].w > 0.0 ? clamp(a
 
 // Metres of its own leaves that can lie before a leaf: the mean half size of the crown. For the reader of the sun map.
 float OBF2_CrownDepth() { return OBF2CrownSize.w > 0.0 ? max(1.2 * OBF2CrownSize.w / max(OBF2CrownCentre.w, 1e-3), 0.5) : 0.5; }
+
+// As above for a tree close by.
+float OBF2_CrownEnd(float3 p, float3 toSun)
+{
+	if (OBF2CrownSize.w <= 0.0) return 0.5;
+	float3 q = (p - OBF2CrownCentre.xyz) * OBF2CrownSize.xyz, d = toSun * OBF2CrownSize.xyz;
+	float perMetre = length(d), b = dot(q, d) / perMetre;
+	return max(sqrt(max(b * b + 1.0 - dot(q, q), 0.0)) - b, 0.0) / perMetre + 0.5;
+}
 
 // Part of the sun (x) and of the sky (y) that is left at a point of the tree. toSun has the length 1.
 float2 OBF2_Crown(float3 p, float3 toSun)

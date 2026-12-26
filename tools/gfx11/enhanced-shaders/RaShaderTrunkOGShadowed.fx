@@ -40,6 +40,7 @@ struct VS_OUTPUT
 	float4 Ambient : TEXCOORD3;   // ambient term
 #if OBF2_SHARP_SUN
 	float3 OBF2World : TEXCOORD4; // place in the world (OpenBF2_SunMap.hlsli)
+	float OBF2Foot : TEXCOORD7;   // shade of the level at the foot of the tree, 1 = in the sun, and with the switch realLight off (OBF2_SunMapPlantFoot)
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 OBF2Clip : TEXCOORD5;  // place in the picture (OpenBF2_PlantLight.hlsli)
@@ -112,6 +113,16 @@ float2 tex0	: TEXCOORD0
 #endif
 
 	Out.Color.rgb = CEXP(Lights[0].color) * LdotN * (inPos.w / 32767) * (inPos.w / 32767);
+#if OBF2_SHARP_SUN
+	Out.OBF2Foot = 1.0;
+	#if OBF2_REALISM && OBF2_SM5
+	if (OBF2RealLight[0].w > 0.0)                                // the pixel shader knows where the sun gets to the tree
+	{
+		Out.OBF2Foot = obf2Far.x;
+		Out.Color.rgb = CEXP(Lights[0].color) * LdotN;
+	}
+	#endif
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	Out.Color.rgb *= OBF2_CloudShadeClip(Out.Pos);   // cloud shadows
 #endif
@@ -128,7 +139,7 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 	float shadow = getShadowFactor(ShadowMapSampler, VsOut.TexShadow, 1, 20);
 #if OBF2_SHARP_SUN
-	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR);      // switch sunMap: shade of houses and of the leaves over it
+	float obf2Open = OBF2_SunMapPlantFoot(VsOut.OBF2World, OBF2_TRUNK_FAR, float2(VsOut.OBF2Foot * VsOut.OBF2Foot, OBF2_TRUNK_FAR));      // switch sunMap: shade of houses and of the leaves over it
 	shadow = obf2Open * OBF2_ThingPlantIn(obf2Open, shadow, VsOut.OBF2World);      // switch thingShadows: soldiers and vehicles
 #endif
 	float3 color = diffuseMap.rgb * saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb);   // saturate as in the stock TrunkOG
@@ -137,6 +148,9 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	{
 		float3 sunFull = CEXP(Lights[0].color.rgb), skyFull = OverGrowthAmbient.rgb;
 		OBF2_TrunkGround();
+	#if OBF2_SHARP_SUN
+		VsOut.Ambient.rgb *= lerp(1.0, 1.0 / max(VsOut.OBF2Foot, 0.05), obf2Open);      // up where the sun gets to, the tree sees the sky too
+	#endif
 		color = diffuseMap.rgb * OBF2_RealLight(saturate(VsOut.Color.rgb * shadow + VsOut.Ambient.rgb), shadow * obf2Lum(VsOut.Color.rgb) / max(obf2Lum(sunFull), 0.004),
 			OBF2_TRUNK_SKY * obf2Lum(VsOut.Ambient.rgb) / max(obf2Lum(skyFull), 0.004), sunFull * OBF2RealLight[1].w + skyFull);
 	}

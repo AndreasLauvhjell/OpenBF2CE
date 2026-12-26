@@ -97,6 +97,9 @@ struct VS_OUTPUT
 #if !_HASSHADOW_
 	float3 OBF2Shade : TEXCOORD6;    // as Color, but without the sun
 #endif
+#if OBF2_REALISM
+	float2 OBF2Foot : TEXCOORD9;     // share of the sun at the foot of the tree, metres of its own crown before this leaf (OBF2_SunMapPlantFoot)
+#endif
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && !defined(_POINTLIGHT_)
 	float4 OBF2Clip : TEXCOORD7;     // place in the picture (OpenBF2_PlantLight.hlsli)
@@ -212,6 +215,18 @@ VS_OUTPUT basicVertexShader
 		float2 obf2Crown = OBF2_Crown(inPos.xyz, obf2ToSun);
 		float obf2HasCrown = OBF2CrownSize.w > 0.0 ? obf2CrownStrength() : 0.0;
 	#endif
+	#if OBF2_SUNMAP_LEAF
+		// The shade at the foot of the tree goes to the pixel shader: the light here is that of a tree in the sun.
+		bool obf2OwnSun = OBF2RealLight[0].w > 0.0;
+		float obf2Sun = obf2OwnSun ? 1.0 : obf2Baked;
+		#ifdef OVERGROWTH
+			Out.OBF2Foot = float2(obf2OwnSun ? obf2Baked * obf2Baked : 1.0, OBF2_CrownEnd(obf2Far.y));
+		#else
+			Out.OBF2Foot = float2(obf2OwnSun ? obf2Baked * obf2Baked : 1.0, OBF2_CrownEnd(inPos.xyz, obf2ToSun));
+		#endif
+	#else
+		float obf2Sun = obf2Baked;
+	#endif
 	LdotN = OBF2_CrownLeaf(LdotN, dot(normal, obf2ToSun), obf2HasCrown) * obf2Crown.x;
 #if _HASSHADOW_
 	Out.OBF2Crown = float2(obf2Crown.y, obf2HasCrown > 0.0 ? normal.y : 1.0);
@@ -221,13 +236,17 @@ VS_OUTPUT basicVertexShader
 	#ifndef OVERGROWTH
 		obf2Open = CEXP(Lights[0].color.rgb) * saturate((OBF2RealLight[1].w + 0.6) / 1.4) / (obf2Baked * obf2Baked) + OverGrowthAmbient.rgb / obf2Baked;
 	#endif
-	float obf2SunPart = LdotN * obf2Baked * obf2Baked * OBF2_CloudShadeClip(Out.Pos);
+	float obf2SunPart = LdotN * obf2Sun * obf2Sun * OBF2_CloudShadeClip(Out.Pos);
 	OBF2_CrownGround(normal.y, obf2Baked, obf2HasCrown);
 #endif
 #endif
 
 #ifdef OVERGROWTH
+	#if OBF2_REALISM && OBF2_SM5 && !defined(_POINTLIGHT_)
+	Out.Color.rgb = Lights[0].color * LdotN * obf2Sun * obf2Sun;
+	#else
 	Out.Color.rgb = Lights[0].color * (inPos.w / 32767) * LdotN* (inPos.w / 32767) ;
+	#endif
 	OverGrowthAmbient *= (inPos.w / 32767);
 #else	
 	Out.Color.rgb = Lights[0].color * LdotN;
@@ -251,7 +270,7 @@ VS_OUTPUT basicVertexShader
 		#endif
 	#endif
 	#if OBF2_REALISM && OBF2_SM5
-		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Baked * obf2Crown.y, obf2Open) / CEXP(1);
+		Out.Color.rgb = OBF2_RealLight(CEXP(Out.Color.rgb), obf2SunPart, obf2Sun * obf2Crown.y, obf2Open) / CEXP(1);
 	#endif
 #endif
 
@@ -294,7 +313,11 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 	}
 #endif
 #if OBF2_SUNMAP_LEAF
+	#if OBF2_REALISM
+	float obf2Open = OBF2_SunMapPlantFoot(VsOut.OBF2World, OBF2_CrownDepth(), VsOut.OBF2Foot);
+	#else
 	float obf2Open = OBF2_SunMapPlant(VsOut.OBF2World, OBF2_CrownDepth());       // 1 with the switch sunMap off
+	#endif
 	#if !_HASSHADOW_
 		obf2Open *= OBF2_ThingPlantIn(obf2Open, 1.0, VsOut.OBF2World);              // switch thingShadows: soldiers and vehicles
 		VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, obf2Open);
@@ -328,9 +351,15 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 		obf2SunHere = obf2Place * obf2Place;
 		obf2SkyFull /= obf2Place;
 	#endif
+	#if OBF2_SUNMAP_LEAF
+		const float obf2SunShare = 1.0;                           // the shade at the foot is in obf2Open
+		float obf2SkyHere = lerp(obf2SkyPart, 1.0, obf2Open);
+	#else
+		float obf2SunShare = obf2SunHere, obf2SkyHere = obf2SkyPart;
+	#endif
 		OBF2_CrownGround(VsOut.OBF2Crown.y, obf2SkyPart, VsOut.OBF2Crown.y < 1.0 ? obf2CrownStrength() : 0.0);
-		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2 * obf2Sunlit + obf2Sky, 2 * obf2Sunlit * obf2SunHere * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004),
-			obf2SkyPart * VsOut.OBF2Crown.x, obf2SunFull / obf2SunHere * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
+		vertexColor.rgb = 0.5 * OBF2_RealLight(vertexColor.rgb * 2 * obf2Sunlit + obf2Sky, 2 * obf2Sunlit * obf2SunShare * obf2Lum(vertexColor.rgb) / max(obf2Lum(obf2SunFull), 0.004),
+			obf2SkyHere * VsOut.OBF2Crown.x, obf2SunFull / obf2SunHere * saturate((OBF2RealLight[1].w + 0.6) / 1.4) + obf2SkyFull);
 	}
 	else obf2Sunlit = 1.0;
 #endif

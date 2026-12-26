@@ -32,6 +32,7 @@ struct VS_OUTPUT
 #if OBF2_SHARP_SUN
 	float3 OBF2World : TEXCOORD2;    // place in the world (OpenBF2_SunMap.hlsli)
 	float3 OBF2Shade : TEXCOORD3;    // as Color, but without the sun
+	float OBF2Foot : TEXCOORD6;      // share of the sun at the foot of the tree (OBF2_SunMapPlantFoot), 1 with the switch realLight off
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 OBF2Clip : TEXCOORD4;     // place in the picture (OpenBF2_PlantLight.hlsli)
@@ -109,11 +110,15 @@ float2 tex0	: TEXCOORD0
 #if OBF2_SHARP_SUN
 	Out.OBF2World = OBF2_SunMapWorld(Out.Pos);
 	Out.OBF2Shade = OverGrowthAmbient.rgb * (inPos.w / 32767);
+	Out.OBF2Foot = 1.0;
 #endif
 #if OBF2_REALISM && OBF2_SM5
-	float obf2Baked = obf2Far.x;
+	float obf2Baked = obf2Far.x, obf2Sun = obf2Baked;
+	#if OBF2_SHARP_SUN
+		if (OBF2RealLight[0].w > 0.0) { Out.OBF2Foot = obf2Baked * obf2Baked; obf2Sun = 1.0; }      // the pixel shader knows where the sun gets to the tree
+	#endif
 	Out.OBF2Shade = OBF2_RealLight(Out.OBF2Shade, 0.0, obf2Baked * obf2Far.z, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb);
-	Out.Color.rgb = OBF2_RealLight(Out.Color.rgb, LdotN * obf2Baked * obf2Baked * OBF2_CloudShadeClip(Out.Pos), obf2Baked * obf2Far.z, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
+	Out.Color.rgb = OBF2_RealLight(Out.Color.rgb, LdotN * obf2Sun * obf2Sun * OBF2_CloudShadeClip(Out.Pos), obf2Sun * obf2Far.z, CEXP(Lights[0].color.rgb) * OBF2RealLight[1].w + OverGrowthAmbient.rgb);      // switch realLight
 #endif
 
 	return Out;
@@ -126,7 +131,7 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 {
 	float4 diffuseMap = tex2D(DiffuseMapSampler, VsOut.Tex0) * 2;
 #if OBF2_SHARP_SUN
-	VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, OBF2_SunMapPlant(VsOut.OBF2World, OBF2_TRUNK_FAR) * OBF2_ThingPlant(1.0, VsOut.OBF2World));      // shade of houses and of the leaves over it, 1 with the switch sunMap off
+	VsOut.Color.rgb = lerp(VsOut.OBF2Shade, VsOut.Color.rgb, OBF2_SunMapPlantFoot(VsOut.OBF2World, OBF2_TRUNK_FAR, float2(VsOut.OBF2Foot, OBF2_TRUNK_FAR)) * OBF2_ThingPlant(1.0, VsOut.OBF2World));      // shade of houses and of the leaves over it, 1 with the switch sunMap off
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	VsOut.Color.rgb += OBF2_TrunkLamps(VsOut.OBF2Side, VsOut.OBF2Clip);

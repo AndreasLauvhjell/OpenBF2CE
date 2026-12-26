@@ -432,11 +432,14 @@ float OBF2_SunMapCovers(float3 world) { return max(obf2SunMapKnown(world, 0), ob
 
 // Leaves and trunks: they lie over each other many times, so four reads and one picture only. lift = metres of the tree itself before this place: what is closer than that throws no shadow here.
 // The crown does that part (OpenBF2_Crown.hlsli), and the leaves move in the wind while the picture stands still.
-float OBF2_SunMapPlant(float3 world, float lift)
+// foot.x = share of the sun at the foot of the tree in the light map of the terrain, 1 = not used. The original game gives it to the whole tree: a palm in a dark yard was dark up to its top, while the shadow
+// of the top lay in the sun beside the yard (Mashtuur, 2026-12-26). It counts only where the picture does not know, and for a leaf with something before it that is nearer than `lift` but farther than
+// foot.y metres, where its own crown ends: that is a wall beside the tree.
+float OBF2_SunMapPlantFoot(float3 world, float lift, float2 foot)
 {
 	float hill = OBF2_HillSun(world);                // a tree has no light map: behind a mountain it would stand in the sun
 	[branch] if (hill > 0.0) hill = min(hill, OBF2_FarSun(world, max(lift, 6.0)));     // beyond the sun map: hills and houses from the file of the level (switch farShade)
-	if (hill <= 0.0 || !OBF2_SunMapOn()) return hill;
+	if (hill <= 0.0 || !OBF2_SunMapOn()) return min(hill, foot.x);
 	float sharp = obf2SunMapKnown(world, 0);
 	int m = sharp > 0.5 ? 0 : OBF2_SUNMAP_WIDE;
 	float known = sharp > 0.5 ? 1.0 : obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), lit = 1.0;
@@ -445,12 +448,13 @@ float OBF2_SunMapPlant(float3 world, float lift)
 		float3 place = obf2SunMapPlace(world, m);
 		float2 first = floor(place.xy - 0.5), part = place.xy - 0.5 - first;
 		float need = place.z - lift;
-		float a = obf2SunMapWay(first, m) >= need ? 1.0 : 0.0, b = obf2SunMapWay(first + float2(1, 0), m) >= need ? 1.0 : 0.0;
-		float c = obf2SunMapWay(first + float2(0, 1), m) >= need ? 1.0 : 0.0, d = obf2SunMapWay(first + float2(1, 1), m) >= need ? 1.0 : 0.0;
-		lit = lerp(lerp(a, b, part.x), lerp(c, d, part.x), part.y);
+		float4 way = float4(obf2SunMapWay(first, m), obf2SunMapWay(first + float2(1, 0), m), obf2SunMapWay(first + float2(0, 1), m), obf2SunMapWay(first + float2(1, 1), m));
+		float4 sun = way >= need ? (way >= place.z - foot.y ? 1.0 : foot.x) : 0.0;
+		lit = lerp(lerp(sun.x, sun.y, part.x), lerp(sun.z, sun.w, part.x), part.y);
 	}
-	return min(lerp(1.0, lit, known), hill);
+	return min(lerp(foot.x, lit, known), hill);
 }
+float OBF2_SunMapPlant(float3 world, float lift) { return OBF2_SunMapPlantFoot(world, lift, float2(1.0, 0.0)); }
 
 // A place in the air (fog, dust), one read. x = 1: the sun gets there. y = how much x counts. toGround = metres along the light from the place down to the terrain. The light maps know only the
 // terrain, and under a house that is dark, so they would close every window. Where the light meets a thing of the picture on its way to the terrain, the picture counts, else the light map:
