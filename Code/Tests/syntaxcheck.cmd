@@ -1177,6 +1177,8 @@ cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\StaticMeshRendererConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\TerrainCullerConsole.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\RendDX9\PipScope.cpp"
+if errorlevel 1 set /a RC+=1
 @rem IO/Tokenizer.cpp (RW-240): dice::hfe::Tokenizer, whose bodies compile only under BF2_IMAGE_RENDDX9 (renddx9.cmd builds it).
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\IO\Tokenizer.cpp"
 if errorlevel 1 set /a RC+=1

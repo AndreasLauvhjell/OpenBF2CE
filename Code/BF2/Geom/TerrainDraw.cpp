@@ -30,6 +30,7 @@
 #include "../Physics/HeightmapCluster.h"
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendDX9/RendDX9Base.h"
+#include "../RendDX9/PipScope.h"         // [CHOSEN, not recovered] OpenBF2 PiP scope prototype
 #include "../RendDX9/DrawList.h"         // openbf2.mt.terrainList
 #include "../Core/Mt/MtSwitches.h"       // drawContexts
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
@@ -233,6 +234,14 @@ void terrainCullEarly()
         return;
     terrain->m_culler->update();
     s_cullDoneEarly = true;
+}
+
+// [CHOSEN, not recovered] The lens of a PiP scope, before it draws the ground live: with openbf2.mt.drawContexts the lists of the main view set their
+// effect values on contexts, so "this value is set already" is not true for the draw thread.
+void terrainForgetDrawn()
+{
+    if (Terrain* const terrain = static_cast<Terrain*>(g_Terrain))
+        terrain->m_currentLod = terrain->m_currentDetailLayer = -1;
 }
 
 void Terrain::update()
@@ -956,7 +965,11 @@ static void terrainCopyBackBuffer()
 {
     IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
         dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
-    IDirect3DSurface9* const backBuffer = dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
+    // [CHOSEN, not recovered] PiP scope: inside the scope pass this terrain was drawn into the lens
+    // target. Retail always copies the back buffer (PE 0x100E0940), which holds the finished main view
+    // then and showed up unmagnified on the lens's ground.
+    IDirect3DSurface9* const scopeTarget = dx9rend::pipScopeActiveTarget();
+    IDirect3DSurface9* const backBuffer = scopeTarget ? scopeTarget : dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
     IDirect3DDevice9* device = dx9rend::Ra::raRendererDevice();
 #if defined(BF2_GFX_DX11)
     device = ::bf2gfx11::contextDevice(device);   // open point N4: a worker that plays this call records into its own context, not into the owner device

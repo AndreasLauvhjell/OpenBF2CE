@@ -706,6 +706,8 @@ void*              rendererFrameTimer();                // +0x5DC, the 48-byte Q
 double             rendererPostTime();                  // PE 0x100286E0, the frame timer's seconds
 IDirect3DSurface9* rendererBackBufferSurface();         // +0x76C, the device back buffer reference
 IDirect3DSurface9* rendererDepthStencilSurface();       // +0x770, the depth-stencil reference
+// [CHOSEN, not recovered] Another surface in its place; returns the old one. No reference is counted. While the lens of a PiP scope is drawn.
+IDirect3DSurface9* rendererExchangeDepthStencilSurface(IDirect3DSurface9* surface);
 // The render-path target texture at retail `retailOffset` (+0x778..+0x7D4).
 EngineTexture*     rendererPathTarget(unsigned int retailOffset);
 // The Renderer's RenderPathListener subobject (retail +0x540).

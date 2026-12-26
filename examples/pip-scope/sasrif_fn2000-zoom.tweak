@@ -1,0 +1,15 @@
+rem Example: the zoom block of the F2000 (sasrif_fn2000.tweak), as in retail Battlefield 2 1.50.
+rem It needs no change for the PiP scope. It is shown so you can compare another weapon's zoom block.
+rem Where it lives: objects_server.zip, Weapons/Handheld/sasrif_fn2000/sasrif_fn2000.tweak
+rem (text files belong in the server archive; the client reads the server archives too).
+
+ObjectTemplate.createComponent DefaultZoomComp
+ObjectTemplate.zoom.zoomDelay 0.1
+rem zoomLod 1: while zoomed, the weapon shows its zoom model (the scope seen from behind).
+rem With /lod0 after the radius in openbf2.renderer.pipScopeWeapons the game keeps the 3D model instead.
+ObjectTemplate.zoom.zoomLod 1
+rem The first entry is the unzoomed view; the second is the zoom. The lens shows this zoom,
+rem the world outside the lens stays at the normal view.
+ObjectTemplate.zoom.addZoomFactor 0
+ObjectTemplate.zoom.addZoomFactor 0.7
+ObjectTemplate.zoom.disableMuzzleWhenZoomed 1

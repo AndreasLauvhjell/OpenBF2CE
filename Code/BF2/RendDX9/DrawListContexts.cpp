@@ -580,6 +580,13 @@ void playListsJoinAll()
     if (g_rendererBase && ::bf2gfx11::active()) ::bf2gfx11::contextJoin(static_cast<RendDX9Base*>(g_rendererBase)->device);
 }
 
+void playListsWaitWorld()
+{
+    for (unsigned slot = 0; slot < kSlots; ++slot)
+        if (slot != 15u)
+            playListWait(slot);
+}
+
 void playListsJoin()
 {
     const auto joinStart = std::chrono::steady_clock::now();
@@ -641,6 +648,7 @@ void playListWait(unsigned) {}
 bool playListSlotIdle(unsigned) { return false; }
 void playListsJoin() {}
 void playListsJoinAll() {}
+void playListsWaitWorld() {}
 void hudJobWait() {}
 void playListsBeginFrame(unsigned, bool) {}
 unsigned playListsWorldLate() { return 0; }

@@ -29,6 +29,9 @@ bool playListSlotIdle(unsigned slot);
 /// Draw thread: waits for EVERY worker including the carried HUD context (BF2_DX_CTXHUDLATE) and joins all contexts. For a device loss / Reset, a level unload and shutdown: nothing may play
 /// engine objects (effects, buffers, textures) while they are released.
 void playListsJoinAll();
+/// Draw thread: waits for the worker of every list except the HUD. The lists handed over so far do not see what this thread changes on the renderer after that (the lens of a PiP scope has its own
+/// view, targets and depth buffer), and their slots can take the lists of the second picture.
+void playListsWaitWorld();
 /// [CHOSEN, not recovered] BF2_DX_CTXFRAMELATE=1 (drawContexts 3, off by default; or a hex mask of slots): the draw thread does not wait at the end of the frame for the contexts of the plants, grass,
 /// roads, sky, decals, particles, weather and HUD. Present is queued behind their places and the next frame starts beside them. "A draw is in flight" (waitForDraw) then lasts until the last of them
 /// has finished, so what frees engine objects waits for them as before. Terrain, shadows and the ranges of the world queues are always waited for: the frame end reuses what they read.

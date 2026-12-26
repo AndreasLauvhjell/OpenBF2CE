@@ -798,6 +798,7 @@ extern IBase* g_Terrain;
 
 // runs the culler update now; the next Terrain::update() skips it once. TerrainDraw.cpp.
 void terrainCullEarly();
+void terrainForgetDrawn();
 inline Terrain* terrain()
 {
     return static_cast<Terrain*>(g_Terrain);

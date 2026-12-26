@@ -2007,6 +2007,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/LightManagerConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
             Geom/SkyDomeConsole.cpp Geom/TerrainConsole.cpp RendDX9/RendererConsole.cpp
             Geom/TerrainCullerConsole.cpp
+            RendDX9/PipScope.cpp
             Geom/NametagManagerConsole.cpp Geom/Overgrowth/OverGrowthConsole.cpp
             Geom/UndergrowthSystemConsole.cpp Geom/DecalSystem/DecalManagerConsole.cpp
             Geom/ObjectGeometryConsole.cpp Geom/LightmapGeneration/LightmapGenerationConsole.cpp

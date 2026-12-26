@@ -82,9 +82,17 @@ void* g_renderEntryPool      = 0;
 // exists twice. A thread works on one side: the game thread on the side of the frame it builds, the render thread on the side of the frame
 // it draws, set from the posted call. Off (side 0 everywhere) for every other mode, so the retail single-sided behaviour stays.
 void* g_renderEntryPoolSide1 = 0;
+// openbf2.mt.lensRing: the lens of a PiP scope is a second view of the frame. Its queues, pools and packets are the sides 2 and 3
+// (the ring side of the frame plus 2).
+void* g_renderEntryPoolLens[2] = { 0, 0 };
 thread_local unsigned int t_ringSide = 0;
 thread_local int t_ringArena = -1;
 thread_local bool t_drawWorker = false;   // Q2: a drawing context worker is playing: QueueProfiler::begin/end do nothing
+inline void* renderEntryPoolOf(unsigned int view)
+{
+    void* const pool = view == 0 ? 0 : view == 1 ? g_renderEntryPoolSide1 : g_renderEntryPoolLens[view - 2];
+    return pool ? pool : g_renderEntryPool;
+}
 void* g_raShaderConstants  = 0;
 void* g_renderTargetSystem = 0;
 
@@ -1611,7 +1619,7 @@ QueueProfiler* g_defaultQueueProfiler = &g_queueProfilerOther;  // PE 0x1023EACC
 QueueProfiler* g_currentQueueProfiler = &g_queueProfilerOther;  // PE 0x10238430
 
 // [CHOSEN, not recovered] entries added after the packet extract get their object block copy in RenderQueue::add.
-extern bool g_renderPacketActiveSide[2];   // render 6: one flag per ring side
+extern bool g_renderPacketActiveSide[4];   // render 6: one flag per ring side
 void renderPacketLateEntry(RenderQueueEntry* entry);
 bool renderPacketSkipUnbuilt(const RenderQueueEntry* entry);   // openbf2.mt.unbuiltBones
 void renderPacketExtractWaitIfOwner();
@@ -1623,7 +1631,7 @@ extern void* const kRenderQueueVtable[8];
 // [CHOSEN, not recovered] openbf2.mt.queueList: per ring side, the queues that got an entry since the last packet sweep of that
 // side. Each side is used by one thread at a time, as the entry lists are. Queues are destroyed only while no frame is drawn.
 struct RenderQueue;
-std::vector<RenderQueue*> g_filledQueues[2];
+std::vector<RenderQueue*> g_filledQueues[4];
 thread_local std::vector<LateQueueEntry>* t_lateEntries = 0;      // openbf2.mt.worldBeside: where add() puts entries instead of in the queue
 bool g_queueRanksValid = false;      // false: flushWorldPass numbers its queues again
 
@@ -1635,13 +1643,23 @@ struct RenderQueue
     // PE 0x1003B330.
     explicit RenderQueue(const std::string& title)
         : vptr(kRenderQueueVtable), drawMode(0), sortMode(1), profiler(title)
-        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; oneShader[0] = oneShader[1] = 0; mixedShaders[0] = mixedShaders[1] = false; arranged = false; g_queueRanksValid = false; }
+        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0)
+    {
+        for (unsigned int side = 0; side < 4; ++side)
+        {
+            listed[side] = false;
+            oneShader[side] = 0;
+            mixedShaders[side] = false;
+        }
+        arranged = false;
+        g_queueRanksValid = false;
+    }
 
     // PE 0x1003B2E0; member destruction releases name, entries, then profiler.
     ~RenderQueue()
     {
         vptr = kRenderQueueVtable;
-        for (unsigned int side = 0; side < 2; ++side)
+        for (unsigned int side = 0; side < 4; ++side)
             if (listed[side])
                 g_filledQueues[side].erase(std::remove(g_filledQueues[side].begin(), g_filledQueues[side].end(), this),
                                            g_filledQueues[side].end());
@@ -1654,14 +1672,14 @@ struct RenderQueue
     QueueProfiler profiler;                // +0x010
     // [CHOSEN, not recovered] +0x278 in retail is one vector; render 6 keeps one per ring side (the queue is allocated with
     // sizeof(RenderQueue), nothing outside this file reads the member by offset).
-    std::vector<RenderQueueEntry*> entriesSide[2];
-    std::vector<RenderQueueEntry*>& entriesNow() { return entriesSide[t_ringSide & 1u]; }
-    bool listed[2];                  // in g_filledQueues of the side
+    std::vector<RenderQueueEntry*> entriesSide[4];
+    std::vector<RenderQueueEntry*>& entriesNow() { return entriesSide[t_ringSide & 3u]; }
+    bool listed[4];                  // in g_filledQueues of the side
     unsigned int worldRank;          // openbf2.mt.queueList: 1 + the place in the order of flushWorldPass, 0 = not one of its queues
     /// Appends an entry and lists the queue for the packet sweep.
     void append(RenderQueueEntry* entry)
     {
-        const unsigned int side = t_ringSide & 1u;
+        const unsigned int side = t_ringSide & 3u;
         if (!listed[side])
         {
             listed[side] = true;
@@ -1680,17 +1698,17 @@ struct RenderQueue
     template <class Fn> void eachShader(Fn with)
     {
         const std::vector<RenderQueueEntry*>& entries = entriesNow();
-        if (!mixedShaders[t_ringSide & 1u])
+        if (!mixedShaders[t_ringSide & 3u])
         {
             if (!entries.empty())
-                with(oneShader[t_ringSide & 1u]);
+                with(oneShader[t_ringSide & 3u]);
             return;
         }
         for (std::size_t i = 0; i < entries.size(); ++i)
             with(entries[i]->shader);
     }
-    const void* oneShader[2];        // the shader of the entries of each side, unless mixedShaders
-    bool mixedShaders[2];
+    const void* oneShader[4];        // the shader of the entries of each side, unless mixedShaders
+    bool mixedShaders[4];
     bool arranged;                   // BF2_DX_CTXSPLIT: a part of another queue, its entries stand in drawing order already
     unsigned char enabled;           // +0x288
     unsigned char pad289[3];
@@ -2236,7 +2254,7 @@ void RenderQueue::add(RenderQueueEntry* entry)
     // wait for the sweep first. Nothing in that window is known to add entries; this keeps it safe if something does.
     renderPacketExtractWaitIfOwner();
 
-    if (g_renderPacketActiveSide[t_ringSide & 1u] && entry->objectParameters)
+    if (g_renderPacketActiveSide[t_ringSide & 3u] && entry->objectParameters)
         renderPacketLateEntry(entry);
 
     if (t_lateEntries)      // the draw thread is flushing the queues now
@@ -2744,6 +2762,13 @@ void createRenderEntryPool()
         pool1->next = 0;
         g_renderEntryPoolSide1 = pool1;
     }
+    for (unsigned int i = 0; i < 2; ++i)
+        if (void* const lensStorage = ::renddx9abi::engineAlloc(sizeof(RenderEntryPool)))
+        {
+            RenderEntryPool* const lensPool = new (lensStorage) RenderEntryPool;
+            lensPool->next = 0;
+            g_renderEntryPoolLens[i] = lensPool;
+        }
 }
 
 
@@ -2858,9 +2883,10 @@ void destroyRenderEntryPool()
     ::dice::hfe::mt::RenderThread::extract().shutdown();
     ::dice::hfe::mt::RenderThread::hud().shutdown();
     textureSlotsDropSpares();
-    for (unsigned int side = 0; side < 2; ++side)
+    void* const pools[4] = { g_renderEntryPool, g_renderEntryPoolSide1, g_renderEntryPoolLens[0], g_renderEntryPoolLens[1] };
+    for (unsigned int side = 0; side < 4; ++side)
     {
-    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(side ? g_renderEntryPoolSide1 : g_renderEntryPool);
+    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(pools[side]);
     if (!pool)
         continue;
     destroyPoolEntries(*pool);
@@ -2932,16 +2958,16 @@ private:
     EntryPoolLock& operator=(const EntryPoolLock&);
     std::atomic<bool>* m_flag;
 };
-std::atomic<bool> g_entryPoolBusy[2];       // one per ring side
+std::atomic<bool> g_entryPoolBusy[4];       // one per ring side and view
 } // anonymous namespace
 
 RenderQueueEntry* renderEntryPoolAcquire()
 {
     RenderEntryPool* pool = passJobsPool();         // a pass job has a pool of its own
-    const EntryPoolLock poolLock(pool ? 0 : &g_entryPoolBusy[t_ringSide & 1u]);
+    const EntryPoolLock poolLock(pool ? 0 : &g_entryPoolBusy[t_ringSide & 3u]);
     if (!pool)
         pool = static_cast<RenderEntryPool*>(
-            (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool);
+            renderEntryPoolOf(t_ringSide & 3u));
 
     const unsigned int size = static_cast<unsigned int>(pool->entries.size());
     if (pool->next >= size)
@@ -3336,6 +3362,54 @@ unsigned int renderQueueEntryCount(unsigned int slotByteOffset)
     return queue && queue->enabled ? static_cast<unsigned int>(queue->entriesNow().size()) : 0u;
 }
 
+// [CHOSEN, not recovered] OpenBF2 picture-in-picture scope prototype (RendDX9/PipScope.cpp); no
+// retail image has it and the issue discussion is still pending. The scope's world pass runs after
+// the main world queues are drained but before the first-person queues are drawn, so the main
+// pass's first-person entries are set aside while the scope pass culls and draws, and whatever the
+// scope pass queued for the first-person layer is dropped before they are put back.
+// The first-person family: the eight queues that share the "draw_1p" string above
+// (RSMT1Person ... RSMTAux1PersonTransparency), named by their table slots.
+namespace {
+const unsigned int kFirstPersonQueueSlots[] = { 2u, 18u, 6u, 22u, 3u, 19u, 7u, 23u };
+const unsigned int kFirstPersonQueueCount =
+    sizeof(kFirstPersonQueueSlots) / sizeof(kFirstPersonQueueSlots[0]);
+std::vector<RenderQueueEntry*> g_pipScopeFirstPersonStash[kFirstPersonQueueCount];
+bool g_pipScopeFirstPersonStashed = false;
+} // namespace
+
+void renderQueuesStashFirstPerson()
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    if (!table || g_pipScopeFirstPersonStashed)
+        return;
+    for (unsigned int i = 0; i < kFirstPersonQueueCount; ++i)
+    {
+        RenderQueue* const queue = table->queue(kFirstPersonQueueSlots[i]);
+        g_pipScopeFirstPersonStash[i].clear();
+        if (queue)
+            queue->entriesNow().swap(g_pipScopeFirstPersonStash[i]);
+    }
+    g_pipScopeFirstPersonStashed = true;
+}
+
+void renderQueuesRestoreFirstPerson()
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    if (!table || !g_pipScopeFirstPersonStashed)
+        return;
+    for (unsigned int i = 0; i < kFirstPersonQueueCount; ++i)
+    {
+        RenderQueue* const queue = table->queue(kFirstPersonQueueSlots[i]);
+        if (!queue)
+            continue;
+        // The scope pass's own first-person entries are pooled render entries (the pool is reset
+        // at the end of the frame), so dropping the pointers is all that is needed.
+        queue->entriesNow().clear();
+        queue->entriesNow().swap(g_pipScopeFirstPersonStash[i]);
+    }
+    g_pipScopeFirstPersonStashed = false;
+}
+
 // The two collections flush enabled, nonempty queues, then the default shader's queue.
 // PE 0x1003AD80 (also 0x1003AD30). Listing read; the collection-walk helper 0x1003AD30 (enabled, non-empty queue, flush) is inlined here.
 void RenderQueueTable::flushWorldPass()
@@ -3369,7 +3443,7 @@ void RenderQueueTable::flushWorldPass()
         }
         static std::vector<std::pair<unsigned int, RenderQueue*> > order;
         order.clear();
-        const std::vector<RenderQueue*>& filled = g_filledQueues[t_ringSide & 1u];
+        const std::vector<RenderQueue*>& filled = g_filledQueues[t_ringSide & 3u];
         for (std::size_t i = 0; i < filled.size(); ++i)
             if (filled[i]->worldRank && filled[i]->enabled && !filled[i]->entriesNow().empty())
                 order.push_back(std::make_pair(filled[i]->worldRank, filled[i]));
@@ -3469,7 +3543,7 @@ void RenderQueueTable::flushWorldPass()
                         const std::size_t count = queue->entriesNow().size(), left = count - from;
                         std::size_t take = left;
                         // drawWalkNear draws a whole queue with the shader of its first entry: a queue with more shaders stays in one part.
-                        if (reached + weight * static_cast<double>(left) > goal && left >= 2 * smallest && !queue->mixedShaders[t_ringSide & 1u])
+                        if (reached + weight * static_cast<double>(left) > goal && left >= 2 * smallest && !queue->mixedShaders[t_ringSide & 3u])
                         {
                             take = (std::max)(static_cast<std::size_t>(std::ceil((goal - reached) / weight)), smallest);
                             if (take > left) take = left;
@@ -3632,6 +3706,18 @@ void renderQueuesFlushWorldPass()
     static_cast<RenderQueueTable*>(g_renderQueues)->flushWorldPass();
 }
 
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype: empties the queues flushWorldPass draws.
+void renderQueuesDropWorldPass()
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    for (std::size_t i = 0; i < table->worldQueues.size(); ++i)
+        static_cast<RenderQueue*>(table->worldQueues[i])->flushWithArg(0);
+    for (std::size_t i = 0; i < table->pointLightQueues.size(); ++i)
+        static_cast<RenderQueue*>(table->pointLightQueues[i])->flushWithArg(0);
+    if (table->defaultShader)
+        static_cast<RenderQueue*>(table->defaultShader->queue())->flushWithArg(0);
+}
+
 namespace {
 
 // One Ra shader of the table's map: unbuild it, drop its effect and empty its technique map.
@@ -3693,7 +3779,7 @@ void renderQueuesRebuildAfterRestore()
 // the packet arena of the frame (two arenas, ping-pong). The flush then reads only packet data.
 // Same values, same order, same thread: with the switch off nothing here runs (one flag test per queue add).
 // ---------------------------------------------------------------------------------------------------------------
-bool g_renderPacketActiveSide[2] = { false, false };
+bool g_renderPacketActiveSide[4] = { false, false, false, false };
 
 namespace {
 
@@ -3825,7 +3911,7 @@ struct PacketArena
     }
 };
 
-PacketArena                       g_packetArena[2];
+PacketArena                       g_packetArena[4];      // 2 and 3: the lens of a PiP scope
 // [CHOSEN, not recovered] render 6 row 2: the game thread (extract) and the render thread (late adds) both reach the packet bookkeeping
 // below; one lock keeps its sets and maps whole. Taken only when the ring is on.
 std::recursive_mutex              g_packetMutex;
@@ -3838,7 +3924,7 @@ struct PacketLock
 // The arena a thread fills: the render thread names the arena of the frame it draws, every other thread the newest frame's.
 inline unsigned int packetArenaIndex();
 unsigned int                      g_packetFrame = 0;
-inline unsigned int packetArenaIndex() { return t_ringArena >= 0 ? static_cast<unsigned int>(t_ringArena) : (g_packetFrame & 1u); }
+inline unsigned int packetArenaIndex() { return t_ringArena >= 0 ? static_cast<unsigned int>(t_ringArena) : ((g_packetFrame & 1u) | (t_ringSide & 2u)); }
 std::unordered_set<const void*>   g_packetBlocks;     // every block of both arenas: "already a packet copy"
 std::unordered_set<const void*>   g_packetBonePointers;   // every bone pointer array of both arenas
 std::unordered_map<const void*, void*> g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
@@ -3906,16 +3992,16 @@ std::unordered_map<const Ra::RaShader*, PacketBoneUse> g_packetBoneUse;
 // the game thread frees when the object goes (0xC0000005 in raApplyMatrixPointerArray, 003, 2026-12-22). Such entries are noted
 // per packet arena and the draw leaves them out of that frame; the next frame finds the shader built and copies the bones.
 std::mutex                              g_unbuiltMutex;
-std::vector<const RenderQueueEntry*>    g_unbuiltEntries[2];
-std::atomic<unsigned int>               g_unbuiltCount[2];
+std::vector<const RenderQueueEntry*>    g_unbuiltEntries[4];
+std::atomic<unsigned int>               g_unbuiltCount[4];
 
 void packetClearUnbuilt(unsigned int arena)
 {
-    if (!g_unbuiltCount[arena & 1u].load(std::memory_order_relaxed))
+    if (!g_unbuiltCount[arena & 3u].load(std::memory_order_relaxed))
         return;
     std::lock_guard<std::mutex> lock(g_unbuiltMutex);
-    g_unbuiltEntries[arena & 1u].clear();
-    g_unbuiltCount[arena & 1u].store(0, std::memory_order_relaxed);
+    g_unbuiltEntries[arena & 3u].clear();
+    g_unbuiltCount[arena & 3u].store(0, std::memory_order_relaxed);
 }
 
 void packetNoteUnbuilt(const RenderQueueEntry* entry, unsigned int arena)
@@ -3928,8 +4014,8 @@ void packetNoteUnbuilt(const RenderQueueEntry* entry, unsigned int arena)
     if (!bones)
         return;
     std::lock_guard<std::mutex> lock(g_unbuiltMutex);
-    g_unbuiltEntries[arena & 1u].push_back(entry);
-    g_unbuiltCount[arena & 1u].fetch_add(1, std::memory_order_relaxed);
+    g_unbuiltEntries[arena & 3u].push_back(entry);
+    g_unbuiltCount[arena & 3u].fetch_add(1, std::memory_order_relaxed);
 }
 
 bool packetBlockUses(const void* block, const std::vector<Ra::RaBoundParameter>& parameters, int wanted)
@@ -4069,7 +4155,7 @@ void packetExtractQueue(RenderQueue* queue)
 // with its next entry. The order of the sweep has no effect: it only decides which arena block an entry gets.
 void packetExtractFilled()
 {
-    const unsigned int side = t_ringSide & 1u;
+    const unsigned int side = t_ringSide & 3u;
     std::vector<RenderQueue*>& filled = g_filledQueues[side];
     std::size_t kept = 0;
     for (std::size_t i = 0; i < filled.size(); ++i)
@@ -4094,7 +4180,7 @@ void passJobsNewPacketFrame(unsigned int arena);
 // extract (packetNoteUnbuilt). One relaxed load when there is none.
 bool renderPacketSkipUnbuilt(const RenderQueueEntry* entry)
 {
-    const unsigned int arena = t_ringArena >= 0 ? static_cast<unsigned int>(t_ringArena) & 1u : (g_packetFrame & 1u);
+    const unsigned int arena = packetArenaIndex() & 3u;
     if (!g_unbuiltCount[arena].load(std::memory_order_relaxed))
         return false;
     std::lock_guard<std::mutex> lock(g_unbuiltMutex);
@@ -4105,23 +4191,27 @@ bool renderPacketSkipUnbuilt(const RenderQueueEntry* entry)
 void renderPacketExtractQueues()
 {
     PacketLock packetLock;
-    g_renderPacketActiveSide[t_ringSide & 1u] = false;
+    g_renderPacketActiveSide[t_ringSide & 3u] = false;
     if (!::dice::hfe::mt::value(::dice::hfe::mt::Packet))
         return;
     RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
     if (!table)
         return;
 
-    ++g_packetFrame;
-    g_packetArena[g_packetFrame & 1u].used = 0;
-    g_packetArena[g_packetFrame & 1u].bonesUsed = 0;
-    g_packetArena[g_packetFrame & 1u].shadowBlocks.clear();
-    g_packetArena[g_packetFrame & 1u].materials.clear();
-    passJobsNewPacketFrame(g_packetFrame & 1u);
-    packetClearUnbuilt(g_packetFrame & 1u);         // openbf2.mt.unbuiltBones
+    const bool lens = (t_ringSide & 2u) != 0;       // a second view of the same packet frame
+    if (!lens)
+        ++g_packetFrame;
+    const unsigned int newArena = packetArenaIndex();
+    g_packetArena[newArena].used = 0;
+    g_packetArena[newArena].bonesUsed = 0;
+    g_packetArena[newArena].shadowBlocks.clear();
+    g_packetArena[newArena].materials.clear();
+    passJobsNewPacketFrame(newArena);
+    packetClearUnbuilt(newArena);         // openbf2.mt.unbuiltBones
     // Serial packet: the previous frame is finished, so its bone arrays are no longer packet copies in use.
     // (A render thread will need a per-arena set instead.)
-    g_packetBonePointers.clear();
+    if (!lens)
+        g_packetBonePointers.clear();
     g_packetCopies.clear();
     g_packetBoneCopies.clear();
 
@@ -4130,7 +4220,7 @@ void renderPacketExtractQueues()
         packetExtractFilled();
         g_packetCopies.clear();
         g_packetBoneCopies.clear();
-        g_renderPacketActiveSide[t_ringSide & 1u] = true;
+        g_renderPacketActiveSide[t_ringSide & 3u] = true;
         return;
     }
     for (unsigned int i = 0; i < 32; ++i)
@@ -4146,7 +4236,7 @@ void renderPacketExtractQueues()
         packetExtractQueue(static_cast<RenderQueue*>(table->defaultShader->queue()));
     g_packetCopies.clear();
     g_packetBoneCopies.clear();
-    g_renderPacketActiveSide[t_ringSide & 1u] = true;     // later adds copy their block when they are queued
+    g_renderPacketActiveSide[t_ringSide & 3u] = true;     // later adds copy their block when they are queued
 }
 
 // [CHOSEN, not recovered] openbf2.mt.ringExtractAsync: the sweep runs on its own thread. Between Begin and Wait the
@@ -4191,6 +4281,15 @@ void renderPacketExtractBegin()
     g_extractJob.arena = t_ringArena;
     g_extractOwner.store(::dice::hfe::mt::currentThreadId());
     ::dice::hfe::mt::RenderThread::extract().post(packetExtractJob, &g_extractJob);
+}
+
+// The packet of the calling thread's view is complete when this returns.
+void renderPacketExtractNow()
+{
+    if (g_sweptByPassJobs)
+        g_sweptByPassJobs = false;
+    else
+        renderPacketExtractQueues();
 }
 
 void renderPacketExtractWait()
@@ -4256,35 +4355,56 @@ void passJobsRefreshShadows(unsigned int arena, const Mat4& projection, const Ma
 
 void renderPacketRefreshShadows(const Mat4& projection, const Mat4& trapezoid, const Mat4& occluder)
 {
-    if (!g_renderPacketActiveSide[t_ringSide & 1u] || !::dice::hfe::mt::value(::dice::hfe::mt::ShadowFresh))
+    if (!g_renderPacketActiveSide[t_ringSide & 3u] || !::dice::hfe::mt::value(::dice::hfe::mt::ShadowFresh))
         return;
     const unsigned int arena = packetArenaIndex();
     refreshShadowBlocks(g_packetArena[arena].shadowBlocks, projection, trapezoid, occluder);
     passJobsRefreshShadows(arena, projection, trapezoid, occluder);
+    if (g_renderPacketActiveSide[(t_ringSide & 1u) | 2u])       // openbf2.mt.lensRing: the lens uses the same shadow maps
+    {
+        refreshShadowBlocks(g_packetArena[arena | 2u].shadowBlocks, projection, trapezoid, occluder);
+        passJobsRefreshShadows(arena | 2u, projection, trapezoid, occluder);
+    }
 }
 
 void renderPacketEndFrame()
 {
-    g_renderPacketActiveSide[t_ringSide & 1u] = false;
+    g_renderPacketActiveSide[t_ringSide & 3u] = false;
 }
 
 // [CHOSEN, not recovered] render 6 (frame ring), row 2: the side and packet arena the calling thread works on.
 void passJobsResetPools(unsigned int side);
 void renderRingSetSide(unsigned int side, int arena)
 {
-    t_ringSide = side & 1u;
+    t_ringSide = side & 3u;
     t_ringArena = arena;
 }
 unsigned int renderRingSide() { return t_ringSide & 1u; }
 bool renderOnDrawWorker() { return t_drawWorker; }
+unsigned int renderRingView() { return t_ringSide & 3u; }       // openbf2.mt.lensRing: 2 and 3 are the lens of the frame on side 0 and 1
 int renderRingNewestArena() { return static_cast<int>(g_packetFrame & 1u); }
 // Frame end of the drawn side: the pool cursor goes back to zero (the retail frame end wrote the first word of the one pool).
 void renderRingResetPool()
 {
-    void* const pool = (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool;
+    void* const pool = renderEntryPoolOf(t_ringSide & 3u);
     if (pool)
         *static_cast<unsigned int*>(pool) = 0;
-    passJobsResetPools(t_ringSide & 1u);
+    passJobsResetPools(t_ringSide & 3u);
+}
+
+// openbf2.mt.lensRing, game thread, with the side of the lens set: nobody draws this side any more. What the last lens left in its
+// queues (the first-person layer, or everything when that frame was not drawn) is dropped and its entries are free again.
+void renderRingDropSide()
+{
+    const unsigned int side = t_ringSide & 3u;
+    std::vector<RenderQueue*>& filled = g_filledQueues[side];
+    for (std::size_t i = 0; i < filled.size(); ++i)
+    {
+        filled[i]->entriesSide[side].clear();
+        filled[i]->listed[side] = false;
+    }
+    filled.clear();
+    renderRingResetPool();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -4327,8 +4447,8 @@ struct Context
     std::atomic<bool>      busy;
     unsigned int           side;            // ring side of the pass
     unsigned int           arena;           // packet arena of the pass
-    RenderEntryPool        pool[2];         // one per ring side: the other side is being drawn
-    PacketArena            packet[2];
+    RenderEntryPool        pool[4];         // one per ring side and view: the other side is being drawn
+    PacketArena            packet[4];
     PacketBoneUseMap       boneUse;
     std::vector<Op>        ops;
     std::vector<BlockCopy> blocks;          // of the current object
@@ -4341,7 +4461,7 @@ struct Context
 
     Context() : busy(false), side(0), arena(0), entryCount(0), blockCount(0), boneCount(0)
     {
-        pool[0].next = pool[1].next = 0;
+        pool[0].next = pool[1].next = pool[2].next = pool[3].next = 0;
     }
 };
 
@@ -4777,7 +4897,7 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
     pass.test = test;
     pass.draw = draw;
     pass.user = user;
-    pass.side = t_ringSide & 1u;
+    pass.side = t_ringSide & 3u;
     pass.ringArena = t_ringArena;
     pass.arena = packetArenaIndex();
     pass.count = count;
@@ -4842,7 +4962,7 @@ void passJobsResetPools(unsigned int side)
     if (!passjobs::g_contextsReady.load(std::memory_order_acquire))
         return;
     for (unsigned int i = 0; i < passjobs::kContexts; ++i)
-        passjobs::g_contexts[i].pool[side & 1u].next = 0;
+        passjobs::g_contexts[i].pool[side & 3u].next = 0;
 }
 
 void passJobsRefreshShadows(unsigned int arena, const Mat4& projection, const Mat4& trapezoid, const Mat4& occluder)
@@ -4878,7 +4998,7 @@ void passJobsDestroyPools()
     if (!passjobs::g_contexts)
         return;
     for (unsigned int i = 0; i < passjobs::kContexts; ++i)
-        for (unsigned int side = 0; side < 2; ++side)
+        for (unsigned int side = 0; side < 4; ++side)
         {
             destroyPoolEntries(passjobs::g_contexts[i].pool[side]);
             passjobs::g_contexts[i].pool[side].entries.clear();

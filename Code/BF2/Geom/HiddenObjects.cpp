@@ -14,6 +14,7 @@
 #include "../Math/Vec3.h"
 #include "../Platform/Gfx11/DepthPicture.h"
 #include "../Platform/Gfx11/Switch.h"
+#include "../RendDX9/PipScope.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendMisc/IRenderView.h"
 
@@ -92,6 +93,8 @@ std::atomic<int>& setting()
 
 void beginFrame(dx9rend::IRenderView* view)
 {
+    if (dx9rend::pipScopeInLens())      // the picture and the counted frames belong to the main view
+        return;
     g_covering = false;
     if (setting().load(std::memory_order_relaxed) <= 0 || !::bf2gfx11::active())
         return;
@@ -121,7 +124,7 @@ void beginFrame(dx9rend::IRenderView* view)
 
 void leaveOut(std::vector<world::IObject*>& objects)
 {
-    if (setting().load(std::memory_order_relaxed) <= 0 || !::bf2gfx11::active())
+    if (setting().load(std::memory_order_relaxed) <= 0 || !::bf2gfx11::active() || dx9rend::pipScopeInLens())
         return;
     std::vector<Sphere>& moving = g_moving[g_frame.load(std::memory_order_relaxed) % Kept].things;
     std::size_t kept = 0;
