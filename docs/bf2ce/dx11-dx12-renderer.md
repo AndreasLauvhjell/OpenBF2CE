@@ -216,6 +216,15 @@ The renderer log says what happened: `[WARMUP] N shader thread(s): ...` after a 
 
 The first start with an empty store builds all shaders of the level load, which takes minutes. That happens behind the loading screen (`RendDX9/Ra/WarmupScreen.h`): the bar moves, the text says `Compiling shaders 120/1353 (first start only)`, and the game can be closed. The engine sends the core event `CELoadingScreenReady` when the loading screen stands, and the renderer waits for it. Before, the shaders were built earlier, behind the menu, where the game looked as if it hung. Built, not run in the game yet. One wait is still silent: `BF2_SHADER_FIRST` builds the rest at once when a level needs many effects that no earlier game used.
 
+### One zip for the files of a level
+
+`mods/<mod>/Levels/<level>/client_dx12.zip` can hold the files that only the DX11 and DX12 renderers need for that level, for example light files for the 2026 shaders. The client mounts it at `Objects` when the level loads
+and drops it when the level ends. No line in a `.con` file is needed. Without the zip nothing changes. NOT BUILT, NOT RUN YET.
+
+- A path inside the zip starts below `objects`: `bounce/<level>.bounce` in the zip is `objects/bounce/<level>.bounce` in the game. A texture has the same path as in `Objects_client.zip`.
+- The files of this zip win over the same files in an archive of the mod. They are gone again in the next level.
+- Leave the original `client.zip` as it is: servers compare it. A server that compares contents (`archive.md5` in the level folder) also counts `client_dx12.zip` and can refuse the player.
+
 ### Measuring and fault finding
 Each of these costs time. Do not read frame rates from a run that has one on.
 `BF2_DX_PERF=1` (per-frame cost lines), `BF2_STAGETIMES=1` (time and, since the last commit, device call counts per part of the frame), `BF2_DX_INPUTLAT=1`, `BF2_DX_FRAMETIMES=<file>`, `BF2_DX_SAMPLE=1` (thread sampler), `BF2_DX_GPUTIME=1` (graphics card time), `BF2_RENDDX9_LOG=<file>`, `BF2_GFX_DX12_DEBUG=1`, `BF2_GFX_DX12_GBV=1` (debug layer, GPU validation), `BF2_GFX_DX12_DRED=1` (device removed report; since the last commit it names the command list and the memory at the fault), `BF2_DX12_SYNC=1` (run every list to its end), `BF2_DX_LOCKFPS=<n>` (frame cap for tests), `BF2_DX_UAFMARK` (poison released objects).

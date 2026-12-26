@@ -168,6 +168,9 @@ public:
     // [CHOSEN, not recovered] openbf2.mt.loadAhead: the archive half of open() for a file that is opened soon.
     static int readAhead(const char* name);
 
+    // [CHOSEN, not recovered] Puts a mounted archive before the others of its mount point: its files win. Null does nothing.
+    static void searchFirst(IArchive* archive);
+
 private:
     // Layout, 68 (0x44) bytes
     /* 0x00 */ void*           pVMT;

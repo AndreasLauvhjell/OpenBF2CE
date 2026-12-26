@@ -78,6 +78,9 @@ Set these before a map loads, best in the settings file of the mod:
 | Much smoke and fire at the same time | `openbf2.gfx.particleRoom 4` (1 to 16 times the original number). Thick smoke then stays thick. It is cover, so all players of a server should have the same value |
 | Shaders of its own for day, night or one map | `openbf2.gfx.useModShaders 1`, see [shader sets](tutorial-shader-sets.md) |
 
+Files that belong to one level and only to the DX11 and DX12 renderers go into `Levels/<level>/client_dx12.zip`, beside `client.zip`. The game opens it by itself:
+[one zip for the files of a level](dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level). Do not change `client.zip`.
+
 So that your players do not wait for the shaders, make a shader pack after your last change to the shaders:
 
 1. Write `set BF2_SHADER_PACKMAKE=1` in your start file and load a day map. This can take many minutes.
