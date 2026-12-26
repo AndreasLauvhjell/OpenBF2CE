@@ -36,7 +36,8 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
 [client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
-[shader sets and shader cache of a mod](tutorial-shader-sets.md) (not built yet),
+[DX11 and DX12 renderer](dx11-dx12-renderer.md) ([tutorial](tutorial-dx11-dx12-renderer.md)),
+[shader sets and shader cache of a mod](tutorial-shader-sets.md),
 [shaders from DX9 to DX11 and DX12: dos and don'ts](shader-dx9-to-dx12.md) for modders.
 [Multithreading](multithreading.md) ([tutorial](tutorial-multithreading.md)); mouse and tickrate have their own pages from their owner threads. General tutorials:
 [settings files](tutorial-settings-files.md), [running a server](tutorial-running-a-server.md),
