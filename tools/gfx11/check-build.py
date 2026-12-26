@@ -11,7 +11,7 @@ Units that MinGW cannot read (they use what only MSVC has) are counted and named
 import argparse, concurrent.futures as cf, os, re, shutil, subprocess, sys, tempfile
 
 GXX, NM = 'x86_64-w64-mingw32-g++', 'x86_64-w64-mingw32-nm'
-FLAGS = ('-std=c++17 -O0 -c -w -fpermissive -fno-access-control -fmax-errors=5 -DDEDICATED=0 -DBF2_GFX_DX11=1 -DBF2_PLUGIN_ABI_NATIVE=1 '
+FLAGS = ('-std=c++17 -O0 -c -w -fpermissive -fno-access-control -fmax-errors=300 -DDEDICATED=0 -DBF2_GFX_DX11=1 -DBF2_PLUGIN_ABI_NATIVE=1 '
          '-DWIN32 -D_WINDOWS -DNOMINMAX -include cmath -include BF2/Core/BuildConfig.h').split()
 
 def git(*a):
@@ -36,7 +36,7 @@ def build(tree, unit, tag, dll):
     more = ['-DBF2_IMAGE_RENDDX9'] if dll else []
     if '/d9/D9D3dx' in unit: more += ['-DBF2_D3DX_PORT=1']
     p = subprocess.run([GXX, *FLAGS, *more, 'BF2/' + unit, '-o', out], cwd=tree, capture_output=True, text=True)
-    if p.returncode: return unit, None, None, [l for l in p.stderr.splitlines() if 'error' in l][:3]
+    if p.returncode: return unit, None, None, [l for l in p.stderr.splitlines() if 'error' in l]
     has, needs = set(), set()
     for line in subprocess.run([NM, '-C', out], capture_output=True, text=True).stdout.splitlines():
         m = re.match(r'[0-9a-f ]{16} (\w) (.*)', line)
@@ -86,7 +86,10 @@ def main():
         export(git('ls-tree', '-r', '--name-only', a.base, 'Code').splitlines(), lambda f: from_disk(os.path.join(raw, f)), old)
         was = [pool.submit(build, old, u, 'exe', False) for u in game if u not in new]
 
-        def plain(errors): return [re.sub(r':\d+:\d+', '', e) for e in errors]
+        def fresh(errors, before):
+            """The errors that the base commit did not have; the line number does not count."""
+            known = {re.sub(r':\d+:\d+', '', e) for e in before}
+            return [e for e in errors if re.sub(r':\d+:\d+', '', e) not in known][:5]
         has, needs, unread = set(), {}, set()
         for r in dll:
             unit, h, n, errors = r.result()
@@ -96,7 +99,7 @@ def main():
                 unread |= defines(text)
                 lost = [m for e in errors for m in re.findall(r'error: ([^:]+): No such file', e)]
                 own = any(os.path.basename(f) in names for f in lost)
-                if own or (unit in changed and not lost and (unit in new or plain(build(old, unit, 'dll', True)[3]) != plain(errors))): report('RendDX9.dll, %s does not compile:\n   %s' % (unit, '\n   '.join(errors)))
+                if own or (unit in changed and not lost and (unit in new or fresh(errors, build(old, unit, 'dll', True)[3]))): report('RendDX9.dll, %s does not compile:\n   %s' % (unit, '\n   '.join(fresh(errors, []) if own or unit in new else fresh(errors, build(old, unit, 'dll', True)[3]))))
                 else: print('not read', unit, errors[0][:200])
                 continue
             has |= h
@@ -110,8 +113,8 @@ def main():
         home = set()
         for r in exe:
             unit, h, n, errors = r.result()
-            if errors and unit not in new and plain(said[unit]) == plain(errors): print('not read', unit, errors[0][:200]); continue
-            if errors: report('BF2.exe, %s does not compile:\n   %s' % (unit, '\n   '.join(errors))); continue
+            if errors and unit not in new and not fresh(errors, said[unit]): print('not read', unit, errors[0][:200]); continue
+            if errors: report('BF2.exe, %s does not compile:\n   %s' % (unit, '\n   '.join(fresh(errors, said[unit])))); continue
             home |= h; after[unit] = n
         known = set().union(*before.values()) if before else set()
         for unit, n in sorted(after.items()):
