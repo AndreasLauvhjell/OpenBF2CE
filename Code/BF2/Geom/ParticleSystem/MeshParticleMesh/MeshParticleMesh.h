@@ -11,6 +11,7 @@
 #include "../../../Math/Mat4.h"
 #include "../../../Math/Vec3.h"
 #include <cstddef>
+#include <mutex>
 #include <vector>
 
 namespace dice {
@@ -122,6 +123,13 @@ void  meshParticleMeshRefreshSelection(MeshParticleMesh* instance);
 // here; IGeometry +0x18 is its only caller. `renderer` is the manager's embedded MeshParticles
 // renderer (retail g_ParticleSystemManager + 0x5F30).
 void  meshParticlesRendererQueueMesh(unsigned char* renderer, MeshParticleMesh* mesh);
+
+// [CHOSEN, not recovered] The queued list of the renderer (+0x1D80) holds plain pointers. In the original game one thread queues, draws and frees the meshes, one after the other.
+// Here the draw lists are built while the game goes on, and the game can free a mesh at once (a projectile that becomes a tracer gets another geometry). So whoever walks, fills or
+// empties the list holds this lock, and a mesh that is destroyed takes itself out of the list first.
+std::mutex& meshParticlesQueueLock();
+// The renderer that owns the list is destroyed: meshes that live longer must not look for it. The caller holds no lock.
+void meshParticlesQueueGone();
 
 } // namespace geom
 } // namespace hfe

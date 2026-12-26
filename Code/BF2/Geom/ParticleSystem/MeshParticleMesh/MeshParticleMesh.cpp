@@ -20,6 +20,7 @@
 #include "../../../../RendDX9Abi/Frontier.h"       // logf
 #include "../ParticleRendererCallbacks.h"              // particleRendererList, the mesh renderer
 
+#include <algorithm>
 #include <new>
 #include <cstring>
 
@@ -98,7 +99,30 @@ void selectFromTemplate(MeshParticleMesh* self)
     self->m_lodMaterials = t->m_materials.data()[geom].data() + lod;
 }
 
+// [CHOSEN, not recovered] The list that holds queued meshes, 0 before the first one and after its renderer is gone. Under meshParticlesQueueLock.
+std::vector<MeshParticleMesh*>* s_queue = 0;
+
+void leaveMeshParticlesQueue(MeshParticleMesh* mesh)
+{
+    const std::lock_guard<std::mutex> lock(meshParticlesQueueLock());
+    if (s_queue)
+        s_queue->erase(std::remove(s_queue->begin(), s_queue->end(), mesh), s_queue->end());
+}
+
 } // anonymous namespace
+
+// Never destroyed: meshes can go away while the module is unloaded.
+std::mutex& meshParticlesQueueLock()
+{
+    static std::mutex& lock = *new std::mutex;
+    return lock;
+}
+
+void meshParticlesQueueGone()
+{
+    const std::lock_guard<std::mutex> lock(meshParticlesQueueLock());
+    s_queue = 0;
+}
 
 
 // Initializes geometry state. Fields +0x58 and +0x6C..+0x7B remain untouched;
@@ -142,6 +166,7 @@ MeshParticleMesh::MeshParticleMesh(MeshParticleMeshTemplate* objectTemplate)
 // PE 0x101B0310
 MeshParticleMesh::~MeshParticleMesh()
 {
+    leaveMeshParticlesQueue(this);                         // [CHOSEN, not recovered] see meshParticlesQueueLock
     m_vptr          = g_meshParticleMeshVtable;            // not observable; kept for the reader
     m_scaleableVptr = g_meshParticleMeshScaleableVtable;
     if (m_partTransforms)
@@ -237,7 +262,9 @@ void MeshParticleMesh::queueDraw(void*, void*, int)
 // (sub_100D7560, engine heap via sub_1005F320): std::vector::push_back.
 void meshParticlesRendererQueueMesh(unsigned char* renderer, MeshParticleMesh* mesh)
 {
-    meshParticlesRendererMeshes(renderer).push_back(mesh);
+    const std::lock_guard<std::mutex> lock(meshParticlesQueueLock());      // [CHOSEN, not recovered]
+    s_queue = &meshParticlesRendererMeshes(renderer);
+    s_queue->push_back(mesh);
 }
 
 // +0x2C, 0x101AFD00 - `mov eax,[ecx+44h]; mov eax,[eax+40h]`. No lod guard.
