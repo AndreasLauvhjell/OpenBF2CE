@@ -14,7 +14,9 @@ float3 OBF2_SmokeAir(float3 place, float age, float most, float factor)
 	float3 move = float3(0.0, 0.0, 0.0);
 	[branch] if (OBF2AirMachines[0].w != 0.0 && OBF2_SMOKEBLOWN_ON)
 	{
-		move = obf2MachineAir(place, 0.0) * (OBF2_SMOKE_AIR * (1.0 - exp(-4.0 * saturate(age))));
+		// A jet makes its flame and its thin trail inside this tube of air, and they fly with it. The air pushed them metres out to both sides, more with more speed (F/A-18, 2026-12-26). They are small
+		// pictures; clouds of smoke and dust that a jet flies through are large.
+		move = obf2MachineAir(place, 0.0, smoothstep(2.0, 3.5, most)) * (OBF2_SMOKE_AIR * (1.0 - exp(-4.0 * saturate(age))));
 		move.y *= 0.3;                                                   // the ground stops the air that comes down
 		float far = length(move), limit = lerp(5.0, OBF2_SMOKE_AIR_COVER * most, smoothstep(1.0, 2.5, most));
 		if (factor < 0.05) limit = 0.3 * most;

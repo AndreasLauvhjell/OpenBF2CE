@@ -36,8 +36,8 @@ float OBF2_WindGust(float2 p)
 
 // The air of rotors and jets at a place in m/s. Own formulas after measured outwash of helicopters: under the rotor the air falls, near the ground it turns and runs away to all sides. It is fastest
 // at 1.3 times the radius of the rotor and goes in rings, because each blade leaves a whirl. Behind a jet a tube of air rushes after its exhaust and to the sides, and it gets wide and weak.
-// lively = 1: with the rings and whirls. 0 = the mean of the air, for things that are carried along.
-float3 obf2MachineAir(float3 p, float lively)
+// lively = 1: with the rings and whirls. 0 = the mean of the air, for things that are carried along. jets = share of the air of jets.
+float3 obf2MachineAir(float3 p, float lively, float jets)
 {
 	float3 sum = float3(0.0, 0.0, 0.0);
 	float t = OBF2WindParams.y * OBF2_WIND_TURN;
@@ -72,12 +72,12 @@ float3 obf2MachineAir(float3 p, float lively)
 			if (x > 2.5) continue;
 			float whirl = 0.75 + 0.25 * sin(t * 1467.0 - behind * 0.35 + dot(p.xz, float2(0.31, 0.23)));
 			whirl = lerp(0.75, whirl, lively);
-			sum += (out1 * 0.8 - ahead * 0.6) * (32.0 * move.w * exp(-x * x - 1.8 * behind / speed) * whirl);
+			sum += (out1 * 0.8 - ahead * 0.6) * (32.0 * jets * move.w * exp(-x * x - 1.8 * behind / speed) * whirl);
 		}
 	}
 	return sum;
 }
-float3 OBF2_MachineAir(float3 p) { return obf2MachineAir(p, 1.0); }
+float3 OBF2_MachineAir(float3 p) { return obf2MachineAir(p, 1.0, 1.0); }
 
 // The push at a place: direction x, z, length 0..1. It is 0 right in the middle and grows over 4 m, so it opens no hole in the grass.
 float2 obf2EffectPush(float3 p)
