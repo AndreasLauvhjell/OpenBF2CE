@@ -2,6 +2,7 @@
 #pragma once
 #include "D9Internal.h"
 #include "D9CoarseShading.h"
+#include "FrameFinishWatch.h"
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
 #include "../rhi/RhiDepthFirst.h"
@@ -756,6 +757,7 @@ private:
         bf2rhi::CommandList list;             // what the draw thread recorded
         bool present = false;
         uint32_t interval = 0;
+        unsigned startNumber = 0;             // openbf2.gfx.lowLatency: number of the presented frame (Core/Mt/LateStart.h), 0 = switch off
         long long inputStamp = 0;             // [TEMP] BF2_DX_INPUTLAT: the engine frame top time stamp of the presented frame
         // deferred draws
         std::vector<DeferredItem> items;
@@ -940,6 +942,7 @@ private:
     std::vector<std::unique_ptr<FrameArena>> arenaStock_;   // context: arenas for the pieces (from the owner's spare_ at open)
     size_t lastPieces_ = 0;                     // context: pieces the last recording used
     std::thread submitThread_;
+    std::unique_ptr<FrameFinishWatch> finishWatch_;   // openbf2.gfx.lowLatency; made by the submit thread, ended before the GPU backend
     // [CHOSEN, not recovered] BF2_DX12_RECWORKERS=<0-3> (default 0, needs BF2_DX12_CTXRECORD=1 and SPLIT): threads that record the owner's translated pieces into native lists. The translate thread hands a piece over
     // (it keeps its place in ready_); the submit thread takes a piece that no thread has started on and records it the serial way, and waits only for a piece that is being recorded.
     std::mutex recMutex_;

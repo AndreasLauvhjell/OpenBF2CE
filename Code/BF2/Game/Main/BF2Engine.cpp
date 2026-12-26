@@ -4,6 +4,7 @@
 
 #include "BF2Engine.h"
 #include "../../Core/PerfCache.h"
+#include "../../Core/Mt/LateStart.h"   // openbf2.gfx.lowLatency [CHOSEN, not recovered]
 #include "../../Core/Mt/MtFrame.h"   // openbf2.mt
 #include "ModRestartPolicy.h"
 #include "../../Platform/Gfx11/InputLatency.h"   // [TEMP dx inputlat]
@@ -2486,6 +2487,10 @@ bool BF2Engine::mainLoop()
         if (forced >= 0)
             lockFPS = forced;
     }
+#if !DEDICATED
+    // openbf2.gfx.lowLatency [CHOSEN, not recovered]: this frame has its number and its start time (Core/Mt/LateStart.h).
+    latestart::frameStarts(latestart::now(), lockFPS > 0 && demo->allowLockFps() ? 1000000000ll / lockFPS : 0);
+#endif
     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
     int   ticks       = tickCalculator->compute(g_system->getExactTime());
     int   renderTicks = ticks;                                      // var_170 - input/render count

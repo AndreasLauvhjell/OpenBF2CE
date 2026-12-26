@@ -1118,6 +1118,7 @@ void Device::recycleJob(Job& job)
     job.present = false;
     job.interval = 0;
     job.inputStamp = 0;
+    job.startNumber = 0;
     job.parts.clear();
     job.expanded.reset();
     job.list.reset();
@@ -1627,6 +1628,7 @@ Device::~Device()
         wake(WakeAll);
         if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
+        finishWatch_.reset();
         { std::lock_guard<std::mutex> lock(recMutex_); recStop_ = true; }
         recSignal_.notify();
         for (auto& t : recThreads_) t.join();
@@ -1897,6 +1899,7 @@ void Device::submitMain()
         unsigned presents = 0;
         const uint64_t sent = gpuRef_->submittedTicket();
         const uint64_t ticket = constDirect_ ? sent : 0;
+        const unsigned startNumber = batch.back()->present ? batch.back()->startNumber : 0;
         for (auto& j : batch) {
             j->gpuTicket = ticket;
             j->list.reset();
@@ -1920,6 +1923,10 @@ void Device::submitMain()
             submitBusy_ = false;
         }
         wake(WakeDraw);   // a frame slot, or a drained queue
+        if (startNumber) {   // openbf2.gfx.lowLatency
+            if (!finishWatch_) finishWatch_.reset(new FrameFinishWatch(*gpuRef_));
+            finishWatch_->sent(startNumber, sent);
+        }
     }
 }
 
@@ -2068,6 +2075,7 @@ void Device::enqueue(bool present, uint32_t interval)
     job->interval = interval;
     if (!present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands queued behind a place of an open context (a seal at a second open, a piece with BF2_DX_CTXOWNERCHUNK)
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
+    job->startNumber = (present && ::dice::hfe::latestart::enabled()) ? ::dice::hfe::latestart::currentNumber() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
     wakeConsumers();
 }
