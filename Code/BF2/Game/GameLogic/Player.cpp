@@ -2546,7 +2546,7 @@ void Player::setNightVision(bool enabled, bool force)
 #if !DEDICATED
     // BF2.exe 0x4FAEA0..0x4FAEC0 (client): a renderer whose +0xAC byte is clear (not a night map)
     // refuses every request, forced or not. A missing renderer or IRenderer lets it through.
-    if (g_bf2Render && g_bf2Render->getRenderer() && !g_bf2Render->getRenderer()->isExpansionPack())
+    if (g_bf2Render && g_bf2Render->getRenderer() && !g_bf2Render->getRenderer()->isNightMap())      // [CHOSEN, not recovered] isExpansionPack in the original, see IRenderer.h
         return;
 #endif
     if (force
@@ -4497,7 +4497,7 @@ bool Player::getIsUnderwater() const { return false; }
 bool Player::isPlayerInNightMap() const
 {
     if (g_bf2Render && g_bf2Render->getRenderer())
-        return g_bf2Render->getRenderer()->isExpansionPack();
+        return g_bf2Render->getRenderer()->isNightMap();      // [CHOSEN, not recovered] isExpansionPack in the original, see IRenderer.h
     return false;
 }
 #else

@@ -138,6 +138,7 @@
 #include "../Geom/EnhancedAirFlow.h"
 #include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedDepthLift.h"
+#include "../Geom/EnhancedNight.h"
 
 namespace dice {
 namespace hfe {
@@ -317,6 +318,7 @@ IRenderView* rendererGetRenderView();
 IRenderView* rendererGetRenderViewDup();
 unsigned int rendererFrameOrdinal();
 bool rendererIsExpansionPack();
+bool rendererIsNightMap();
 IVideoOptions* rendererGetVideoOptions();
 // StateManager.cpp.
 bool stateManagerIsFullyRestored();
@@ -792,6 +794,7 @@ public:
     virtual void shutdown();                                    // +0xD8
     virtual bool getDesktopMode(unsigned int& width, unsigned int& height,
                                 unsigned int& refreshHz);       // +0xDC [CHOSEN] port addition
+    virtual bool isNightMap();                                  // +0xE0 [CHOSEN] port addition
 
     // Renderer-owned accumulation/Hemi scratch texture at +0x774. These nonvirtual owner methods
     // back the narrow cross-TU HemiMapManager seams without exposing or indexing a vtable.
@@ -4814,10 +4817,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         // PE 0x1002FBD2..0x1002FBED: the xpack light arm - step the blend, and when it moved,
         // sub_100F2740 on the LightManager.
-        if (isExpansionPack() && xpLightBlendTick())
+        if (isNightMap() && xpLightBlendTick())                 // [CHOSEN, not recovered] isExpansionPack in the original
         {
             geom::g_LightManager->updateExpansionLighting();
         }
+        geom::enhancedNightFrame();                             // [CHOSEN, not recovered] openbf2.gfx.enhanced.nightShaders
 
         // PE 0x1002FBF2: the post-production mode selector picks this frame's preset
         // (sub_1004DF30). Retail does not null-test dword_1023F3D8.
@@ -5553,6 +5557,11 @@ unsigned int rendererFrameOrdinal()
 bool rendererIsExpansionPack()
 {
     return static_cast<Renderer*>(g_rendererBase)->isExpansionPack();
+}
+// [CHOSEN, not recovered] For what belongs to a night level and not to its shaders. See IRenderer::isNightMap.
+bool rendererIsNightMap()
+{
+    return static_cast<Renderer*>(g_rendererBase)->isNightMap();
 }
 
 // Shared typed seam for renderer-side systems which consume Renderer +0x74. XpLight's policy
@@ -8980,6 +8989,12 @@ bool Renderer::isExpansionPack()
     return m_expansionPack != 0;
 }
 
+// [CHOSEN, not recovered] Port addition (IRenderer.h).
+bool Renderer::isNightMap()
+{
+    return m_expansionPack != 0 || geom::enhancedNightOn();
+}
+
 // Prefixes paths without "mods/" using the current expansion mode and shared scratch string.
 // [INFERRED] Helper name; file placement follows the rdebug neighbour mapping.
 // PE 0x10029D00.
@@ -9190,7 +9205,10 @@ bool selectShaderArchive(const char* levelName)
         // var_38 - default-constructed at 0x10042DDC, before the branch, then assigned in each arm.
         renddx9abi::HostString archive;
 
-        if (map.isNightMap)
+        // [CHOSEN, not recovered] openbf2.gfx.enhanced.nightShaders: a night level with the shaders of the day.
+        const bool nightShaders = map.isNightMap && !geom::enhancedNightLoad(true);
+        if (!map.isNightMap) geom::enhancedNightLoad(false);
+        if (nightShaders)
         {
             changed = static_cast<Renderer*>(g_Renderer)->setExpansionPack(1);
             archive = "mods/xpack/Shaders_Client.zip";
@@ -9211,12 +9229,12 @@ bool selectShaderArchive(const char* levelName)
             g_shaderArchiveMountPending = 0;
 
             ::renddx9abi::logf("Renderer: level '%s' -> expansionPack=%d, mounted %s at \"Shaders\" "
-                               "(changed=%d)", levelName, map.isNightMap ? 1 : 0,
+                               "(changed=%d)", levelName, nightShaders ? 1 : 0,
                                archive.c_str(), changed ? 1 : 0);
         }
 
         // [CHOSEN, not recovered] ShaderSet.h: the set of the mod for this map, over the archive that is mounted now. Off by default.
-        if (shaderset::select(modDirectory, levelName, map.isNightMap, remount))
+        if (shaderset::select(modDirectory, levelName, nightShaders, remount))
             changed = true;
     }
 

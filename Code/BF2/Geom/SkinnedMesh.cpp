@@ -77,6 +77,7 @@ void* effectD3dxHandle(void* effect);   // Effect.cpp - the wrapper's +0x08 ID3D
 // The Renderer console object - a different global from g_rendererBase, and declared in this same
 // namespace by StaticMesh.cpp, StaticMeshStateManager.cpp and StaticMeshTemplate.cpp.
 extern IBase* g_Renderer;
+bool rendererIsNightMap();              // BF2Render.cpp
 
 // The stream / draw seams both draws use.
 void vertexBufferBindStream(void* wrapper, unsigned int stream);
@@ -1761,7 +1762,7 @@ void SkinnedMesh::draw(void*, void*, void*)
     float ambientScale = 1.0f;
     float easeTarget   = 1.0f;
 
-    if (viewSlot<unsigned char>(base, 0xAC))                      // IRenderer::isExpansionPack
+    if (dx9rend::rendererIsNightMap())                            // [CHOSEN, not recovered] IRenderer::isExpansionPack in the original
     {
         // The expansion arm skips the pow below entirely - hemiFactor stays 1.0f. That is a
         // `goto` past LABEL_20 in the shipped body, not an oversight here.
@@ -1845,7 +1846,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         // The same argument-gluing trap as the no-shadow branch: +0x70 takes nothing, and the
         // constant below is gatherLights' `required` mask.
         unsigned int required = 0x8B01u;
-        if (m_float354 == 0.0f || !viewSlot<unsigned char>(base, 0xAC))
+        if (m_float354 == 0.0f || !dx9rend::rendererIsNightMap())
             required = 0x8B09u;
 
         if (acceptLights && !translucent && !manyLightsReplaceOldLamps())          // [CHOSEN, not recovered] our lamps are in the main pass, a pass for each lamp would give black
@@ -2024,7 +2025,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         // +0x560 = the sky colour -> HemiMapSkyColor. The ambient scale is applied only on the
         // expansion-pack path; the other arm copies the colour through untouched.
         const Vec3& skyColor = g_LightManager->getSkyColor();                  // +0x30
-        if (viewSlot<unsigned char>(base, 0xAC))
+        if (dx9rend::rendererIsNightMap())
         {
             ra.hemiMapSkyColor.value[0] = ambientScale * skyColor.x;           // +0x560
             ra.hemiMapSkyColor.value[1] = ambientScale * skyColor.y;

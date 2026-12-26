@@ -69,6 +69,7 @@ extern void* g_renderQueues;
 // The shipped call site loads g_Renderer (0x1023D098) rather than g_rendererBase
 // (0x1023B970); BF2Render.cpp records that both globals hold the same Renderer `this`.
 bool rendererIsExpansionPack();
+bool rendererIsNightMap();
 
 } // namespace dx9rend
 
@@ -1869,7 +1870,7 @@ bool staticMeshTemplateLightmapsEnabled(const StaticMeshTemplate* tmpl)
         return true;
     if (::dice::hfe::dx9rend::rendererGetVideoOptions()->getQuality(2) > 1)    // +0x74, +0x04
         return true;
-    return ::dice::hfe::dx9rend::rendererIsExpansionPack();                    // +0xAC
+    return ::dice::hfe::dx9rend::rendererIsNightMap();                         // [CHOSEN, not recovered] +0xAC, rendererIsExpansionPack in the original
 }
 
 

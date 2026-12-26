@@ -319,7 +319,8 @@ void setQualityLodDistanceALL(int index, float value)
 }
 
 // PE 0x1005BB80, GET via +0xAC; SET inlines 0x10028310, without mounting another shader archive.
-bool getIsNightMap() { return static_cast<IRenderer*>(static_cast<void*>(g_Renderer))->isExpansionPack(); }
+// [CHOSEN, not recovered] isNightMap: also a night level that has the shaders of the day (openbf2.gfx.enhanced.nightShaders).
+bool getIsNightMap() { return static_cast<IRenderer*>(static_cast<void*>(g_Renderer))->isNightMap(); }
 void setIsNightMap(bool value)
 {
     unsigned char& field = rendererTailByte(0x764);
@@ -1429,6 +1430,8 @@ void setGfx_godRays(bool v) { ::bf2gfx11::enhanced::settings().godRays.store(v ?
 void setGfx_vanillaLightGlow(bool v) { ::bf2gfx11::enhanced::settings().vanillaLightGlow.store(v ? 1 : 0); }
 float getGfx_vanillaLightGlowReach() { return ::bf2gfx11::enhanced::settings().vanillaLightGlowReach.load(); }
 void setGfx_vanillaLightGlowReach(float v) { ::bf2gfx11::enhanced::settings().vanillaLightGlowReach.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
+bool getGfx_nightShaders() { return ::bf2gfx11::enhanced::settings().nightShaders.load() != 0; }
+void setGfx_nightShaders(bool v) { ::bf2gfx11::enhanced::settings().nightShaders.store(v ? 1 : 0); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::settings().lampDirection.load() != 0; }
 void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::settings().lampDirection.store(v ? 1 : 0); }
 bool getGfx_wind() { return ::bf2gfx11::enhanced::settings().wind.load() != 0; }
@@ -1686,6 +1689,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.specularAA", float, true, getGfx_spe
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.godRays", bool, true, getGfx_godRays(), setGfx_godRays, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vanillaLightGlow", bool, true, getGfx_vanillaLightGlow(), setGfx_vanillaLightGlow, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.vanillaLightGlowReach", float, true, getGfx_vanillaLightGlowReach(), setGfx_vanillaLightGlowReach, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.nightShaders", bool, true, getGfx_nightShaders(), setGfx_nightShaders, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampDirection", bool, true, getGfx_lampDirection(), setGfx_lampDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)
 // Written by the game from the shared world tick; do not set by hand.

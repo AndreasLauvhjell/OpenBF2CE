@@ -1,0 +1,77 @@
+// [CHOSEN, not recovered] See EnhancedNight.h.
+#ifdef BF2_IMAGE_RENDDX9
+#include "EnhancedNight.h"
+#include "EnhancedShaderRedirect.h"             // enhancedTierYear
+#include "Terrain.h"
+#include "XpLightManager.h"
+#include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx11/Switch.h"
+#include "../RendDX9/RendDX9Base.h"             // raShaderConstantsAt
+#include "../Game/Main/IVideoOptions.h"
+#include "../RendMisc/IRenderer.h"
+#include "../../RendDX9Abi/Frontier.h"          // logf
+#include <atomic>
+#include <cmath>
+#include <cstring>
+
+namespace dice { namespace hfe {
+
+namespace dx9rend { extern IBase* g_Renderer; } // BF2Render.cpp
+
+namespace geom {
+
+extern LightManager* g_LightManager;            // ModuleGeom.cpp
+
+namespace {
+
+// On walls the shaders of the night take red of the light map four times, those of the day twice (RaShaderSTM.fx of both games).
+const float kLampsOnWalls = 2.0f;
+// On the ground: night 2 * red * SinglePointColor, day 4 * w * SunColor (TerrainShader_Hi.fx of both games). Terrain::setSunColor stores a quarter of what it gets.
+const float kLampsOnGround = 0.5f * 4.0f;
+
+std::atomic<bool> g_on{false};
+
+} // namespace
+
+bool enhancedNightLoad(bool nightLevel)
+{
+    bool on = false;
+    if (nightLevel && ::bf2gfx11::active() && ::bf2gfx11::enhanced::settings().nightShaders.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026 && dx9rend::g_Renderer)
+    {
+        IVideoOptions* const options = static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->getVideoOptions();
+        on = options && options->getQuality(0) >= 2;
+    }
+    g_on.store(on, std::memory_order_release);
+    if (nightLevel) ::renddx9abi::logf("[enhanced shaders] night level: %s", on ? "the shaders of the day, with the light of the night" : "the original shaders of the night");
+    return on;
+}
+
+bool enhancedNightOn() { return g_on.load(std::memory_order_acquire); }
+
+void enhancedNightFrame()
+{
+    if (!enhancedNightOn() || !g_LightManager || !g_Terrain) return;
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    const Vec3 lamps = g_LightManager->getSinglePointColor();
+    Vec3 now;
+    terrain->getSunColor(&now);
+    const float r = lamps.x * kLampsOnGround, g = lamps.y * kLampsOnGround, b = lamps.z * kLampsOnGround;
+    // Only when it is new: it makes the terrain set its light again.
+    if (std::fabs(now.x - r) + std::fabs(now.y - g) + std::fabs(now.z - b) > 1e-4f) terrain->setSunColor(r, g, b);
+}
+
+bool enhancedNightValues(float (&out)[12])
+{
+    if (!enhancedNightOn() || !g_LightManager) return false;
+    float colour[4];
+    std::memcpy(colour, dx9rend::raShaderConstantsAt(0xE4), sizeof(colour));      // AmbientIlluminationColor. Night vision changes it and the range
+    float range[4];
+    dx9rend::raShaderConstantsAmbientIlluminationRange(range);
+    const Vec3& lamps = g_LightManager->getSinglePointColor();
+    const float values[12] = { 1.0f, kLampsOnWalls, colour[3], g_LightManager->getOccludedSkyNightIntensity(), range[0], range[1], range[2], range[3], lamps.x, lamps.y, lamps.z, 0.0f };
+    std::memcpy(out, values, sizeof(out));
+    return true;
+}
+
+} } } // namespace dice::hfe::geom
+#endif // BF2_IMAGE_RENDDX9

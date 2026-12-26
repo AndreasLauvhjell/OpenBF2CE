@@ -15,6 +15,11 @@ namespace geom {
 bool enhancedLampsWanted();
 /// A placed lamp whose light is in the light maps already.
 bool enhancedIsLamp(const world::LightSourceTemplate* kind);
+/// A lamp of a night level that has the shaders of the day (EnhancedNight.h). There all lamps are point lights that stand still. Their light is in the light maps of houses and ground; soldiers and
+/// vehicles get it from here. Half of them are second copies ("DY" in their name) with a stronger light for the shadows of soldiers in the original game.
+bool enhancedIsNightLamp(const world::LightSourceTemplate* kind);
+/// The mark of such a lamp for the shaders: all round, and how strong it is in the light maps.
+void enhancedNightLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light);
 
 /// True for a placed lamp whose light is in the light maps already. Fills colour, reach, direction and cone of `light`, and changes `range` (metres).
 /// Without the switch only a mark is set: houses with a light map then leave the lamp out, as in the original game.

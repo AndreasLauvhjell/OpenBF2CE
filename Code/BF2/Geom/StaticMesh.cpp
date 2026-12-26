@@ -103,6 +103,7 @@ void vertexBufferRelease(void* wrapper);
 // BF2Render.cpp - Renderer vtable slot +0xAC (`return *(BYTE*)(this + 1892)`), the draw
 // dispatcher's arm test.  Declared per-TU exactly as StaticMeshTemplate.cpp:104 declares it.
 bool rendererIsExpansionPack();
+bool rendererIsNightMap();
 
 // BufferManager.cpp - declared here the way StaticMeshMaterial.cpp declares the same entry points.
 extern void* g_bufferManager;                                              // dword_1023B978
@@ -733,7 +734,7 @@ bool staticMeshTemplateUsesLightmaps(const void* objectTemplate)
             return true;
     }
 
-    return base->isExpansionPack();
+    return base->isNightMap();      // [CHOSEN, not recovered] isExpansionPack in the original: light maps at every quality of light on a night level
 }
 
 
@@ -3589,7 +3590,7 @@ void staticMeshDrawExpansion(void* self)
                             shadow = 0x200u;
                         staticMeshMaterialShader(material) = staticMeshFindShaderBits(
                             ((bits & 4u ? 0xF9000000u : 0xFA000000u) | shadow) & qualityMask);
-                        if (dx9rend::rendererIsExpansionPack())
+                        if (dx9rend::rendererIsNightMap())      // [CHOSEN, not recovered] rendererIsExpansionPack in the original
                         {
                             const float f = mesh.m_float25C;
                             const Vec3& color = g_LightManager->getTreeSkyColor();

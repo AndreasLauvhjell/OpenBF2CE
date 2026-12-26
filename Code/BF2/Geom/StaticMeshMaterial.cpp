@@ -66,6 +66,7 @@ bool deviceCapsSupportsDeclType(unsigned int declType);   // RendDX9Init.cpp, PE
 // the way Geom/XpLightManager.cpp declares the same pair.
 IVideoOptions* rendererGetVideoOptions();
 bool rendererIsExpansionPack();
+bool rendererIsNightMap();
 // BufferManager.cpp - the two stream binds applyStreams makes, declared here the way SkyDome.cpp
 // declares them: the wrapper's buffer at offset 0 with its stride (state manager +0x58), the
 // index buffer (+0x54).
@@ -1771,7 +1772,7 @@ void staticMeshMaterialSetupTechnique(StaticMeshMaterial* material)
         const bool wantLightmap =
             tmpl->m_isWater != 0
             || ::dice::hfe::dx9rend::rendererGetVideoOptions()->getQuality(2) > 1  // +0x74, +0x04
-            || ::dice::hfe::dx9rend::rendererIsExpansionPack();                    // +0xAC
+            || ::dice::hfe::dx9rend::rendererIsNightMap();                         // [CHOSEN, not recovered] +0xAC, rendererIsExpansionPack in the original
         if (wantLightmap)
         {
             if (!tmpl->m_isRoad)

@@ -46,6 +46,7 @@ namespace dx9rend {
 extern void* g_rendererBase;
 extern IBase* g_Renderer;
 extern void* g_renderQueues;
+bool rendererIsNightMap();              // BF2Render.cpp
 }
 namespace geom {
 extern LightManager* g_LightManager;
@@ -247,7 +248,7 @@ void BundledMesh::draw(void*,void*,void*)
     enhancedWakeNote(this,*m_partTransforms[0],m_template->m_partBounds[0]);                                  // [CHOSEN, not recovered] openbf2.gfx.enhanced.waterWake
     float hemiFactor=1.0f,ambientScale=1.0f,fadeTarget=1.0f;
     bool inside=false;
-    if(slot<bool>(dx9rend::g_rendererBase,0xAC))
+    if(dx9rend::rendererIsNightMap())                                           // [CHOSEN, not recovered] isExpansionPack in the original
     {
         const Vec3& p=position(*m_partTransforms[0]);
         fadeTarget=g_LightManager->sampleSimpleShadowMapIO(p.x,p.z);
@@ -310,7 +311,7 @@ void BundledMesh::draw(void*,void*,void*)
     if(m_parameters.transparency.value>=1.0f && !manyLightsReplaceOldLamps())   // [CHOSEN, not recovered] our lamps are in the main pass, a pass for each lamp would give black
     {
         unsigned int required=0x8B01;
-        if(m_shadowFade==0.0f || !slot<bool>(dx9rend::g_Renderer,0xAC))required=0x8B09;
+        if(m_shadowFade==0.0f || !dx9rend::rendererIsNightMap())required=0x8B09;
         const int maximum=g_LightManager->getMaxLightsPerBundledMesh();
         g_LightManager->gatherLightsForGeometry(this,m_lights,maximum,required,0,true);
     }
@@ -493,7 +494,7 @@ void BundledMesh::draw(void*,void*,void*)
                 dx9rend::passjobs::noteShadowBlock(&m_parameters,false);                    // openbf2.mt.shadowFresh
             }
         }
-        if(slot<bool>(dx9rend::g_Renderer,0xAC))
+        if(dx9rend::rendererIsNightMap())
         {
             const Vec3& sky=g_LightManager->getSkyColor();
             const Vec3 color={sky.x*ambientScale,sky.y*ambientScale,sky.z*ambientScale};

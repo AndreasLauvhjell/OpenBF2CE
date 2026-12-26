@@ -4,6 +4,7 @@
 #include "ManyLightsFeed.h"
 #include "EffectFlashLights.h"
 #include "EnhancedLamps.h"
+#include "EnhancedNight.h"
 #include "EnhancedLampShadow.h"
 #include "EnhancedShaderRedirect.h"
 #include "WeaponLights.h"
@@ -198,6 +199,13 @@ void manyLightsFrame()
             it.light.spotScale = 0.0f;
         }
         it.importance = (c.x + c.y + c.z) * intensity * range * range;
+        const bool nightLamp = enhancedIsNightLamp(templ);
+        if (nightLamp)                                      // openbf2.gfx.enhanced.nightShaders
+        {
+            const Vec3& all = g_LightManager->getDynamicPointColor();      // brighter in the dark parts of the level (updateExpansionLighting)
+            it.light.color[0] *= all.x; it.light.color[1] *= all.y; it.light.color[2] *= all.z;
+            enhancedNightLamp(*templ, it.light);
+        }
         if (templ && enhancedLamp(*templ, it.light, range) && longLamps)           // openbf2.gfx.enhanced.lampDirection
         {
             const float dx = p.x - cam[0], dy = p.y - cam[1], dz = p.z - cam[2];
@@ -207,7 +215,7 @@ void manyLightsFrame()
         }
         it.range = range;
         it.quick = it.carried = templ && templ->getIsDynamic();
-        it.placed = enhancedIsLamp(templ);
+        it.placed = nightLamp || enhancedIsLamp(templ);
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
         items.push_back(it);
     }
@@ -340,11 +348,12 @@ void manyLightsFrame()
         const bool blast = it.blastReach > 0.0f;
         const float reach = it.atFlame ? (std::max)(it.range, it.flameRange) : it.range;
         const bool fire = isFire(l);      // EnhancedFlames.cpp: the middle of a wide fire sways by 0.18 of its width along each axis
+        const bool round = l.spotScale > 0.0f && l.spotCosOuter < -1000.0f;      // a lamp that looks nowhere
         const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, reach), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(sizeOf(l)) : 0.0f, it.carried,
-            { l.direction[0], l.direction[1], l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed, blast };       // below: lamps, flames and shots, whose numbers mean something else
+            { round ? 0.0f : l.direction[0], round ? 0.0f : l.direction[1], round ? 0.0f : l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed, blast };       // below: lamps, flames and shots, whose numbers mean something else
         enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, blast ? it.blastPlace : it.light.position, blast ? it.blastReach : reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
-        if (pictures && it.placed)
+        if (pictures && it.placed && !enhancedNightOn())       // a night level has no other light: a soldier would be dark until the picture is there. On walls the red of the light map has the lamp anyway
         {
             float part = 0.0f;
             if (shadow[3] < -0.5f && shadow[3] > -1.5f) g_pictured.erase(it.key);      // -1 = no picture

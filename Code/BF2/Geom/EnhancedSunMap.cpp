@@ -38,7 +38,7 @@ namespace dice { namespace hfe {
 namespace dx9rend {
 extern void* g_shaderManager;                      // ShaderManager.cpp
 extern void* g_OverGrowth;                         // BF2Render.cpp
-bool rendererIsExpansionPack();                    // BF2Render.cpp
+bool rendererIsNightMap();                         // BF2Render.cpp
 }
 
 namespace geom {
@@ -295,7 +295,7 @@ void enhancedSunMapFrame()
     world::LightSource* const sky = g_LightManager ? g_LightManager->getSkyLight() : 0;              // none in the menu and while a level loads
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
     if (!on.sunMap.load(std::memory_order_relaxed) || !::bf2gfx11::active() || enhancedTierYear() < 2026 || !sky || !view || !g_GeometryTemplateManager || !g_StaticMeshRenderer
-        || dx9rend::rendererIsExpansionPack() || sky->getDirection().y > -0.05f)                     // night maps, and a sun on the horizon: no picture
+        || dx9rend::rendererIsNightMap() || sky->getDirection().y > -0.05f)                     // night maps, and a sun on the horizon: no picture
     {
         if (g_walk.made[0].on || g_walk.made[1].on) forget(false);
         return;

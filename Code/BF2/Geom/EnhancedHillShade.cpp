@@ -157,7 +157,7 @@ const dx9rend::EngineTexture* enhancedHillShade(float (&values)[8])
     std::fill(values, values + 8, 0.0f);
     world::LightSource* const sun = g_LightManager ? g_LightManager->getSkyLight() : 0;
     const bool on = ::bf2gfx11::enhanced::get().hillShade.load(std::memory_order_relaxed) != 0 && enhancedTierYear() >= 2026 && sun
-        && dx9rend::g_Renderer && !static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack();        // the shaders of the expansion do not have it
+        && dx9rend::g_Renderer && !static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isNightMap();        // no sun. The shaders of the expansion do not have it
     if (!on)
     {
         g_hills.store(0, std::memory_order_release);

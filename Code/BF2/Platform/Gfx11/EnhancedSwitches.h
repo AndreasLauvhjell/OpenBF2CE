@@ -135,6 +135,7 @@ struct Switches {
     std::atomic<int> fireSize{1};                 // the light of flames, shots and explosions has the size of the flame. 0 = each is a ball of 1 m, to compare (needs flameLight or realFlash)
     std::atomic<int> vanillaLightGlow{1};          // the bright card that the original game (vanilla) hangs at each lamp of the map. 0 = it is not drawn, the light on the walls stays
     std::atomic<float> vanillaLightGlowReach{1.0f};      // ... that card is seen this many times farther away, 1 = as in the original, 1..8
+    std::atomic<int> nightShaders{0};      // night levels (Devils Perch, Leviathan, Night Flight) get the shaders of the day, which know the light of a night (only with a zip of 2026, Geom/EnhancedNight.h). Read when a level loads
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
@@ -228,6 +229,7 @@ inline Switches::Switches() {
     flashFade = envFloat("BF2_GFX_ENHANCED_FLASHFADE", 1.0f);
     fireSize = envInt("BF2_GFX_ENHANCED_FIRESIZE", 1);
     lampDirection = envFlag("BF2_GFX_ENHANCED_LAMPDIRECTION");
+    nightShaders = envFlag("BF2_GFX_ENHANCED_NIGHTSHADERS");
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");
     surfaceRoughness = envFloat("BF2_GFX_ENHANCED_SURFACEROUGHNESS", 0.0f);

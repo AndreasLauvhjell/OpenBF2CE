@@ -158,6 +158,9 @@ public:
     // resolution. False when the device reports none (the outputs are then unchanged).
     virtual bool getDesktopMode(unsigned int& width, unsigned int& height,
                                 unsigned int& refreshHz) = 0;
+    // +0xE0 [CHOSEN, not recovered] Port addition: the level is a night level (<isnightmap>). The same as isExpansionPack, but
+    // with openbf2.gfx.enhanced.nightShaders such a level has the shaders of the day, and then isExpansionPack is false.
+    virtual bool isNightMap() = 0;
 };
 
 } // namespace dx9rend
