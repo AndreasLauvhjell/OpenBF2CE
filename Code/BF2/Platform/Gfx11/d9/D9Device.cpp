@@ -2075,7 +2075,7 @@ void Device::enqueue(bool present, uint32_t interval)
     job->interval = interval;
     if (!present && activeChildren_.load(std::memory_order_acquire)) ownerRecordedOpen_.store(true, std::memory_order_release);   // commands queued behind a place of an open context (a seal at a second open, a piece with BF2_DX_CTXOWNERCHUNK)
     job->inputStamp = (present && bf2inputlat::enabled()) ? bf2inputlat::frameStamp() : 0;
-    job->startNumber = (present && ::dice::hfe::latestart::enabled()) ? ::dice::hfe::latestart::currentNumber() : 0;
+    job->startNumber = (present && FrameFinishWatch::wanted()) ? ::dice::hfe::latestart::currentNumber() : 0;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
     wakeConsumers();
 }

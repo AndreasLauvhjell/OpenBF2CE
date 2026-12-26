@@ -757,7 +757,7 @@ private:
         bf2rhi::CommandList list;             // what the draw thread recorded
         bool present = false;
         uint32_t interval = 0;
-        unsigned startNumber = 0;             // openbf2.gfx.lowLatency: number of the presented frame (Core/Mt/LateStart.h), 0 = switch off
+        unsigned startNumber = 0;             // openbf2.gfx.lowLatency: number of the presented frame (Core/Mt/LateStart.h), 0 = nobody asks
         long long inputStamp = 0;             // [TEMP] BF2_DX_INPUTLAT: the engine frame top time stamp of the presented frame
         // deferred draws
         std::vector<DeferredItem> items;

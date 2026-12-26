@@ -2,8 +2,10 @@
 // [CHOSEN, not recovered] openbf2.gfx.lowLatency: reports when the graphics card has finished a frame (Core/Mt/LateStart.h decides from it when
 // the next frame starts). One small thread waits for the ticket of each presented frame. DX12 only: the other backends have no tickets.
 // Started with the first frame while the switch is on. While the frames are short (light shaders) the thread sleeps and costs nothing.
+// [TEMP] BF2_DX_INPUTLAT=1 starts it too, without the switch: it then prints the time from the start of a frame until the card has finished it.
 #include "../../../Core/Mt/LateStart.h"
 #include "../../../Core/Mt/MtThread.h"
+#include "../InputLatency.h"
 #include "../rhi/Rhi.h"
 
 #include <condition_variable>
@@ -19,6 +21,8 @@ public:
     explicit FrameFinishWatch(bf2rhi::Device& gpu) : gpu_(gpu) {}
     ~FrameFinishWatch() { stop(); }
 
+    static bool wanted() { return ::dice::hfe::latestart::enabled() || bf2inputlat::enabled(); }
+
     /// Submit thread, after the present of frame `number` went out. `ticket`: done when the card has finished all of it.
     void sent(unsigned number, uint64_t ticket)
     {
@@ -26,12 +30,12 @@ public:
         const late::Time now = late::now();
         const late::Time span = now - lastSent_;
         lastSent_ = now;
-        if (!late::enabled() || !number || number == lastNumber_) return;
+        if (!wanted() || !number || number == lastNumber_) return;
         lastNumber_ = number;
         // Mean of about 16 frames; between the two limits the answer stays as it is.
         span_ += ((span < 100 * late::Millisecond ? span : 100 * late::Millisecond) - span_) / 16;
-        if (span_ < late::Shortest) busy_ = false;
-        else if (span_ > late::Shortest + late::Shortest / 4) busy_ = true;
+        if (span_ > late::Shortest + late::Shortest / 4 || bf2inputlat::enabled()) busy_ = true;
+        else if (span_ < late::Shortest) busy_ = false;
         if (!busy_ && !asked_) return;
         asked_ = busy_;                       // the last frame before a rest tells the thread that nothing waits any more
         const late::Shared& shared = late::shared();
@@ -73,7 +77,11 @@ private:
             bool real = true;
             for (int i = 0; i < 20 && real && !gpu_.ticketDone(frame.ticket); ++i) real = gpu_.ticketWait(frame.ticket, 50);
             if (!real || !gpu_.ticketDone(frame.ticket)) { pilot.silent(); continue; }   // no real tickets, or no answer for a second
-            pilot.finished(frame.number, frame.startedAt, frame.sentAt, ::dice::hfe::latestart::now());
+            const ::dice::hfe::latestart::Time finishedAt = ::dice::hfe::latestart::now();
+            pilot.finished(frame.number, frame.startedAt, frame.sentAt, finishedAt);
+#if defined(_WIN32)
+            if (bf2inputlat::enabled() && frame.startedAt) { static bf2inputlat::Acc acc; acc.add("frame top to finished on the card", static_cast<double>(finishedAt - frame.startedAt) / 1.0e6); }
+#endif
         }
     }
 
