@@ -1277,6 +1277,7 @@ bool createD3DDevice(void* renderer)
 
     buildPresentParameters(renderer);
     ::bf2gfx11::setQuietEngine(&quietEngineThreads);
+    ::bf2gfx11::setRendererLog([](const char* line) { ::renddx9abi::logf("[DRAW] %s", line); });
 
     if (b->fullscreen)
         return createPrimaryD3DDevice(renderer);

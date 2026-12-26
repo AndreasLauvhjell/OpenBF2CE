@@ -123,7 +123,12 @@ PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc)
     const auto start = std::chrono::steady_clock::now();
     const SlowStep step("making a pipeline in a draw");
     PipelineRef out = device.createPipeline(desc);
-    if (ahead_ && out) ahead_->made(desc, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const unsigned us = static_cast<unsigned>(ms * 1000);
+    ++drawCount_;
+    drawUs_ += us;
+    for (unsigned longest = drawLongestUs_.load(); us > longest && !drawLongestUs_.compare_exchange_weak(longest, us);) {}
+    if (ahead_ && out) ahead_->made(desc, ms);
     if (out) {
         addDepthTwin(device, desc, *out);
         InstanceMaker::remember(desc, *out);
