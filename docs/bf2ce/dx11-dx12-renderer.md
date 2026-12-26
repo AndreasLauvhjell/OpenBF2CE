@@ -257,3 +257,7 @@ All off unless the text says otherwise; most are marked `[TEMP]` in the code and
 
 ## Requires
 `bf2cebase` (BF2CE base). No other branch. This branch does not include the settings file loader, so values are not saved between starts: see `base/rf/feature/client-settings-file`.
+
+## Check before a build
+
+`python3 tools/gfx11/check-build.py --base COMMIT` (Linux, needs `g++-mingw-w64-x86-64`) finds the build faults that a syntax check with extra include folders does not see: a wrong include path, a name that nobody defines in RendDX9.dll, a name that a changed file newly needs in BF2.exe (CMake takes every `.cpp` under `Code/BF2` into the game, so a file for RendDX9.dll alone needs `#ifdef BF2_IMAGE_RENDDX9`), and a new file that `Code/Build/renddx9.cmd` does not name. COMMIT = the last commit that MSVC has built. It takes about 100 seconds. Three faults put in on purpose were all found. The MSVC build is still needed.
