@@ -6,16 +6,17 @@
 //   - it does not matter for which graphics card or on which computer the pack was made (the layer always names a Radeon, Direct3D::GetAdapterIdentifier), and DX11
 //     and DX12 use the same one
 //   - the text of some shaders depends on the terrain quality, the lighting quality and antialiasing (ShaderManager.cpp, EffectManager.cpp).
-//     A pack holds the ones of the computer that made it; a player with other settings compiles the few that differ
+//     The maker of the pack goes through all of them (EffectManager::packVariants), whatever its own settings are
 //   - a shader that was changed after the pack was made has another name, is not found, and is compiled as without a pack
 //   - an old pack is never wrong, only slower
 //
 // BF2_SHADER_PACK=0          no pack is read
 // BF2_SHADER_PACK=<file>     this one is read in place of the one of the mod
 // BF2_SHADER_PACKMAKE=1      makes the pack of the mod at the end of the next level load: every effect the game knows is built or taken from the store, and
-//                            all shaders that were used go into the file. The store itself keeps shaders of earlier versions, a pack does not.
-// BF2_SHADER_PACKMAKE=2      the same, and what the pack of the mod already holds stays in it. For the shaders of night maps and of other shader sets, which
-//                            need a level load of their own.
+//                            all shaders that were used go into the file. The store itself keeps shaders of earlier versions, a pack does not. While
+//                            the level is played the file is written again when shaders were used that it does not have. A second level in the same
+//                            game adds its shaders: play one day map and one night map.
+// BF2_SHADER_PACKMAKE=2      the same, and what the pack of the mod already holds stays in it. For the shaders of another start of the game.
 //
 // The file: Header, blocks, entries, block table. A block is about 2 MB of shaders, sorted by size, so that much alike ones stand together; a small LZ77 coder
 // with the whole block as its window makes the file about a tenth. A block has a check sum; a damaged one counts as not there.
@@ -42,6 +43,10 @@ void packedLines(const char* list, const std::function<void(const std::string&)>
 bool makesShaderPack();
 // Every shader that is taken from the store or compiled comes here while a pack is made, and "built " with a line for built.txt. Any thread.
 void notePacked(const std::string& fileName);
+// True when this process has called notePacked with that name.
+bool notedPacked(const std::string& fileName);
+// The number of names that came to notePacked after the last writeShaderPack.
+size_t notedSincePack();
 // Writes the pack of the mod that openModShaderPack named. Returns one line for the log.
 std::string writeShaderPack();
 // The same with a path. `store` is the folder of the shader store.

@@ -417,9 +417,10 @@ std::string builtLine(const std::string& text, bool quick)
 
 bool effectBuilt(const std::string& text)
 {
-    if (g_cache.empty() || shareMode() != 1 || makesShaderPack()) return false;
+    if (g_cache.empty() || shareMode() != 1) return false;
     BuiltEffects& built = builtEffects();
     const std::string line = builtLine(text, quickMode() >= 2);
+    if (makesShaderPack()) return notedPacked("built " + line);      // every shader has to be asked for once in this process
     std::lock_guard<std::mutex> lock(built.mutex);
     if (!built.read) {
         built.read = true;

@@ -107,7 +107,38 @@ private:
     const bool m_mayRead;
 };
 
+// The include handler of the engine as it is, for addNow.
+class EngineInclude final : public ID3DInclude
+{
+public:
+    explicit EngineInclude(ID3DXInclude* engine) : m_engine(engine) {}
+
+    HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE kind, LPCSTR name, LPCVOID parent, LPCVOID* data, UINT* bytes) override
+    {
+        return m_engine ? m_engine->Open(D3DXINCLUDE_TYPE(kind), name, parent, data, bytes) : E_FAIL;
+    }
+    HRESULT STDMETHODCALLTYPE Close(LPCVOID data) override { return m_engine ? m_engine->Close(data) : E_FAIL; }
+
+private:
+    ID3DXInclude* m_engine;
+};
+
 typedef std::vector<std::pair<std::string, std::string> > Macros;
+
+Macros copyMacros(const D3DXMACRO* macros)
+{
+    Macros copy;
+    for (const D3DXMACRO* macro = macros; macro && macro->Name; ++macro)
+        copy.push_back(std::make_pair(std::string(macro->Name), std::string(macro->Definition ? macro->Definition : "")));
+    return copy;
+}
+
+// The engine counts the end mark of a text, and nothing behind one is read.
+std::size_t textSize(const char* source, std::size_t size)
+{
+    const void* const end = std::memchr(source, 0, size);
+    return end ? static_cast<std::size_t>(static_cast<const char*>(end) - source) : size;
+}
 
 // The same steps as preprocess() in Platform/Gfx11/d9/D9EffectCompile.inc. Keep the two alike: the text is the key of the
 // shader store, also the source name "effect", which the preprocessor writes into its #line directives.
@@ -520,12 +551,10 @@ void ShaderPrecompile::add(const char* source, std::size_t size, const D3DXMACRO
     Pool& pool = *m_pool;
     if (pool.threads.empty())
         return;
-    if (const void* const end = std::memchr(source, 0, size))
-        size = static_cast<std::size_t>(static_cast<const char*>(end) - source);
+    size = textSize(source, size);
     Text job;
     job.source.assign(source, size);
-    for (const D3DXMACRO* macro = macros; macro && macro->Name; ++macro)
-        job.macros.push_back(std::make_pair(std::string(macro->Name), std::string(macro->Definition ? macro->Definition : "")));
+    job.macros = copyMacros(macros);
     job.path = path;
     job.rest = rest;
     {
@@ -541,6 +570,31 @@ void ShaderPrecompile::add(const char* source, std::size_t size, const D3DXMACRO
     }
     pool.queue(job);
     pool.serve();
+}
+
+bool ShaderPrecompile::addNow(const char* source, std::size_t size, const D3DXMACRO* macros, ID3DXInclude* include)
+{
+    Pool& pool = *m_pool;
+    if (pool.threads.empty())
+        return false;
+    EngineInclude handler(include);
+    Text job;
+    if (!preprocessEffect(std::string(source, textSize(source, size)), copyMacros(macros), handler, job.text) || job.text.empty())
+        return false;
+    {
+        std::unique_lock<std::mutex> guard(pool.lock);
+        ++pool.open;
+        while (!pool.texts.empty() && pool.queuedBytes + job.bytes() > kMaxQueuedBytes)
+        {
+            pool.room.wait_for(guard, std::chrono::milliseconds(100));
+            guard.unlock();
+            pool.serve();
+            guard.lock();
+        }
+    }
+    pool.queue(job);
+    pool.serve();
+    return true;
 }
 
 void ShaderPrecompile::finish()

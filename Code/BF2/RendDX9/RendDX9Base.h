@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include <functional>
 #include <list>
 #include <string>
 #include "../../RendDX9Abi/DisplayModeAbi.h"
@@ -586,6 +587,12 @@ void*         shaderManagerInclude(void* shaderManager);
 unsigned long shaderManagerEffectFlags(void* shaderManager);
 void*         renderDevice();
 void*         compileEffectFromFile(const char* rawPath);   // Effect.cpp, sub_1001E010
+// [CHOSEN, not recovered] BF2_SHADER_PACKMAKE: the source of an effect as compileEffectFromFile hands it to the compiler, with the ID3DXInclude
+// of the ShaderManager. Nothing is compiled. A file that is not there gives no call.
+typedef std::function<void(const char* source, unsigned int size, void* include)> EffectSourceTaker;
+void          effectSourceText(const char* rawPath, const EffectSourceTaker& take);
+// The macros of the ShaderManager for another terrain quality (0 to 2), RAPATH number and alpha to coverage: name, value, name, value.
+std::vector<std::string> shaderManagerDefinesFor(int terrain, unsigned int raPath, bool alpha2Mask);
 void*         shaderManagerGetEffect(void* shaderManager, const char* rawPath);
 class Effect;
 class ShaderParameter;

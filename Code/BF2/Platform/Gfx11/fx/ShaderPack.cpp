@@ -186,6 +186,7 @@ struct State {
     std::shared_ptr<Pack> pack;
     std::string wanted;                         // the file of the mod
     std::set<std::string> used;                 // BF2_SHADER_PACKMAKE
+    size_t written = 0;                         // of `used`, in the last file
 };
 State& state() { static State& s = *new State; return s; }
 
@@ -365,6 +366,20 @@ void notePacked(const std::string& fileName)
     s.used.insert(fileName);
 }
 
+bool notedPacked(const std::string& fileName)
+{
+    State& s = state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    return s.used.count(fileName) != 0;
+}
+
+size_t notedSincePack()
+{
+    State& s = state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    return s.used.size() - s.written;
+}
+
 std::string writeShaderPack()
 {
     std::string path;
@@ -384,6 +399,7 @@ std::string writeShaderPack(const std::string& path, const std::string& store)
         State& s = state();
         std::lock_guard<std::mutex> lock(s.mutex);
         used = s.used;
+        s.written = used.size();
     }
     struct Item { Entry entry; Bytes data; };
     std::vector<Item> items;

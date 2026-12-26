@@ -1430,6 +1430,19 @@ bool needsLightmapGenerationInclude(const char* path, const char* source, unsign
 } // anonymous namespace
 
 
+// [CHOSEN, not recovered] BF2_SHADER_PACKMAKE: while it is set, compileEffectFile gives the source away and compiles nothing.
+static const EffectSourceTaker* g_sourceTaker = 0;
+
+void effectSourceText(const char* path, const EffectSourceTaker& take)
+{
+    if (!::renddx9abi::engineFileExists(shaderset::resolve(effectSourcePath(path))))      // compileEffectFile would ask the player to look for it
+        return;
+    g_sourceTaker = &take;
+    ID3DXBuffer* errors = 0;
+    compileEffectFile(path, &errors);
+    g_sourceTaker = 0;
+}
+
 // Loads and compiles an effect using ShaderManager definitions and its include resolver.
 // Adapter for callers that do not consume compiler messages.
 void* compileEffectFromFile(const char* rawPath)
@@ -1467,6 +1480,12 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
         s_loadObfuscated = readBoolSetting("GSLoadObfuscated", true) ? 1 : 0;
     ShaderSourceScope sourceScope(file.data);
     prepareShaderSource(path, file.data, file.size, s_loadObfuscated != 0);
+    if (g_sourceTaker)
+    {
+        (*g_sourceTaker)(reinterpret_cast<const char*>(file.data), file.size, shaderManagerInclude(g_shaderManager));
+        ::renddx9abi::freeEngineFile(file);
+        return 0;
+    }
 
     // The macro array, flattened from the ShaderManager's vector of 28-byte strings.
     std::vector<const char*> macros;
