@@ -22,6 +22,8 @@ struct Switches {
     std::atomic<int> shadowUndergrowth{0}; // ... on undergrowth (grass, bushes)
     std::atomic<int> sm6{0};               // DXC / shader model 6 compile path (D3D12 only)
     std::atomic<int> hdr{0};               // float scene targets + tone mapping
+    std::atomic<float> redDotGlass{0.0f};  // 0..1: a red dot sight has real glass: less light and less red come through, a weak mirror picture, a glow round the dot (openbf2_sightglass.fx)
+    std::atomic<float> scopeGlass{0.0f};   // 0..1: ... and a scope that magnifies: weak tint, the rim is softer, darker and has coloured edges. The middle and the reticle do not change
     std::atomic<float> sightBlur{0.0f};    // 0..2: while the player aims the weapon gets softer from the front sight to the eye (openbf2_sightblur.fx). 1 = as a real eye
     std::atomic<int> dof{0};               // depth of field (needs depth as texture)
     std::atomic<int> softParticles{0};     // particles fade near opaque depth
@@ -182,6 +184,8 @@ inline Switches::Switches() {
     shadowUndergrowth = envFlag("BF2_GFX_ENHANCED_SHADOWUNDERGROWTH");
     sm6 = envFlag("BF2_GFX_ENHANCED_SM6");
     hdr = envFlag("BF2_GFX_ENHANCED_HDR");
+    redDotGlass = envFloat("BF2_GFX_ENHANCED_REDDOTGLASS", 0.0f);
+    scopeGlass = envFloat("BF2_GFX_ENHANCED_SCOPEGLASS", 0.0f);
     sightBlur = envFloat("BF2_GFX_ENHANCED_SIGHTBLUR", 0.0f);
     dof = envFlag("BF2_GFX_ENHANCED_DOF");
     softParticles = envFlag("BF2_GFX_ENHANCED_SOFTPARTICLES");

@@ -3490,6 +3490,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 enhancedKeepHandDepth();
                 enhancedDrawBarrelGlow(true);
                 enhancedDrawSightBlur(false);
+                enhancedDrawSightGlass(false);             // dx12-enhanced: redDotGlass, scopeGlass
                 enhancedJitterResume();
             }
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;
@@ -3509,6 +3510,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 enhancedJitterPause();
                 enhancedDrawSightBlur(true);                   // dx12-enhanced: sightBlur
+                enhancedDrawSightGlass(true);                  // dx12-enhanced: redDotGlass, scopeGlass
             }
             enhancedJitterEnd();                               // dx12-enhanced: temporalAA
 

@@ -114,6 +114,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.smokeLightFast 0\|1\|2` | 0 | Only for speed: 1 = lamps and fires light smoke at a few places of each picture and not in each pixel. 2 = shade of houses and light of the sky too (2026 realistic). Needs effects on High. |
 | `openbf2.gfx.enhanced.sixWaySmoke 0\|1` | 0 | Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. It hides as much as before. Set it before the map loads. |
 | `openbf2.gfx.enhanced.barrelSmoke 0..1` | 0 | A thin line of smoke from the barrel of an overheated weapon. The original game has none. MSAA off. |
+| `openbf2.gfx.enhanced.redDotGlass 0..1` | 0 | Real glass in red dot sights: a weak tint, a weak mirror picture, a soft glow round the dot. Tier 2020+, MSAA off. |
+| `openbf2.gfx.enhanced.scopeGlass 0..1` | 0 | Real glass in scopes that magnify: a weak tint, and a softer, darker rim. The middle and the reticle stay the same. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.sightBlur 0..2` | 0 | While you aim the front sight is sharp and the weapon gets softer towards the eye. 1 = as a real eye, 0 = off. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.dof 0\|1` | 0 | Very light depth of field. Tier 2020+, MSAA off. |
 | `openbf2.gfx.enhanced.cloudShade 0\|1` | 0 | Slow cloud shadows over the land. Tier 2020+. |

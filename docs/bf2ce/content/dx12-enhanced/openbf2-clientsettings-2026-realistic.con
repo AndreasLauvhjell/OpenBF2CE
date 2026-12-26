@@ -214,6 +214,10 @@ rem Lumps of smoke get light and shade from the real direction of the light, if 
 openbf2.gfx.enhanced.sixWaySmoke 0
 rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelSmoke 1
+rem Real glass in red dot sights: weak tint, weak mirror picture, a soft glow round the dot. 0 to 1. Default 0. Not seen in the game yet.
+openbf2.gfx.enhanced.redDotGlass 0
+rem Real glass in scopes that magnify: weak tint, softer and darker rim. The middle and the reticle stay the same. 0 to 1. Default 0. Not seen in the game yet.
+openbf2.gfx.enhanced.scopeGlass 0
 rem While you aim the front sight is sharp and the weapon gets softer towards the eye. 0 to 2. Default 0 = off, 1 = as a real eye.
 openbf2.gfx.enhanced.sightBlur 1
 rem Hot air over explosions and fires. 0 or 1. Default 0.

@@ -98,6 +98,8 @@ void enhancedKeepHandDepth();
 /// The weapon as the eye sees it while the player aims: the front sight is sharp, the rest gets softer towards the eye (openbf2.gfx.enhanced.sightBlur). First call: at the place of enhancedKeepHandDepth, after it. Second
 /// call, afterGlass: when the glass of the weapon is drawn too, for weapons that show a flat picture of the sight.
 void enhancedDrawSightBlur(bool afterGlass);
+/// The glass of red dot sights and of scopes that magnify (openbf2.gfx.enhanced.redDotGlass and scopeGlass). Right after each call of enhancedDrawSightBlur: false = before the glass of the weapon, true = after it.
+void enhancedDrawSightGlass(bool afterGlass);
 /// That texture, 0 when there is none (switch off, first frame, no first person pass in the last frame). No reference is counted; it is made and freed as the depth is.
 /// values: tangent of half the field of view across and up, strength, height of a texel as a share of the picture.
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4]);

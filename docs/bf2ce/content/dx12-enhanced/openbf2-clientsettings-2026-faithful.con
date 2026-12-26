@@ -176,6 +176,10 @@ rem Smooth edges over time, less flicker. 0 or 1. Default 0. MSAA must be off in
 openbf2.gfx.enhanced.temporalAA 1
 rem Houses and vehicles change softly to their simpler shape at a distance. 0 or 1. Default 0.
 openbf2.gfx.enhanced.lodFade 1
+rem Real glass in red dot sights: weak tint, weak mirror picture, a soft glow round the dot. 0 to 1. Default 0. Not seen in the game yet.
+openbf2.gfx.enhanced.redDotGlass 0
+rem Real glass in scopes that magnify: weak tint, softer and darker rim. The middle and the reticle stay the same. 0 to 1. Default 0. Not seen in the game yet.
+openbf2.gfx.enhanced.scopeGlass 0
 rem While you aim the front sight is sharp and the weapon gets softer towards the eye. 0 to 2. Default 0 = off, 1 = as a real eye.
 openbf2.gfx.enhanced.sightBlur 1
 rem Size of the world picture. 0.5 to 1. Default 1. On a 4K screen 0.67 draws the world in 2560 x 1440: many more frames per second.

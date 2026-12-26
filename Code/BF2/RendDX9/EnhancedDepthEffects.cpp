@@ -530,6 +530,7 @@ void prepareNoGrass(Effect* effect, const ViewValues& view)
 }
 EngineTexture* depthWithoutGrass() { return g_noGrassNow && g_noGrass ? g_noGrass : g_texture; }
 bool sightWanted() { return ::bf2gfx11::enhanced::get().sightBlur.load(std::memory_order_relaxed) > 0.0f && geom::enhancedTierYear() >= 2020; }
+bool glassWanted() { const auto& on = ::bf2gfx11::enhanced::get(); return (on.redDotGlass.load(std::memory_order_relaxed) > 0.0f || on.scopeGlass.load(std::memory_order_relaxed) > 0.0f) && geom::enhancedTierYear() >= 2020; }
 EngineTexture* g_sight[2] = {};                // 1 x 1: 1 / distance of the front sight that the eye looks at, of this frame and of the one before
 EngineTexture* g_sightWorld = 0;               // the scene before a flat picture of a sight was drawn
 bool g_sightFailed = false;                    // the targets of the sight blur could not be made: asked again after a release, not in each frame
@@ -538,6 +539,22 @@ void releaseSight()
     g_sightFailed = false;
     textureReleaseRef(g_sightWorld);
     for (EngineTexture*& t : g_sight)
+        textureReleaseRef(t);
+}
+// openbf2.gfx.enhanced.redDotGlass and scopeGlass, see EnhancedSightGlass.inl
+EngineTexture* g_glassWorld = 0;               // the scene before the glass of the weapon, alpha = where the solid weapon is
+EngineTexture* g_glassEdge[2] = {};            // 64 x 1: how far the frame of the glass is, as found and without narrow things
+EngineTexture* g_glassFound[2] = {};           // 1 x 1: the dot and the radius of the scope, of this frame and of the one before
+bool g_glassFailed = false;                    // asked again after a release, not in each frame
+
+float glassStrength(const std::atomic<float>& value) { return (std::min)((std::max)(value.load(std::memory_order_relaxed), 0.0f), 1.0f); }
+void releaseGlass()
+{
+    g_glassFailed = false;
+    textureReleaseRef(g_glassWorld);
+    for (EngineTexture*& t : g_glassEdge)
+        textureReleaseRef(t);
+    for (EngineTexture*& t : g_glassFound)
         textureReleaseRef(t);
 }
 void releaseHand()
@@ -756,7 +773,7 @@ void enhancedSceneDepthBeginFrame()
         std::string news;
         while (::bf2gfx11::upscalerNews(news))
             ::renddx9abi::logf("[upscale] %s", news.c_str());
-        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) != 0 || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
+        want = g_world.now || switchedOn(on.ssao) || switchedOn(on.dof) || ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::softParticles) != 0 || switchedOn(on.sunHaze) || switchedOn(on.volumetricFog) || waterPictureWanted() || groundWanted() || switchedOn(on.bounceLight) || ::bf2gfx11::enhanced::temporalOn() || sightWanted() || glassWanted() || handWanted() || streetWanted() || barrelWanted() || glowWanted() || shockWanted() || airWanted();
         ++g_temporalState.stage;
         if (!::bf2gfx11::enhanced::temporalOn())
             releaseTemporalTargets();
@@ -775,6 +792,8 @@ void enhancedSceneDepthBeginFrame()
             releaseHand();
         if (!sightWanted())
             releaseSight();
+        if (!glassWanted())
+            releaseGlass();
         if (!switchedOn(on.bounceLight))
             releaseBounceTargets();
         if (!switchedOn(on.bounceLight) && !switchedOn(on.ssao))
@@ -787,6 +806,7 @@ void enhancedSceneDepthBeginFrame()
         textureReleaseRef(g_occlusion);
         releaseHand();
         releaseSight();
+        releaseGlass();
         releaseNoGrass();
         releaseFogTargets();
         releaseBounceTargets();
@@ -880,6 +900,7 @@ void enhancedSceneDepthRelease()
     textureReleaseRef(g_occlusion);
     releaseHand();
     releaseSight();
+    releaseGlass();
     releaseNoGrass();
     releaseFogTargets();
     releaseBounceTargets();
@@ -1529,6 +1550,8 @@ void enhancedDrawSightBlur(bool afterGlass)
     for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2" })
         setValue(effect, texture, 0);
 }
+
+#include "EnhancedSightGlass.inl"
 
 IDirect3DBaseTexture9* enhancedHandDepth(float values[4])
 {
