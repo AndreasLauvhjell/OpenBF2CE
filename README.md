@@ -28,7 +28,8 @@ The command line wins over the environment variable. The first start of a new sh
 
 - **Built:** everything up to commit `80d55603`, as a part of `wip/maple` `1e3ce94d` (MSVC, x64, no errors). This branch alone was not compiled.
 - **Run in the game:** rounds on twelve maps on 2026-12-25, and on Mashtuur City on 2026-12-25 and 2026-12-26, on two computers.
-- **Not run yet:** `lowLatency`, `lodSteady`, the loading screen during the first start, and the repairs of 2026-12-26 below.
+- **Built, but not run yet:** `lowLatency`, `lodSteady`, `autoLod`, `textureFit`, `hideCovered`, `particleRoom` and `particleFast`. The last round on Mashtuur City was made shorter, so their turn did not come.
+- **Not built yet:** height maps beside the textures, `client_dx12.zip` of a level, and two repairs of 2026-12-26: a crash when the game removes a mesh while its smoke or debris is drawn, and white or missing frame lines in the menu with Direct3D 11 and 12.
 
 Frames per second, Direct3D 9 against Direct3D 12 with the speed set. Original shaders, camera still, one run each; one run varies by 5 to 8 %:
 
@@ -52,14 +53,14 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | Shader sets of a mod: day, night, or one map ([tutorial](docs/bf2ce/tutorial-shader-sets.md)) | `openbf2.gfx.useModShaders 1` | built, not run |
 | Less mouse delay when the graphics card is the slow part | `openbf2.gfx.lowLatency 1` | built, not run |
 | Coarser shading where it is hard to see (needs a card with variable rate shading tier 2) | `openbf2.gfx.coarseShading`, `coarseSmoke`, `coarseWater`, 0 to 3 | run: thick smoke 118 to 148 FPS, no gain on a street or on water at 1440p |
-| No light for smoke behind smoke | `openbf2.gfx.smokeLayers 1` | built, results not in yet |
-| Room for more smoke, and faster smoke | `openbf2.gfx.particleRoom`, `openbf2.gfx.particleFast` | built, results not in yet |
-| Heavy models of mods get lighter with the distance | `openbf2.gfx.autoLod 0.5` | built, results not in yet |
+| No light for smoke behind smoke | `openbf2.gfx.smokeLayers 1` | run on Mashtuur City with the shaders of 2026: 7 to 8 % less work for the card when smoke fills the picture, but up to 17 % more with a burning wreck. Leave it off for normal play |
+| Room for more smoke, and faster smoke | `openbf2.gfx.particleRoom`, `openbf2.gfx.particleFast` | built, not run |
+| Heavy models of mods get lighter with the distance | `openbf2.gfx.autoLod 0.5` | built, not run |
 | No flicker between two levels of detail | `openbf2.gfx.lodSteady 1` | built, not run |
-| Very large textures of mods fit into the memory of the card | `openbf2.gfx.textureFit 1` | built, results not in yet |
+| Very large textures of mods fit into the memory of the card | `openbf2.gfx.textureFit 1` | built, not run |
 | Height maps beside the textures, for shaders that give flat walls, vehicles, ground and roads depth ([how to](docs/bf2ce/dx11-dx12-renderer.md#height-maps-beside-the-textures)) | `openbf2.gfx.heightMaps 1` | not built yet; needs a shader that reads them |
 | One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | not built yet |
-| Objects behind houses and hills are not drawn | `openbf2.gfx.hideCovered 1` | built, results not in yet |
+| Objects behind houses and hills are not drawn | `openbf2.gfx.hideCovered 1` | built, not run |
 
 ### Good to know
 

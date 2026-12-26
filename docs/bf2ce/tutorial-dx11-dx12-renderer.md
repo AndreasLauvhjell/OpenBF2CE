@@ -59,7 +59,7 @@ Type these in the console, or write them in `mods/<your mod>/settings/openbf2-cl
 | Less delay from the mouse to the picture when the graphics card is the slow part | `openbf2.gfx.lowLatency 1` | at any time |
 | More FPS in thick smoke, on a card with variable rate shading tier 2 (RX 6000, RTX 20, GTX 16, Arc, and newer) | `openbf2.gfx.coarseSmoke 2` | at any time |
 | The same for the whole picture, or for water | `openbf2.gfx.coarseShading 1`, `openbf2.gfx.coarseWater 1` | at any time |
-| No work for the light of smoke that is hidden behind smoke (shaders of 2020 and later) | `openbf2.gfx.smokeLayers 1` | at any time |
+| Less work for the card when smoke fills the whole picture (shaders of 2020 and later). With a small or burning cloud it costs more than it saves, so measure your own scene | `openbf2.gfx.smokeLayers 1` | at any time |
 | Less work for the processor in smoke, same picture | `openbf2.gfx.particleFast 1` | at any time |
 | No flicker of a house or vehicle that stands exactly at a limit between two models | `openbf2.gfx.lodSteady 1` | at any time |
 | Do not draw objects that stand behind houses and hills | `openbf2.gfx.hideCovered 1` | at any time |
@@ -106,6 +106,7 @@ How to write shaders that work in all renderers: [dos and don'ts](shader-dx9-to-
 | The game stands still at the first start | Look at the counter on the loading screen. If it goes up, wait |
 | Single short stops in the first minutes | A new shader or effect. They are kept on the disk and do not come back |
 | Wrong picture or a crash with `+dx12 2` | Try `+dx12 1`, then `+dx11 1`, then Direct3D 9. The first one that is right tells where the fault is |
+| Frame lines in the menu are white or missing in place of yellow | Take a build of 2026-12-26 or later that has the repair "the frame lines of the menu keep their own colour" |
 | Wrong picture after new shader files | Close the game and delete the folder `Documents\Battlefield 2\cache\_shared`. The next start compiles everything again |
 | The picture does not come back after Alt+Tab | Close the game with Alt+F4. Look in `RendDX9Rebuilt.log` for `resetDevice:`; the end of the line gives the reason |
 | A fault that you want to report | Start with `set BF2_GFX_DX12_DRED=1`. The log then names what the graphics card did last. It costs FPS, so remove it afterwards |
