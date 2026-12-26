@@ -32,6 +32,7 @@ Mean of two places for each map, 2560x1440, Direct3D 12 with the speed set, no b
 | Sun shadows worked out beforehand by ray tracing, for the ground, walls and roofs | `groundShadows`, `objectLight`, `farShade` | ground: both; walls and far shade: Realistic |
 | Sharp sun shadows of houses, vehicles and soldiers near the camera | `sunMap`, `thingShadows`, `ownHandShadow`, `softShadows`, `hillShade`, `shadowOvergrowth`, `cloudShade`, `handShade` (Realistic) | both |
 | Mirrors by material: sky, street, and real pictures of the place in metal and windows | `surface`, `realGloss`, `skyMirror`, `skyShine`, `streetMirror`, `localMirror`, `specularAA` | Realistic; `surface`, `specularAA` both |
+| The same shaders by day and by night (Devils Perch, Leviathan, Night Flight). Not seen in the game yet | `nightShaders` | both |
 | Fog with light in it, rays of the sun | `volumetricFog`, `godRays`, `lampFog`, `clearAir` | Realistic |
 | Fog by the real distance, so nobody sees farther at the side of the picture | `radialFog` (on by default), `radialFogStrength` | both |
 | Many lamps, fires, shots and explosions with light and shadow | `manyLights`, `lightFalloff`, `effectLights`, `flameLight`, `realFlash`, `fireSize`, `flashFade`, `lampShadow`, `lampShadowQuick`, `lampShadowMoving`, `lampContact`, `lampDirection`, `vanillaLightGlow`; off: `weaponLights`, `tracerLights` | both |

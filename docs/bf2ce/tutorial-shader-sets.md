@@ -51,7 +51,7 @@ One set for each map. The first one that exists is used:
 
 1. The set that the map names with `<shaderset>`.
 2. A set with the name of the map. For a map that you do not want to change, for example the maps of `mods/bf2`.
-3. `night` when the map has `<isnightmap> 1 </isnightmap>`, else `day`.
+3. `night` when the map has `<isnightmap> 1 </isnightmap>`, else `day`. With `openbf2.gfx.enhanced.nightShaders 1` and a zip of 2026 a night map gets `day` too.
 4. `default`.
 5. No set: the stock shaders, as without this feature.
 

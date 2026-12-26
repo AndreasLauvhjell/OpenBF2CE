@@ -89,6 +89,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.radialFogStrength` | 1 to 3 | 1 | `radialFog 1`, 2026 realistic or faithful | More of this fog towards the sides of the picture, live. 1 = as much as in the middle at the same distance. 2 = twice the extra distance: calculated for Mashtuur City, a thing 120 m away and 30 degrees to the side keeps 16 percent of its colour in place of 27. The middle of the picture never changes, and nothing is seen farther away than with 1. The settings file of 2026 realistic sets 2. 2 (Realistic) was on in the run of `5b44b178`, not judged alone. [CHOSEN] |
 | `openbf2.gfx.enhanced.lampFog` | 0, 1 | 0 | 2026 realistic, `manyLights 1`, `volumetricFog 1` | Lamps, muzzle flashes, fires and explosions light the fog round them. How strong follows the fog of the map: much on a foggy map, very little on a clear one. The amount of fog does not change. Walls do not stop this light |
 | `openbf2.gfx.enhanced.lampDirection` | 0, 1 | 0 | both zips of 2026, `manyLights 1` | The lamps of a map light forward in a wide soft cone, two to four times as far as in the original, with the falloff of a real lamp but 8 times its strength (2026 faithful: 28 times), so that one sees by day that it is on, and not the wall behind them. In the original they are point lights that reach 3 to 5 m, so the wall behind a lamp gets the most light and the plane in front of it none. Near a lamp its own light takes the place of the light in the light map. Such a lamp throws no shadow |
+| `openbf2.gfx.enhanced.nightShaders` | 0, 1 | 0 | both zips of 2026, terrain quality above Low; set it before the level loads | Night levels (`<isnightmap>`: Devils Perch, Leviathan, Night Flight) get the shaders of the day, which know the light of a night: the lamps in the light maps, the darkness with distance, the shadow of the moon and night vision. All other switches then work there too, and so do the paths of `openbf2.mt`. 0 = the original shaders of the night. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.vanillaLightGlow` | 0, 1 | 1 | - | The bright card that the original game (vanilla) hangs at each lamp of the map (`glow2`, `glow3`, `glow4` and so on). 0 = it is not drawn; the light on the walls stays. 0 has not run in the game yet. Until 26 December 2026 this was `lampGlow 0` |
 | `openbf2.gfx.enhanced.vanillaLightGlowReach` | 1 to 8 | 1 | `vanillaLightGlow 1` | That bright spot stays in the picture this many times farther away. In the original it goes out at 80 to 190 m. 6 = 380 to 1140 m (calculated for High). Until 26 December 2026 this was `lampGlow 1` to `lampGlow 8` |
 | `openbf2.gfx.enhanced.flameLight` | 0 to 4 | 0 | both zips of 2026, `manyLights 1` | The flames of a map (fires, burning cars and barrels, wrecks) light the ground, walls, things, soldiers and smoke round them. The light is made from the pictures of the flame that live at that moment, so its strength and place follow the animation. Its colour is that of real burning wood and candles (1880 K, orange with some yellow). Big fires breathe slowly, small ones flicker fast. The light moves by about 25 %, as that of real fires, so one sees it by day too. 1 = the usual strength. It takes the place of the fires of `effectLights`. No shadows. A soldier beside a fire on a dark map is easier to see |
@@ -263,6 +264,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `mirror` | 0 | 1 | 1 |
 | `mirrorDetail` | 2 | 0 | - |
 | `modelNormals` | 0 | 1 | 1 |
+| `nightShaders` | 0 | 1 | 1 |
 | `objectLight` | 0 | 1 | - |
 | `ownHandShadow` | 0 | 0 | 0 |
 | `parallax` | 0 | 1 | 1 |
@@ -632,7 +634,26 @@ Not tested in this round: other maps, tiers 2010 to 2020 in the game, expansion 
 - The first start with a tier prepares about 1350 shaders in the loading screen. This took three to four minutes. Later starts take about one minute to the first picture. The same happens again after a change of a water switch.
 - `BF2.exe` and `RendDX9.dll` must come from the same commit. A mix can crash.
 - The first explosion after start-up compiles a shader. The picture can stop for a moment.
-- The three night maps of the expansion (Devil's Perch, Leviathan, Night Flight) use the shaders of the expansion: only the flash lights of `effectLights`, the look of walls and the ground, and no new light. Leaves, vehicles and soldiers stay original there. The five day maps (Ghost Town, Iron Gator, Mass Destruction, Surge, Warlord) use the shaders of the original game, so they get everything, with light values of their own. Not tested yet.
+- The three night maps of the expansion (Devil's Perch, Leviathan, Night Flight) use the shaders of the day with `nightShaders 1`, see [Night levels](#night-levels). With 0 they use the shaders of the expansion: only the flash lights of `effectLights`, the look of walls and the ground, and no new light; leaves, vehicles and soldiers stay original there. The five day maps (Ghost Town, Iron Gator, Mass Destruction, Surge, Warlord) use the shaders of the original game, so they get everything, with light values of their own. Not tested yet.
 - Turning an effect switch off and on again while a fire burns can leave its light for up to 10 minutes.
 - Mount one tier zip at a time. Two give a mix.
 - The macOS and Linux clients, and the option `BF2_GFX_SEAM=ON`, do not build from this branch.
+
+## Night levels
+
+One set of shaders for day and night (`openbf2.gfx.enhanced.nightShaders`, `OpenBF2_Night.hlsli`, `Geom/EnhancedNight.cpp`). Compiled and calculated, not built and not seen in the game yet.
+
+The original game has a second set of shaders for a level with `<isnightmap> 1`. Their light differs from that of a day in four things, and the shaders of the day now know them:
+
+| What | Day | Night |
+| --- | --- | --- |
+| Red of the light map | lamps on walls | lamps on walls, twice as strong; lamps on the ground, roads and grass too |
+| Green of the light map | the sun | where the shadow of the moon counts. It takes light from the sky, blue |
+| Distance | nothing | what no lamp lights gets darker with the distance (`renderer.ambientIlluminationRange`; night vision changes it) |
+| Sun | the colour of the sun | black |
+
+- Soldiers and vehicles get their light from all lamps near them, not from the nearest three only. A wall does not stop this light, as in the original game: behind a wall a soldier would else be darker than before, in a level that has no other light.
+- Soldiers and vehicles take the light of a lamp away from the ground and the walls behind them (`lampShadow`, `lampShadowMoving`). The light map keeps the lamp itself.
+- There is no light from a moon yet, no light files (`.bounce`, `.sunground`) and no `realLight`, `exposure`, `sunMap`, `hillShade` or `cloudShade`: these need a sun.
+- The shaders take 0 to 4 % more instructions on a day level, and the picture of a day does not change.
+- A set of a mod named `night` in `ShaderSets_client.zip` is not used while the switch works. Put 0 for such a mod.

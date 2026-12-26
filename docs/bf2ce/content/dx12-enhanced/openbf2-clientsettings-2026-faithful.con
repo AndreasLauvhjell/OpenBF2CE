@@ -8,6 +8,8 @@ rem All lights in the picture on all surfaces. 0 or 1. Default 0.
 openbf2.gfx.enhanced.manyLights 1
 rem Lamps of the map light forward in a wide cone and not the wall behind them. 0 or 1. Default 0.
 openbf2.gfx.enhanced.lampDirection 1
+rem Night levels get the shaders of the day, which know the light of a night. 0 = the original shaders of the night. 0 or 1. Default 0. Read when a level loads.
+openbf2.gfx.enhanced.nightShaders 1
 rem Explosions and fires give light. 0 or 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.effectLights 1
 rem Flames light what is round them and flicker with their animation. 0 to 4, 1 = usual strength. Default 0. Needs manyLights.
