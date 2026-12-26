@@ -500,6 +500,13 @@ public:
     virtual TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) = 0;
     virtual TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) = 0;
     virtual bool present(uint32_t interval) = 0;
+    // Alt+Tab out of full screen (d9/D9FullScreen.h). While hidden, present() ends the frame but shows nothing. Any thread, does not wait.
+    virtual void hideWindow(bool hidden) { (void)hidden; }
+    // True while a picture is on its way to the window. DXGI may need the thread of the window for it, so that thread must not wait for the end.
+    virtual bool showing() { return false; }
+    // The swap chain gives the screen back. Only a new swap chain can show something after it. On the thread of the window, with no work of another thread in between.
+    virtual void leaveFullScreen() {}
+    virtual bool inFullScreen() { return false; }
 
     virtual const std::string& adapterName() const = 0;
     // How the graphics card is doing, for the watchdog: any thread may keep it and ask, also when another thread hangs in the driver and while the device ends. Null: the backend has none.

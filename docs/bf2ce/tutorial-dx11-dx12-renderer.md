@@ -108,7 +108,7 @@ How to write shaders that work in all renderers: [dos and don'ts](shader-dx9-to-
 | Single short stops in the first minutes | A new shader or effect. They are kept on the disk and do not come back |
 | Wrong picture or a crash with `+dx12 2` | Try `+dx12 1`, then `+dx11 1`, then Direct3D 9. The first one that is right tells where the fault is |
 | Wrong picture after new shader files | Close the game and delete the folder `Documents\Battlefield 2\cache\_shared`. The next start compiles everything again |
-| The picture does not come back after Alt+Tab | Close the game with Alt+F4. Look in `RendDX9Rebuilt.log` for `resetDevice:`; the end of the line gives the reason |
+| The picture does not come back after Alt+Tab | Close the game with Alt+F4. The lines `full screen: ...` in the error output of the game say when it was minimised and when it came back. `resetDevice:` in `RendDX9Rebuilt.log` gives the reason of a failed reset, at the end of the line |
 | A fault that you want to report | Start with `set BF2_GFX_DX12_DRED=1`. The log then names what the graphics card did last. It costs FPS, so remove it afterwards |
 
 ## 7. Turn it off

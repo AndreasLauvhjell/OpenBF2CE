@@ -46,6 +46,7 @@ Without either, the client uses Direct3D 9 as before. If no Direct3D 12 device c
 - The picture with the original shaders was compared with Direct3D 9 in 69 places on twelve maps.
 - Known faults:
   - On one laptop, in full screen, the graphics device did not come back after the first shader compile. The cause is not found. The game can be closed then, and the line `resetDevice: ...` in the renderer log gives the reason.
+  - Alt+Tab in full screen left the last picture of the game on top of everything until 2026-12-26: Direct3D 9 minimises a full screen game by itself, DXGI does not. The renderer does it now (`Platform/Gfx11/d9/D9FullScreen.h`, off with `BF2_DX_FULLSCREENFOCUS=0`). On the way back only the swap chain is made again, no texture or shader. Tested on a bench under Wine (DX11 and DX12, 40 times out and back), not yet in the game on Windows.
   - Overlapping surfaces far away can flicker, as with Direct3D 9 (the same depth format by default). `BF2_DX_REVDEPTH` and `BF2_DX_OBJSTEP` reduce it. Leave `BF2_DX_REVDEPTH` off with the shaders of 2026.
   - `BF2_DX_CTXEFFECT` has to be on when `openbf2.mt.drawContexts` is on. The speed set does that.
 - Test code marked `[TEMP]` is still in this snapshot (extra variables starting with `BF2_DX_`, for debugging). It will be removed.
@@ -59,6 +60,7 @@ Status: **tested** = built and run on its own on 2026-12-23. **in the speed set*
 | Variable | Values | Default | Status | What it does |
 | --- | --- | --- | --- | --- |
 | `BF2_DX_FAST` | 1 | off | tested | One switch for the set of frame-chain savings that were measured together. |
+| `BF2_DX_FULLSCREENFOCUS` | 0, 1 | 1 | bench only | Alt+Tab in full screen minimises the game and gives the screen back. 0: the picture of the game stays, as before 2026-12-26. |
 | `BF2_DX_FRAMES` | 1-4 | 2 | tested | Frames in flight. More frames: faster, more input delay. |
 | `BF2_DX_FRAMEAHEAD` | 1-3 | 1 | tested | How many frames the draw thread may run ahead of the submit thread. |
 | `BF2_DX_CHUNK` | draws | 0 | tested | Hand the recorded draws to the submit thread in pieces of this many draws. |

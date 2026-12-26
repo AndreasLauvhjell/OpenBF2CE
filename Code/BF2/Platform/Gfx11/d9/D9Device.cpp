@@ -1616,6 +1616,7 @@ bool Device::sealForContext()
 
 Device::~Device()
 {
+    focus_.reset();     // the window gets its own procedure back
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
     if (!owner_) {
         bf2gfx11::shaderLaterStop();
@@ -2984,6 +2985,11 @@ void Device::defaults()
 }
 
 namespace {
+std::atomic<void (*)()>& quietEngine()
+{
+    static std::atomic<void (*)()> wait{ nullptr };
+    return wait;
+}
 char g_resetFault[512] = "";
 // For the renderer log: the lines of log() go to stderr, which nobody keeps in a normal start.
 HRESULT resetFailed(const char* what, const std::string& reason, const D3DPRESENT_PARAMETERS& p, HWND window)
@@ -2997,6 +3003,37 @@ HRESULT resetFailed(const char* what, const std::string& reason, const D3DPRESEN
     return D3DERR_INVALIDCALL;
 }
 } // namespace
+
+// The player left the full screen game, or came back. FullScreenFocus calls it on the thread of the window; the engine's threads have ended their work then.
+bool Device::turnFullScreen(FullScreenFocus::Turn turn)
+{
+    const bool enter = turn == FullScreenFocus::Enter;
+    if (parameters_.Windowed || (enter && !hidden_ && gpuRef_->inFullScreen())) return true;
+    hidden_ = true;
+    gpuRef_->hideWindow(true);
+    if (gpuRef_->showing()) return false;
+    if (void (*const quiet)() = quietEngine().load()) quiet();
+    joinPending();
+    D9_DEVICE_LOCK();
+    flush("full screen");
+    syncGpu();
+    if (!enter) {
+        gpuRef_->leaveFullScreen();
+        log("full screen: another program is in front, the game is minimised");
+        return true;
+    }
+    swapTexture_.reset();
+    passCache_ = bf2rhi::PassDesc();
+    passCacheValid_ = false;
+    lastPresentOk_ = true;
+    focus_->begin();
+    swapTexture_ = gpuRef_->createSwapChain(window_, parameters_.BackBufferWidth, parameters_.BackBufferHeight, true);
+    turnFailed_ = !swapTexture_;
+    if (turnFailed_) resetFailed("swap chain after Alt+Tab", gpuRef_->lastError(), parameters_, window_);
+    else log("full screen: the game is in front again%s", gpuRef_->inFullScreen() ? "" : ", but Windows did not give it the screen; it runs in its window");
+    focus_->end(window_, true);
+    return true;
+}
 
 HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
 {
@@ -3076,8 +3113,13 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     creatingSamples_ = 1;
     if (window_) {
+        if (!focus_)
+            focus_.reset(new FullScreenFocus([this](bool hidden) { hidden_ = hidden; gpuRef_->hideWindow(hidden); }, [this](FullScreenFocus::Turn turn) { return turnFullScreen(turn); }));
+        focus_->begin();
         swapTexture_ = gpuRef_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
+        focus_->end(window_, !p->Windowed);
         if (!swapTexture_) return resetFailed("swap chain", gpuRef_->lastError(), *p, window_);
+        turnFailed_ = false;
     }
     defaults();
     return D3D_OK;
@@ -3309,7 +3351,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     if (rates_ != coarse_.rates() || ratesFor_ != coarse_.kinds()) { rates_ = coarse_.rates(); ratesFor_ = coarse_.kinds(); passCacheValid_ = false; }
     const UINT interval = parameters_.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1;
     const unsigned long long started = perfNow();
-    bool presented = true;
+    bool presented = !turnFailed_;
     if (async_ && swapTexture_) {
         enqueue(true, interval);   // submit and present run on the submit thread
         presented = lastPresentOk_.load();   // the result of the frame before: device loss is reported one frame late
@@ -3317,7 +3359,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     } else {
         flush();
         scratchUsed_[0] = scratchUsed_[1] = 0;
-        if (!swapTexture_) return D3D_OK;
+        if (!swapTexture_) return presented ? D3D_OK : D3DERR_DEVICELOST;
         presented = gpuRef_->present(interval);
     }
     PerfStats& perf = perfTotals();
@@ -4044,3 +4086,4 @@ void contextJoinKeep(IDirect3DDevice9* ownerDevice, unsigned keepMask, bool wait
 
 const char* bf2gfx11::cardName() { return bf2d9::card().c_str(); }
 const char* bf2gfx11::resetFault() { return bf2d9::g_resetFault; }
+void bf2gfx11::setQuietEngine(void (*wait)()) { bf2d9::quietEngine() = wait; }

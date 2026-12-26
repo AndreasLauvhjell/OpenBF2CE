@@ -1249,6 +1249,17 @@ bool createDeviceCaps(void* renderer)
 }
 
 
+// [CHOSEN, not recovered] For the DX11/DX12 layer (bf2gfx11::setQuietEngine), game thread: returns when no other thread draws. The same waits as before a Reset.
+static void quietEngineThreads()
+{
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
+    ::dice::hfe::mt::RenderThread::extract().waitIdleFromOtherThread();
+    ::dice::hfe::mt::RenderThread::hud().waitIdleFromOtherThread();
+    waitForDrawListBuilder();
+    ::dice::hfe::dx9rend::playListsJoinAll();
+}
+
+
 // Enumerates adapters, builds presentation parameters and selects the device-creation path.
 // PE 0x1000B0D0.
 bool createD3DDevice(void* renderer)
@@ -1265,6 +1276,7 @@ bool createD3DDevice(void* renderer)
     }
 
     buildPresentParameters(renderer);
+    ::bf2gfx11::setQuietEngine(&quietEngineThreads);
 
     if (b->fullscreen)
         return createPrimaryD3DDevice(renderer);

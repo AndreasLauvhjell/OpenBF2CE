@@ -141,6 +141,10 @@ public:
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
+    void hideWindow(bool hidden) override { hidden_.store(hidden); }
+    bool showing() override { return shows_.load() != 0; }
+    void leaveFullScreen() override;
+    bool inFullScreen() override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     std::string lastError() const override;
@@ -173,6 +177,8 @@ private:
     ComPtr<IDXGISwapChain> chain_;
     UINT chainFlags_ = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
     bool tearing_ = false;
+    std::atomic<bool> hidden_{ false };      // hideWindow
+    std::atomic<int> shows_{ 0 };            // showing: counted up before hidden_ is read
     ComPtr<ID3D11InfoQueue> messages_;
     ComPtr<ID3D11Buffer> constants_[2][MaxConstantSlots];
     uint32_t constantSize_[2][MaxConstantSlots] = {};
@@ -1080,11 +1086,21 @@ TextureRef D3D11Device::wrap(ID3D11Texture2D* texture, const TextureDesc& desc)
 void D3D11Device::releaseChain()
 {
     if (!chain_) return;
-    BOOL fullscreen = FALSE;
-    if (SUCCEEDED(chain_->GetFullscreenState(&fullscreen, nullptr)) && fullscreen) chain_->SetFullscreenState(FALSE, nullptr);
+    leaveFullScreen();
     context_->ClearState();
     chain_.Reset();
     context_->Flush();
+}
+
+bool D3D11Device::inFullScreen()
+{
+    BOOL fullscreen = FALSE;
+    return chain_ && SUCCEEDED(chain_->GetFullscreenState(&fullscreen, nullptr)) && fullscreen;
+}
+
+void D3D11Device::leaveFullScreen()
+{
+    if (inFullScreen()) chain_->SetFullscreenState(FALSE, nullptr);
 }
 
 TextureRef D3D11Device::createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen)
@@ -1145,8 +1161,15 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 bool D3D11Device::present(uint32_t interval)
 {
     ++frame_;
+    ++shows_;
+    if (hidden_.load()) {
+        --shows_;
+        context_->Flush();
+        return true;
+    }
     const int64_t presentStart = slowframe::on() ? slowframe::now() : 0;
     const bool ok = chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+    --shows_;
     if (presentStart) {
         slowframe::Log::get().zone("Present", presentStart, slowframe::now());
         slowframe::presented();

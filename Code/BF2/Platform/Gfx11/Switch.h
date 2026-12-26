@@ -15,6 +15,9 @@ const char* rendererName();
 const char* cardName();
 // Why the last Reset of the DX11 or DX12 device failed, with the state of the window and of the card. Empty when none did.
 const char* resetFault();
+// Alt+Tab in full screen (d9/D9FullScreen.h): the layer calls `wait` on the game thread before it changes the swap chain. It returns when no other thread of the
+// engine draws. Null = nobody else draws.
+void setQuietEngine(void (*wait)());
 // Direct3DCreate9 of the chosen renderer. `home` is the folder of the game in Documents: the compiled shaders of DX11 and DX12 are kept in
 // <home>\cache\_shared\<dx11|dx12>, for all mods and shader sets together. Null or not usable: beside the game executable, as before.
 IDirect3D9* createDirect3D(unsigned sdkVersion, const char* home = nullptr);

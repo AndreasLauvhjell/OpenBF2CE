@@ -706,6 +706,10 @@ public:
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
+    void hideWindow(bool hidden) override { hidden_.store(hidden); }
+    bool showing() override { return shows_.load() != 0; }
+    void leaveFullScreen() override;
+    bool inFullScreen() override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     std::string memoryText() override;
@@ -969,6 +973,8 @@ private:
     HWND window_ = nullptr;
     UINT chainFlags_ = 0;
     bool tearing_ = false, fullscreen_ = false;
+    std::atomic<bool> hidden_{ false };      // hideWindow
+    std::atomic<int> shows_{ 0 };            // showing: counted up before hidden_ is read
     std::shared_ptr<D3D12Texture> back_;
 
     ComPtr<ID3D12InfoQueue> messages_;
@@ -1715,6 +1721,7 @@ void D3D12Device::runQueued(GpuQueueThread::Op& op)
     case GpuQueueThread::Op::Present: {
         HRESULT shown;
         { TimeInto time(timePresent_); const slowframe::Zone zone("Present"); shown = chain_->Present(op.interval, op.flags); }
+        --shows_;
         slowframe::presented();
         if (FAILED(shown)) { HRESULT none = S_OK; queuedPresent_.compare_exchange_strong(none, shown); }
         if (chain_->GetCurrentBackBufferIndex() != static_cast<UINT>(op.value)) backMissed_.store(true, std::memory_order_release);
@@ -4695,6 +4702,20 @@ void D3D12Device::releaseChain()
     latency_ = nullptr;
 }
 
+bool D3D12Device::inFullScreen()
+{
+    BOOL fullscreen = FALSE;
+    return chain_ && fullscreen_ && SUCCEEDED(chain_->GetFullscreenState(&fullscreen, nullptr)) && fullscreen;
+}
+
+void D3D12Device::leaveFullScreen()
+{
+    if (!chain_ || !fullscreen_) return;
+    waitIdle();
+    chain_->SetFullscreenState(FALSE, nullptr);
+    fullscreen_ = false;
+}
+
 TextureRef D3D12Device::createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen)
 {
     waitIdle();
@@ -4791,8 +4812,15 @@ bool D3D12Device::present(uint32_t interval)
     sendCollected();   // SENDFEW: the signal behind the present is the one for these lists too
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
     HRESULT shown;
-    if (!queueThread_.active()) {
+    ++shows_;                       // the queue thread counts its present down itself
+    const bool hidden = hidden_.load();
+    if (hidden) {
+        --shows_;
+        presentSignal();       // the frame ends as always, and the same back buffer is used again
+        groups_ = 0;
+    } else if (!queueThread_.active()) {
         { TimeInto time(timePresent_); const slowframe::Zone zone("Present"); shown = chain_->Present(interval, flags); }
+        --shows_;
         slowframe::presented();
         if (!check(shown, "Present")) return false;
         presentSignal();
@@ -4852,7 +4880,7 @@ bool D3D12Device::present(uint32_t interval)
             if (aheadRetired_[i].second + 2 * frameSlots() - 1 <= number) { graveyard_->bury(aheadRetired_[i].first.Get()); aheadRetired_.erase(aheadRetired_.begin() + i); }   // through the graveyard: BF2_DX12_KEEPALIVE
             else ++i;
     }
-    if (latency_) { TimeInto time(timeWait_); WaitForSingleObjectEx(latency_, 1000, TRUE); }
+    if (latency_ && !hidden) { TimeInto time(timeWait_); WaitForSingleObjectEx(latency_, 1000, TRUE); }
     if (!queueThread_.active()) backIndex_ = chain_->GetCurrentBackBufferIndex();
     const UINT current = backIndex_;
     back_->resource = back_->buffers[current];
