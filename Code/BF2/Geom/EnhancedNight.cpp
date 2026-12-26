@@ -10,6 +10,7 @@
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendMisc/IRenderer.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -55,7 +56,9 @@ void enhancedNightFrame()
     const Vec3 lamps = g_LightManager->getSinglePointColor();
     Vec3 now;
     terrain->getSunColor(&now);
-    const float r = lamps.x * kLampsOnGround, g = lamps.y * kLampsOnGround, b = lamps.z * kLampsOnGround;
+    // setSunColor holds each colour between 0 and 4.
+    const auto held = [](float c) { return (std::min)((std::max)(c * kLampsOnGround, 0.0f), 4.0f); };
+    const float r = held(lamps.x), g = held(lamps.y), b = held(lamps.z);
     // Only when it is new: it makes the terrain set its light again.
     if (std::fabs(now.x - r) + std::fabs(now.y - g) + std::fabs(now.z - b) > 1e-4f) terrain->setSunColor(r, g, b);
 }
