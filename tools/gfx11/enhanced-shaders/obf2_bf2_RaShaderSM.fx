@@ -322,6 +322,9 @@ SMVariableVSOutput vs(SMVariableVSInput input)
 #else
 	vec4 lighting = lit(dot(normalize(lVec), input.Normal), dot(normalize(hVec), input.Normal), SpecularPower);
 	Out.DiffuseAndHemiLerp.rgb = (lighting.y * Lights[0].color) * 0.5;
+	#if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
+		Out.HalfVecAndOccShadow.xyz = getWorldNormal(input);      // for cloth, see the pixel shader
+	#endif
 	#if _POINTLIGHT_
 		Out.Specular = (lighting.z * Lights[0].color * /*StaticGloss*/0.15) * 0.5;
 	#else
@@ -449,6 +452,17 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_
 	// The colour of the sun is darker when the soldier stands in the shade. Take that out: the shade belongs to the sun of each pixel, and the sky stays.
 	const scalar obf2Free = 1.0 / OBF2_SunHeld(Lights[0].attenuation);
+	#if OBF2_REALISM && !_HASNORMALMAP_
+	[branch] if (OBF2_Cloth(HemiMapSkyColor))
+	{
+		// Flags and washing lines: one layer of cloth that is seen from both sides, with normals for one side only. The original game gave the side of the normals the sun and left the other one dark, whichever
+		// side the player saw. Here the side that is seen gets the sun when it looks at the sun, and else the part that shines through the cloth.
+		vec3 obf2Up = normalize(input.HalfVecAndOccShadow.xyz), obf2Seen = obf2SideOf(input.OBF2Clip);
+		scalar obf2Sun = dot(obf2Up, -OBF2SunDirection.xyz) * (dot(obf2Up, obf2Seen) < 0.0 ? -1.0 : 1.0);
+		input.DiffuseAndHemiLerp.rgb = 0.5 * Lights[0].color.rgb * (obf2Sun > 0.0 ? obf2Sun : -OBF2_CLOTH_THROUGH * obf2Sun);
+		if (obf2Sun < 0.0) input.Specular = 0.0;
+	}
+	#endif
 	#if _HASNORMALMAP_
 		const bool obf2Asked = dot3Light > 0.0 || specular > 0.0005;      // false: the sun gives nothing here, or less than a quarter of a step of the 255 of the screen
 	#else

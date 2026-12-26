@@ -1899,6 +1899,8 @@ void SkinnedMesh::draw(void*, void*, void*)
     // below are retail instance offsets).
     dx9rend::Ra::RaObjectParameters& ra = m_objectParameters;
     ra.hemiMapSkyColor.value[3] = m_roofShade.share();     // [CHOSEN, not recovered] dx12-enhanced, 1 = open sky; no retail shader reads it
+    if (m_lodRecord->hasAlphaTest)
+        ra.hemiMapSkyColor.value[3] += 2.0f;               // [CHOSEN, not recovered] thin cloth, a flag: OBF2_Cloth in OpenBF2_RealLight.hlsli
 
     // +0x3F4 = world x viewProjection -> WorldViewProjection.
     reinterpret_cast<Mat4*>(ra.worldViewProjection.value)

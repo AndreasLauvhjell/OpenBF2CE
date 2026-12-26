@@ -211,7 +211,9 @@ void OBF2_GroundBounce(float down, float lit) { obf2Upright = saturate(2.0 * dow
 
 // Things that move: how much of the light of the sky reaches them, 1 = open ground. up = 1 looks up, 0 looks down. sky.w = part of the sky that is not hidden by the roof over the thing
 // (Geom/EnhancedRoofShade.h), 1 = no roof; the original game gives an upward face the whole sky in a house too. The ground under a roof gets less light as well.
-float OBF2_RoofOpen(float4 sky) { return sky.w > 0.0 ? min(sky.w, 1.0) : 1.0; }
+// 2 more = the mesh has thin cloth (flags), see OBF2_Cloth.
+float OBF2_RoofOpen(float4 sky) { float open = sky.w - (sky.w > 1.5 ? 2.0 : 0.0); return open > 0.0 ? min(open, 1.0) : 1.0; }
+bool OBF2_Cloth(float4 sky) { return sky.w > 1.5 && OBF2RealLight[0].w > 0.0; }
 float OBF2_SkyPart(float3 ground, float4 sky, float up)
 {
 	float roof = OBF2_RoofOpen(sky);

@@ -109,6 +109,7 @@
 #define OBF2_SPECAA_MOST         0.18                                              // switch specularAA: most that a pixel adds to the roughness to the power of 4. A mirror gets the roughness 0.65 at most
 #define OBF2_SPECAA_NOISE        0.04                                              // ... so much shorter than 1 a normal is by the compression of its texture alone
 #define OBF2_LEAF_SUN            OBF2_PICK(  0.0,   0.0,   0.55,  0.80,  1.30  )   // sunlight through the leaves, seen towards the sun
+#define OBF2_CLOTH_THROUGH        0.40                                              // 2026 realistic: part of the sunlight that comes through a flag and shows on its other side
 #define OBF2_LEAF_SUN_FAR        0.35                                              // part of it that is left from 100 m on (full up to 30 m); distant trees use the same curve
 #define OBF2_LEAF_SUN_KNEE       0.45                                              // brightest channel of a leaf up to here: as it comes. Above it the leaf bends softly ...
 #define OBF2_LEAF_SUN_TOP        0.80                                              // ... towards this, so a leaf glows green and never turns white
