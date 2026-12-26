@@ -45,7 +45,9 @@ How to install or make the zip: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md#
 ### Tested, and not
 
 - **Run on twelve maps:** both 2026 versions with their settings files, except the switches of the next two lines.
-- **Built, results not in yet:** `clearAir`, `smokeAir`, `smokeLightFast 2`, `lampShadowSoft 2`, `localExposureIndoors`, `globalLight 0`, `lightMapDetail`, the four `Detail` switches, `fsrMode`, `sixWaySmoke`.
+- **Run and measured on one map (Mashtuur City, RX 7900 XTX, 2026-12-26):** `smokeLightFast`, `smokeShade`, `lampShadowSoft`, the four `Detail` switches.
+- **Built, results not in yet:** `clearAir`, `smokeAir`, `localExposureIndoors`, `globalLight 0`, `lightMapDetail`, `sixWaySmoke`.
+- **Repaired after the last build, not built, not run:** `fsrMode` 1 to 3 (the size of the picture changed without end), `temporalAA` on thin rails, `lampGlow 0`, `radialFogStrength`, `groundRelief`, `ownHandShadow`.
 - **Not built with MSVC, not run:** `client_dx12.zip` in the level folder (`9b5918ac`).
 - FSR 3.1 and FSR 4.1 have run in full size. They cost time there; `fsrMode` (a smaller world, from 67 %) is meant to save time.
 - Not tested: expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions as a whole.

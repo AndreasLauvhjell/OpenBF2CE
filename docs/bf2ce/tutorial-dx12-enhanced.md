@@ -80,7 +80,25 @@ Try one line at a time, in this order. The first ones change the picture least:
 | `openbf2.gfx.enhanced.thirdPartyFsr 1` (or `amdFsr 1`) with `fsrMode 1` | some sharpness: the world is drawn in 67 % of the width and height, and FSR makes the full picture from it |
 | the 2026 faithful zip in place of realistic | the realistic light and fog |
 
-The gain of these lines is not measured yet (2026-12-26).
+Measured on Mashtuur City with an RX 7900 XTX: the four detail lines at 0 save about 0.8 ms of 5 ms at 1440p and about 1.7 ms of 10 ms at 4K. `lampShadowSoft 2` saves about 1 ms while something explodes. The other lines are not measured yet (2026-12-26).
+
+### Smoke: switches that work at once
+
+All lines work while the game runs, so you can compare two values in the same cloud. The 2026 realistic zip is needed for the first five.
+
+| Line | What you see |
+| --- | --- |
+| `openbf2.gfx.enhanced.smokeShade 0` to `1` | soft shadow of smoke and dust on the ground, on walls and on things. Needs `bounceLight 1` |
+| `openbf2.gfx.enhanced.smokeAir 0` to `1` | dark rays in fog and dust behind the smoke. Needs `volumetricFog 1` |
+| `openbf2.gfx.enhanced.smokeLightFast 0`, `1`, `2` | how exactly smoke is lit. 0 = every pixel (slow), 2 = cheapest |
+| `openbf2.gfx.enhanced.smokeShape 0` to `1` | billows with a light and a dark side in large smoke. 0 = the flat pictures of the original |
+| `openbf2.gfx.enhanced.wheelDust 0` to `1` | the same for dust of wheels and tracks |
+| `openbf2.gfx.enhanced.softParticles 0`, `1` | smoke ends softly at the ground and at walls |
+| `openbf2.gfx.enhanced.barrelSmoke 0` to `1` | a thin line of smoke from a hot barrel |
+| `openbf2.gfx.smokeLayers 0`, `1` | speed only: no light for smoke that is hidden behind smoke |
+| `openbf2.gfx.coarseSmoke 0` to `3` | speed only: coarser light in smoke, needs a card with variable rate shading |
+
+`sixWaySmoke` and `openbf2.gfx.particleRoom` are read when the map loads.
 
 ## 5. Turn it off
 
