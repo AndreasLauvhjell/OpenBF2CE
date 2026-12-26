@@ -29,6 +29,16 @@ shown is the default.
 | `openbf2.audio.directChannels 0\|1` | 1 | Music and 2D sounds skip HRTF (OpenAL Soft only). |
 | `openbf2.anim.proneTransitionFix 0\|1` | 1 | No pose flash when getting up from prone. |
 | `openbf2.gfx.useModShaders 0\|1` | 0 | Shader sets of the mod: day, night, or one named by the map. See [shader sets](tutorial-shader-sets.md). Used from the next level load. |
+| `openbf2.gfx.lowLatency 0\|1` | 0 | Less delay from the mouse to the picture when the graphics card is the slow part (DX12). |
+| `openbf2.gfx.coarseShading 0-3`, `coarseSmoke 0-3`, `coarseWater 0-3` | 0 | Coarser shading where it is hard to see (DX12, a card with variable rate shading tier 2). |
+| `openbf2.gfx.smokeLayers 0\|1` | 0 | No light for smoke that is hidden behind smoke (DX11, DX12, shaders of 2020 and later). |
+| `openbf2.gfx.particleFast 0\|1` | 0 | The same smoke with less work for the processor. |
+| `openbf2.gfx.particleRoom 1-16` | 1 | Room for so many times more smoke in a level. Set it before the map loads. All players of a server should have the same value. |
+| `openbf2.gfx.lodSteady 0\|1` | 0 | No flicker of a thing that stands exactly at a limit between two models. |
+| `openbf2.gfx.hideCovered 0\|1` | 0 | Objects behind houses and hills are not drawn (DX11, DX12). |
+| `openbf2.gfx.autoLod 0-16` | 0 | Lighter lists for heavy models; the number is the largest error in pixels, 0.5 is good. Set it before the map loads. |
+| `openbf2.gfx.autoLodTriangles <n>` | 2000 | From how many triangles a material counts as heavy. |
+| `openbf2.gfx.textureFit 0\|1` | 0 | Very large textures start one step smaller when they do not fit into the memory of the card. 64 and more = this many MB, for tests. Set it before the map loads. |
 | `openbf2.input.spreadMouseTicks 0\|1` | 1 | Spreads mouse movement evenly over ticks. Not in the example file; the command exists. |
 
 ## Server file: `openbf2-serversettings.con`
