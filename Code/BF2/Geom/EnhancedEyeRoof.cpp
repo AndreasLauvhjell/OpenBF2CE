@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] Own feature, no part of the original game (EnhancedEyeRoof.h).
+#ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedEyeRoof.h"
 
 #include "XpLightManager.h"
@@ -98,3 +99,5 @@ float enhancedEyeIndoors(const Vec3& eye, float seconds)
 }
 
 } } }
+
+#endif
