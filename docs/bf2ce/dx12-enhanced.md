@@ -229,6 +229,7 @@ All pictures of an object can lie in one folder, with the names of the original 
 - Put the files into a client zip of your mod that is mounted at `Objects` (or `Common`), for example `Objects_dx12_client.zip`, with the same paths as in `Objects_client.zip`. Your own `Objects_client.zip` works as well. Leave the original zips of the game as they are: servers can compare them.
 - The older places still work: one line for each texture in `heightmaps.csv` and `surface.csv`, and maps in `objects/surface/<name>_rm.dds`. A file beside the texture wins.
 - This is parallax: the surface looks deep, the mesh stays as it is. There is no tessellation in the renderer.
+- The height maps are loaded by the renderer itself (`Geom/HeightMaps.cpp`, [renderer page](dx11-dx12-renderer.md#height-maps-beside-the-textures)); `parallax 1` turns that on.
 - `<normal map>_h.csv` and `_rm.dds` beside the texture are new (2026-12-26): not built with MSVC and not run yet.
 
 ### Sun shadow map of a level

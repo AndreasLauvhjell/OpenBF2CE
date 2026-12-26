@@ -1024,6 +1024,8 @@ cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\BundledMeshHeight.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\MeshDetail.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\HeightMaps.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\HiddenObjects.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\HiddenCover.cpp"

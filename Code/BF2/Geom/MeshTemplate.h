@@ -105,7 +105,7 @@ struct RaMaterialParameters
     // not fit the four-byte value[2] on x64, so the native block gives it its own slot.
     void*         shader;
 #endif
-    // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax (EnhancedHeightMaps.h). Behind the retail fields, so none of them moves.
+    // [CHOSEN, not recovered] openbf2.gfx.heightMaps, openbf2.gfx.enhanced.parallax (HeightMaps.h). Behind the retail fields, so none of them moves.
     Texture       heightMap;               // "OBF2HeightMap"
     Vec4          heightParams;            // "OBF2HeightParams": full height in u, in v, 1 = heightMap is there, layers above the wall (EnhancedDepthLift.h)
     Vec4          roundEnds;               // "OBF2RoundEnds": u of the two edges of a flat end, 1 = there is a row (EnhancedRoundEnds.h)

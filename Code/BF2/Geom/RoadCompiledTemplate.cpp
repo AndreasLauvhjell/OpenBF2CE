@@ -67,8 +67,8 @@ RoadCompiledTemplate::RoadCompiledTemplate()
 // PE 0x1013AFE0
 RoadCompiledTemplate::~RoadCompiledTemplate()
 {
-    enhancedRoadHeightRelease(m_texture0);                                     // [CHOSEN, not recovered] openbf2.gfx.enhanced.parallax
-    enhancedRoadHeightRelease(m_texture1);
+    roadHeightRelease(m_texture0);                                             // [CHOSEN, not recovered] openbf2.gfx.heightMaps
+    roadHeightRelease(m_texture1);
     releaseOwnedTexture(m_texture0);
     releaseOwnedTexture(m_texture1);
 }

@@ -219,6 +219,41 @@ The renderer log says what happened: `[WARMUP] N shader thread(s): ...` after a 
 
 The first start with an empty store builds all shaders of the level load, which takes minutes. That happens behind the loading screen (`RendDX9/Ra/WarmupScreen.h`): the bar moves, the text says `Compiling shaders 120/1353 (first start only)`, and the game can be closed. The engine sends the core event `CELoadingScreenReady` when the loading screen stands, and the renderer waits for it. Before, the shaders were built earlier, behind the menu, where the game looked as if it hung. Built, not run in the game yet. One wait is still silent: `BF2_SHADER_FIRST` builds the rest at once when a level needs many effects that no earlier game used.
 
+### One zip for the files of a level
+
+`mods/<mod>/Levels/<level>/client_dx12.zip` can hold the files that only the DX11 and DX12 renderers need for that level, for example light files for the 2026 shaders. The client mounts it at `Objects` when the level loads
+and drops it when the level ends. No line in a `.con` file is needed. Without the zip nothing changes. NOT BUILT, NOT RUN YET.
+
+- A path inside the zip starts below `objects`: `bounce/<level>.bounce` in the zip is `objects/bounce/<level>.bounce` in the game. A texture has the same path as in `Objects_client.zip`.
+- The files of this zip win over the same files in an archive of the mod. They are gone again in the next level.
+- Leave the original `client.zip` as it is: servers compare it. A server that compares contents (`archive.md5` in the level folder) also counts `client_dx12.zip` and can refuse the player.
+
+### Height maps beside the textures
+
+`openbf2.gfx.heightMaps 1` (default 0, DX11 and DX12, set it before the map loads): the renderer looks for a height map beside each normal map, loads it and gives it to the shader. The height map lies in the same folder as the
+texture that it belongs to, so all textures of an object can stay together. Example, `objects/staticobjects/_texturemaps/my_wall_deb.dds` is the normal map of a wall:
+
+| File, in the same folder | What it is |
+| --- | --- |
+| `my_wall_deb_h.dds` | height map: DXT5, height in the alpha channel, white = high, all mip levels |
+| `my_wall_deb_h.csv` | one line of text: `<height / width of one tile>`, and if wanted `,<height / height of one tile>` for a texture that is not square. `0.015` = 1.5 cm on a wall where the texture is 1 m wide. At most 0.25 |
+
+- The ground and the roads have no normal maps: there the names start with the detail map of the ground, or with the picture of the road.
+- For many textures there can be one table instead of the small text files: `heightmaps.csv` with a line `<name of the texture without path and extension>,<height / width>`, mounted at `Objects` or `Common`. A file beside the texture wins.
+- `Geom/HeightMaps.cpp` finds and loads the files. NOT BUILT, NOT RUN YET. Without the files, or with the switch at 0, no file is opened and the picture is the same as before.
+- **The shaders of the original game do not read height maps.** Depth is seen only with a shader that does, for example the 2026 shaders of this branch: `openbf2.gfx.enhanced.parallax 1` loads the height maps too and shows them. It is parallax: the surface looks deep, the mesh stays flat.
+  There is no tessellation in the renderer.
+
+Names for a shader of your own. A shader without them is drawn as before:
+
+| Surface | Texture | Value |
+| --- | --- | --- |
+| Walls, vehicles, weapons, soldiers (`RaShader*.fx`), by name | `texture OBF2HeightMap;` | `float4 OBF2HeightParams;` x, y = full height in texture coordinates along u and v, z above 0 = there is a height map |
+| Ground (`TerrainShader*.fx`), by semantic | `texture x : OBF2GROUNDHEIGHTMAP;` | `float4 y : OBF2GROUNDHEIGHTPARAMS;` the same, w = size of the detail map |
+| Roads, picture 0 and 1, by semantic | `texture x : OBF2ROADHEIGHTMAP0;` | `float y : OBF2ROADHEIGHT0;` 0 = flat. `float z : OBF2ROADSIZE0;` = size of the picture |
+
+Do not sample the texture when the value says that there is none: it can hold the height map of another surface. Size = width / 4 + 4096 * (height / 4), 0 = not known.
+
 ### Measuring and fault finding
 Each of these costs time. Do not read frame rates from a run that has one on.
 `BF2_DX_PERF=1` (per-frame cost lines), `BF2_STAGETIMES=1` (time and, since the last commit, device call counts per part of the frame), `BF2_DX_INPUTLAT=1`, `BF2_DX_FRAMETIMES=<file>`, `BF2_DX_SAMPLE=1` (thread sampler), `BF2_DX_GPUTIME=1` (graphics card time), `BF2_RENDDX9_LOG=<file>`, `BF2_GFX_DX12_DEBUG=1`, `BF2_GFX_DX12_GBV=1` (debug layer, GPU validation), `BF2_GFX_DX12_DRED=1` (device removed report; since the last commit it names the command list and the memory at the fault), `BF2_DX12_SYNC=1` (run every list to its end), `BF2_DX_LOCKFPS=<n>` (frame cap for tests), `BF2_DX_UAFMARK` (poison released objects).

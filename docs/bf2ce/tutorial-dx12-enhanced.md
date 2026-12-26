@@ -47,7 +47,7 @@ objects/staticobjects/_texturemaps/my_wall_de_rm.dds     roughness (red) and met
 
 1. Pack them with these paths into `Objects_dx12_client.zip` (without `objects/` in front, because it is mounted there) and add `fileManager.mountArchive Objects_dx12_client.zip Objects` to `ClientArchives.con`. Or put them into your own `Objects_client.zip`.
 2. Set `openbf2.gfx.enhanced.parallax 1` and `openbf2.gfx.enhanced.surface 1` before the map loads.
-3. Look in the renderer log for `[enhanced parallax] my_wall_deb: height 0.0150, ... FOUND`.
+3. Look in the renderer log for `[heightMaps] height 0.0150, ...my_wall_deb_h.dds FOUND`.
 
 More: [Extra maps beside a texture](dx12-enhanced.md#extra-maps-beside-a-texture).
 

@@ -27,6 +27,7 @@
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
+#include "../Geom/HeightMaps.h"                        // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "../Geom/LodSteady.h"                         // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "../Geom/HiddenObjects.h"                     // openbf2.gfx.hideCovered [CHOSEN, not recovered]
 #include "TextureFit.h"
@@ -1315,6 +1316,8 @@ void setLowLatency(bool v) { ::dice::hfe::latestart::shared().on.store(v ? 1 : 0
 bool getLodSteady() { return ::dice::hfe::geom::lodSteady().load(); }
 void setLodSteady(bool v) { ::dice::hfe::geom::lodSteady().store(v); }
 int getTextureFit() { return ::dice::hfe::dx9rend::texturefit::setting().load(); }
+void setHeightMaps(bool v) { ::dice::hfe::geom::setHeightMapUser(::dice::hfe::geom::HeightMapsByConsole, v); }
+bool getHeightMaps() { return (::dice::hfe::geom::heightMapUsers().load() & ::dice::hfe::geom::HeightMapsByConsole) != 0; }
 void setTextureFit(int v) { ::dice::hfe::dx9rend::texturefit::setting().store(v <= 0 ? 0 : v < 64 ? 1 : v); }
 int getParticleRoom() { return ::dice::hfe::geom::particles::room().load(); }
 void setParticleRoom(int v) { ::dice::hfe::geom::particles::room().store(v < 1 ? 1 : v > 16 ? 16 : v); }
@@ -1743,6 +1746,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodSteady", bool, true, getLodSteady(), setLo
 // [CHOSEN, not recovered] Large textures: if the textures of a map do not fit in the memory of the card, the largest start with a smaller mip
 // (TextureFit.h). 0 = off, 1 = the room comes from the card, 64 or more = room in MB. Set it before the map loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.textureFit", int, true, getTextureFit(), setTextureFit, kRendererConsoleTag)
+// [CHOSEN, not recovered] Height maps beside the textures (<texture>_h.dds) are loaded and given to the shaders that read them (Geom/HeightMaps.h). DX11 and DX12.
+// 0 = off, 1 = on. openbf2.gfx.enhanced.parallax loads them too. Set it before the map loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.heightMaps", bool, true, getHeightMaps(), setHeightMaps, kRendererConsoleTag)
 // [CHOSEN, not recovered] Static objects that stand behind other things are not drawn (Geom/HiddenObjects.h). DX11 and DX12. 0 = off, 1 = on. Live.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hideCovered", int, true, getHideCovered(), setHideCovered, kRendererConsoleTag)
 // [CHOSEN, not recovered] Room for more smoke, dust and fire (Geom/ParticleSystem/ParticleSwitches.h). All renderers.

@@ -66,6 +66,12 @@ void enhancedSurfaceSize(RaMaterialParameters& material)
     if (code > 0.0f) size = size < 0.0f ? -code : code;
 }
 
+void enhancedSurfaceNewLevel()
+{
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_beside.clear();
+}
+
 void enhancedBindSurface(RaMaterialParameters& material)
 {
     for (float& v : material.surfaceRow.value) v = 0.0f;        // roughness 0: not known, the highlight stays

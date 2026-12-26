@@ -243,6 +243,7 @@ set SOURCES=^
  "%BF2%\Geom\GeometryTemplateManager.cpp" ^
  "%BF2%\Geom\MeshTemplate.cpp" ^
  "%BF2%\Geom\MeshDetail.cpp" ^
+ "%BF2%\Geom\HeightMaps.cpp" ^
  "%BF2%\Geom\HiddenObjects.cpp" ^
  "%BF2%\Geom\HiddenCover.cpp" ^
  "%BF2%\Geom\MeshSimplify.cpp" ^
