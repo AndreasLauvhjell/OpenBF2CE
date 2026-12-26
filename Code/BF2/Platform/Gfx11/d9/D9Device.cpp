@@ -3006,6 +3006,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (!p) { log("[TEMP reset] Reset without parameters"); return D3DERR_INVALIDCALL; }
     flush("debug read-back");
     syncGpu();
+    lastPresentOk_ = true;   // Present answers with the result of the frame before: a failed one from before this reset must not ask for a second reset
     dropOpenSnaps();
     for (auto& c : contexts_) if (c) c->releaseForReset();   // audit G: idle contexts let go of the old back buffer and bound objects
     resetEmitted();
