@@ -41,7 +41,7 @@ struct Ring
     Tracer tracers[kTracers];
     unsigned tracerCount = 0;
     std::atomic<int> tracersWanted;
-    std::atomic<float> glowReach;    // the glow of a lamp stays in the picture this many times farther away (openbf2.gfx.enhanced.lampGlow), 1 = as in the original
+    std::atomic<float> glowReach;    // the glow of a lamp stays in the picture this many times farther away (openbf2.gfx.enhanced.lampGlow), 1 = as in the original, 0 = not drawn
     // Particle systems (their templates, only to compare) that wheels and tracks have started since the level began: openbf2.gfx.enhanced.wheelDust.
     static const unsigned kWheelKinds = 256;                                // the 44 effects of the original game for wheels hold 78
     const void* wheelKinds[kWheelKinds];

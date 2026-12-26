@@ -54,7 +54,7 @@ rem How fine. 128, 256 or 512 (0.2, 0.8 or 3 MB on the graphics card for each li
 openbf2.gfx.enhanced.lampShadowSize 256
 rem The last half metre of these shadows: boots, wheels and kerbs stand on the ground. 0 to 1. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lampContact 1
-rem The bright spot of a lamp of the map is seen this many times farther away. 1 to 8, 6 = 380 to 1140 m. Default 1.
+rem The bright spot of a lamp of the map is seen this many times farther away. 1 to 8, 6 = 380 to 1140 m. 0 = no bright spot, the light on the walls stays. Default 1.
 openbf2.gfx.enhanced.lampGlow 6
 rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0. Needs the zip with the .sunground files.
 openbf2.gfx.enhanced.groundShadows 1

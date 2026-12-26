@@ -1416,7 +1416,7 @@ void setGfx_realGloss(float v) { ::bf2gfx11::enhanced::settings().realGloss.stor
 void setGfx_specularAA(float v) { ::bf2gfx11::enhanced::settings().specularAA.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_godRays() { return ::bf2gfx11::enhanced::settings().godRays.load() != 0; }
 void setGfx_godRays(bool v) { ::bf2gfx11::enhanced::settings().godRays.store(v ? 1 : 0); }
-void setGfx_lampGlow(float v) { ::bf2gfx11::enhanced::settings().lampGlow.store(v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
+void setGfx_lampGlow(float v) { ::bf2gfx11::enhanced::settings().lampGlow.store(v < 0.5f ? 0.0f : v > 1.0f ? (v < 8.0f ? v : 8.0f) : 1.0f); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::settings().lampDirection.load() != 0; }
 void setGfx_lampDirection(bool v) { ::bf2gfx11::enhanced::settings().lampDirection.store(v ? 1 : 0); }
 bool getGfx_wind() { return ::bf2gfx11::enhanced::settings().wind.load() != 0; }

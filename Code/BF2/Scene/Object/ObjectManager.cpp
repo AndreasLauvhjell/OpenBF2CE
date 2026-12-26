@@ -1081,6 +1081,9 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
     }
 
     void* const geometry = object_detail::LayoutAccess::geometry(object);   // IObject +0x38
+#if !DEDICATED
+    bool hidden = false;    // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow 0: the glow card of a lamp is not drawn. Its children (the light) still count.
+#endif
 
     if (geometry)
     {
@@ -1091,8 +1094,13 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
         float cullRadiusScale = objectTemplate->getCullRadiusScale();
         // [CHOSEN, not recovered] openbf2.gfx.enhanced.lampGlow: a lamp is seen from afar. In the original the small ones go out at 80 m.
         const float glowReach = enhancedfx::glowReach();
-        if (glowReach > 1.0f && enhancedfx::isLampGlowName(objectTemplate->getName().c_str()))
-            cullRadiusScale *= glowReach;
+        if (glowReach != 1.0f && enhancedfx::isLampGlowName(objectTemplate->getName().c_str()))
+        {
+            if (glowReach > 1.0f)
+                cullRadiusScale *= glowReach;
+            else
+                hidden = true;
+        }
 #else
         const float cullRadiusScale = objectTemplate->getCullRadiusScale();
 #endif
@@ -1110,6 +1118,9 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
             return;
     }
 
+#if !DEDICATED
+    if (!hidden)
+#endif
     out.push_back(object);
 
     // getChild is slot 60 (+0xF0); the walk then follows the +0x2C sibling link, which is the same
