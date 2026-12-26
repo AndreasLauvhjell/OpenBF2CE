@@ -787,6 +787,7 @@ struct BounceMap
     std::string name;                   // level that was looked for, also when it has no file
     float place[kBouncePlaceFloats] = {};
     bool fine = false;                  // looked for NAME.bounce2 first
+    unsigned int number = 0;            // g_levelNumber when the files were looked for
 } g_bounceMap;                          // draw thread only
 
 struct BounceHead                       // the first 100 bytes of the file
@@ -981,8 +982,11 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
     }
     else if (!day) return 0;
     const bool wantFine = ::bf2gfx11::enhanced::get().bounceFine.load(std::memory_order_relaxed) != 0;
-    if (g_bounceMap.name != g_level.name || g_bounceMap.fine != wantFine)
+    // A frame drawn while the level loads can ask before client_dx12.zip of the level is there: look again when the level is loaded.
+    const bool again = !g_bounceMap.texture && g_bounceMap.number != g_level.number;
+    if (g_bounceMap.name != g_level.name || g_bounceMap.fine != wantFine || again)
     {
+        g_bounceMap.number = g_level.number;
         g_bounceMap.name = g_level.name;
         g_bounceMap.fine = wantFine;
         if (g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
