@@ -13,6 +13,9 @@ struct FlashItem;
 
 bool enhancedRealFlashWanted();
 
+/// Colour of the light of glowing soot at this temperature, with brightness 1 (0.2126, 0.7152, 0.0722).
+void enhancedFireHue(float kelvin, float (&out)[3]);
+
 /// Once per picture, before the lights are collected. now = seconds of any steady clock, the same as for the start of a flash.
 void enhancedRealFlashFrame(double now);
 

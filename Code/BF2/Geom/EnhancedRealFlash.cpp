@@ -20,6 +20,8 @@ const float kDark = 0.003f;                     // light (1 = open ground in the
 const float kReachLeast = 3.0f, kReachMost = 150.0f;
 const float kEye = 0.016f;                      // seconds. The eye adds up the light of a shorter flash, so it is shown that long with the same sum: else it would be one far too bright picture at 165 pictures a second
 const float kEmbers = 0.22f, kEmbersSlow = 5.0f;     // [CHOSEN] switch flashFade 1, the explosion of a wreck: this part of the light of a ball falls so many times slower, so the eye has time to see it fade
+// Kelvin of the visible light. The hottest soot gives nearly all of it, so it is yellower than the mean heat of the ball (1470 to 1590 K for fuel). Before 26 December 2026 these were 1800, 1400 and 1550: far too deep an orange.
+const float kBallHot = 2090.0f, kBallLate = 1980.0f, kFuelBall = 1850.0f;
 const float kWhite = 0.12f;                     // part of white in each colour: a pure black body of 1600 K has no blue at all, and film never shows it like that
 
 // Shots and motors: one cloud that glows for a while and stops. kelvin, light M on the surface (1 = white wall in the sun), S = square metres / pi, seconds.
@@ -196,6 +198,8 @@ float fuelSeconds(float kilograms, float slow) { return 0.45f * std::cbrt(kilogr
 
 } // namespace
 
+void enhancedFireHue(float kelvin, float (&out)[3]) { hueOf(kelvin, out); }
+
 bool enhancedRealFlashWanted()
 {
     const auto& on = ::bf2gfx11::enhanced::get();
@@ -249,7 +253,8 @@ bool enhancedRealFlashAdd(const char* effect, const float* place, double start, 
         if (flash > 0.0f) { hueOf(2600.0f, hue); add(out, place, b->air ? 0.0f : std::sqrt(ball.flashArea), hue, mean * uneven * flash / whole, mean, ball.flashArea); }
         const float age = (std::max)(0.5f * ((std::max)(from, 0.0f) + to), 0.0f), radius = ball.radius * (std::min)((std::max)(age / ball.grow, 0.3f), 1.0f);
         const float level = meanFade(from, to, ball.fade, whole) + kEmbers * slow * meanFade(from, to, kEmbersSlow * ball.fade, whole);
-        hueOf(1800.0f - 400.0f * (std::min)(age / (2.0f * ball.fade), 1.0f), hue);              // orange, then deep red
+        // The colour that cameras measured in visible light: 2090 K at the highest (225 g of an RDX explosive), then about 1980 K until the light is gone (C-4). It gets weaker, not redder.
+        hueOf(kBallHot - (kBallHot - kBallLate) * (std::min)(age / (2.0f * ball.fade), 1.0f), hue);
         if (level > 0.007f) add(out, place, b->air ? 0.0f : 0.6f * radius, hue, ball.light * uneven * level, ball.light, radius * radius);
     }
     if (b->fuel > 0.0f)
@@ -258,7 +263,7 @@ bool enhancedRealFlashAdd(const char* effect, const float* place, double start, 
         const float seconds = fuelSeconds(b->fuel, slow), soft = (std::min)(slow, 1.0f), age = (std::max)(0.5f * ((std::max)(from, 0.0f) + to), 0.0f) / seconds;
         const float grown = (std::min)((std::max)(3.0f * age, 0.2f), 1.0f), radius = 2.9f * std::cbrt(b->fuel) * grown, left = (std::max)(1.0f - age, 0.0f);
         const float level = (1.0f - soft) * (std::min)(3.0f * left, 1.0f) + soft * 1.4f * left * std::sqrt(left);
-        hueOf(1550.0f, hue);
+        hueOf(kFuelBall, hue);
         if (level > 0.007f) add(out, place, b->air ? 0.0f : radius * (0.6f + 0.6f * age), hue, 0.37f * uneven * level, 0.37f, radius * radius);
     }
     standsAt(out, first, *b, place, start);

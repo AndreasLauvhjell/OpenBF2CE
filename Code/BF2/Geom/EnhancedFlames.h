@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] Own feature, no part of the original game: the flames of a map light what is round them (openbf2.gfx.enhanced.flameLight, "2026 realistic", needs manyLights 1).
 //
-// The light is made from the pictures of the flame that live at that moment: their number, size, transparency, colour, place and frame of the animation. So it grows, sinks and moves with the flame on the
+// The light is made from the pictures of the flame that live at that moment: their number, size, transparency, brightness, place and frame of the animation. Its colour is that of a real flame (1880 K). So it grows, sinks and moves with the flame on the
 // screen. Any looping particle system with a flame texture counts, whatever it belongs to: a fire of the map, a burning car, a wreck.
 // Strength: a white pixel of a flame is as bright as a white wall in the sun, as on the screen, and a flame of A square metres lights like a glowing surface of that size. A real sooty flame is two to five times
 // weaker. The flame of a burning car in the game is forty times smaller than that of a fire, so small ones get up to five times more [CHOSEN], or nobody would see that they light anything.
