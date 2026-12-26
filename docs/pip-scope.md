@@ -57,7 +57,7 @@ the place of the disc in pixels.
 
 ## Status
 
-- Built with MSVC (x64) on 2026-12-26 with the DX11 and DX12 renderers. No result from the game with them yet. The drawing pattern (a second view with its own
+- Built with MSVC, but not tried in the game with the DX11 and DX12 renderers yet. The drawing pattern (a second view with its own
   depth, lists on several contexts) is compared in a small test program: the same picture with one and with several threads.
 - Client only. Nothing is sent over the network. Other players see nothing of it, and it works on any server.
 - Off by default. With `openbf2.renderer.pipScope 0` the zoom is the retail one.

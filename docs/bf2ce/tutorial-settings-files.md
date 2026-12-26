@@ -41,6 +41,7 @@ shown is the default.
 | `openbf2.gfx.autoLodTriangles <n>` | 2000 | From how many triangles a material counts as heavy. |
 | `openbf2.gfx.textureFit 0\|1` | 0 | Very large textures start one step smaller when they do not fit into the memory of the card. 64 and more = this many MB, for tests. Set it before the map loads. |
 | `openbf2.gfx.heightMaps 0\|1` | 0 | Height maps beside the textures are loaded for shaders that read them (DX11, DX12). Set it before the map loads. |
+| `openbf2.renderer.pipScope 0\|1` | 0 | Only the lens of a scope zooms, not the whole screen. The weapons and the other switches: [PiP scope](../pip-scope.md). |
 | `openbf2.input.spreadMouseTicks 0\|1` | 1 | Spreads mouse movement evenly over ticks. Not in the example file; the command exists. |
 
 Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature page](dx12-enhanced.md); 0 = original path):
