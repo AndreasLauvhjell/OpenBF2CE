@@ -139,8 +139,8 @@ float3 obf2BounceNoLeak(float3 at, float3 place, float3 n)
 	return clamp(near + off, 0.0, size - 1.001);
 }
 
-// Light without the direct sun at a place with this normal. toCam = direction to the camera. w = share of this light, less than 1 at the edge of the map.
-float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
+// Light without the direct sun at a place with this normal. w = share of this light, less than 1 at the edge of the map.
+float4 OBF2_BounceMap(float3 place, float3 n)
 {
 	if (OBF2BouncePlace[0].w < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
 	float share = obf2BounceShare(place);
@@ -149,8 +149,9 @@ float4 OBF2_BounceMap(float3 place, float3 n, float3 toCam)
 	// With the fine points nothing has to be known about walls: points inside things hold the light of the open points beside them.
 	[branch] if (OBF2BouncePlace[4].z > 0.5) return float4(obf2BounceLight(obf2BounceFind(place + n * OBF2_FINE_FRONT), n), share);
 
-	// Read a little in front of the surface and towards the camera: that place is surely on the lit side of the wall.
-	float3 at = obf2BouncePoint(place + n * 0.3 + toCam * 0.5);
+	// Read a little in front of the surface. The way to the camera must not count here: which of the points is the nearest one then changed with the angle of view, and a wall with a window, where a point of the sunny
+	// street can be the next one, got a sharp circle of light round the place straight before the eye (bunker on Mashtuur City, 2026-12-26). Against the fine points of that level this is as near as before.
+	float3 at = obf2BouncePoint(place + n * 0.3);
 	// Wall and ground with a new light map know how much light there is. Only its colour and the direction of the sky come from here, and nothing can leak through a wall. So all points round the place are mixed.
 	// obf2BounceNoLeak stops halfway to a point behind a wall, and round a wreck or a crate that gave a box of 2 m with straight edges in the light on wall and ground (Sharqi Peninsula, 2026-12-25).
 	[branch] if (obf2SkyKnown < 0.0 || obf2BackKnown < 0.0) at = obf2BounceNoLeak(at, place, n);
@@ -210,8 +211,7 @@ void OBF2_UseBounceMap(float4 clip, float3 n)
 {
 	if (OBF2BouncePlace[0].w < 0.5 || OBF2RealLight[0].w <= 0.0) return;
 	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-	float3 place = fromCam + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
-	obf2Around = OBF2_BounceMap(place, n, -fromCam * rsqrt(max(dot(fromCam, fromCam), 1e-6)));
+	obf2Around = OBF2_BounceMap(fromCam + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), n);
 }
 
 // The same for the ground, the roads and the grass on it. The points above are 2 m apart, so under a bridge or in a shed they mixed in light from outside: the floor of the hangars on Daqing Oilfields had
