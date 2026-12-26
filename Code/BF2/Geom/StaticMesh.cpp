@@ -51,6 +51,7 @@
 #include "EnhancedObjectLight.h"              // [CHOSEN, not recovered]
 #include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedCrown.h"                    // [CHOSEN, not recovered] openbf2.gfx.enhanced.realLight
+#include "EnhancedNight.h"                    // [CHOSEN, not recovered] openbf2.gfx.enhanced.nightShaders
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
 #include "Terrain.h"                          // the water arm's techniques and envmap
 #include "XpLightManager.h"                   // the light gather and the five colour getters
@@ -2784,10 +2785,20 @@ void StaticMesh::drawVanilla()
                     shader = staticMeshFindShaderBits(qualityMask & key);
 
                     const float f2 = m_float25C * m_float25C;
+                    if (geom::enhancedNightOn())             // [CHOSEN, not recovered] openbf2.gfx.enhanced.nightShaders: the sun is black, leaves get this colour, as staticMeshDrawExpansion does it
+                    {
+                        const Vec3& leaves = g_LightManager->getTreeSkyColor();
+                        sun->color[0] = f2 * leaves.x;
+                        sun->color[1] = f2 * leaves.y;
+                        sun->color[2] = f2 * leaves.z;
+                    }
+                    else
+                    {
                     sun->color[0] *= f2;
                     sun->color[1] *= f2;
                     sun->color[2] *= f2;
                     sun->scaled24 *= f2;
+                    }
 
                     const Vec3& skyColor = g_LightManager->getStaticSkyColor();   // +0x1E8
                     const float f = m_float25C;
@@ -3590,7 +3601,7 @@ void staticMeshDrawExpansion(void* self)
                             shadow = 0x200u;
                         staticMeshMaterialShader(material) = staticMeshFindShaderBits(
                             ((bits & 4u ? 0xF9000000u : 0xFA000000u) | shadow) & qualityMask);
-                        if (dx9rend::rendererIsNightMap())      // [CHOSEN, not recovered] rendererIsExpansionPack in the original
+                        if (dx9rend::rendererIsExpansionPack())
                         {
                             const float f = mesh.m_float25C;
                             const Vec3& color = g_LightManager->getTreeSkyColor();
