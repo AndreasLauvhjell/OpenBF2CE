@@ -9,17 +9,26 @@
 #include "shaders/OpenBF2_FogLight.hlsli"
 
 float4 OBF2FogLight[4];         // see OpenBF2_FogLight.hlsli; [2].w = 1 when the switch is on and the level has values, else all zero
+#include "shaders/OpenBF2_LateLamps.hlsli"
 
 // Vertex shader: what the fixed fog of the pass gets. 1 = no fog, the pixel shader does it.
-float OBF2_LateFogFixed(float clear) { return OBF2FogLight[2].w > 0.5 ? 1.0 : clear; }
+bool OBF2_LateFogOn() { return OBF2FogLight[2].w > 0.5 || (OBF2_IsNight() && OBF2_LampAirOn()); }      // a night level has no sun and so no values: its fog keeps the colour of the map
+float OBF2_LateFogFixed(float clear) { return OBF2_LateFogOn() ? 1.0 : clear; }
 
 // Vertex shader. fromCam = place in the world - camera, toSun = direction to the sun, clear = calcFog of the place.
 // rgb = colour of complete fog in this direction, w = part of the picture that gets through it, below 0 = the fixed fog does it. dust = light of the sun on the dust before the place.
-float4 OBF2_LateFogAt(float3 fromCam, float3 toSun, float clear, out float dust)
+// clip = output of the vertex shader: at night the lamps light the air before it (OpenBF2_LateLamps.hlsli).
+float4 OBF2_LateFogAt(float3 fromCam, float3 toSun, float clear, float4 clip, out float dust)
 {
 	dust = 0.0;
-	if (OBF2FogLight[2].w <= 0.5) return float4(0.0, 0.0, 0.0, -1.0);
+	if (!OBF2_LateFogOn()) return float4(0.0, 0.0, 0.0, -1.0);
 	clear = saturate(clear);
+	[branch] if (OBF2_IsNight())
+	{
+		float3 air = OBF2_LateLampAir(clip, OBF2_FogWay(clip));
+		float left = clear * OBF2_AirLeaves(air);                 // OBF2_LateFog: colour * w + rgb * (1 - w)
+		return float4((FogColor.rgb * (1.0 - clear) * OBF2_AirLeaves(air) + air) / max(1.0 - left, 1e-3), left);
+	}
 	float metres = max(length(fromCam), 1e-3);
 	float3 view = fromCam / metres;
 	float c = dot(view, toSun);

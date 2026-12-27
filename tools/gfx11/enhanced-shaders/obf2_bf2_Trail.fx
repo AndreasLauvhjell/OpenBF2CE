@@ -234,7 +234,7 @@ VS_TRAIL_OUTPUT vsTrail(appdata input, uniform mat4x4 myWV, uniform mat4x4 myWP)
 	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 	 						
 #if OBF2_REALISM && OBF2_SM5
 	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
-	                             -OBF2SunDirection.xyz, Out.Fog, Out.OBF2Air.x);
+	                             -OBF2SunDirection.xyz, Out.Fog, Out.HPos, Out.OBF2Air.x);
 	Out.Fog = OBF2_LateFogFixed(Out.Fog);
 	Out.OBF2Air.y = 0.5;
 	Out.OBF2Radius = size * length(input.localCoords.xyz);

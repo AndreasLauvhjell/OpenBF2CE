@@ -40,6 +40,12 @@ int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the ren
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_PlantLight.hlsli"      // switch manyLights: lamps, fires and explosions
 #endif
+#if OBF2_REALISM && OBF2_SM5 && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)
+#define OBF2_LEAF_LATE 1          // night: a tree that fades in is drawn after the lit air (OpenBF2_LateLamps.hlsli)
+#include "shaders/OpenBF2_FogLight.hlsli"
+float4 OBF2FogLight[4];
+#include "shaders/OpenBF2_LateLamps.hlsli"
+#endif
 // Also for distant trees (OVERGROWTH): OverGrowthCell's draw sets ObjectSpaceCamPos = camera - middle of the cell, in metres, and PosUnpack = metres per packed unit
 // (submitCellStream in Geom/Overgrowth/OverGrowthCellRender.cpp). The vertices themselves stay packed there, so the view vector unpacks them.
 #if OBF2_TIER >= 2015 && OBF2_SM5 && !defined(_POINTLIGHT_)
@@ -448,6 +454,9 @@ vec4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #endif
 	//tl: use compressed color register to avoid this being compiled as a 2.0 shader.
 	vec4 outCol = diffuseMap * vertexColor * 2;
+#if OBF2_LEAF_LATE
+	[branch] if (Transparency.x < 1.0 && OBF2_IsNight()) outCol.rgb = OBF2_AirOver(outCol.rgb, OBF2_LateLampAir(VsOut.OBF2Clip, OBF2_FogWay(VsOut.OBF2Clip)));
+#endif
 	
 #if defined(OVERGROWTH) && HASALPHA2MASK
 	outCol.a *= 2 * diffuseMap.a;

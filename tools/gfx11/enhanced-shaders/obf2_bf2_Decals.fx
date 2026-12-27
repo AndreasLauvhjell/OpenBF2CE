@@ -113,7 +113,7 @@ OUT_vsDecal vsDecal(appdata input)
 	bool obf2Ground = obf2Owner[0].x > 0.9999 && obf2Owner[1].y > 0.9999 && dot(abs(obf2Owner[3]), 1.0) < 0.001;
 	Out.OBF2Place = float4(Pos, OBF2_CloudShade(Pos));
 	Out.OBF2Side = float4(worldNorm, floor(input.Color.a * 255.0 + 0.5) + (obf2Ground ? 256.0 : 0.0));
-	Out.OBF2Fog = OBF2_LateFogAt(Pos - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), -sunDirection.xyz, Out.Fog, Out.OBF2Dust);
+	Out.OBF2Fog = OBF2_LateFogAt(Pos - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), -sunDirection.xyz, Out.Fog, Out.HPos, Out.OBF2Dust);
 	Out.Fog = OBF2_LateFogFixed(Out.Fog);
 #endif
 
