@@ -452,6 +452,9 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
     namespace mt = ::dice::hfe::mt;
     const auto openStart = std::chrono::steady_clock::now();
     IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
+    // The context copies the targets of the owner's device, but a target change waits in the state manager until the next draw or clear of this thread. Without this, a list that starts right after
+    // a pass with a target of its own draws into the target of that pass: the terrain of a night map plays on this thread, so all objects went into the lamp light texture and stayed black on the screen.
+    flushRenderTargetsSeam();
     void* const context = ::bf2gfx11::contextOpen(device, slot, world, mt::value(mt::DrawContexts) >= 3, placeLater);
     if (!context)
     {

@@ -48,6 +48,7 @@ Everything else in this guide is about C++.
 - Do take the values of the main view for a second picture (scope lens, mirror) and change only those that differ. What the game thread published last can already belong to the next frame [code].
 - Do use two textures or buffers in turn for contents that are new in every frame. A drawing context can still read the one of the frame before [code].
 - Do put back every target, depth buffer and viewport that your pass changes [code].
+- Do call `flushRenderTargetsSeam()` before you hand a list to a drawing context in a new way of your own. A target change waits until the next draw, and a context copies what the device has now [fault: all objects of the night maps black].
 
 **Freeing things**
 
