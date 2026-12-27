@@ -27,6 +27,10 @@ void enhancedNightRoad(Vec3& sun);
 const int kNightFloats = 16;
 bool enhancedNightValues(float (&out)[kNightFloats]);
 
+/// Any thread. Changes those numbers for everything but the terrain: walls, vehicles, soldiers and plants keep sky light twice as far away. The original game gives AmbientIlluminationColor only to the
+/// terrain. The lists of its other shaders (.mfx) name the range alone, so they keep the 1 that stands in the file: 1 - (w / far)^3 in place of 1 - w / far - (w / far)^3.
+void enhancedNightThings(float (&night)[kNightFloats]);
+
 /// Any thread: the level gets the weak light of the moon (openbf2.gfx.enhanced.moonLight, 2026 realistic). It needs the sharp picture of the sun map (EnhancedSunMap.cpp), which is not made at night without it.
 bool enhancedNightMoonOn();
 

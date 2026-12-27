@@ -653,7 +653,7 @@ The original game has a second set of shaders for a level with `<isnightmap> 1`.
 | --- | --- | --- |
 | Red of the light map | lamps on walls | lamps on walls, twice as strong; lamps on the ground, roads and grass too |
 | Green of the light map | the sun | where the shadow of the moon counts. It takes light from the sky, blue |
-| Distance | nothing | what no lamp lights gets darker with the distance (`renderer.ambientIlluminationRange`; night vision changes it) |
+| Distance | nothing | what no lamp lights gets darker with the distance (`renderer.ambientIlluminationRange`; night vision changes it). The ground loses it after about half of the range, as `1 - power * w - w^3`; walls, vehicles, soldiers and plants as `1 - w^3` (w = distance / range), because the original game gives the last number of the setting to the terrain alone |
 | Sun | the colour of the sun | black |
 
 - Soldiers and vehicles get their light from all lamps near them, not from the nearest three only. A wall does not stop this light, as in the original game: behind a wall a soldier would else be darker than before, in a level that has no other light.

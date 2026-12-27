@@ -147,7 +147,7 @@ const Field kFields[] = {
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
 const unsigned char* valueOf(const Values& v, const Field& field) { return reinterpret_cast<const unsigned char*>(&v) + field.offset; }
 
-struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; bf2fastparams::Api* api; };     // floats = how many the shader file declares
+struct Attached { ID3DXEffect* effect; D3DXHANDLE handle[SlotCount]; unsigned serial; UINT floats[SlotCount]; D3DXHANDLE airPattern; bf2fastparams::Api* api; bool ground; };     // floats = how many the shader file declares
 struct ViewSet {            // draw thread only
     unsigned width = 0, height = 0;
     IDirect3DTexture9* lights[2] = { 0, 0 };   // of this frame and of the one before, which a drawing context can still read
@@ -213,6 +213,7 @@ bool findHandles(ID3DXEffect* effect, Attached& a)
         effect->Release();              // it lives as long as the effect
         a.api = static_cast<bf2fastparams::Api*>(api);
     }
+    a.ground = effect->GetParameterByName(0, "vFarTexTiling") != 0;          // the terrain, see enhancedNightThings
     a.airPattern = effect->GetParameterByName(0, "OBF2AirPattern");          // not a slot: it changes in each frame, and then every effect would look at every slot again
     return any;
 }
@@ -226,6 +227,14 @@ void setValues(Attached& a, const Values& v)
     {
         if (!a.handle[field.slot] || (a.serial != 0 && v.changed[field.slot] <= a.serial)) continue;       // serial 0 = the first use: it gets everything
         const unsigned char* const value = valueOf(v, field);
+        if (field.slot == SlotNight && !a.ground)
+        {
+            float night[kNightFloats];
+            std::memcpy(night, value, sizeof(night));
+            enhancedNightThings(night);
+            a.effect->SetFloatArray(a.handle[field.slot], night, (std::min)(field.count, a.floats[field.slot]));
+            continue;
+        }
         if (field.count)            // the effect refuses more values than its file declares. Then the shader zip is older than the program: it gets the ones that it knows
         {
             a.effect->SetFloatArray(a.handle[field.slot], reinterpret_cast<const float*>(value), (std::min)(field.count, a.floats[field.slot]));

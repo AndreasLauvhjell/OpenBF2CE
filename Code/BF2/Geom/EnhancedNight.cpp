@@ -114,5 +114,10 @@ bool enhancedNightValues(float (&out)[kNightFloats])
     return true;
 }
 
+void enhancedNightThings(float (&night)[kNightFloats])
+{
+    if (night[0] > 0.5f) night[2] = 1.0f;
+}
+
 } } } // namespace dice::hfe::geom
 #endif // BF2_IMAGE_RENDDX9
