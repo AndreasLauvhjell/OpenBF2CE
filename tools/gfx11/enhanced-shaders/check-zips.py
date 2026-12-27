@@ -3,7 +3,7 @@
 Usage: python check-zips.py [<folder with the zips>] [--stock <folder with bf2/shaders_client and xpack/shaders_client of your own game>]
 Default folder: docs/bf2ce/content/dx12-enhanced of this repository.
 For every zip: the tier in its OpenBF2_Tier.fxh is the tier in its name; it holds exactly the files that pack-enhanced-shaders.ps1 lists for that tier; every
-file is the same as its source (line ends may differ). With --stock: no file in a zip is an unchanged file of the original game.
+file is the same as its source (line ends may differ), and has an #endif for each #if. With --stock: no file in a zip is an unchanged file of the original game.
 Exit code 0 = all good, 1 = at least one line starts with BAD."""
 import glob, os, re, sys, zipfile
 
@@ -48,6 +48,9 @@ for path in zips:
     problems += ['missing ' + n for n in sorted(want - held.keys())] + ['not wanted ' + n for n in sorted(held.keys() - want)]
     for n in sorted(want & held.keys()):
         if norm(held[n]) != norm(open(sources[n], 'rb').read()): problems.append('differs from the source: ' + n)
+        text = re.sub(rb'/\*.*?\*/', b'', held[n], flags=re.S)
+        ifs, ends = (len(re.findall(rb'(?m)^[ \t]*#[ \t]*' + word, text)) for word in (rb'if', rb'endif'))
+        if ifs != ends: problems.append('%d #if and %d #endif: %s' % (ifs, ends, n))
         if norm(held[n]) in original: problems.append('unchanged original file: ' + n)
     print('%s %s: %d files%s' % ('BAD ' if problems else 'ok  ', name, len(held) + 1, ''.join('\n     ' + p for p in problems)))
     bad += len(problems)

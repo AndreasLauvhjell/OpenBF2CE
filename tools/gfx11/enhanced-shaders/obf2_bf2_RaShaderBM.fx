@@ -723,6 +723,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #else
 	dot3Light.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light)
 #endif
+#endif
 #if _POINTLIGHT_
 	#if !_HASCOLORMAPGLOSS_
 		// there is no gloss map so alpha means transparency
