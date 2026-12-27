@@ -56,6 +56,9 @@
 #include "shaders/OpenBF2_WaterFoam.hlsli"
 #include "shaders/OpenBF2_WaterWake.hlsli"
 #include "shaders/OpenBF2_WaterAir.hlsli"
+#if OBF2_TIER >= 2026
+#include "shaders/OpenBF2_Night.hlsli"
+#endif
 #if OBF2_REALISM
 #include "shaders/OpenBF2_LocalMirror.hlsli"
 #include "shaders/OpenBF2_SkyMirror.hlsli"
@@ -75,6 +78,11 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 #define OPENBF2_WAVES_VANILLA 1
 #include "shaders/openbf2_waterwaves.fxh"
 
+#if OBF2_TIER >= 2026 && OBF2_SM5
+#define OBF2_WATER_NIGHT OBF2_IsNight()
+#else
+#define OBF2_WATER_NIGHT false
+#endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 #include "shaders/OpenBF2_WaterDepth.hlsli"
 #endif
@@ -263,7 +271,11 @@ in OPENBF2_VS_OUT VsData
 	moving = OBF2_ThingPlantIn(shadFac, moving, VsData.Position);      // switch thingShadows: boats, helicopters and soldiers on the water
 #endif
 	shadFac *= moving;
-	scalar lerpMod = -(1 - saturate(shadFac+SHADOW_FACTOR));
+	scalar inLight = shadFac;                                // where the water has all its light
+#if OBF2_TIER >= 2026 && OBF2_SM5
+	if (OBF2_IsNight()) inLight = 1;                        // night levels: the light map has no sun, so all water lay in the "shade" and was black. Its light is the sky
+#endif
+	scalar lerpMod = -(1 - saturate(inLight+SHADOW_FACTOR));
 	scalar clearSky = 1;
 #if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5
 	// The original mirrors less where the sun does not reach the water. But the sky still shines on water in the shade of a hill or a house, so the edge of that shade stood on the water as a line between waves and a flat,
@@ -274,7 +286,7 @@ in OPENBF2_VS_OUT VsData
 		// The colour of the water itself is light that comes back out of it, so it gets darker where the sun does not reach the water, see obf2BodyInShade. In the sun nothing changes: the makers of the maps chose
 		// the colour for that.
 		vec3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;
-		scalar inSun = saturate(shadFac / max(saturate(-Lights[0].dir.y), 0.05));                        // the light map holds sun x slope
+		scalar inSun = saturate(inLight / max(saturate(-Lights[0].dir.y), 0.05));                        // the light map holds sun x slope
 		if (obf2Lum(white) > 0.0) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
 	}
 #endif
@@ -292,7 +304,7 @@ in OPENBF2_VS_OUT VsData
 #endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 	[branch] if (OBF2_WaterDepthOn(lookup))
-		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(shadFac), clearSky);
+		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(inLight), OBF2_WATER_NIGHT ? 0 : clearSky);
 #endif
 #else
 #ifdef USE_SPECULAR

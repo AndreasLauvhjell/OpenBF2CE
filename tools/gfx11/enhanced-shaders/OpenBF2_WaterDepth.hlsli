@@ -125,7 +125,7 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 	// In deeper water the map itself says that no bottom shows. The river of Songhua has ditches in its bed, and they stood as dark lines and dark edges in the water.
 	left *= lerp(1.0, smoothstep(0.0, OBF2_WATER_MURKY, 1.0 - saturate(mask)), saturate(deep - 0.5));      // not in the first half metre: that map is coarse
 
-	// Deep water also shows the sky that shines into it. The original mixed 0.4 of the sky into the water at every angle, and the makers of the maps chose the colour of the water for that.
+	// Deep water also shows the sky that shines into it, at night as much as in the original: nothing else lights it. The original mixed 0.4 of the sky into the water at every angle, and the makers of the maps chose the colour of the water for that.
 	float3 over = texCUBElod(CubeMapSampler, float4(0, 1, 0, 0)).rgb;
 #if OBF2_REALISM
 	if (OBF2_SkyIsThere()) over = pow(obf2SkyRead(float2(0.5, 0.5), 4.0), 1.0 / 2.2);                    // switch skyMirror
@@ -134,7 +134,7 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 #ifdef OBF2_WATER_BODY_IN_SHADE
 	if (obf2BodyLeft.g < 0.999) reached = 1.0;           // obf2BodyInShade makes the shade
 #endif
-	float3 body = lerp(colour, over, saturate((OBF2_WATER_SKY * reached - share) / (1.0 - min(share, 0.9))));
+	float3 body = lerp(colour, over, saturate(((OBF2_WATER_NIGHT ? 0.4 : OBF2_WATER_SKY) * reached - share) / (1.0 - min(share, 0.9))));
 #ifdef OBF2_WATER_BODY_IN_SHADE
 	body = obf2BodyInShade(body, envcol, share);
 #endif
