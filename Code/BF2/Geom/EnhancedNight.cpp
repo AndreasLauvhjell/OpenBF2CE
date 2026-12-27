@@ -29,6 +29,8 @@ namespace {
 const float kLampsOnWalls = 2.0f;
 // On the ground: night 2 * red * SinglePointColor, day 4 * w * SunColor (TerrainShader_Hi.fx of both games). Terrain::setSunColor stores a quarter of what it gets.
 const float kLampsOnGround = 0.5f * 4.0f;
+// On roads: night 4 * red * SinglePointColor, day 4 * w * SunColor, the colour of the ground (RoadCompiled.fx of both games). So a road gets twice what the ground beside it gets, as much as a wall.
+const float kRoadsOfGround = 2.0f;
 
 // Open level ground has 0.85 of GIColor in the light files of the level (light-simulation), so the moon is measured against that.
 const float kMoonOfSky = 0.85f;
@@ -85,6 +87,12 @@ void enhancedNightFrame()
     const float r = held(lamps.x), g = held(lamps.y), b = held(lamps.z);
     // Only when it is new: it makes the terrain set its light again.
     if (std::fabs(now.x - r) + std::fabs(now.y - g) + std::fabs(now.z - b) > 1e-4f) terrain->setSunColor(r, g, b);
+}
+
+void enhancedNightRoad(Vec3& sun)
+{
+    if (!enhancedNightOn()) return;
+    sun.x *= kRoadsOfGround; sun.y *= kRoadsOfGround; sun.z *= kRoadsOfGround;
 }
 
 bool enhancedNightValues(float (&out)[kNightFloats])

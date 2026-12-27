@@ -6,6 +6,7 @@
 //
 // Read when a level loads. Terrain quality Low keeps the original shaders of the night: its ground shader is a small one without our light.
 #pragma once
+#include "../Math/Vec3.h"
 
 namespace dice { namespace hfe { namespace geom {
 
@@ -18,6 +19,9 @@ bool enhancedNightOn();
 /// Game thread, once per frame, after the light inside and outside was blended. The ground, the roads and the grass read the lamps of the light map where a day has its sun, so the ground gets their
 /// colour as the colour of its sun.
 void enhancedNightFrame();
+
+/// Any thread. sun = the colour that a road is about to get as that of its sun (Terrain::getSunColorRaw). At night the lamps light a road twice as much as the ground, as in the original.
+void enhancedNightRoad(Vec3& sun);
 
 /// Draw thread. OBF2Night[4] (OpenBF2_Night.hlsli). False by day. The last number is openbf2.gfx.enhanced.nightBounce, 0 in 2026 faithful: the caller sets it to 0 when the level has no file of its light.
 const int kNightFloats = 16;

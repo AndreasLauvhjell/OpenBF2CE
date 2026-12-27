@@ -3059,6 +3059,7 @@ static void fillLightConstants(LightConstants& out)
     }
     if (geom::g_Terrain)
         static_cast<geom::Terrain*>(geom::g_Terrain)->getSunColorRaw(&out.terrainSun);   // +0x78
+    geom::enhancedNightRoad(out.terrainSun);                        // only the road objects read it (TerrainSunColor, RaShaderRoad*.fx)
     if (geom::g_RoadCompiledRenderer)
     {
         const float* const fade = geom::roadCompiledRendererFadeOut();   // retail +0xB0

@@ -663,6 +663,7 @@ The original game has a second set of shaders for a level with `<isnightmap> 1`.
 - Lit air on things that are drawn late: smoke, decals, debris, and trees that fade in are drawn after the lit air of the picture, so they get it themselves (`OpenBF2_LateLamps.hlsli`). Without it they were black shapes in the glow.
 - Grass, stones and rubbish read the lamps in the light map, as in the original (`OBF2_NightGrass`).
 - Strength of the lamps: as the original shaders (`kLampsOnWalls`, `kLampsOnGround` in `Geom/EnhancedNight.cpp`). The light maps have the light of the lamps already, so the list of lights must know them as lamps of the level (`enhancedIsNightLamp`). If it does not, they light walls and ground twice and the air gets dark cones and arcs: floors 1.6 times as bright as DX9 are the sign of it.
+- A road gets twice the lamp light of the ground beside it, as in the original (`RoadCompiled.fx` of the expansion, `enhancedNightRoad`).
 - Water is never in the shade at night: its light map holds the sun, and there is none. It mirrors the sky and shows as much sky in its depth as the original (0.4).
 - The darkness with distance is calculated at the corners of a wall, as in the original, and not in every pixel. A long wall keeps some light far away, and nobody hides better in front of it.
 - The log has a line `night light` when the light of the level changes between its low and its high setting: lamps, sky on walls, sky on ground.

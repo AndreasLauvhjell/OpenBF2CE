@@ -16,6 +16,7 @@
 #include "TerrainArithmetic.h"
 #include "Terrain.h"                            // Terrain, terrainOriginScratch
 #include "HeightMaps.h"                         // openbf2.gfx.heightMaps [CHOSEN, not recovered]
+#include "EnhancedNight.h"                      // openbf2.gfx.enhanced.nightShaders [CHOSEN, not recovered]
 #include "../Core/PerfCache.h"
 #include "../Core/DepthMode.h"                   // BF2_DX_REVDEPTH
 #include "XpLightManager.h"                     // lightManagerSetRenderTargetTexture (sub_10005920)
@@ -703,7 +704,9 @@ void RoadCompiledRenderer::updateFrameConstants()
 
     {
         Vec3 raw;
-        const float* const packed = staticMeshPackVec4(&m_terrain->getSunColorRaw(&raw)->x, 1.0f);   // +0x78
+        m_terrain->getSunColorRaw(&raw);                                                    // +0x78
+        enhancedNightRoad(raw);                                // [CHOSEN, not recovered] openbf2.gfx.enhanced.nightShaders
+        const float* const packed = staticMeshPackVec4(&raw.x, 1.0f);
         const float sun[4] = { packed[0], packed[1], packed[2], packed[3] };
         m_paramSunColor->setValue(sun, 0);
     }
