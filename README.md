@@ -76,7 +76,7 @@ How to install or make the zip: [tutorial](docs/bf2ce/tutorial-dx12-enhanced.md#
 - **Run earlier:** both 2026 versions on twelve maps (`2aadb600`), and Realistic in play on a laptop with a GTX 1060.
 - **Seen fault:** smoke in Realistic had round dark and light spots in this run. The cause is most likely `smokeShape 1`, so the settings file has it at 0 now. Two pictures with 0 show no spots; the cloud is even, with little shape.
 - **Built, no result from the game yet:** the picture-in-picture scope with the new effects in the lens, `bounceSky`, `redDotGlass`, `scopeGlass`, `bulletWake`, `groundHeat`, `heatMirage`, the heat file of a level.
-- **Built, not judged in the game:** `fsrMode` 1 to 3 after the repair, `sixWaySmoke`, `lightMapDetail`, `clearAir`, `smokeAir`, `vanillaLightGlow 0`, `globalLight 0`, the smoke switches at 0.
+- **Built, not judged in the game:** `fsrMode` 1 to 3 after the repair, `sixWaySmoke`, `lightMapDetail`, `clearAir`, `smokeAir`, `globalLight 0`, the smoke switches at 0.
 - FSR 3.1 and FSR 4.1 have run in full size. They cost time there; `fsrMode` (a smaller world, from 67 %) is meant to save time.
 - Not tested: the v3 light files, Realistic with the light files of 2026-12-26 on other maps than these seven, expansion maps, long games, multisampling, Direct3D 11 with the 2026 versions.
 

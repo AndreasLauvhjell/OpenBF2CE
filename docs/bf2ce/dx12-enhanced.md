@@ -323,7 +323,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `thirdPartyFsr` | 0 | 0 | 0 |
 | `timing` | 0 | 0 | - |
 | `tracerLights` | 0 | 0 | 0 |
-| `vanillaLightGlow` | 1 | 1 | 1 |
+| `vanillaLightGlow` | 1 | 0 | 1 |
 | `vanillaLightGlowReach` | 1 | 6 | 6 |
 | `vehicleShade` | 0 | 1 | - |
 | `volumetricFog` | 0 | 1 | 1 |
