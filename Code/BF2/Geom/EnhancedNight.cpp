@@ -26,14 +26,32 @@ extern LightManager* g_LightManager;            // ModuleGeom.cpp
 namespace {
 
 // On walls the shaders of the night take red of the light map four times, those of the day twice (RaShaderSTM.fx of both games).
-const float kLampsOnWalls = 2.0f;
+// The original then takes away part of it: a second pass over the shadows of the lamps darkens floors by about 0.6 and the ceiling at a lamp to nearly nothing (measured in the pictures of all three
+// levels). Without that pass bright floors burn out to white, so the lamps are held to a level just over that of the original floors. Ceilings and walls at a lamp stay lit.
+const float kLampsOnWalls = 2.0f * 0.7f;
 // On the ground: night 2 * red * SinglePointColor, day 4 * w * SunColor (TerrainShader_Hi.fx of both games). Terrain::setSunColor stores a quarter of what it gets.
-const float kLampsOnGround = 0.5f * 4.0f;
+const float kLampsOnGround = 0.5f * 4.0f * 0.8f;
 
 // Open level ground has 0.85 of GIColor in the light files of the level (light-simulation), so the moon is measured against that.
 const float kMoonOfSky = 0.85f;
 
 std::atomic<bool> g_on{false};
+
+// The light of a night level goes slowly between a low and a high setting (LightManager::updateExpansionLighting). One line when it has moved, at most 40 in a level, so that a picture can be compared.
+int g_linesLeft = 0;                            // draw thread
+float g_blendSaid = -1.0f;
+void sayLight(const Vec3& lamps)
+{
+    const float blend = dx9rend::rendererTailFloat(0x8BC);
+    if (g_linesLeft <= 0 || std::fabs(blend - g_blendSaid) < 0.25f) return;
+    --g_linesLeft;
+    g_blendSaid = blend;
+    const Vec3 sky = g_LightManager->getStaticSkyColor();
+    Vec3 ground;
+    static_cast<Terrain*>(g_Terrain)->getGIColorTimes2(&ground);
+    ::renddx9abi::logf("[enhanced shaders] night light: low part %.2f, lamps %.3f/%.3f/%.3f, sky on walls %.3f/%.3f/%.3f, sky on ground (x2) %.3f/%.3f/%.3f",
+        blend, lamps.x, lamps.y, lamps.z, sky.x, sky.y, sky.z, ground.x, ground.y, ground.z);
+}
 
 } // namespace
 
@@ -46,6 +64,8 @@ bool enhancedNightLoad(bool nightLevel)
         on = options && options->getQuality(0) >= 2;
     }
     g_on.store(on, std::memory_order_release);
+    g_linesLeft = on ? 40 : 0;
+    g_blendSaid = -1.0f;
     if (nightLevel) ::renddx9abi::logf("[enhanced shaders] night level: %s", on ? "the shaders of the day, with the light of the night" : "the original shaders of the night");
     return on;
 }
@@ -59,6 +79,7 @@ void enhancedNightFrame()
     if (!enhancedNightOn() || !g_LightManager || !g_Terrain) return;
     Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
     const Vec3 lamps = g_LightManager->getSinglePointColor();
+    sayLight(lamps);
     Vec3 now;
     terrain->getSunColor(&now);
     // setSunColor holds each colour between 0 and 4.
