@@ -2,7 +2,8 @@
 // Real D3DX refuses big HLSL shaders under ps_1_x, so the engine's search (EffectManager::compileEffect, ps_1_3, ps_1_4, ps_2_a, ...) ends in
 // ps_2_a for most effects on D3D9. The layer compiles every text as SM5, so ps_1_3 always "works" and the engine then binds the halved Lights_1X.
 // The table holds, per original effect (key = FNV-1a 64 of name + '|' + deobfuscated source), the pixel profile index that D3D9 ended in. It was made
-// from a D3D9 run with BF2_DX_PROFILELOG=1 (see META/notes/graphics/dx12/profile-table-2026-12-22.md). An effect that is not in the table, for
+// from a D3D9 run with BF2_DX_PROFILELOG=1 (see META/notes/graphics/dx12/profile-table-2026-12-22.md). The night shaders of the expansion (mods/xpack)
+// come from the outcomes of the original D3DX in Platform/Gfx/Effect/data/d3dx-refusals.txt, for the high lighting quality. An effect that is not in the table, for
 // example a changed shader text, keeps the search as before.
 #ifndef BF2_RENDDX9_RA_PROFILETABLE_H
 #define BF2_RENDDX9_RA_PROFILETABLE_H

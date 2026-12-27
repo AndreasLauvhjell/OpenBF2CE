@@ -1978,7 +1978,8 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         ::sprintf_s(suffix, "%08x_%d_%d", effectCacheNumber(guidText, ::strlen(guidText)), 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q
         cachePath += suffix;
         if (::bf2gfx11::active() && ::getenv("BF2_DX_NOPROFILETABLE") == 0)
-            cachePath += "_pt1";            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache
+            // [CHOSEN, not recovered] ProfileTable.h: effects built with the table are another cache. The night shaders of the expansion came into the table later, so theirs has a new name.
+            cachePath += (g_Renderer && static_cast<IRenderer*>(g_Renderer)->isExpansionPack()) ? "_pt2" : "_pt1";
         if (::bf2gfx11::active())
         {
             // [CHOSEN, not recovered] Both are in the text of an effect. Retail leaves them out of the name, so after a change of the lighting

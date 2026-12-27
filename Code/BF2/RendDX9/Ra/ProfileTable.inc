@@ -1,11 +1,29 @@
     { 0x000fba6c9495a527ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackalphatestshadow.fx
+    { 0x001957b29876b02eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x001d813348db1bc5ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcracklightmap.fx
+    { 0x001ff7bd72241c20ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetaillightmap.fx
     { 0x00353e925ddd4fa8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x0059cd8a37a4698cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x0061a8b38859c638ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackshadow.fx
+    { 0x0071ca2db54e53ccull, 2 },   // mods/xpack/shaders/rashadersmnothinghasshadowhasshadowocclusion.fx
     { 0x0082f831312e9d52ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestlightmap.fx
+    { 0x0086a829b253cab8ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x0089099f8e46855dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x0096f20d8da4ad63ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphashemiocclusion.fx
+    { 0x0097c526d5279646ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x0097fc8c65614550ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailpointlight.fx
+    { 0x00b6e9d891f594aaull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshascockpit.fx
     { 0x00c51d5b39067367ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0x00c6416089bc010eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x00c67ba76adcef65ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0x0110f5e8f7bfd068ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphashemiocclusion.fx
+    { 0x012250a7470086c4ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x012d09a54d0cfe82ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x015277236a771e37ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhashemiocclusion.fx
     { 0x0157c78dda4c73c7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x01720c4f2991fa15ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0x019cd7e175951cd5ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x01ce885e7ecd6aafull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x01d11043c1389278ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x01f31c6db4c54ad6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x02032c685538ab3cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackalphatestlightmapshadow.fx
@@ -14,128 +32,273 @@
     { 0x02ae90d5a6343443ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetaillightmap.fx
     { 0x02c135385488cf96ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosshascockpit.fx
     { 0x02e1fa173bfd5651ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x02eeb700de70b15cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x0314e938b5f482aeull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x031fda2627c8a374ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x0337fd3479454ad1ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x033ae24f63c30fbbull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x036f012ab2502763ull, 1 },   // mods/bf2/shaders/rashadersmnothingpointlight.fx
     { 0x039eb25a3de82a2cull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x03a4f5affa5bbb78ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x03c3fce701a38cf0ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x041d4061fb87b264ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascockpit.fx
     { 0x04315ef9a67d58c2ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackshadow.fx
     { 0x0434db6fe61cf7c2ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailalphatestshadow.fx
+    { 0x043cbeaf2bd66ca5ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmappointlight.fx
+    { 0x044fbccdcb3b194aull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhascolormapglosshashemiocclusion.fx
     { 0x0455dff87ad90be9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x0463793d86dc5defull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0x04d8e6f69cec7ffaull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestlightmap.fx
     { 0x04d94e91cf605944ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x052fc4fb389fb649ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhascolormapglosshashemiocclusion.fx
     { 0x054a63a9a2236ceaull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x054fc6f0dc3e66feull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetaillightmap.fx
+    { 0x0576409fc7cd1ea4ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestpointlight.fx
+    { 0x0594e269848cf2cdull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailalphatestlightmapshadow.fx
     { 0x059a00c54873a123ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x059b873f0a05e493ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x05a0dadb208c727cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x05b17c0575bf1dd3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatest.fx
+    { 0x05c2cf88de2f39ddull, 0 },   // mods/xpack/shaders/rashaderbmadditive.fx
+    { 0x05c2f2572624d21cull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetaillightmapshadow.fx
+    { 0x05c63179ae61c7acull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetaillightmap.fx
     { 0x05c9b83f6546e331ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphashemiocclusion.fx
+    { 0x0602e2ab86783ab8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphashemiocclusion.fx
     { 0x062ef7e605d2fec2ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimap.fx
+    { 0x0644453248d683b3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x06749a9fca622d42ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetaillightmap.fx
+    { 0x0683914d3889d195ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x06a41ce9acb73edfull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x06b5021ab3938715ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosshascockpit.fx
     { 0x06e5680a9376ab16ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x06e70923ba1e5886ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x070d8d4c11bdf305ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x074abe0064d12028ull, 2 },   // mods/xpack/shaders/rashadersmusehemimap.fx
     { 0x074fc0235ab7496aull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadowhashemiocclusion.fx
     { 0x075fe681660459e2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x0774f432dc010265ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmappointlight.fx
+    { 0x07c3e101fac23ed8ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasstaticglosshasshadowocclusion.fx
     { 0x07d557bf6adfbd93ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmappointlight.fx
     { 0x07ef5759ea83ffa3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x080a7c46454ca6acull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackpointlight.fx
+    { 0x080b278160dc3406ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0x08164868226266d5ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghasstaticglosshashemiocclusion.fx
+    { 0x0832349f589da986ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackalphatestpointlight.fx
+    { 0x084264113aa47da0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascockpit.fx
+    { 0x0851cb8587c2421bull, 2 },   // mods/xpack/shaders/rashadertrunkstmbaseshadowed.fx
+    { 0x0879c0b5575e7f8aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x0886cb2fbf2f4778ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosspointlight.fx
+    { 0x08b29ffb617bdce9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x08b2ba3b1327a49cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x08d55e4c0276180aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x08f401312e84f207ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascockpit.fx
     { 0x0901ed3eb52351f2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x090c3038382ee29full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x0912341bf0dc52e4ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestpointlight.fx
+    { 0x095d60ad004f93e9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x096de43187ebe241ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x09b36dc8b4195f5dull, 2 },   // mods/xpack/shaders/rashaderstmbasealphatestlightmap.fx
+    { 0x09eb26eae23390bdull, 0 },   // mods/xpack/shaders/rashaderwater2d.fx
+    { 0x09fd590d46fa391cull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x0a06a5582b41273cull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadow.fx
+    { 0x0a1c33048099ccf3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x0a1fe192d2c737b7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x0a2f1bf66f2fffdbull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimappointlight.fx
+    { 0x0a42152e8715ed59ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0x0a589e9f05b17a29ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhashemiocclusion.fx
+    { 0x0a7bd3955a0d12d5ull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailalphatest.fx
     { 0x0a7e89ba24cdc6e5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshashemiocclusion.fx
     { 0x0a830823ee58833full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapgloss.fx
+    { 0x0a9dd79124c3cd01ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x0ab93cdfc71f46a9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x0ad13e7b20c73050ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosspointlight.fx
+    { 0x0add28266b8db8acull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapgloss.fx
     { 0x0afc9c7cbf34eb71ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosshashemiocclusion.fx
     { 0x0b1274ac9cf46fdeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticgloss.fx
     { 0x0b2f89f01a861769ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x0b35890dc1a078a1ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosspointlight.fx
     { 0x0b8b9ea3b204623bull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackshadow.fx
+    { 0x0b9a27e01d333b06ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtalphatestpointlight.fx
     { 0x0ba7f18a47606c71ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshascockpit.fx
     { 0x0bd8041ae5353767ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x0bdaa88eb1370a97ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x0c1388db08fb2006ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x0c15e5c4d85bbea2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x0c1ced853af5cba1ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x0c1ecb907b46526dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x0c230a6a095b575eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticgloss.fx
     { 0x0c3c612debc505d3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x0c3e045cd98255e7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapgloss.fx
     { 0x0c41933557e0d268ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapgloss.fx
+    { 0x0c64ef7e9edb514full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x0caccdc97f4182dcull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhashemiocclusion.fx
+    { 0x0caf07b4c73ce7a8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasstaticglosshasdot3alphatest.fx
     { 0x0cc7a162b62e1563ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x0cd29686c04a7acdull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimappointlight.fx
     { 0x0cdb1cff03e8ddf7ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0x0cdbc8aa92b9785bull, 1 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimaphasshadowpointlight.fx
+    { 0x0d08807efa3899acull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshascockpit.fx
     { 0x0d370c0d1dd8e4a3ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x0d3be7a9e1e5c5f3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x0d3d17d908392bb0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticgloss.fx
     { 0x0d4011e657c16367ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x0d53033aba79242dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x0d647ea38f94fc8eull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmaphashemiocclusion.fx
+    { 0x0d9520561474e2f0ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrack.fx
+    { 0x0da1e5284fb208b1ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascockpit.fx
+    { 0x0dae390a05418c3full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x0db41e4fd6181835ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x0deb784c1306e815ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackpointlight.fx
     { 0x0e07ecddc9b33acbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosspointlight.fx
+    { 0x0e1b90c372ad22baull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x0e2c2e597adbab97ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestlightmapshadow.fx
+    { 0x0e2e699407c8874aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x0e3d28bf588eb4f5ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x0e66a8f6c41d4be2ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailalphatestlightmapshadow.fx
+    { 0x0e70abfa0c7a6477ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x0e8428d7e331287full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x0e8dc3bd1c3dff4full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhashemiocclusion.fx
+    { 0x0e96e8c5a53dbd99ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x0eaf3c1a406b3752ull, 2 },   // mods/bf2/shaders/rashaderstmbaselightmapshadow.fx
     { 0x0ed5772a55e58f46ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0x0ef79fc4904c82faull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapgloss.fx
     { 0x0efece6a845edec6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x0f050566190dcc48ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x0f295e6e7237582dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x0f2b7e60529b98b9ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackalphatestpointlight.fx
+    { 0x0f6c1f6043b5bc4aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0x0f9854f24a463559ull, 2 },   // mods/xpack/shaders/rashaderstmbasealphatestshadow.fx
+    { 0x0f9aa5e59393e272ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosshashemiocclusion.fx
+    { 0x0faa7fd34e87fb70ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshashemiocclusion.fx
+    { 0x0fd002f2e7c3f968ull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailalphatestlightmapshadow.fx
     { 0x0fd71d9b6cc50ce0ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x0fe0a03aa7861e55ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x0fe77e6d8a2bafaeull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x0ffec9ac3d2d0d35ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasstaticgloss.fx
+    { 0x1011cf344eed7dd3ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x102fb12c49a7ad39ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascockpit.fx
     { 0x1051288c62343868ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmappointlight.fx
+    { 0x10647266d4319f3bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x10849f6863f59241ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackpointlight.fx
+    { 0x10978f77789e3974ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestlightmap.fx
+    { 0x109907266885b7f4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshascockpit.fx
     { 0x10a78d0af7c42ba8ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x10eb28f13cf1ee8full, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x10edf305e4ae267full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascockpit.fx
+    { 0x1121b02725968be0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x112972f77620f520ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimation.fx
+    { 0x113a2c73e1448e66ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshascockpit.fx
+    { 0x1176f96587f6796full, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadow.fx
+    { 0x1182e1902b283799ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticgloss.fx
     { 0x11883fda8bf90847ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphasstaticglosshascockpit.fx
+    { 0x118a77c66409463bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x11c09586efcb7b89ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0x11c5daf17f786012ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x11f1828d478824cfull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x120b351b5c80d501ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshascockpit.fx
     { 0x12105948f279bd38ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapgloss.fx
+    { 0x123ad3ffb8df3133ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x123f9ab6e82e07d7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x12a1f5fd1a329c7bull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphashemiocclusion.fx
     { 0x12f41dafad8502d9ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x130de8d253627b2bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimap.fx
     { 0x1325c62c37735072ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x133e814e4f2e753dull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x135b313e2cfb64e2ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x136c34bebd044e99ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosspointlight.fx
     { 0x1379fc90681a7326ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasstaticglosspointlight.fx
     { 0x138485423e0c495full, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphashemiocclusion.fx
+    { 0x139ad44951ebe031ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x13ba3299efe5a8f6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmappointlight.fx
     { 0x13d72a129481670bull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x13fdd6896923f719ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x142972ff0d99457dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x1442fda1c6b8e92full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x146d747be2bfe004ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x147b34f343ad9c6aull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetaillightmapshadow.fx
     { 0x1481ae764011fe34ull, 1 },   // mods/bf2/shaders/rashadersmhasenvmap.fx
+    { 0x14c918223eb7f44cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x14ca8e908e77e20dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasshadowocclusion.fx
+    { 0x14e388c100fb7db8ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasstaticglosspointlight.fx
     { 0x14e4a2847dca4f53ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadow.fx
+    { 0x15403e615e18dc38ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetail.fx
     { 0x156058ff6c7a663aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x15657bc2c55011afull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetaillightmapshadow.fx
     { 0x15857ac4e740a511ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x1589fdf046a5410eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x158e9c5521a50173ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasstaticglosspointlight.fx
     { 0x15a9f8b062b899feull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x15b6c393fb6e85e8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x15d07bf98876f4cbull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascockpit.fx
     { 0x15e0b758fa9ddb9bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadow.fx
+    { 0x15eabd4a7ebd3c48ull, 1 },   // mods/xpack/shaders/rashaderbmusehemimaphasstaticglosshascockpit.fx
+    { 0x15eac59c9f5dc599ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x162895d346e6dc2aull, 2 },   // mods/xpack/shaders/rashadersmnothing.fx
+    { 0x1628c55ea03ead67ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x163d72ddb2b65823ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x164ad24aa46dfa54ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x16620951d1d8d9b0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphashemiocclusion.fx
+    { 0x16664eca3a465254ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosspointlight.fx
+    { 0x16a52fe836fa59e1ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosshashemiocclusion.fx
     { 0x16ae205726add61aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimappointlight.fx
     { 0x16ae89e1e2a614a6ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetaillightmap.fx
     { 0x16ca36bd29baacc6ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestlightmapshadow.fx
+    { 0x16d1f29a339bc8a0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x16d89884fa0fa373ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestpointlight.fx
     { 0x16dd848d1c3c61f3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x16e5472f7d9241b3ull, 0 },   // mods/xpack/shaders/rashaderleafpointlight.fx
     { 0x16eae1588e011ab0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshascockpit.fx
     { 0x1705ebf5ab5b8336ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x17173f5753a84baaull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailpointlight.fx
     { 0x1757d5856696f1f9ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x175d40c30dbdf5adull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x1764f6b3c6f0e455ull, 0 },   // shaders/rashaderwatersurrounding2d.fx
     { 0x1780d8aa4f49601bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x178c11b9eb712b9eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x17900edfa0e847e6ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x17964d38bd6d57b3ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x17bfb076da79fa1full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x17c903b957485b13ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x17e4320c00b3b87cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x17ee184b7452bd0bull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcracklightmapshadow.fx
     { 0x18194df7895fa97aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshashemiocclusion.fx
     { 0x1820f5ed4a464996ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailalphatestlightmapshadow.fx
     { 0x183a315f25613189ull, 0 },   // shaders/rashaderwater2d.fx
     { 0x1845375a5cb345afull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapgloss.fx
     { 0x1870d6cc152ab994ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtalphatestpointlight.fx
+    { 0x187d31630efaa183ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshascockpit.fx
+    { 0x18a5e12976d7fc56ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x18aeb5f59dcb3e0dull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x18b1b699db16c64eull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x18b91b912acdaa3eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x18d71ff73ae8cbd9ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x18d9321da793a898ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimap.fx
+    { 0x18eb39abd2ca7ae4ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x190a78286f2feb40ull, 2 },   // shaders/rashaderwatersurrounding3d.fx
     { 0x190d0e76a9517d65ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadow.fx
+    { 0x1953b33bcd4229e7ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailshadow.fx
     { 0x19586111fcf995cdull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosspointlight.fx
+    { 0x195bca094ff705bdull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x195fc4c181b852e7ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailalphatestlightmap.fx
+    { 0x196560221fdca263ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadow.fx
     { 0x198a6df716b3b42aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadow.fx
+    { 0x198d0a195b32e36dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadow.fx
+    { 0x19ae3d83b7c8cc8bull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadow.fx
     { 0x19e14654cfe3b0fcull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascockpit.fx
     { 0x1a05b1b4e8f79a58ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasstaticglosshascockpit.fx
+    { 0x1a195cbe592ddf1eull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0x1a3435f17f0da131ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x1a41885ec84648deull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x1a485a2be95031d5ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x1a53a8598fb0a3f0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x1a5b8eeccc8dfcbaull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapgloss.fx
     { 0x1a680bc27878c2caull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasshadowocclusion.fx
     { 0x1a6d43abbdade2ceull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasstaticglosshasdot3alphatest.fx
     { 0x1a78a7b6608b0dc4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x1a815d9c1247432dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailpointlight.fx
     { 0x1a84b294b5f7021eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x1a92b0e4f490752full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapgloss.fx
+    { 0x1acdd13d5638d335ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmap.fx
     { 0x1aee49fbc24d7b88ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbasealphatestshadow.fx
     { 0x1af5bac1120f08a3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasstaticgloss.fx
     { 0x1b0628933fa56e11ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
@@ -143,64 +306,145 @@
     { 0x1b33d89de4867a1eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadow.fx
     { 0x1b466f6957c47a7bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x1b667c05461fe020ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapgloss.fx
+    { 0x1b684b9fd97a967dull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosshascockpit.fx
+    { 0x1b707d6b00cdf2c6ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetail.fx
     { 0x1b92ff270462995cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x1b980f839a9c6a90ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosspointlight.fx
     { 0x1bbf24b993dcb6eeull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhashemiocclusion.fx
+    { 0x1be808f90140f014ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x1bedfc2d4f60022bull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimap.fx
+    { 0x1c50a678c2a8f09bull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailpointlight.fx
     { 0x1c634609221cff5cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetaillightmap.fx
+    { 0x1c9161ed7b2d4f2eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmap.fx
+    { 0x1c9ea24e36ef8e71ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbasepointlight.fx
+    { 0x1ca6dfaf58abe199ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticgloss.fx
+    { 0x1cc3a52b822be36eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasshadowocclusion.fx
     { 0x1cd8a215856c302eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x1cddc24181cd7e6cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x1d0e40adbae5a4ceull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasshadowocclusion.fx
     { 0x1d1553d5e4e0e99eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0x1d1ea37485111d17ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatestpointlight.fx
+    { 0x1d2f10ef1fabce7dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x1d4a4e8784a5d420ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhashemiocclusion.fx
+    { 0x1d55c3f159666d53ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x1d87182ae123ea13ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhascolormapgloss.fx
+    { 0x1d990a901bda2617ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x1db12d7c40a2e779ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x1db6601f6f4dc0a4ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x1db8cf1c35319f2full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascockpit.fx
+    { 0x1dc1dc5acae57950ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x1dfea640814ad988ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghashemiocclusion.fx
+    { 0x1e2b935c6b0763d8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x1e46f82715d47343ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x1e4fe1c85140c709ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascockpit.fx
+    { 0x1e5e7929b43bc64aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphashemiocclusion.fx
     { 0x1ea6bd19cec27fbbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x1eb4ba3f8a15aa5eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x1ec787911845f7d9ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosspointlight.fx
+    { 0x1ec7e3e7941d494cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapgloss.fx
     { 0x1ecb8fefa6f60e29ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosspointlight.fx
     { 0x1ed8615d93c19ac9ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncracklightmap.fx
+    { 0x1f0b5b60cb9f6990ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatesthascockpit.fx
     { 0x1f5d51858755e604ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticgloss.fx
+    { 0x1f639c7ddebddd24ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimappointlight.fx
+    { 0x1f6508caf81bc052ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x1f81c95491daa2dfull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x1f9d129e6e3d6550ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatest.fx
+    { 0x1fa6bcc45d4731b7ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimap.fx
     { 0x1fb78b890c2d637full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x1fbd9202def23134ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x1fbe3af9c7a25edbull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetaillightmap.fx
+    { 0x1fc774cdad2defd3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x1fe95085b5f8db99ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadow.fx
     { 0x200fb309c8409fa4ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x201a7caefba75c97ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x20493e12601bd037ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetaillightmap.fx
+    { 0x2051567f09790d7full, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x20521391eae68c48ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmaphasshadowpointlight.fx
     { 0x2052f29e7d356280ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x2071e1727d736443ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x207571d3cb24e8c3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadow.fx
+    { 0x20792d0f20f5bc96ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticgloss.fx
+    { 0x20b28addcc9a6e4dull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x20c4c3931381734bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x20e654e4fca65681ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x20f9bf0bac10191eull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadow.fx
     { 0x20fc2205ef58e057ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadow.fx
     { 0x2101b8631d4c896eull, 2 },   // mods/bf2/shaders/rashaderstmbaseshadow.fx
+    { 0x21105ce1d5e78d30ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x21369efd8ffc17fdull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticgloss.fx
+    { 0x21437727b6b78e1dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x217decb143f2a755ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapgloss.fx
     { 0x21b0d833c7dbeb2full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhashemiocclusion.fx
+    { 0x21bcebc8e037c66dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x21fd5118bf4a72e7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x22245830fdb99c54ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosshashemiocclusion.fx
     { 0x223e85cbe565002cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshascockpit.fx
     { 0x226462393f6f8369ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x22739a92acf0a27eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasshadowocclusion.fx
     { 0x22ff0e6c14ff7b85ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x23177d7bc98b3109ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshascockpit.fx
     { 0x231b67b5f7bfd426ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x2334d3f9c920b24bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimap.fx
     { 0x233a36193f9f00d3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshascockpit.fx
+    { 0x233e4b9ff7c91894ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x2354b08f2e9148abull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x237eca780fe5cee3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascockpit.fx
     { 0x239fdfca8b7fcf08ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestlightmap.fx
+    { 0x23bad0487ffa79d3ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x23bafc2f7d81584aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x23bfc78e9991f3f9ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasstaticglosshascockpit.fx
+    { 0x23c63aa93efd7db4ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosshascockpit.fx
     { 0x23fc4f4e725eab5aull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x2400aa934bbadde8ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetail.fx
     { 0x244ae7810ef340d9ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmap.fx
+    { 0x244de263e775bbf5ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestlightmapshadow.fx
+    { 0x2477de1ebec2ddaeull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x24856914cbc0606dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshasdot3alphatest.fx
+    { 0x24caf5a5bc495d68ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x24d25054afd18a12ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphashemiocclusion.fx
     { 0x2542f13c076c7c9cull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x25489a4c9555d7bfull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x2558d43e7b7107b9ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x256b1f1edb1a0008ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x256e73d58726a53eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailpointlight.fx
     { 0x257ff10a66106f68ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x25b1a3c1acef0607ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatest.fx
     { 0x25c747ab0c996a1eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x25c7872b3849eca4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x25d7c0aeadac71cbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x260065d57e3f4e5aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosspointlight.fx
+    { 0x26092788e0dabd5cull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadow.fx
+    { 0x2624cf4c3b550120ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestpointlight.fx
     { 0x26315f0b1b3ec1efull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x263e4a159f7ecd4aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x264538755b7291a3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x26752bcbd97eaf5cull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadow.fx
+    { 0x26918b21f141bd77ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0x2694f32defa0f635ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapgloss.fx
+    { 0x26a3d3463e4b91fdull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x26a6a5714b65dadaull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascockpit.fx
+    { 0x26f9fca30c761820ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshashemiocclusion.fx
+    { 0x270aa796f0e57443ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x27193ceea5f94eacull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetaillightmap.fx
     { 0x2720bbbdc12310c6ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhashemiocclusion.fx
+    { 0x273a457e12fe9608ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosspointlight.fx
+    { 0x275827c8f48f46c2ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x2760c4cc5410777cull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x277a0d67bb1949e4ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmappointlight.fx
+    { 0x27bd2e190227b4dcull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x27d395a25178eb35ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x27f3278f920caa99ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x28038154f767b474ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimappointlight.fx
     { 0x2807d8db59a5ae01ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasstaticgloss.fx
     { 0x282c3f352a7013b0ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphascockpit.fx
     { 0x283d8041e8891c83ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x286654b7c1331288ull, 2 },   // mods/xpack/shaders/rashadersmusehemimappointlight.fx
+    { 0x2870aba8d79c22ebull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascockpit.fx
+    { 0x287e31b8e06bed80ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0x28882d71c317a00eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphashemiocclusion.fx
+    { 0x28a38caf60772a17ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapgloss.fx
+    { 0x28abdbd6ecd9fd24ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmaphasshadowpointlight.fx
     { 0x28ae6f6a8a575b90ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapgloss.fx
     { 0x28b1d86347bfed0dull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x29115b6e054a61deull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosspointlight.fx
@@ -208,14 +452,26 @@
     { 0x2989c4e756840004ull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailalphatestshadow.fx
     { 0x299b4971ffad28b0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x29f484604bd49259ull, 0 },   // mods/bf2/shaders/rashaderbmhasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x2a2e997163587436ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x2a380bdd9f04f9e3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshascockpit.fx
     { 0x2a4495794e841376ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x2a5af0b84007347dull, 0 },   // shaders/rashaderwaterbase.fx
+    { 0x2a8c7572d85c364bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x2adbfa56cb36d958ull, 1 },   // mods/xpack/shaders/rashaderleafog.fx
     { 0x2b0f5c76c7ec18eaull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphashemiocclusion.fx
     { 0x2b577e0853489f2bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x2b58109d4fe75b41ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x2b62f78d850a2412ull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetaillightmap.fx
+    { 0x2b6b72a745ac536aull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphashemiocclusion.fx
     { 0x2b7199df176e7ed4ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x2b8355b82e7ae70cull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x2b83f3eb94403c72ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbaselightmapshadow.fx
+    { 0x2b9585582fc3f17bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x2ba6d187aafce607ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshascockpit.fx
     { 0x2c0e5e42f25d4459ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphasstaticgloss.fx
     { 0x2c17dcdf7b4dd629ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhashemiocclusion.fx
+    { 0x2c30112e828ee648ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x2c40962115fd601bull, 0 },   // shaders/rashaderbmadditive.fx
     { 0x2c4333ad08d3425eull, 2 },   // mods/bf2/shaders/rashaderstmbasealphatestshadow.fx
     { 0x2c6a706010452b5eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x2cb8c6559bc40131ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailalphatest.fx
@@ -223,11 +479,19 @@
     { 0x2cd5d909b5675d59ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailalphatestshadow.fx
     { 0x2cead6dbe2da3dbdull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x2cef52539ba4ee56ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x2cfff43341db6314ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x2d1cb901764c28b4ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x2d4ad78cf9de907dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x2d74d682ea6b6713ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x2dd3bcb897cb2ce2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x2dec7c0d4f1f75deull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x2df8c07618ece6daull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x2e0afafbeda6823eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtalphatestlightmap.fx
     { 0x2e191e86da8b7fabull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimappointlight.fx
+    { 0x2e1b8826345b13a0ull, 0 },   // shaders/rashaderroaddetailnoblend.fx
     { 0x2e1c377fde036558ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasshadow.fx
+    { 0x2e1f611cbca1b985ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x2e5bfd70e92997a7ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrack.fx
     { 0x2e74ba13efd62e6eull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x2e9e5eb7ba39bbabull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshashemiocclusion.fx
     { 0x2ed8ad56fa03214cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshashemiocclusion.fx
@@ -235,69 +499,150 @@
     { 0x2f2987c879a18e3full, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x2f35af50a2b63e40ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x2f378411c090dc44ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncracklightmapshadow.fx
+    { 0x2f58119ab43fc786ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x2f675b5e764b7efdull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosshascockpit.fx
+    { 0x2f68568c1b61bf71ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailalphatestlightmap.fx
+    { 0x2fb919c5071645d7ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackalphatestlightmapshadow.fx
+    { 0x2fbf751ee6efab73ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhascolormapgloss.fx
     { 0x2fe98cb072d93310ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x2feef8a54dd450e6ull, 0 },   // shaders/rashaderdefault.fx
+    { 0x2ff0290b708c6e70ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimap.fx
+    { 0x3001b07ceb96b94full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhashemiocclusion.fx
     { 0x303dcb141d1b21f4ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x307ece4860a4f953ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimappointlight.fx
+    { 0x30a8a6abce61216aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x30ab48ab1f32a71full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x30bbfec6b0ea01e6ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x30ce2723000a9685ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshascockpit.fx
     { 0x30dbf85b64d35e56ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x30e5940ac9db5761ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncracklightmap.fx
+    { 0x30fa994702736ad4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshascockpit.fx
     { 0x310dc3a7e72424a9ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasstaticglosspointlight.fx
     { 0x310f54f2bc9c98f8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhashemiocclusion.fx
     { 0x31510e5c5f063b66ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0x315559bca82f4a08ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimap.fx
     { 0x31668c3b649d31ddull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x31696004be5aad3full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphashemiocclusion.fx
     { 0x319e73e5bbd38098ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimap.fx
+    { 0x319f8058cc89692bull, 0 },   // mods/xpack/shaders/rashaderwaterdistant2d.fx
+    { 0x31a421ad8e6cf6e1ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshashemiocclusion.fx
     { 0x31bd7f2c2b934832ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetaillightmap.fx
     { 0x31f434d7a24763d7ull, 1 },   // mods/bf2/shaders/rashadersmnothing.fx
     { 0x3201a824bab91661ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x320ffca5503f2df1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x32150fc2a1dd8d80ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x323352b38fcf41fbull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x325a55695fee8a71ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmappointlight.fx
     { 0x326019277d760c08ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestlightmapshadow.fx
+    { 0x327d114a5ce88e73ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshascockpit.fx
+    { 0x32b536c993aa36b3ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasstaticgloss.fx
+    { 0x32baa21f413bffb4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x32c387768907f243ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapgloss.fx
     { 0x32e9e2efcc47c4b2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x32f1c97f194eb72full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshashemiocclusion.fx
     { 0x33583585157ecd7bull, 2 },   // mods/bf2/shaders/rashadersmnothinghasshadowhasshadowocclusion.fx
+    { 0x335aa20754702a32ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x335ab28befc19559ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasstaticglosshascockpit.fx
     { 0x335fe38e00ba4c33ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapgloss.fx
     { 0x33724713bd00beb7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosspointlight.fx
     { 0x3392c1942a4b7501ull, 0 },   // mods/bf2/shaders/rashaderbmhasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x33a858e610ab3d4dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailpointlight.fx
+    { 0x33c12c3261519f78ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasstaticgloss.fx
     { 0x33d0291496c94dccull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcracklightmapshadow.fx
     { 0x33ffeaf0dfac75daull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascockpit.fx
     { 0x34293dcad1be97b5ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x343b131f9585a4c2ull, 2 },   // shaders/rashadertrunkstmdetailshadowed.fx
+    { 0x345a74d0f60ca67aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x34d0cdb98e5b3d1full, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshascockpit.fx
+    { 0x34ec64c6c7b8c695ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x3502cf39660f008eull, 2 },   // mods/xpack/shaders/rashaderstmbasendetail.fx
     { 0x3503778f2a0404d0ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosshascockpit.fx
+    { 0x350b078e73961e16ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadow.fx
     { 0x351502b5c2d78223ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbasealphatestlightmap.fx
+    { 0x351a8d0f20032e69ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackshadow.fx
     { 0x35207daf2941b3c0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x352aae4e71cd039dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosshascockpit.fx
     { 0x35590977bab6a9f5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationpointlight.fx
+    { 0x3568003d18ade414ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x35747abf5f082081ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshashemiocclusion.fx
     { 0x358a531787c2f7cdull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetail.fx
+    { 0x3596c2d675b06f04ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x35ab1980a957e68bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosspointlight.fx
+    { 0x35b72a50b7542220ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x35c052079bfb58d7ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x35c0e14c8dbe14d4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshashemiocclusion.fx
     { 0x35e326a5fecb2611ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackalphatestlightmap.fx
+    { 0x35fbda2e3f1636aeull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailpointlight.fx
+    { 0x3616556b91fc214aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x3616a88f574d8a3eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x361b92e12514a657ull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailpointlight.fx
+    { 0x361e5fb58be95274ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x3624c46dfaad210aull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailalphatestlightmapshadow.fx
+    { 0x3651f68dcae5c66bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x36552f681088b650ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0x36746f3bf07c25b1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosspointlight.fx
+    { 0x36bc0e61a4439d2bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x36f02ee350d9931aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticgloss.fx
     { 0x36f288b08953fcb3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x37117091ab19f92eull, 2 },   // mods/bf2/shaders/rashaderstmbasealphatestlightmapshadow.fx
+    { 0x3721b07ae2e9c5d1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshashemiocclusion.fx
     { 0x3724d112a5208a87ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascockpit.fx
+    { 0x3739a5a5bb2f6e85ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmappointlight.fx
     { 0x373bcdc8a22b122dull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshascockpit.fx
+    { 0x376944ef2cf6c1f3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosspointlight.fx
+    { 0x377118a3134af51cull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailshadow.fx
     { 0x377f06e261171d77ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x379bcba2fe551c20ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphashemiocclusion.fx
+    { 0x37b68552c96be4cdull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasstaticgloss.fx
     { 0x37cb464375b4c3ffull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x37d00d86993dbf58ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadow.fx
     { 0x37d1c3dc68437d57ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0x37d6d6a397ec7fc4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x37dcbe0e283be9f0ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x37f3d3146e6c6057ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x382571b10f5bca13ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x382f3e4a94363eb8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimap.fx
+    { 0x386434db6247eb81ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x3889127b54831620ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtpointlight.fx
     { 0x3899363abe78338eull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x38b1f207a5b46983ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x38b788ae9b722948ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapgloss.fx
     { 0x38cdcdde0277dc29ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasstaticglosshascockpit.fx
     { 0x38ed5499135174e6ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x39010def4d3eb77dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapgloss.fx
+    { 0x3915e473e1431b55ull, 0 },   // mods/xpack/shaders/rashader1dif.fx
+    { 0x39250bf8ce8760e8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshasdot3alphatest.fx
+    { 0x393ca437a395baf5ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackalphatestshadow.fx
     { 0x3943e8ad1dc25169ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhashemiocclusion.fx
+    { 0x3956155c49121091ull, 0 },   // shaders/rashaderroad.fx
+    { 0x397aa44f55de424aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x398c9eaff0bf4b1aull, 2 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x399069ab0a55e2a4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x3994147c8052be62ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailalphatestlightmap.fx
+    { 0x39d2eb23bd8aa0f0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x39ef05a1d1bb224aull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailalphatestpointlight.fx
+    { 0x3a2a3e6970d53775ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x3a4dd0705c50dbdeull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmap.fx
+    { 0x3a506304b9184717ull, 0 },   // mods/xpack/shaders/rashaderleafpointlightshadowed.fx
+    { 0x3a78bb87a93163deull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimap.fx
     { 0x3a94c32a407ccdedull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetaillightmapshadow.fx
+    { 0x3ab346e38f838078ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasstaticgloss.fx
     { 0x3ac52fa7dbd1423aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosspointlight.fx
     { 0x3ac6357df4179de8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x3ad9f292664da0b9ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmaphasshadowhasshadowocclusion.fx
     { 0x3b1b8be05971fbc6ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x3b1f7ffe5515138dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x3b30806b041b5ad5ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x3b3fd2f71c887e5aull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhashemiocclusion.fx
+    { 0x3b43d9682fc4ef04ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x3b4a625614f8434cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasstaticglosshashemiocclusion.fx
     { 0x3b5a21c6a6594800ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x3b5dde0ad16dbd46ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
+    { 0x3b9d9b223c7e94c8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x3ba8f13e61db7638ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x3bae5aabce57052full, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackalphatestpointlight.fx
+    { 0x3bb51c40ee6b64c9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphashemiocclusion.fx
+    { 0x3bd6bacf4c2f0930ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x3bfca551ca3abc0dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtalphatestlightmapshadow.fx
     { 0x3c0649f7a390341dull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasstaticgloss.fx
     { 0x3c1a70709f76cb21ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
@@ -308,358 +653,714 @@
     { 0x3ca1348d73311fbdull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x3ca43c92b1a91c7full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosspointlight.fx
     { 0x3caeadeb0eb2719cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x3d35a901b8b299d3ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmap.fx
+    { 0x3d539e75447ac1d4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x3d5d455f9fed3f32ull, 0 },   // mods/xpack/shaders/rashaderroaddetailnoblend.fx
+    { 0x3d6e5fd8f86101f3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x3df43cefd2c867e2ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetaillightmap.fx
     { 0x3df53a035d45747aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x3e1031c440af0e37ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatest.fx
+    { 0x3e1cd851fc8519b4ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackpointlight.fx
+    { 0x3e3ee8634ca3bc55ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackalphatestlightmapshadow.fx
     { 0x3e5e3ad221dd000bull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmaphasshadowpointlight.fx
     { 0x3e907f6558d6d2acull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x3f06971f565da366ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailshadow.fx
+    { 0x3f09ba062c3fdca3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x3f5b724acc9b8f01ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x3f5ca8f9a19f03f2ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosspointlight.fx
     { 0x3f7722f8d455f08full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshascockpit.fx
     { 0x3f878149ac97f057ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailpointlight.fx
     { 0x3fb9a5e3dc6ace30ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimappointlight.fx
+    { 0x3ffc97b39665ce85ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x40023defa5357acfull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x40079de93840999eull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadow.fx
     { 0x401daddb7f918407ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailalphatest.fx
     { 0x4029c4f522a245e9ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailpointlight.fx
+    { 0x4048b226ddf3cf8bull, 2 },   // mods/xpack/shaders/rashaderstmbase.fx
     { 0x4048bf0e78e14906ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x407d841e2e973c48ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapgloss.fx
+    { 0x407fc83c6f5c0fc1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x408626270a15a16bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x40a2294b703032b3ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascockpit.fx
     { 0x40a5a548cdb7c618ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0x40aa541c1e8bade6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapgloss.fx
     { 0x40ad8d15ce57120cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x40ec56f0009c88cdull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x40f14c9743613f6aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosshashemiocclusion.fx
+    { 0x40f4e2fdd3f53359ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x40fc9f5a3b08f9e0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x4106bec34b519adeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x411e7c372f8ea698ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirt.fx
+    { 0x412fc258a86b98fcull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapgloss.fx
     { 0x41745c63e1452ce0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapgloss.fx
+    { 0x4175da76f77f6657ull, 0 },   // mods/xpack/shaders/rashaderwatersurrounding2d.fx
+    { 0x418917b913058265ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbasealphatestlightmap.fx
+    { 0x4195c614c59ad088ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x41b9123f9c05b08aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmap.fx
+    { 0x41fc6418b7ec8b8eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadow.fx
     { 0x423804e8c0bdbe56ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackalphatestlightmapshadow.fx
+    { 0x4293085eef24fed4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x4299f28ff1ac9673ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0x42a95e5c1b622cffull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x42ac8d2d471c32adull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrack.fx
     { 0x42c6aa4704e16b82ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x42d20dc5ba8803dcull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosshascockpit.fx
+    { 0x42dd002a8324a87bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x42f3f8ee3db7cfa7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x42fdea5cd4727101ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x42fff8695ef8dd75ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticgloss.fx
     { 0x430253d2ac4a972eull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmap.fx
+    { 0x430c306d6c531a00ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtlightmap.fx
     { 0x431e2d06a500021aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimap.fx
     { 0x431e8c90ad8b7c57ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x43566072b221b114ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasshadowocclusion.fx
     { 0x43682b6eb0574955ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrack.fx
+    { 0x436cf957be78f893ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasstaticglosshascockpit.fx
+    { 0x4373c8cedfcabdd4ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x4388384afdc942a0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x439d384324989798ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphashemiocclusion.fx
+    { 0x4401d7a71dae7c17ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x441f538eac113c21ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadow.fx
+    { 0x4423abe62f203baaull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadow.fx
+    { 0x44377ba052f981a6ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackalphatest.fx
     { 0x4462893ab1803ce5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x4467edd8a83d80eeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x447ac406936a789bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x448024ef1acac013ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetaillightmapshadow.fx
+    { 0x44b043bd988e08f2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatestpointlight.fx
+    { 0x44ba328d19577e0aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x44ddc97909acdd08ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphashemiocclusion.fx
     { 0x45033319bd709989ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x4522f404a8201b72ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhashemiocclusion.fx
+    { 0x4524d21b720c9145ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x452d72d45035f0ceull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimaphasshadowpointlight.fx
+    { 0x45495cfac355476dull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadowhashemiocclusion.fx
     { 0x455f7e17670e4ed5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x4577ba0f8a7631efull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimappointlight.fx
     { 0x457a5ab4fd58637aull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x45be42cce9ce1776ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasshadowhasshadowocclusion.fx
+    { 0x45d2bae23a1973ddull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x45dea48a84804ecdull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadow.fx
     { 0x45f674576880c76full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x46050e73277ce121ull, 1 },   // mods/bf2/shaders/rashadersmusehemimap.fx
     { 0x46224499e0cf5a26ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetaillightmapshadow.fx
+    { 0x46297e627a6d7eb7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x4641bb7bb125a506ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x4675e429a62314e5ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmap.fx
     { 0x4676ba5a8a7ee361ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x46795a65130fcc22ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticgloss.fx
+    { 0x4691d12bade345c3ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailalphatest.fx
     { 0x46a87f518aa95ed5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x46ab3f1c3534dddbull, 2 },   // mods/bf2/shaders/rashaderstmbasepointlight.fx
     { 0x46c39a1673bc16c9ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhascolormapgloss.fx
     { 0x46c72cc8741b89d8ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasstaticglosshashemiocclusion.fx
     { 0x46d89b2fe7c34a5bull, 1 },   // mods/bf2/shaders/rashadersmnothinghashemiocclusion.fx
+    { 0x46ff4d9289f0d7e0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x471fd721c5b82ab9ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasstaticgloss.fx
+    { 0x475b02a9820afb2eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x476341b8680486f3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticgloss.fx
+    { 0x476fa901af0081deull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphashemiocclusion.fx
     { 0x47bef22d53c32a65ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
     { 0x480829a65ded5106ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x48082f3e0c8bb235ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhashemiocclusion.fx
     { 0x48222e3993a20132ull, 2 },   // shaders/rashaderwaterhighend3d.fx
+    { 0x484ae2717f33a59dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphashemiocclusion.fx
     { 0x48613593193132ceull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x4865676cf8efec78ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasstaticgloss.fx
+    { 0x4885a57322e14838ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadow.fx
+    { 0x489e66d4b068ef43ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadow.fx
+    { 0x48acfaf74661e66bull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhashemiocclusion.fx
     { 0x48da649ab73f2a63ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x48eaa5c60fb7dee6ull, 1 },   // mods/xpack/shaders/rashadertrunkstmdetail.fx
     { 0x48f6cad1132529f3ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
+    { 0x49087537b68fc2e3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x491c36c36e23c6ccull, 0 },   // shaders/rashadereditorroaddetail.fx
     { 0x492608f536f8d21cull, 2 },   // mods/bf2/shaders/rashadersmusehemimaphasshadow.fx
+    { 0x492eaa7305a1d5f7ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailalphatestpointlight.fx
     { 0x4972ec97722de7e7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimappointlight.fx
+    { 0x49ac73bd703886c9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x49c614d417d56ed9ull, 0 },   // mods/xpack/shaders/rashaderwater.fx
     { 0x49e4d0203dbfbf69ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x49e91752f5552ddbull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x4a39fbf2e4b3ad4aull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphascockpit.fx
+    { 0x4a4e6c2cea28152aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosspointlight.fx
     { 0x4a50b9d9f7f14226ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimaphasshadowpointlight.fx
     { 0x4a574da93df73efaull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailalphatest.fx
     { 0x4a5f1cccbb4ae247ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x4a6be162c39e32c1ull, 1 },   // mods/xpack/shaders/rashaderbmusehemimap.fx
+    { 0x4a8f3711065b8cdfull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshashemiocclusion.fx
+    { 0x4a9e07ecb9fc554dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x4aa7f9ee0a474afeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x4aca9f5c80936c64ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x4aec06effb5ac4b0ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmaphasshadowhashemiocclusion.fx
+    { 0x4afed76f2aed92a1ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0x4b0e62d7cccfd0e4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x4b432d78b1c4ea02ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestshadow.fx
     { 0x4b8aa043135ec744ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasshadowhashemiocclusion.fx
     { 0x4ba72e9ec39cf466ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x4bb718e3c3b0494eull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapgloss.fx
     { 0x4bb769aa09bf6a9cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimappointlight.fx
+    { 0x4bcdb63b03d2d60dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x4bd698ee33652342ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x4be603becb3f21bdull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailalphatestlightmapshadow.fx
+    { 0x4c1d3b82b24bff53ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapgloss.fx
     { 0x4c37bfaea7b6f111ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailshadow.fx
     { 0x4c3b0322f363ee35ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestpointlight.fx
+    { 0x4c4c29527df25118ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmap.fx
+    { 0x4c86dfa68e10eb61ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackalphatest.fx
+    { 0x4cae2d4f7bf75319ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0x4cb4c4e44fdc0a25ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticgloss.fx
     { 0x4d15d8b35aa2f486ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
     { 0x4d229a3611973a96ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbaseshadow.fx
     { 0x4d501368b5903c51ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x4d7fdad579bdff6dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackalphatestlightmap.fx
     { 0x4dcb6a4de0fe1ca2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x4dce646051308ff3ull, 0 },   // shaders/rashaderwaterdistant2d.fx
     { 0x4de6df0f61954277ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x4dee60083e3c10b7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x4df24415cc9cc141ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x4e083f3cbed99262ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x4e1c24d14fe1b78full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x4e485a34df9ab4d3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x4e53a926223554f8ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasstaticgloss.fx
+    { 0x4e5f5d631d343281ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailpointlight.fx
     { 0x4eb2629557f6325cull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailalphatestshadow.fx
+    { 0x4ebf27bca1d6264cull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetaillightmapshadow.fx
     { 0x4edb95b572ff9193ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasshadowhasshadowocclusion.fx
     { 0x4f1deed392967994ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x4f2b910c1faa7912ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshashemiocclusion.fx
     { 0x4f5068e50e6181eaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmappointlight.fx
     { 0x4f52dc3f37d2b6c0ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasstaticgloss.fx
     { 0x4f865d3889053337ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphashemiocclusion.fx
     { 0x4f9c11b92854625dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasshadowocclusion.fx
     { 0x4faffebef1b94250ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x4fba75d715ed9a40ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadow.fx
+    { 0x4fbe03a6d64c3feaull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x4fe16e0be0360ce2ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x4ff43a773aeb814eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshascockpit.fx
     { 0x4ff7a96fcb1bf7faull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapgloss.fx
+    { 0x4ffc18990da1710aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshashemiocclusion.fx
+    { 0x50225ee7796c4130ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x502db53d32ccbe16ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadowpointlight.fx
+    { 0x50371c7fe27611f3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x507f0b5fb29590b5ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosshasdot3alphatestpointlight.fx
+    { 0x50a22eb2cc669346ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapgloss.fx
     { 0x50ad92c85a0e577full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosspointlight.fx
     { 0x50d00f7e199dbf9cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailshadow.fx
+    { 0x50e377d004759084ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmaphasshadow.fx
     { 0x50ec3262d9e39eb4ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x5108ca16478daa28ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticgloss.fx
     { 0x515e5dab1426a0bcull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x5172c2557010c972ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x517f44e172f39317ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x51bb18a97abec5caull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetail.fx
     { 0x51c43760b139cb2dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x51ca65ce90c42d67ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x51cbc6bb6ae60d9eull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailshadow.fx
     { 0x51f037f685f93bbaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x520ba4832d6cf104ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x5212292d31203420ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphashemiocclusion.fx
     { 0x521eac2bf7c1458cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x52255032d0e82ab2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x522f7d72273c3eb0ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestlightmapshadow.fx
+    { 0x523a16bb9ac26b22ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapgloss.fx
     { 0x523e32b189bf6202ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphashemiocclusion.fx
+    { 0x524b2b73d82efca2ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimap.fx
     { 0x526869fe5b44bbf9ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimap.fx
+    { 0x526c36282c70e27dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x52964a9e6cc35195ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x529722afe1a91e3dull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasstaticglosspointlight.fx
     { 0x52b361fc91777b59ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x52c6c34ff714c265ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbasealphatest.fx
     { 0x52dea9912a55e554ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetail.fx
+    { 0x52e5fe786ffd089dull, 2 },   // mods/xpack/shaders/rashadersmusehemimaphasshadowpointlight.fx
+    { 0x530863429df62cd4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapgloss.fx
     { 0x5322b69615bc1694ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmappointlight.fx
     { 0x532615a329a0f896ull, 1 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimaphashemiocclusion.fx
+    { 0x53321ca094aaca49ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x5333c99b1202aaa6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x53436233f9983c53ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshashemiocclusion.fx
+    { 0x5356a6d077373609ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmap.fx
+    { 0x535dada06fcc3ee6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatest.fx
+    { 0x536a0c6b00410c90ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimap.fx
     { 0x536dceae9285cf17ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x539c52535d116b64ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasshadowocclusion.fx
     { 0x539fc454a52b5e65ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosspointlight.fx
+    { 0x53eed179c674cfddull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadow.fx
+    { 0x540584668dfb437eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x542137d57046a071ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x542e5bf38c6babb3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasstaticglosshashemiocclusion.fx
+    { 0x544a6cb9a9d12f6aull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimappointlight.fx
     { 0x545b70c00cebda58ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasshadowocclusion.fx
+    { 0x547b381c62237240ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtpointlight.fx
     { 0x547c2b93abe4c420ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x54847c144b6726acull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x5485ac20e8e8c5f6ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x54865d2fee8e7f19ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatest.fx
     { 0x549eeb3f3d2afb67ull, 2 },   // shaders/rashaderleafpointlightshadowed.fx
     { 0x54b018ae6f3eee2aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x54c557c146decbb2ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x54d06e872624ccddull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x5509ccd39f66a3a7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x5522e4d73f44af91ull, 2 },   // mods/xpack/shaders/rashadersmusehemimaphasshadowhashemiocclusion.fx
     { 0x5536d6e03bfea2dbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x554e85d1595178d0ull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailalphatestlightmap.fx
+    { 0x555e2d2f3dd9acbcull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailalphatestshadow.fx
     { 0x55ca32a83bef4653ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhashemiocclusion.fx
+    { 0x55ce713a4f1a2608ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x55fa5238d9be6352ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x55fcd4b13b1d4580ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosshascockpit.fx
     { 0x56248d4be31218f8ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatest.fx
+    { 0x5625e366620a64a9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmap.fx
+    { 0x5631fadaf0902d7aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x5636e7643f424bdcull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x563d2d9a74f6c77eull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshascockpit.fx
     { 0x565aa761d4225c88ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadow.fx
     { 0x5666e32524ca6884ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosspointlight.fx
     { 0x56824cc6fa9a958full, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
     { 0x5682ddec9a2469e7ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshasdot3alphatest.fx
+    { 0x5698ccfd9d3ae423ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackpointlight.fx
     { 0x56a0c6c229c67323ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapgloss.fx
     { 0x56a176d7d4feaf8cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackalphatest.fx
+    { 0x56a17eaaf2d7b010ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasshadowocclusion.fx
+    { 0x56b956966ba16610ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshashemiocclusion.fx
     { 0x56ced6cda9f87395ull, 1 },   // mods/bf2/shaders/rashadersmusehemimappointlight.fx
+    { 0x56d34783db174e93ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x56e1824dfa140695ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x56e43bb14e77d23bull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosspointlight.fx
+    { 0x57114a5ebdf554feull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x572fdc73d7cfdcaeull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x57321a15d1fec097ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x573f224d18fff717ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascockpit.fx
+    { 0x57530bc5369536c7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticgloss.fx
     { 0x57592d2a5b2cc0a2ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmappointlight.fx
+    { 0x575b9962cbd7ac3full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimappointlight.fx
     { 0x577313aebd246c2full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x5780d29e6df4d4bcull, 2 },   // mods/bf2/shaders/rashaderbmnothingpointlight.fx
     { 0x5787706c28b887d8ull, 0 },   // mods/bf2/shaders/rashaderbmnothing.fx
+    { 0x578855b96315a615ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapgloss.fx
+    { 0x57edc9ab9ffce6d0ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailshadow.fx
     { 0x57f48716ca93c575ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x58002d47d3dd3b09ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x58048cd613d839d5ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmappointlight.fx
+    { 0x58284f0291d03872ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x58394f98e7254a9cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x585193ebd1261295ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshascockpit.fx
     { 0x58657de59d8c9292ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x58a52fb2b870acacull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasstaticgloss.fx
     { 0x58b32678680dcab6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0x58ba2899cabe13b5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x58ccb2c5adfb84bbull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailshadow.fx
+    { 0x58e7b6464f4be612ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasstaticglosshascockpit.fx
     { 0x59203de3b0891270ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x59539c9a84f4803bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x5959a0e75cbdb76cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0x595b1a350960ad0full, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x5977311ea647e9a1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosspointlight.fx
     { 0x599223bb7323307cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestshadow.fx
     { 0x59b10679d28d4efdull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x59b2f224ecb63de3ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimappointlight.fx
+    { 0x59cc48f9f0de9935ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapgloss.fx
     { 0x59d5db5f1cae2801ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x59f6b2ee700eea14ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadow.fx
+    { 0x5a05146a6458f32dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x5a1005dbdacaf1ddull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x5a2fb139e9a0bbbdull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0x5a3ce7ad55095433ull, 0 },   // shaders/rashadertrunkog.fx
+    { 0x5a4e7c7bbfe4239bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x5a5f0918f30cbe15ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasstaticgloss.fx
+    { 0x5a7feb5b4e77decfull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x5a9f53b8ddb41a60ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadow.fx
     { 0x5ab8395c87ffbd9full, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhascolormapgloss.fx
+    { 0x5ac711e751407a68ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascockpit.fx
     { 0x5ac9e8bf3759dd60ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimaphashemiocclusion.fx
+    { 0x5add2722a0ad707dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetail.fx
+    { 0x5aec1c2ad19e797cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphashemiocclusion.fx
     { 0x5af2c5efeee95be1ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphashemiocclusion.fx
     { 0x5b1daae62fcdee68ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x5b362a758371caf4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascockpit.fx
     { 0x5b6216ecccdcda13ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x5b8c85aafb58021bull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x5ba69d40a159949aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimap.fx
+    { 0x5bb1d86f048f924aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosspointlight.fx
+    { 0x5bc06644e8b171edull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmap.fx
     { 0x5c0517b17617d4b7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x5c2adbddb292ba95ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetaillightmap.fx
     { 0x5c3a3e73363b6eeaull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailshadow.fx
+    { 0x5c3d854e9fb226baull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x5c45ff09829ef32bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimappointlight.fx
     { 0x5c70dd55e4b605bcull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshascockpit.fx
     { 0x5c99b5ade328e169ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticgloss.fx
     { 0x5cbbd58a08c97380ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapgloss.fx
+    { 0x5ce22a523bd6a620ull, 1 },   // mods/xpack/shaders/rashaderbmnothinghasstaticglosshasdot3alphatest.fx
     { 0x5ce627605e69a620ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimappointlight.fx
+    { 0x5ceb4f76b7a5ea47ull, 2 },   // mods/xpack/shaders/rashadersmnothinghasshadow.fx
     { 0x5d1dea0eb6726951ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x5d2179e6d555ab49ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapgloss.fx
     { 0x5d229473628b226dull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatest.fx
+    { 0x5d2db6106fcf1f50ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x5d3cf931a0c6b248ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasshadowpointlight.fx
     { 0x5d536123acc39168ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x5d69265837251c98ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascockpit.fx
     { 0x5d6d8e3c4e22f49dull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x5d8d413054c71d8eull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapgloss.fx
+    { 0x5da0547d0e99c4a8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x5dc06c982a3a477full, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x5e5079759053d96bull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshascockpit.fx
     { 0x5e5524d39790712full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x5e773563ca045212ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascockpit.fx
+    { 0x5eac2395486190dbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x5eb6dd0b00365c30ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghascockpit.fx
     { 0x5ebea239c576706cull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x5ec1c31c25b38087ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x5eea6db0c1f28603ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadow.fx
     { 0x5f00d352b5690f4dull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmappointlight.fx
+    { 0x5f0382d61ffd7b51ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasstaticgloss.fx
     { 0x5f09c5e361a66d69ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x5f3300ff770ccf46ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x5f3584a2690e9087ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosspointlight.fx
+    { 0x5f3ddeee282fb064ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x5f4e7ccf393bf472ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x5f54fda1504671e8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x5f6b8b058163d786ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascockpit.fx
     { 0x5f8975355ea4bc6full, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x5fbd83f079a0987eull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailalphatestlightmapshadow.fx
     { 0x5fd95039a4d44f66ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x603b94c9ccc20aedull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshascockpit.fx
+    { 0x604cf14b3ddcce38ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasstaticgloss.fx
+    { 0x604d68fd36acbdbbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x60549948705c898full, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapgloss.fx
+    { 0x6062500bebd36950ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x606b0a37a53bebe7ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestpointlight.fx
+    { 0x6077a215c88d17beull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticgloss.fx
     { 0x60be9d5871e32132ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x60cc50c2d9e80043ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshashemiocclusion.fx
+    { 0x60cfa183cf9f6487ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x60d502af3d6d7e5aull, 1 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimappointlight.fx
     { 0x60e23a30d7ad2dd6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimappointlight.fx
     { 0x611630237e2de0ddull, 1 },   // mods/bf2/shaders/rashadersmusehemimaphashemiocclusion.fx
+    { 0x611ebaa66c10843eull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtalphatest.fx
     { 0x614e0e3f3e86ce47ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0x614e3113af987464ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmap.fx
+    { 0x615f6e7869fac93cull, 0 },   // shaders/rashadereditorroad.fx
     { 0x61807e2688dee2d5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshashemiocclusion.fx
+    { 0x61808839bb7d2a43ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x6193717772ad30e9ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x61c4bb49664d185aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshascockpit.fx
+    { 0x6206d9e928606406ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x6212b313d7c9b591ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticgloss.fx
+    { 0x622dcc4e8a025884ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x62304ac90a4f0b5full, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimap.fx
+    { 0x62584f17ff463f7bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x625a077d92790d9full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshashemiocclusion.fx
+    { 0x629127a683c23129ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasshadowocclusion.fx
     { 0x629558667088247aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x629cafa2610f84bcull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosspointlight.fx
+    { 0x62cfb363189c1b8aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticgloss.fx
     { 0x62eaf82fc1c5e819ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x6307fdc74d862d5cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasdot3alphatest.fx
     { 0x631d707a1d0c1753ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailalphatestlightmap.fx
+    { 0x631f2b8d510ef23bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapgloss.fx
     { 0x6369225196d21a4cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x63ff164445aa10aaull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadow.fx
+    { 0x641034e416696b42ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasstaticgloss.fx
     { 0x64135187db11c55aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x6417cc2dd0290e3dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x64348f050fb79c7full, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailalphatestpointlight.fx
+    { 0x644680538fffaad2ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimappointlight.fx
     { 0x644ebc7c575f8adaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x646950b2f2709063ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x646ec27e2916864bull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapgloss.fx
+    { 0x64744c8c48e9de8bull, 2 },   // mods/xpack/shaders/rashadersmnothinghasshadowpointlight.fx
+    { 0x64766052e980b8f1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascockpit.fx
     { 0x649c8466f3d3edb1ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailpointlight.fx
     { 0x649ddb7e5d145f57ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailalphatestlightmapshadow.fx
     { 0x64a1519acfbd5848ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasstaticgloss.fx
     { 0x64b2e7e9936ee26cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimap.fx
+    { 0x64c7253bae218c91ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasshadowocclusion.fx
     { 0x64d0da8021e15338ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticgloss.fx
     { 0x64d317cad1a731e8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhashemiocclusion.fx
+    { 0x64f5a08bc9f4a075ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x650799da6133ac5bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x6521d182d30e91d1ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasstaticglosshasdot3alphatest.fx
     { 0x6533184396e86097ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailpointlight.fx
     { 0x653649f4216356dbull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetail.fx
+    { 0x6571598722e0cfefull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshashemiocclusion.fx
     { 0x6578968909afe8a2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x659cde755acac1ccull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailshadow.fx
+    { 0x65a6f2efc3544639ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x65c3c8d6a2742a52ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x65cb9d2c97228dc9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x65e5ad81766472b9ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x660d184b3ffe543aull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimappointlight.fx
+    { 0x66130f432a03d738ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapgloss.fx
+    { 0x661c681c7b567cc0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x664be350df70fd54ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x66562461d824745full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x66609f35f365dd1cull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrack.fx
+    { 0x6665847737d3a823ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x6674c45f2c4ffe5eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x66999026d6dafc38ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x66a2a82c37da2497ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x66abbb44b0d553ecull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x66bd0fab310a5561ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x66cfeef8ac4198afull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x66d2378389cbd9f0ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x66d5bf69e3f5ae2eull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticgloss.fx
+    { 0x66eac3e2aa64afceull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x66f7be65739d3341ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphascockpit.fx
+    { 0x66fe385945230d02ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x671ab771de719269ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x67209e7946de1c47ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x67228c9da4691677ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x67391fbcf5004007ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0x6746c3f315cd5a28ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x674aefb331a53c5aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x67bb2e9810da481bull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasshadowhashemiocclusion.fx
     { 0x67d0de4fbe9ef474ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x67f3107d4f28407full, 2 },   // mods/xpack/shaders/rashaderstmbasedetaillightmapshadow.fx
+    { 0x681a42b37875a572ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x6832c7d19a189222ull, 2 },   // mods/xpack/shaders/rashadersmusehemimaphasshadowhasshadowocclusion.fx
+    { 0x684c7d7f846aaffdull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x6857c9d3e43cc8d3ull, 2 },   // mods/bf2/shaders/rashadersmhasenvmaphasshadow.fx
     { 0x686348eeb4bf8857ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x6873bf531f87a3d4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x68778755fc7db7aaull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhashemiocclusion.fx
+    { 0x68787bc11058a35aull, 2 },   // mods/xpack/shaders/rashadersmnothingpointlight.fx
     { 0x6888845aecb36288ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x689ad5aefffd97a4ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmap.fx
     { 0x689c403262445940ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetail.fx
     { 0x68bd6cc7727c621cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaillightmapshadow.fx
     { 0x68bde371031e1e85ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x68db8934aa0a8ec8ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadow.fx
+    { 0x68dd1cd6c6441da6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x692949d642d6fe49ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbasealphatestshadow.fx
+    { 0x69495802a11269f2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x695065d39c254ae1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosspointlight.fx
     { 0x6962fadb3adbea06ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphashemiocclusion.fx
     { 0x696b987073af7b58ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosspointlight.fx
+    { 0x69812756d029c79dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x699165510d857fbcull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x69c0f362a0578710ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x69c30cb8d4550455ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
     { 0x69d10dfb3b22d219ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticgloss.fx
+    { 0x69d3e97e39bf26b4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x69dd316fdd8e9d11ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaillightmap.fx
+    { 0x69e0889d834697f5ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmap.fx
     { 0x69e11a5c402bde70ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascockpit.fx
+    { 0x69e40b40864e7efdull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosspointlight.fx
     { 0x69e7d9b36957b8bfull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticgloss.fx
+    { 0x69e9ca81c842a1b6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x6a08181e2ec62b1dull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimappointlight.fx
+    { 0x6a1d6ea13e57b7d8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x6a412d7bca2a3bfdull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x6a47d9b26e51b69cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x6a74a356202d0a41ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimappointlight.fx
+    { 0x6a8e25cb923238e8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x6aa27540a68bac44ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x6aa55f7abf4782c1ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosspointlight.fx
+    { 0x6abf77a877b4684cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x6ad592ee464608e3ull, 2 },   // mods/bf2/shaders/rashaderstmbasealphatestpointlight.fx
+    { 0x6adc0b75e8dfb369ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimaphashemiocclusion.fx
+    { 0x6adda2c1d4c1894dull, 2 },   // mods/xpack/shaders/rashaderstmbasealphatestpointlight.fx
+    { 0x6b1c69b4aad4537bull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailpointlight.fx
     { 0x6b2b93564834a8c1ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x6b2e7c6dd96bdc44ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x6b337fef14c4ee12ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0x6b3d90ced4435af8ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x6b74a26151ac081eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x6b873874157a9aabull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapgloss.fx
     { 0x6ba6fd3ed9fccd93ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x6bc29e3e545e661bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x6bdb7482bca2001cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshascockpit.fx
     { 0x6bde2721ce48ea06ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x6c09d0e73d284928ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x6c0f810ef365124full, 2 },   // mods/xpack/shaders/rashaderstmbasedetailalphatestlightmapshadow.fx
+    { 0x6c235586405d474aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x6c58f5da5402f4b8ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtshadow.fx
+    { 0x6c7acf4811582c41ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapgloss.fx
     { 0x6c7e2eab451f7c1bull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x6cae72d527f60a66ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphashemiocclusion.fx
     { 0x6cbf158b1380605full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphashemiocclusion.fx
+    { 0x6cc2c417365ee84bull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestlightmap.fx
+    { 0x6cd04a736ba390c7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhashemiocclusion.fx
     { 0x6d17d32c5a1de7b7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmap.fx
     { 0x6d495e4f6e43e7d1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x6d4dd0ce0aae0b2dull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphashemiocclusion.fx
     { 0x6d83bfdf49fd8d1bull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimaphasshadowhasshadowocclusion.fx
     { 0x6d86ea8f90485530ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasstaticglosshascockpit.fx
     { 0x6d91bacf906dd952ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x6db0852dedf0b562ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x6db8072dfd5f8fc0ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailpointlight.fx
     { 0x6dc3686042b49696ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x6de20265042bc4a9ull, 2 },   // mods/xpack/shaders/rashaderstmbasealphatestlightmapshadow.fx
     { 0x6dfcc21f3d6566d3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosspointlight.fx
     { 0x6e03992dc03e38faull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x6e15fef8a831097full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x6e281d5d28423fe9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0x6e4be9d1732b0aceull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticgloss.fx
+    { 0x6e66b8f6821d5443ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailalphatestshadow.fx
     { 0x6e7ffdefafc8caceull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasstaticgloss.fx
     { 0x6e87a678a6d2213dull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailalphatestshadow.fx
+    { 0x6ead4b7ff00ba378ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x6eae14f05479cbf0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x6ee4631eb0387cf1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimappointlight.fx
     { 0x6ee47b21efbaf46bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapgloss.fx
+    { 0x6eff058883bc2867ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x6f024a19e29b47dfull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimaphasshadowpointlight.fx
+    { 0x6f468447ae869509ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackalphatestlightmapshadow.fx
+    { 0x6f559aebed302014ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x6f57160d72c3a70dull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
+    { 0x6f7a1e1be3e0aa4aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x6f8ee2294eb06c67ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascockpit.fx
+    { 0x6f9075513e9f85cbull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadow.fx
     { 0x6fa3e02c05e2d5d0ull, 2 },   // shaders/rashadertrunkstmdetailshadowed.fx
     { 0x6fbf14a2ba0c80b0ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetaillightmapshadow.fx
+    { 0x7006bfa37fb25833ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x7011878d52cb204eull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0x70139fd03f9e2be8ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x70321fc1c795b705ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphashemiocclusion.fx
+    { 0x7055b0a414b76eacull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x706225de2b02f974ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x7070ab61a4ee20d5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x70d403cc7a3e70e3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x7109690ec0ea34d4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshashemiocclusion.fx
+    { 0x711326b8dcfd0dfaull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailalphatest.fx
+    { 0x711f1a34ca53d5c4ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x71235441af23c810ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x7140c697bc83afc0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascockpit.fx
     { 0x714c0084b09f2626ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x718421ffbee3da54ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshascockpit.fx
     { 0x71a4503f96125e89ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticgloss.fx
     { 0x71b55dd24a98fe4aull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x71d0210c5613fa52ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasstaticglosshashemiocclusion.fx
+    { 0x720f40c68d3538f9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x721e30dc88948780ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimappointlight.fx
     { 0x723899a083459013ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapgloss.fx
+    { 0x72413ef5dc4ff9efull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x72626f70a8b5a573ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshashemiocclusion.fx
     { 0x7277bf9ae580518aull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackpointlight.fx
+    { 0x727b7b329fce1424ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x7280aaa209f0551aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x7293f3cc1f9169d4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimappointlight.fx
     { 0x72a30cbd0daf76f5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
+    { 0x72c2341a4b794446ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshashemiocclusion.fx
     { 0x72c3767cdc3ffdafull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x72d7c4fe70ad86a8ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x72dcd77c8909bc0full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimappointlight.fx
     { 0x732fef4650d55982ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphashemiocclusion.fx
+    { 0x733bb086b63cf21full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x7364db2eb046471aull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasstaticgloss.fx
     { 0x737afc331fc90e7cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadow.fx
+    { 0x737d095f42ead4f1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x7398a20417e1c9d9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x73f8425b1ad88d21ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x7403db16bdd6d4dfull, 0 },   // shaders/rashaderwater.fx
+    { 0x7407b95055de5c0bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x7419defb816b1972ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x741cdbbcc2d84054ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatest.fx
     { 0x747540a5f6ade2f6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimap.fx
+    { 0x747b37941d9b0b50ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatest.fx
     { 0x749891e1c3c44f00ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcracklightmapshadow.fx
+    { 0x74d7c2aff898691full, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestshadow.fx
+    { 0x752512d4b41d7f84ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x754901b98bb51edeull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x755e09b85fcbe495ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimappointlight.fx
     { 0x755ed4cf8fed6658ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x7563b1599ef92075ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetail.fx
     { 0x75671cb2e4b70ef7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascockpit.fx
+    { 0x7567cead2fe1c3f8ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhashemiocclusion.fx
+    { 0x75980fa451888b8aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x75cbb0bbf9046d91ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x75dcc80ba5843a2bull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x75f70eef1b1b992aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x762213280c46f084ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x7628e8c40cee9577ull, 0 },   // mods/xpack/shaders/rashaderroad.fx
+    { 0x76400467d6130a92ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatest.fx
     { 0x764d1ad8bbe78e4full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x765e6a48421f06e2ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailalphatest.fx
+    { 0x766f81dad0cdc7e0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x767076ea9fa91df7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x76950c2a1f10caebull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x76983b115515cad8ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimappointlight.fx
     { 0x76beb1a5d3a9b98aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadow.fx
+    { 0x770f512aae85208aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x7719f4552d2eb831ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimap.fx
     { 0x7724138a78370c1dull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasstaticglosshasshadowocclusion.fx
     { 0x7738b53d9e649376ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackalphatestshadow.fx
     { 0x774065a515b170d4ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapgloss.fx
     { 0x774454c2325b10c5ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackpointlight.fx
+    { 0x774e0ad1b0c2076aull, 0 },   // mods/xpack/shaders/rashaderwaterdistant3d.fx
     { 0x777dba4a9a8499caull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x77bb1c1c1b498760ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x77cb6f4ff2f2bf22ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailalphatest.fx
+    { 0x77dda51381109fabull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascockpit.fx
     { 0x77fbc5afabe7447bull, 2 },   // mods/bf2/shaders/rashaderstmbasenbase.fx
     { 0x77fcbf66dc21c66eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x780baa6aad9f898aull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascockpit.fx
     { 0x7862faa611a45f36ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x786362602d2098d9ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x787dea8ce17338a9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasshadowocclusion.fx
+    { 0x788c4f5f8acf8ed7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x78ac441bc8d2d361ull, 2 },   // mods/bf2/shaders/rashadersmusehemimaphasshadowhasshadowocclusion.fx
+    { 0x78b3fa8228f63391ull, 0 },   // shaders/rashaderleafpointlightshadowed.fx
+    { 0x78de610432db0eb9ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncracklightmapshadow.fx
+    { 0x78ee085395b67cb4ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphashemiocclusion.fx
+    { 0x78ef12f953c57e18ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshascockpit.fx
+    { 0x79222c595c309d90ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatest.fx
+    { 0x79382d99277ffcadull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x7948cc90dfc28d69ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghasstaticglosshasdot3alphatesthascockpit.fx
     { 0x796623c9b4d3d227ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x7970b83d168cee60ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphashemiocclusion.fx
+    { 0x798e957a2a0c14b2ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x79eefa67ccc973afull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticgloss.fx
     { 0x79ef2583ce292c36ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosspointlight.fx
+    { 0x79f3f31da6b1a45bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticgloss.fx
     { 0x7a0e3b828350fdc8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphashemiocclusion.fx
     { 0x7a16d588720c3d2bull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmap.fx
     { 0x7a1fa2fda25d7b5aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapgloss.fx
     { 0x7a38abc750b28b29ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x7a4d2d703d3513e4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x7a663656b17a571bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmap.fx
+    { 0x7a79563983f38dd4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x7a97f74fc95b3c23ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimap.fx
     { 0x7ab39a75df278459ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x7ae2082347429648ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapgloss.fx
+    { 0x7b11b34d0fae963cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x7b1b1f589e1df561ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosspointlight.fx
+    { 0x7b23d3e831c2c7e6ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasstaticglosspointlight.fx
+    { 0x7b2c0d05c8354918ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascockpit.fx
+    { 0x7b601c75d9d2ff06ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x7b63f84ebe46aec6ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailalphatestlightmap.fx
+    { 0x7b7bf359c0367789ull, 0 },   // shaders/rashaderwaterhighend3d.fx
     { 0x7bacb44f38f9e66cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x7bd3fcc1cd1a4c63ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetail.fx
     { 0x7bec68d0a56b3c6dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhashemiocclusion.fx
+    { 0x7c1ccc9de1f9cba0ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x7c1e3ce532ec5720ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphashemiocclusion.fx
+    { 0x7cb68c0f3d5e1f78ull, 1 },   // mods/xpack/shaders/rashaderleaf.fx
     { 0x7cc00035d55ceb94ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetail.fx
     { 0x7cdd0f9a3bdc983eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailalphatestpointlight.fx
     { 0x7ce98109bead49baull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x7d2462b9a16ccf5full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosshashemiocclusion.fx
     { 0x7d24cb9721c06ffeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x7d318416231453c5ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetaillightmap.fx
     { 0x7d33e8b3052a2704ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapgloss.fx
     { 0x7d364b5d2be1b587ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0x7d4b3dd82d0c53f9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x7d69c225c3fabefcull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapgloss.fx
+    { 0x7db08ed250b8ad45ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0x7dc7c98e26eeffe7ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhashemiocclusion.fx
+    { 0x7de095e15d64c684ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x7dec1555b025da4eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x7dee2b706cff5066ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x7dfbc93e14c88e74ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x7dfc1a390c87ec86ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x7e0cf81df1039508ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapgloss.fx
+    { 0x7e164fbf7ab7eb4bull, 0 },   // mods/xpack/shaders/rashader1dif1boneskinned.fx
+    { 0x7e1a85dc2b3de826ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshascockpit.fx
     { 0x7e22c6e2848e8e9eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmap.fx
+    { 0x7e348fcad57c24f1ull, 0 },   // shaders/rashaderdefault.fx
     { 0x7e5dc3be0e8dd5b6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticgloss.fx
     { 0x7e71431b5b839b72ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0x7eba38786e9f2af4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatestpointlight.fx
@@ -669,153 +1370,321 @@
     { 0x7f164ff79318ad75ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascockpit.fx
     { 0x7f1ee02a9b6dbd46ull, 1 },   // mods/bf2/shaders/rashadersmnothinghasshadowpointlight.fx
     { 0x7f4185e463253b25ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhashemiocclusion.fx
+    { 0x7f4335f9c0a9aa5cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x7f533edbdebe96e0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticgloss.fx
+    { 0x7f98ccf2fcb58e47ull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetail.fx
+    { 0x7fa071e2e04c1c7eull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailshadow.fx
+    { 0x7fa3550f702bfdfdull, 0 },   // mods/xpack/shaders/rashaderbmzonly.fx
+    { 0x7fbe074be256b55cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshascockpit.fx
     { 0x7fcf9fea906eabecull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x7ff74b2fb7e70ad9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x7ffc287381642ceaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosspointlight.fx
+    { 0x801176f5ab07b843ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x8038baf12ca526f2ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasstaticglosshasdot3alphatest.fx
     { 0x8067b2bf6eead31eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshashemiocclusion.fx
+    { 0x806ce75210c350a7ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailpointlight.fx
+    { 0x80830bf82f7b2748ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasshadowocclusion.fx
     { 0x809beebda6b0e0e6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmappointlight.fx
+    { 0x80a2efec05df8669ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x80b44595a8df55a0ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x80be60ef9a462f75ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosspointlight.fx
+    { 0x80c8d51793f9b9daull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimap.fx
+    { 0x810ade6a73b3ccffull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapgloss.fx
     { 0x810d4c9f1330ed2full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x810f7343261eddb9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticgloss.fx
     { 0x811fd7c274bc4021ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x8128206ee38ed4ddull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0x812add644d59acabull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascockpit.fx
     { 0x812ea97781c1a4a3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapgloss.fx
+    { 0x814a5a56f4ae0750ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasstaticgloss.fx
     { 0x815445777cd1a009ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x81691c3f631d8863ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0x819e69de87884ba3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x81c64c1c1105bd4eull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmappointlight.fx
+    { 0x81c83d1fec4fe455ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticgloss.fx
+    { 0x81f89f581a25bdfeull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x820ac40de685fd5bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshascockpit.fx
     { 0x8215374b66e2d157ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x822460c382019f35ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbasealphatestpointlight.fx
+    { 0x822542e85fbacb9dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailshadow.fx
     { 0x8241e9f0a0d5eaa5ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphashemiocclusion.fx
     { 0x8260930a6639ab69ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadow.fx
+    { 0x8276b6f8d26b4cdaull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphashemiocclusion.fx
+    { 0x828fa7a3ab91c6f1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapgloss.fx
+    { 0x8292b093299e2e9full, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackalphatestlightmap.fx
     { 0x82a1e2a25c01c333ull, 2 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimaphasshadow.fx
     { 0x82b270ff0cf874dcull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x82f6e6633cb2d47aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x82f7b782e540a052ull, 1 },   // shaders/rashaderleaf.fx
+    { 0x8309dcab6453ff66ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x83daba9033f0c9d0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphashemiocclusion.fx
+    { 0x83e7008822be633bull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimappointlight.fx
     { 0x83fd21e7cd35b5d7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x8402d79b84538e3cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshasdot3alphatest.fx
     { 0x8433beece03f113aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x846a523851112821ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x8497227a8445f674ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x84aa0e32e1aa7e9dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x84aed5c38c4cfeb0ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadowhashemiocclusion.fx
     { 0x84b742cc07194886ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x84d92d245d2e45fcull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x84f1fa462c38fc9full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshashemiocclusion.fx
     { 0x850c6b9bd3269369ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapgloss.fx
+    { 0x851aa327c7223d8dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x85220f9ab2016142ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x85264b7e374315dbull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatest.fx
+    { 0x8539e5388370919bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x857c3932713be9e8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadow.fx
     { 0x8588c2b18c817e39ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x858e3a21ac98da84ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmappointlight.fx
+    { 0x85a634864c61998full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x85a69d5a325d3fb3ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x85c693c4dd91f347ull, 2 },   // mods/bf2/shaders/rashaderstmbasealphatest.fx
+    { 0x8611f031d8436d61ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x86333c6da9125e53ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0x86391e8688924d3bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0x8648cb22f6732cfaull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailpointlight.fx
     { 0x864ae9370947b81aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x86604692c3655769ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailalphatestshadow.fx
     { 0x86687d456e611471ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticgloss.fx
+    { 0x8689391363cbce08ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticgloss.fx
     { 0x8698f44764156c82ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasshadowocclusion.fx
     { 0x869ae679a7e1dbcbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x86b45030254602ccull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshascockpit.fx
     { 0x86d1dd20a35f2b42ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmap.fx
+    { 0x87030438b7ff38bfull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x87078d4ccf4866f0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhascolormapgloss.fx
     { 0x870d382ea7bc55e3ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmaphasshadowhashemiocclusion.fx
+    { 0x8761b86fb315428eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphashemiocclusion.fx
+    { 0x87940d2aada5d8b1ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbaselightmap.fx
+    { 0x87a835acacd33139ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmappointlight.fx
     { 0x87b35c5a388ec31dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x87be711699f123eeull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x88153a4c2c0a9646ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapgloss.fx
+    { 0x881f4e866236ac9dull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailalphatestlightmap.fx
+    { 0x882f3510e97f89e2ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x8847c2cebf992d89ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhascolormapglosshasshadowocclusion.fx
     { 0x8870cbfffca382dbull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhashemiocclusion.fx
+    { 0x888b188a175fc156ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x88b9876ad8dd418dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapgloss.fx
+    { 0x88c96f9091d9f258ull, 1 },   // mods/xpack/shaders/rashadertrunkstmbase.fx
+    { 0x88dfd46f255e8aa8ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailpointlight.fx
+    { 0x88efdbef08c7ba28ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasdot3alphatest.fx
     { 0x88fe432fdedcb643ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailalphatestshadow.fx
+    { 0x8904fa67acbea786ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshascockpit.fx
     { 0x8907808f1cc18df1ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0x890b60ed65de1e9aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimap.fx
     { 0x893cfa9188f78dd4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x8958943ece8636b0ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailpointlight.fx
+    { 0x8995fc4c357d1094ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x899b7301193dd77dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadow.fx
+    { 0x89c1ee549cb95bf6ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetaillightmapshadow.fx
+    { 0x89de85005e2b8fafull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasshadowpointlight.fx
+    { 0x8a08bb7f9c22c313ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x8a0dd5b4f810bc7aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosspointlight.fx
+    { 0x8a0df4d9d10e4bedull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasstaticglosshashemiocclusion.fx
     { 0x8a3aeecaba69a04dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascockpit.fx
+    { 0x8a61aef11a8ac59full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimappointlight.fx
+    { 0x8a64603037e4855cull, 0 },   // shaders/rashadereditorroaddetailnoblend.fx
     { 0x8a9fe65249b7176cull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x8aab319622097fe8ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasstaticgloss.fx
     { 0x8ab6d2bca6ae7a76ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadow.fx
     { 0x8ac76a2bbb430766ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailalphatest.fx
     { 0x8b1d560bec57e546ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasshadowocclusion.fx
+    { 0x8b2240b6875258cdull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x8b2f2f558287d7e8ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasstaticglosshasdot3alphatesthascockpit.fx
     { 0x8b351d0ac0601863ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0x8b371e3baddae419ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x8b4192a220c01fb7ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0x8b554086eff3e345ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtshadow.fx
     { 0x8b57c32fb5a81e7bull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailalphatestlightmap.fx
     { 0x8b678cf96c01cee2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x8b6cff2ad2370cfeull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshascockpit.fx
+    { 0x8bb66f5af76cab60ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x8bb7fbb11b61bf58ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackshadow.fx
     { 0x8bbd5427da8d0f85ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshashemiocclusion.fx
+    { 0x8bf64ad2c88bde69ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x8bfc537fa81e77d5ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestpointlight.fx
+    { 0x8c1826719705059cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapgloss.fx
     { 0x8c2eef0cdffc1688ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosspointlight.fx
     { 0x8c6a8154002b8ae6ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasstaticglosshashemiocclusion.fx
+    { 0x8cabe22d57d6e70aull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhascolormapgloss.fx
+    { 0x8ce9c743ca963d5dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshascockpit.fx
     { 0x8d2e4b77d0199ddcull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x8d39a809a7d923cfull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimaphashemiocclusion.fx
+    { 0x8d6976e90abaedddull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0x8d7e6f62b5c4b1cfull, 1 },   // mods/bf2/shaders/rashaderbmhasgimap.fx
+    { 0x8d8630c2fc1d65aeull, 1 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascockpit.fx
+    { 0x8d8b1a70cc4abe16ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhashemiocclusion.fx
     { 0x8dc1e4ca075420f8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x8dc4bc437767680full, 2 },   // mods/xpack/shaders/rashadersmnothinghasshadowhashemiocclusion.fx
     { 0x8ddf01a59dbca3a0ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestshadow.fx
+    { 0x8de3f66da8f58729ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0x8dea4ef06b3f6afdull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosspointlight.fx
+    { 0x8decad42fe92d97bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x8dfb06e8a6f9c70cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0x8e19b55c685fb540ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x8e21cabf6b66c866ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhascolormapgloss.fx
     { 0x8e27ba8ee94c4206ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x8e4412a990b1146full, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x8e6bd53dae9de4c7ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetail.fx
     { 0x8e718c3414d500c3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x8e7743c30ab78525ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x8e83f7ee7fd0e515ull, 0 },   // shaders/rashader1dif1boneskinned.fx
     { 0x8e8df8e1cdb62290ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x8e9a102f594c7653ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadow.fx
     { 0x8ea10cb4d83013d5ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetaillightmapshadow.fx
+    { 0x8ea990d2e15c98abull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailalphatest.fx
     { 0x8eceb2929bcba243ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetail.fx
+    { 0x8f0a8b4427069a3eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshascockpit.fx
     { 0x8f2d7e320763a962ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailalphatestpointlight.fx
+    { 0x8f5ba1cd0e7199e0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x8f5bfa23cddd81d0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x8f7883095b4b3a90ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x8f91c63cd4c9825eull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailalphatestshadow.fx
+    { 0x8f9a1645c6016c3dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x8fca29224dcd641bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x8fdea60ab2c258ddull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x8ff95e471fc8d73dull, 2 },   // mods/bf2/shaders/rashaderstmbasealphatestlightmap.fx
     { 0x901f71876578cb68ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0x90475a54bd26b2c9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x907a7e98afade7c0ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadowpointlight.fx
+    { 0x90837cfdb326c454ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasstaticgloss.fx
     { 0x90882e01cdcc0522ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimap.fx
+    { 0x90936789081c73d3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0x90a3ee10fd24921bull, 2 },   // mods/bf2/shaders/rashadersmhasenvmaphasshadowhashemiocclusion.fx
+    { 0x90aa8c3d3f3e0273ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshashemiocclusion.fx
     { 0x90b005c1fcb0e959ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshascockpit.fx
+    { 0x90dff211c4e86275ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x91049419267c4616ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosspointlight.fx
     { 0x910e1b2d7c3e7d20ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhashemiocclusion.fx
     { 0x911249c465c715b8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadow.fx
     { 0x9150d08f7ab46933ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasshadowocclusion.fx
     { 0x9151aff18cd14c6eull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x9179817d9aebd729ull, 0 },   // shaders/rashaderwaterdistant2d.fx
+    { 0x9192a878b6c07753ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0x91a04d03173c7951ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailshadow.fx
     { 0x91c8af861547dd5bull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0x91ca475a2eaa807full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0x9249db4ba4ae0f50ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0x9272d5dfb229a4e1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x92b50aef8e40ea90ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0x92e9714d89b9fafcull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0x92ec31c488184695ull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailalphatestpointlight.fx
+    { 0x93191af895b66ac7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x932482333a8aa4fcull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0x932f54f9dda29e30ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasstaticglosshascockpit.fx
+    { 0x9351856867762b32ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimappointlight.fx
     { 0x93608ac8241809e2ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimap.fx
+    { 0x93914092533838edull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x93aa5bdf12b70845ull, 2 },   // shaders/rashaderwaterdistant3d.fx
+    { 0x93c6101ea8e58d42ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshascockpit.fx
+    { 0x93f38564d9e41332ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x93f99ed43e07d5f6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0x94096b7ddb197226ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphashemiocclusion.fx
     { 0x940c53f985e6f22dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x94292826f8f2300aull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascockpit.fx
+    { 0x94295d4b57dbcb0dull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasstaticgloss.fx
+    { 0x9433460a913db26bull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasstaticgloss.fx
+    { 0x9433d3995f57923full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0x9461c75617e9ab16ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapgloss.fx
     { 0x948afa7acdbc42beull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x949d258fcad26f6cull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticgloss.fx
+    { 0x94e0ee9e1c5620e5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0x94f68b84b29399e3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x9501509149c10299ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimap.fx
+    { 0x952a5a44226fec11ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0x956c9220702140e3ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadow.fx
+    { 0x9583bd921744de55ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosspointlight.fx
+    { 0x958736a89b5b7485ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0x959ec8d232d40095ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x95be8afad18a969eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0x95cc760d9b892385ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasshadowocclusion.fx
+    { 0x95e9e15dd30ccff3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimappointlight.fx
     { 0x95f58b3fc37fdbffull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0x961937c8c861cbb6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x96204f4903dea1eaull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimappointlight.fx
     { 0x9634e4a9d1954cf0ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtalphatest.fx
+    { 0x96362627c5a6bd79ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmaphashemiocclusion.fx
     { 0x964474c59c8d2fddull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhascolormapgloss.fx
     { 0x964e8e50e0e2275bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x96598af6a5259e05ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosspointlight.fx
     { 0x96669cc7313432b9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0x96a681c111073adfull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0x96d2263124bbe8deull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0x96ee88e5668b440aull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimaphasshadow.fx
     { 0x9713b7e5a25b9a1dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0x9718a74ff5e7dfddull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x971e0ac2ae56a16aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x9763ccadf358c1cdull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0x977d61fdf6b50628ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapgloss.fx
     { 0x97c3f576f82e7881ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshashemiocclusion.fx
     { 0x97cdaac6ca2b2896ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x97d6d429fe31366full, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0x9828094184274545ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimap.fx
+    { 0x9831b7a05fc9574bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapgloss.fx
     { 0x98693a6aeec8c425ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghasstaticglosshascockpit.fx
     { 0x988fb9016c7f6c33ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailshadow.fx
     { 0x98aa8c83a9f84e83ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0x98c91d68d5106242ull, 0 },   // mods/xpack/shaders/rashadertrunkog.fx
     { 0x98e91e3ee97cb59bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphashemiocclusion.fx
     { 0x98f8dc160a5f2511ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimap.fx
     { 0x98ffb5c99e97fcfeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshascockpit.fx
     { 0x993145a993d682e4ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphascolormapglosspointlight.fx
+    { 0x9983f84c90a57339ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatest.fx
+    { 0x99a23c361e85fddaull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshashemiocclusion.fx
     { 0x99cda27f520b443cull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphashemiocclusion.fx
+    { 0x99d4a1b21b87308eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadow.fx
+    { 0x9a261841a79841d0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadow.fx
+    { 0x9a367bfc8a8a4920ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestshadow.fx
     { 0x9a380199c0af2409ull, 2 },   // mods/bf2/shaders/rashaderstmbaselightmap.fx
+    { 0x9a49abfdccdda6beull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhascolormapglosshasdot3alphatest.fx
+    { 0x9a600faf99bbf965ull, 2 },   // mods/xpack/shaders/rashaderstmbasealphatest.fx
+    { 0x9aec5015c6649595ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x9b39cb0de279e5a5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x9b40e68de1e4a489ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmappointlight.fx
     { 0x9b5035099a8dd53dull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadowhasshadowocclusion.fx
+    { 0x9b64223c0da77ce1ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshascockpit.fx
+    { 0x9b6570a36638a7b7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosspointlight.fx
+    { 0x9b7b5e588405a177ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosspointlight.fx
     { 0x9b7dbad583c23c8dull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0x9b933bbb7fabcf0cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0x9b993b59f423479bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapgloss.fx
     { 0x9ba459b62fccad24ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0x9ba72962016c0da7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x9baa980d0908d01aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x9bad2cbd6855d1c4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x9bc15dfdca4b8a6full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0x9bc8e1b56ed86a0dull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapgloss.fx
+    { 0x9bca59ec64ee9d0cull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x9bcb9be277a6ffdeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshascockpit.fx
+    { 0x9be055fef354e9f3ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestshadow.fx
+    { 0x9be893b93196d242ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimappointlight.fx
+    { 0x9c0fa39f8e32ad59ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0x9c100aff69f8322eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x9c241d391ef6558dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetaillightmap.fx
     { 0x9c26f78206c63ae5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0x9c6aaf5164153c68ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0x9c6d3e5656bd11f0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadow.fx
     { 0x9c9f9b752e503d2cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestpointlight.fx
+    { 0x9ca109969610fe29ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0x9cacdd0617f911abull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x9cbcfe788b4ffe21ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x9cc1a7d2ba10db49ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0x9ccd549893209380ull, 1 },   // mods/xpack/shaders/rashaderbmnothinghasstaticgloss.fx
     { 0x9cf45da2fbe4a9b8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0x9d03ba461ab6a647ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x9d0fc619ac7353beull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapgloss.fx
+    { 0x9d3a4190d89460b3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0x9d49a850ba81b213ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascockpit.fx
     { 0x9d673610fd33f8fdull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasstaticglosshashemiocclusion.fx
+    { 0x9d82da3a2d1d359bull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetaillightmap.fx
     { 0x9d9455684289694dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestshadow.fx
     { 0x9d9fe79cc1229fdeull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadow.fx
     { 0x9db8314706fd402full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhashemiocclusion.fx
+    { 0x9e37ae51fadb9ea7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0x9e37ca543e0e81ddull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshascockpit.fx
+    { 0x9e57df21c5e0f3dfull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapgloss.fx
     { 0x9e5fbe209a84c35eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetaillightmap.fx
     { 0x9e7968157e6bd88dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestlightmapshadow.fx
     { 0x9e7fc589bb3e550dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasdot3alphatest.fx
@@ -824,19 +1693,42 @@
     { 0x9ebcb29811893ba7ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhasshadowocclusion.fx
     { 0x9ed27a489d3b5ef4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0x9f06bcb2afe766cbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0x9f28843c3b8a7b34ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0x9f28a1a3dfb6ab3cull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasstaticglosspointlight.fx
     { 0x9f4a48d58b2b15bcull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosspointlight.fx
     { 0x9f78a6e0126b4e83ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapgloss.fx
+    { 0x9f8f0f3bdc46db6cull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestlightmapshadow.fx
+    { 0x9f91a9ef075d4f5dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackalphatest.fx
+    { 0x9f9370407c2118c1ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascockpit.fx
+    { 0x9f9a8d0460f4664eull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshashemiocclusion.fx
+    { 0x9fb85e1b352f5c8eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
+    { 0x9febafb72c2a2cefull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xa00dd6764e45e4a4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhashemiocclusion.fx
     { 0xa00fbfa76ccc1e32ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xa01ff287ef0db00eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshascockpit.fx
+    { 0xa026de115f01511full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xa036a42004c48f2full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticgloss.fx
     { 0xa037159e4628db31ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticgloss.fx
+    { 0xa06d4ca82f299f63ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasshadow.fx
     { 0xa079c99710859330ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xa07dc1cac42987cdull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xa09cc8c6d29ae7c3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0xa0bb3050b5254a20ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmaphasshadowhashemiocclusion.fx
     { 0xa0d81701294201d0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosshascockpit.fx
+    { 0xa0ff0a6137079b02ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0xa101c5dfc591ae60ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xa102c599f6dca9c3ull, 0 },   // shaders/rashaderbmzonly.fx
+    { 0xa127332eaa8cb829ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshashemiocclusion.fx
     { 0xa167bc348ee10034ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascockpit.fx
     { 0xa179851a2060ff4eull, 1 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimap.fx
     { 0xa17d5af028a4e286ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshashemiocclusion.fx
     { 0xa192a18145894f7cull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmappointlight.fx
+    { 0xa199e6814d84b6f1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xa1aca621ef7d9543ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadow.fx
+    { 0xa1af4869502f758cull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xa1b0cbbfbb0a6851ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackalphatestlightmap.fx
+    { 0xa1d42dee7ce57c1eull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetaillightmapshadow.fx
+    { 0xa1dc8137305c0d7full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshascockpit.fx
     { 0xa1ee48bc794cb8f7ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapgloss.fx
     { 0xa201c7d12ac63903ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshascockpit.fx
     { 0xa2022ce9db439f77ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
@@ -847,25 +1739,52 @@
     { 0xa22eb2b99e273298ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascockpit.fx
     { 0xa23e92549f8cc282ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascockpit.fx
     { 0xa27f57bda6ffd57full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xa2864d96ca24c4b7ull, 0 },   // mods/xpack/shaders/rashaderdefault.fx
+    { 0xa28adf40ec5daea9ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphashemiocclusion.fx
+    { 0xa28b5abf5af5eaf5ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xa2ac9467a44a4a71ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xa2b8d23d4d5c4cb2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosspointlight.fx
+    { 0xa2f3554c2fbdc02dull, 2 },   // mods/xpack/shaders/rashaderstmbasenbaselightmapshadow.fx
     { 0xa308f5cad10673b2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosspointlight.fx
     { 0xa3205116e01d85fbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xa34ad0436f58ccaaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xa35eedbc7fe77a96ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xa361863638e5a961ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosspointlight.fx
     { 0xa36706b3ec416b0full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xa3727b706661a3e3ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapgloss.fx
+    { 0xa39b164a581a5cfaull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xa3c028d91ace4669ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcracklightmapshadow.fx
+    { 0xa3fd0d51360b654bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xa407cb65bde25a95ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackalphatestshadow.fx
+    { 0xa423c8d8f4c8d571ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascockpit.fx
+    { 0xa428cc69103c6254ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasstaticglosspointlight.fx
     { 0xa4386a6c3b3cc89full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xa44c1b4f940666d5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xa44c7be4549f75c6ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailalphatestlightmapshadow.fx
+    { 0xa44de7f4a5a4877aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhashemiocclusion.fx
+    { 0xa48410cf263391d5ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xa498da6a1471a6c1ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapgloss.fx
     { 0xa4b0ca6040d0de14ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasstaticgloss.fx
     { 0xa4b23742642e9789ull, 1 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xa4c2d6ea7d215230ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xa4c8828b378b75c7ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhasstaticgloss.fx
     { 0xa4f603bf9452d19eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtlightmap.fx
+    { 0xa4fb266df030d60cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xa51dda172e59cd0full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphashemiocclusion.fx
+    { 0xa5207e1d0f2bbedbull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xa52204a250288019ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticgloss.fx
+    { 0xa528f2f512d24b30ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshashemiocclusion.fx
+    { 0xa55516b57e52f54full, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
     { 0xa566abdbe50105f7ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmappointlight.fx
     { 0xa595e8a95a3550b7ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasshadowocclusion.fx
     { 0xa5afc3b64f894249ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatest.fx
     { 0xa5c7eeaaab93f337ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhashemiocclusion.fx
     { 0xa5d828421b85813full, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimappointlight.fx
+    { 0xa5e7352c5bf70f9dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailshadow.fx
     { 0xa5e76e515aedf2f3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xa5f5189c91f35862ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimappointlight.fx
+    { 0xa5f644b5ccb75f5bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapgloss.fx
+    { 0xa632ea5583706963ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapgloss.fx
     { 0xa6454bc01aec01bcull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
     { 0xa6466cd49e505cdfull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphashemiocclusion.fx
     { 0xa65ae0ab556dd0a0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshashemiocclusion.fx
@@ -875,19 +1794,38 @@
     { 0xa6ab3438048366f2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticgloss.fx
     { 0xa6aca83b5cfc8e44ull, 2 },   // mods/bf2/shaders/rashadersmhasenvmaphasshadowhasshadowocclusion.fx
     { 0xa6ace39036067f59ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xa6b00d092f8c9727ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetail.fx
+    { 0xa6c5936b5732ec06ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xa6f998de74aa52a3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xa71e1594e6da7795ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0xa723504bca010723ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xa72b8cf959c57536ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapgloss.fx
     { 0xa7501527179d239full, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetaillightmap.fx
     { 0xa754c22075b03c66ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0xa75cd89d5ccc779bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0xa76ba02465fc099full, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasstaticglosshashemiocclusion.fx
     { 0xa788039758384fc2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshascockpit.fx
+    { 0xa79fd4a492e503e2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xa7b0923960cc4797ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmap.fx
+    { 0xa7cc44c6aac841b3ull, 0 },   // mods/xpack/shaders/rashaderwatersurrounding3d.fx
     { 0xa7d7bee9f1cfe7e3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xa81a3bd6af37723bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0xa82fdc3a511111a4ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmaphasshadow.fx
+    { 0xa8379a0e53e2e4aeull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtalphatestshadow.fx
     { 0xa83bc530ca71b40cull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xa85f6f804566a8eeull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtalphatestlightmap.fx
     { 0xa86f9c1639854d28ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xa87c21269bd47a09ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xa880a7cb5ff4307bull, 0 },   // shaders/rashaderwater2d.fx
+    { 0xa882a96863d2903dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticgloss.fx
+    { 0xa8875d40a70581d4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xa88b2863bc587fc8ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadowhashemiocclusion.fx
     { 0xa8a863f6c1700b9dull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasstaticglosspointlight.fx
     { 0xa8b97c5d6221afe4ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshashemiocclusion.fx
     { 0xa8c10e95ac05abc9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadow.fx
+    { 0xa8eef5c12c16d6d8ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xa8f0b47e20e0555dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticgloss.fx
+    { 0xa8f847f794cf8b67ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosspointlight.fx
     { 0xa90407e147ffec96ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasstaticglosspointlight.fx
     { 0xa90d6593115eb4afull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphashemiocclusion.fx
     { 0xa952d92c9bf0f223ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatesthascockpit.fx
@@ -895,14 +1833,23 @@
     { 0xa972940ab61af7e6ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimap.fx
     { 0xa98577d722fbb2d4ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackalphatestlightmapshadow.fx
     { 0xa9bb46aa911c7b9full, 1 },   // mods/bf2/shaders/rashadersmhasenvmaphasshadowpointlight.fx
+    { 0xa9e69dc5ac181896ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xaa17079a4f9ebee1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshasdot3alphatest.fx
+    { 0xaa1915a43b3ffc2full, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailalphatest.fx
     { 0xaa23830529fc787dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosspointlight.fx
+    { 0xaa2d744ccb6fb94full, 2 },   // mods/xpack/shaders/rashaderstmbaselightmap.fx
     { 0xaa55ea211499e0d0ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xaa6efcb70cc02cc7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0xaa79f2a405d36136ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xaa814dbb82c7662aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticgloss.fx
     { 0xaaa884488baf4a40ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xaabd6184d463c514ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xaace6cd67c4dfaefull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestshadow.fx
     { 0xaae0da653fda9f4aull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascockpit.fx
+    { 0xaafda2a1a0cbe3b0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadow.fx
+    { 0xab2919c865bcc231ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
     { 0xab39beb2e3587541ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xab846ac8095bd3aeull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhashemiocclusion.fx
     { 0xab90178215df7415ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xab98cdcf3f423eacull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosspointlight.fx
     { 0xabaa080e9982d1aeull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
@@ -911,31 +1858,60 @@
     { 0xabd33a77085e6290ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailshadow.fx
     { 0xabed32871ed1de4eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xabf3a5d2fb9cc410ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosspointlight.fx
+    { 0xac05503a0a202cc3ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetail.fx
     { 0xac1742dbad942447ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailpointlight.fx
+    { 0xac271f8119cb270cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xac3e853882dcdf24ull, 1 },   // mods/bf2/shaders/rashadersmhasenvmappointlight.fx
     { 0xac437024e090318aull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshascockpit.fx
     { 0xac51379826f58dd8ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xacac1b311b992b9full, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xacbd72eeb3b3a359ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosspointlight.fx
     { 0xacdaa1e8f8fea760ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xacdefd7d1f4d108cull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xace5291eb09ab30full, 2 },   // mods/xpack/shaders/rashadersmhasenvmaphashemiocclusion.fx
+    { 0xad1014abe861f5e1ull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailalphatestshadow.fx
+    { 0xad1e5174c6b447fdull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xad5669aee76461efull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasstaticglosshashemiocclusion.fx
     { 0xad5a12e9538e9164ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhashemiocclusion.fx
+    { 0xad7395e52513488dull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xada23bd968eb0914ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xadfffce58aa6db4bull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasshadowocclusion.fx
     { 0xae1a7ce3ac835dfaull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimaphasshadow.fx
+    { 0xae9980be64fe327dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xaf114edcdf217a8cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xaf1ed05c7e7bca5dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xaf3d743813ab7953ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmappointlight.fx
     { 0xaf502825d432982cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xaf63c0d7b501d3d1ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xaf87ad539e94967bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xaf9c51e8fb4719d6ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xafa907a0ccc442aaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xafeb52ff2e0ede5full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasstaticgloss.fx
     { 0xaff37dd963ee39aeull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasstaticgloss.fx
+    { 0xaffe80b113bbc7bfull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xb00a9667fa262a96ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xb0177647397bedf8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xb03d33cce42d4251ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphashemiocclusion.fx
+    { 0xb057d96711c20004ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0xb05aebaffa491cadull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xb0719ca14bf4f175ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasstaticglosshasdot3alphatest.fx
     { 0xb087eda3fdc86e95ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadowhashemiocclusion.fx
     { 0xb0a9787c6e88d283ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0xb109f7deb072f0d0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xb1125a111484c5f3ull, 0 },   // shaders/rashadertrunkstmdetail.fx
+    { 0xb11cc7ba9d0eadadull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xb11f6fbac2717deeull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xb1324c9e89882752ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhascolormapgloss.fx
     { 0xb160b7f614e336efull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadow.fx
+    { 0xb180c37520d81820ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhashemiocclusion.fx
     { 0xb1844bbf4ae78af0ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbasealphatestlightmapshadow.fx
+    { 0xb18ed3bb7bab4eedull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascockpit.fx
+    { 0xb19354499cd5d32eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticgloss.fx
     { 0xb1a9c7d820a04ccbull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapgloss.fx
+    { 0xb1b9530015209c3aull, 0 },   // mods/xpack/shaders/rashadereditorroad.fx
+    { 0xb1bd8b2536725c89ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosshashemiocclusion.fx
     { 0xb1ea197fa41741a7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xb232bb31a2e1cf4full, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailalphatestshadow.fx
     { 0xb2470a1e591c93f2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasstaticglosspointlight.fx
     { 0xb247f12a6ffa7a4dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xb2546d104d6dd046ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
@@ -943,109 +1919,229 @@
     { 0xb27ad376d0f95854ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xb27eb5e194ccaf55ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xb27f371e1880631full, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhashemiocclusion.fx
+    { 0xb283c403f053589full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphashemiocclusion.fx
+    { 0xb2a7feb463798b5eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
     { 0xb359c7de7f29b538ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xb35d9ea01590ca99ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticgloss.fx
+    { 0xb367485dc75911b0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshashemiocclusion.fx
+    { 0xb368f1620cf0bf7dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadow.fx
+    { 0xb36dcce0b3919b87ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatest.fx
     { 0xb36fa014162d714dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xb39b0fc099b9555dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestlightmapshadow.fx
     { 0xb3cc08a6f8144b91ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetaillightmapshadow.fx
+    { 0xb3d0306cabd6d68full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimap.fx
     { 0xb3de491ddb798404ull, 1 },   // mods/bf2/shaders/rashadersmusehemimaphasshadowpointlight.fx
+    { 0xb3e6cfc18b77dd33ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xb418d52b8dd39818ull, 2 },   // mods/bf2/shaders/rashadersmusehemimaphasshadowhashemiocclusion.fx
     { 0xb42b7b486518a3f9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xb431d8e5548a7856ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtalphatestlightmapshadow.fx
+    { 0xb45835b92bb0e12full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xb466d08932884102ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xb47ad7751db3bc41ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphashemiocclusion.fx
+    { 0xb4ab930a854a6752ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xb4b916a0c00353f8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshashemiocclusion.fx
+    { 0xb4d87eb124d87109ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticgloss.fx
+    { 0xb4dd7a809f5c7e9eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapgloss.fx
     { 0xb4f9af4ece0453a9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapgloss.fx
+    { 0xb502377beaa18fd1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimappointlight.fx
     { 0xb5430e5f0a9afe8full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xb578869f3aa0337aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xb57a94c7d7208876ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xb581881481dbc896ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasstaticglosshasdot3alphatest.fx
+    { 0xb59d55868303e61full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadow.fx
     { 0xb5a0a9e5b3b12ec2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xb5a24a8054038784ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xb5a6d45296b5ecfeull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xb5a7910f8394def5ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapgloss.fx
     { 0xb5c19f56deba5a6cull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xb5d7122d7f4252adull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascockpit.fx
+    { 0xb5dff00c82991e5dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshashemiocclusion.fx
+    { 0xb5ec2198e27b2a22ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascockpit.fx
+    { 0xb60b40fcfa15e5a9ull, 1 },   // mods/xpack/shaders/rashaderbmnothinghascockpit.fx
+    { 0xb645f50b28aa8114ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshashemiocclusion.fx
     { 0xb679b85b5b4ca085ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xb680a21db05a8197ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailalphatest.fx
     { 0xb68a24791b23bdf8ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosshascockpit.fx
+    { 0xb6a1cf94fd6b08bfull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xb6bedf85a31921a9ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbasealphatestpointlight.fx
+    { 0xb6d89ef510bd4e4aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosspointlight.fx
+    { 0xb6da46a3230ed79dull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xb6e3168e903c154full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xb6f60bc21097296aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0xb70f451af1efec98ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xb711df28f79dd507ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xb722becb29f7e6cbull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailshadow.fx
+    { 0xb732f151b85ce014ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailalphatest.fx
+    { 0xb74dda19956cd6d9ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackalphatestpointlight.fx
     { 0xb756cdce4b67554full, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetaillightmapshadow.fx
+    { 0xb7763db1675ee669ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xb798ccdc8296998cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xb7b96cab3e6b1078ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xb7cb233f6788177dull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasstaticglosspointlight.fx
+    { 0xb7d7f884acf5404aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xb7f06434e428690aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xb8017e100d149888ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xb827cabb0dc4a7b6ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xb84de5e27953e1f0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xb8642fcbb5caee85ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xb87618a0ab40d0cdull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphashemiocclusion.fx
     { 0xb876af00ec3b7514ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhashemiocclusion.fx
+    { 0xb8b369739b17689cull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xb8ba2b87c95204a4ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascockpit.fx
     { 0xb8bba005823ec1bbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticgloss.fx
     { 0xb8c1c2123ac7c652ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xb916bac5abf32de4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimappointlight.fx
     { 0xb92edd7129c48518ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xb93074d11ea3a210ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosspointlight.fx
+    { 0xb960f48504af51f7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapgloss.fx
     { 0xb98e4b0711d3853full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xb9a522c0afd492abull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailshadow.fx
+    { 0xb9b288054badb729ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xb9bc5f000fbd7659ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimap.fx
     { 0xb9bf4804fc1bddecull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasstaticglosspointlight.fx
+    { 0xb9ca758ade5dd182ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xb9ee29871c9d8bb5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimappointlight.fx
     { 0xb9f64d038c0f52f7ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xba32067f97e0f3cfull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadow.fx
     { 0xba39b4609d892d2full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xba4757483a9e70f2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapgloss.fx
     { 0xba5a7a3c46ba4655ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0xba6e70a13969d200ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xba7599d96a737dbfull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xbab58806b26ac7cbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmap.fx
+    { 0xbaba68c68db087ecull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailalphatestpointlight.fx
+    { 0xbb232185acfa03e8ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0xbb369de468be94ddull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosspointlight.fx
     { 0xbb53f381e33fd5a9ull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetaillightmapshadow.fx
+    { 0xbb75e846dc538863ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xbb7b0d7960819edeull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosshashemiocclusion.fx
     { 0xbb92bf88d3045a3full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosspointlight.fx
     { 0xbba0ec89c8c65cefull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xbbac89733e0c77b7ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestpointlight.fx
+    { 0xbbd3eda821f1b577ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetaillightmapshadow.fx
     { 0xbbd6b3d1279f3bcaull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xbc22fa176bcba1cbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xbc259ca89fcc2e55ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmap.fx
+    { 0xbc5ae2d854b26130ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasshadowocclusion.fx
     { 0xbc5d0518bbd25f0eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0xbc6455a69a2d3a90ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xbcb602a8b787909aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticgloss.fx
     { 0xbcd678b455259715ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrack.fx
     { 0xbcea3316dbf732c3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadow.fx
+    { 0xbcf4824f1fc3b6c4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascockpit.fx
     { 0xbd1e2377d5fbcaf1ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailalphatestpointlight.fx
+    { 0xbd1ee694dfa32941ull, 2 },   // mods/xpack/shaders/rashadersmusehemimaphasshadow.fx
+    { 0xbd25a95cff74838dull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimap.fx
     { 0xbd4aa7937f637b62ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshashemiocclusion.fx
+    { 0xbd569460c864da07ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0xbd59bceec4347819ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xbd7fc13b219cd022ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xbdb1b1a00ba072caull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailalphatestlightmap.fx
     { 0xbdc25ed882ce0c6bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimap.fx
+    { 0xbdd3a187dda9207aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhashemiocclusion.fx
     { 0xbe24f3c525e0743cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0xbea812e2a589608eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasshadowhasshadowocclusion.fx
     { 0xbeb2210ac13823ccull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapgloss.fx
+    { 0xbeb9889edcfe5988ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackshadow.fx
     { 0xbeea7b868bbf3e8full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0xbefe732c1a439cb6ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0xbf00766c8e05bd6bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasshadowocclusion.fx
+    { 0xbf22b53b21b884e1ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xbf2aa16d583d3de5ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestshadow.fx
+    { 0xbf410aeb8c0e91edull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncracklightmapshadow.fx
+    { 0xbf6dabff2e0c24dcull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosspointlight.fx
     { 0xbf77fc5c0b032905ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xbf873b64b23d95b2ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xbfdcbf478d319849ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xbfef8796b2fb2cebull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascockpit.fx
+    { 0xc005b52b28265162ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticgloss.fx
     { 0xc006430b3f1967c9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xc0128503c4f782e8ull, 1 },   // shaders/rashadertrunkstmdetail.fx
+    { 0xc02290abb1f02e4aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xc025c7b663f23bcaull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xc0781d09bcd2e762ull, 2 },   // mods/xpack/shaders/rashadersmnothinghashemiocclusion.fx
+    { 0xc0904f19da9a1a0cull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailalphatestlightmap.fx
     { 0xc09526f7c8e8f452ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosspointlight.fx
     { 0xc095b69816a91c8full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosspointlight.fx
     { 0xc09a437f21ec03a9ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadowpointlight.fx
+    { 0xc0c686040fe96e56ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmap.fx
     { 0xc0eb4149e2e1c03dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xc0ecf37d79cb4483ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0xc0f1394cdd5d8d5cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xc0fc373e9cab49daull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasshadowocclusion.fx
     { 0xc10bda993914e1e1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc12155ade2cb93ccull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticgloss.fx
     { 0xc13d7f9c43c5ae50ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xc14a5dc96d0de130ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc18049d3db171bb1ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticgloss.fx
+    { 0xc19ca61b39f82ab3ull, 2 },   // mods/xpack/shaders/rashaderstmbaselightmapshadow.fx
     { 0xc1a38c6001f5b3e0ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xc1b29b83827af447ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphashemiocclusion.fx
+    { 0xc1b4fac5906c4553ull, 1 },   // mods/xpack/shaders/rashaderbmusehemimaphascockpit.fx
+    { 0xc1da459ef5a20824ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosspointlight.fx
     { 0xc2112e4401e97c8cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackpointlight.fx
     { 0xc2262146a5ca728cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xc228e15bcf75dfd6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xc2481b5fbd33f6d7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimappointlight.fx
     { 0xc26a7a7f555c65e6ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xc28af98e8d32f2baull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xc28ba8d89b550ed6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xc291193fdd674a00ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimappointlight.fx
     { 0xc2935bdfe2243e91ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapgloss.fx
     { 0xc2950692690cc5c7ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadow.fx
     { 0xc2b17ec96e73222full, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosshascockpit.fx
     { 0xc2b51b9cb7d684d4ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0xc2cf4b3ad8e9f4c8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascockpit.fx
+    { 0xc2d152f3466a001eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphashemiocclusion.fx
+    { 0xc31c9020785f3454ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatest.fx
+    { 0xc34b149f24f9e6ccull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapgloss.fx
     { 0xc3a825eaab2c60c3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapgloss.fx
+    { 0xc3db2a347fd80fc2ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xc3e958213acfa06aull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xc3ede08c5487ebceull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xc3f7f8c3757fdc7aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosspointlight.fx
     { 0xc3fcaf1a0b5c617bull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetailalphatest.fx
+    { 0xc40091f5df0ab9d5ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc40c2fcd33a4bf9eull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xc42321c940cb6ba9ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xc42b6513fc2a1af9ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghasstaticgloss.fx
+    { 0xc44874513a3a0a21ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xc44a46ff1a5b5018ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosspointlight.fx
+    { 0xc44d59a42f30f9aeull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetaillightmapshadow.fx
+    { 0xc45d392d37c70d80ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestlightmap.fx
+    { 0xc49687ab3cd5d651ull, 1 },   // mods/xpack/shaders/rashaderleafshadowed.fx
     { 0xc4a811ce2bbf9b6dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticgloss.fx
+    { 0xc4ae35fe39879751ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphashemiocclusion.fx
     { 0xc4af28a5c5853472ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasstaticgloss.fx
     { 0xc4c0a3f647ba0dc1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0xc4c710f904228363ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimap.fx
+    { 0xc4da90fa0e325666ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmappointlight.fx
     { 0xc4e4dcf8b3e7a6d0ull, 0 },   // shaders/rashadertrunkstmbase.fx
     { 0xc4e6dcafa102688eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailalphatestpointlight.fx
     { 0xc4e85e930b89a0e3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xc4fa9ce774e75c7full, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcracklightmap.fx
     { 0xc5043ec820ec8502ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailalphatestlightmapshadow.fx
+    { 0xc50faff918f6aadeull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc52aa09c11d0dd21ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticgloss.fx
     { 0xc53ba32b97697b5bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xc550d494acea5d8dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xc55674e5426fc72cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosspointlight.fx
     { 0xc570a52cc701ef88ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphascolormapglosshashemiocclusion.fx
+    { 0xc5cf3b376b0d49b6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xc5d2f934bea9e462ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimappointlight.fx
     { 0xc5f7b79523080a4bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasstaticglosspointlight.fx
+    { 0xc60ebed8d2bdbda9ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xc62a21bd870061feull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadow.fx
+    { 0xc62e983c238d6258ull, 0 },   // shaders/rashadertrunkog.fx
+    { 0xc6544cd967afbabfull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimappointlight.fx
     { 0xc66f061529e1700eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xc6a33cf6aa75952bull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc6add0103d9c62c5ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xc6bc692d6a5d5b42ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xc6c5146f5a10b94full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0xc6d1bf6c3acaeb3bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshascockpit.fx
     { 0xc6e05510ea56206bull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailalphatestpointlight.fx
+    { 0xc6e6e59cd73e2681ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0xc6f99c7f3299bfa7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xc713cedac4c7d285ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimappointlight.fx
     { 0xc7372d593b9b045aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
@@ -1053,300 +2149,594 @@
     { 0xc7881041e681d08dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackalphatestlightmap.fx
     { 0xc7888ef641462b3aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xc7a6c80ce0ae385aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimappointlight.fx
+    { 0xc7c75fa07c46e8e2ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackalphatestshadow.fx
     { 0xc7cc53004817aa40ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xc7ef0c9c24bf9c07ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xc802725ae67e9a47ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackshadow.fx
+    { 0xc8165d4178cc122cull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xc85d9a2bbcb9dda5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshashemiocclusion.fx
     { 0xc89d02f731714034ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc8a614eceb9b2893ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc8c99348669a068dull, 1 },   // mods/xpack/shaders/rashaderbmhasgimaphasstaticglosshashemiocclusion.fx
     { 0xc8d9ba1cfb3eab73ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapgloss.fx
     { 0xc8f1e4a080e27950ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0xc8f6aad23e9a85baull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xc8fb6cdb7a383737ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xc9177bbfefc98ff5ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbaselightmap.fx
     { 0xc92c27a4884d595bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascockpit.fx
+    { 0xc92d37b05a97b637ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xc92dc97479f058b6ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmappointlight.fx
+    { 0xc93728a286dac0c6ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailparallaxdetailalphatestlightmap.fx
+    { 0xc9460b63265c735dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosspointlight.fx
     { 0xc95cece600df5865ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xc97d9df4ceb9ba3aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xc993735c63c89237ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphashemiocclusion.fx
     { 0xc99ee9aa248e8272ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xc9a0a2e03e2d7440ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticgloss.fx
+    { 0xc9b543e37fa1b489ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshascockpit.fx
     { 0xc9bb2a443ac89bf1ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xc9be30adc620c5cbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosspointlight.fx
+    { 0xc9daf4c59633e18full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhashemiocclusion.fx
     { 0xca185bee7fc9afa3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshascockpit.fx
+    { 0xca26107f2d2f46e1ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadow.fx
     { 0xca532d57078e1aaaull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadow.fx
     { 0xca654cb34e35ebb0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhascolormapglosshashemiocclusion.fx
+    { 0xca6c769014d31fe3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xca8897d83dbc69d4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadow.fx
     { 0xca8ad85248dc4e56ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhasstaticglosshashemiocclusion.fx
     { 0xca8e76fc19f8bbe5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapgloss.fx
+    { 0xcaa438bfefee2ed6ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xcaa526f16a8739baull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetail.fx
+    { 0xcab010c23dbc73e7ull, 0 },   // mods/xpack/shaders/rashaderwaterbase.fx
     { 0xcab903de45b1abe1ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xcac0433af5225852ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapgloss.fx
     { 0xcac4d5bdf5adf08cull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasstaticglosspointlight.fx
+    { 0xcacdee7f4d7ec17dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xcad92bfc7d9a480full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xcaddb2f5c13d3f48ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticgloss.fx
+    { 0xcaf4fa81d14bb81full, 0 },   // shaders/rashader1dif.fx
+    { 0xcb558946fa94e9a7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0xcb5f54d5d8176454ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xcb85f83fb1f1f1f4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xcb8e7b1559572bf2ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetaillightmapshadow.fx
     { 0xcba2260d062aa63bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshascockpit.fx
+    { 0xcbb6f419d17fdaa0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimappointlight.fx
     { 0xcbcd611f94dd544full, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xcbf81aeef06ca651ull, 0 },   // shaders/rashaderleafog.fx
     { 0xcc0a5a9661f2fda8ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xcc1aa86094925ffdull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimap.fx
+    { 0xcc4f5f969391cdb1ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadow.fx
+    { 0xcc9855fca3070137ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapgloss.fx
+    { 0xccce182e9f441d10ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimap.fx
+    { 0xccd8aad343ca8beeull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadowpointlight.fx
+    { 0xccdae1090f8ac9acull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmap.fx
+    { 0xcce21acbde60da48ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapgloss.fx
+    { 0xcce25c8f3ccfc527ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshasdot3alphatest.fx
+    { 0xccf2e368b723833full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticgloss.fx
     { 0xcd19b2e8869afb8dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xcd1f1de58cccbc0cull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xcd8313cb815639b0ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xcda2c2f0a5b6ce68ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0xcdcdb028fe1c9087ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xcddadb7beacd4f7eull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xcddb0c34294154a7ull, 0 },   // shaders/rashaderroad.fx
+    { 0xcde50a86a70201f5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xcde6fe5b4bdcb98eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xce12a686b645a634ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticglosshasdot3alphatest.fx
+    { 0xce22ab4c97a8a001ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0xce314db5a45275bdull, 1 },   // mods/xpack/shaders/rashaderbmnothing.fx
     { 0xce57f0ce4e94e86aull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xce7b5e18fec5f638ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetaillightmap.fx
     { 0xce84073b7140a55bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphashemiocclusion.fx
     { 0xce89a00cf6089835ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xce9a835262acaf34ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphashemiocclusion.fx
+    { 0xced88862e6995b43ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xcedd6699d9416e5dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatest.fx
     { 0xcf0bb88ce2ef0520ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetaillightmapshadow.fx
     { 0xcf2426d90db2358eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhasshadowocclusion.fx
+    { 0xcf2d843b82366eb4ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhashemiocclusion.fx
     { 0xcf99427ff3209cefull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xcf9ae5fe600564f6ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailalphatestshadow.fx
     { 0xcfdabfa79d23bbeaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticgloss.fx
+    { 0xd0016ed301258ecaull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapgloss.fx
+    { 0xd00401d02e61fc2eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasstaticglosspointlight.fx
+    { 0xd04f8d44d92898f8ull, 1 },   // mods/xpack/shaders/rashaderbmnothinghasstaticglosshashemiocclusion.fx
+    { 0xd0bb99c5bf5a3641ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasstaticglosshasdot3alphatesthascockpit.fx
     { 0xd0c7130e52d85bd0ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosshashemiocclusion.fx
+    { 0xd0ed5993361b4402ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailalphatestshadow.fx
     { 0xd122ac8fbb327bacull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatest.fx
     { 0xd125b81951600cb7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticgloss.fx
+    { 0xd12d4097f7f2b1e0ull, 0 },   // shaders/rashaderwater3d.fx
+    { 0xd14ec12646c145c6ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xd1870020ccb12f37ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmappointlight.fx
     { 0xd1952506959b3e10ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimap.fx
     { 0xd1997025ae76e887ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xd1a63c48823b0fb5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhashemiocclusion.fx
+    { 0xd1ad46b9410cb93full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0xd1adaf3488b67be8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmap.fx
     { 0xd1b93ad76fd7cf32ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xd1cbdc0d231a5a6eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphashemiocclusion.fx
     { 0xd1dc2cfc9f638e2full, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetaillightmapshadow.fx
+    { 0xd1f3d6d5bbcf5f67ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshascockpit.fx
+    { 0xd2034bb7eb69f65eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapgloss.fx
     { 0xd211a97bf4cfc380ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticglosshascockpit.fx
     { 0xd22a24219e161bf9ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadow.fx
     { 0xd22cf26c481c487dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0xd24cf83ac2fee20eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhashemiocclusion.fx
+    { 0xd25fe1794167f1f6ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadow.fx
     { 0xd2b88b3ebb887676ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapgloss.fx
+    { 0xd320cdb203fa60e5ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetail.fx
     { 0xd351443280dfa70full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xd36bfc1f0e804a10ull, 1 },   // mods/xpack/shaders/rashaderbmnothinghasstaticglosshascockpit.fx
+    { 0xd3dba569b7c8a441ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xd3dc01302b636dfbull, 2 },   // mods/xpack/shaders/rashaderstmbasepointlight.fx
+    { 0xd40da9b023a52904ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhascolormapgloss.fx
     { 0xd45c890a5d8afe2eull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0xd46de187a4a24c4dull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xd484092e743fbf0cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xd48c36ce89322455ull, 2 },   // mods/bf2/shaders/rashaderstmbasenbasealphatest.fx
+    { 0xd49a28fa09badec6ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshasdot3alphatest.fx
+    { 0xd4a12149ac32f393ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasshadow.fx
     { 0xd4d78311dc44f2f8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0xd4e06da71dd9753cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatest.fx
+    { 0xd51e3e2278c950ecull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xd538204e19f5055eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackalphatestshadow.fx
     { 0xd55d92b9d029ab0eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xd578066947444bf1ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xd57d25e7a79f1cb6ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xd5b6fb2e6e3426d3ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasshadowocclusion.fx
+    { 0xd5e19d3c28f29b39ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosspointlight.fx
     { 0xd6205e16133cfa3cull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailalphatestlightmap.fx
+    { 0xd626040d420ec146ull, 0 },   // mods/xpack/shaders/rashaderwater3d.fx
+    { 0xd64256df811ff519ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadowpointlight.fx
     { 0xd659236b69ea988full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphashemiocclusion.fx
     { 0xd66004dfaffe81bdull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailalphatest.fx
+    { 0xd662cdb661e45fc5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xd66476540d725a8full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticgloss.fx
+    { 0xd6af2ca7e453a5c6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xd6bbf01d84d212a9ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xd6c942ee303d9ee7ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xd70b61858aaae5a4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xd7190f14d57bc52dull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimaphashemiocclusion.fx
     { 0xd726ab5b0a0ca6fbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xd74976296a6f78e5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshashemiocclusion.fx
+    { 0xd75541ab33e2405eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosspointlight.fx
     { 0xd76de98cf6d63947ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadow.fx
     { 0xd7cd9ee64688449bull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xd7e4a2ad5322d08dull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphashemiocclusion.fx
+    { 0xd7f265811df89f71ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xd7fad5882045cbfeull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetaillightmap.fx
     { 0xd816ec5dd634bcb9ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphashemiocclusion.fx
     { 0xd8498a25470133b7ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xd8789d6844ca9861ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackalphatestpointlight.fx
+    { 0xd87f0f237fca7630ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0xd8a1fa58b09f8879ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbasealphatestlightmapshadow.fx
     { 0xd8b59c75a6845fcbull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xd8b660fc5babfe4bull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailparallaxdetailalphatestpointlight.fx
     { 0xd8d0220e334f745aull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xd8d168b763523c48ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosspointlight.fx
     { 0xd8e7543b78712af1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xd8f9ddecafc5d243ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadow.fx
+    { 0xd901bd5565316f97ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xd916d5ad9b82b727ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasstaticglosspointlight.fx
+    { 0xd92b111166fb3c93ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xd94c0befb33128c2ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xd9880168e1622134ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosspointlight.fx
     { 0xd988ca5812404a27ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapgloss.fx
+    { 0xd98dbd9501718b17ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasstaticgloss.fx
     { 0xd9aa0c4e59bd0166ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhashemiocclusion.fx
     { 0xd9b3c8b982340b7dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticglosshascockpit.fx
     { 0xd9b897251fb68e3cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xda0bce6503855899ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xda2591e002fe4eacull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0xda26cb2b381959bfull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xda293723c1e9452bull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadow.fx
     { 0xda5038330ce5da81ull, 0 },   // shaders/rashaderwaterbase.fx
+    { 0xda564edbbcbf3154ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xda6314a824d74c4eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascockpit.fx
+    { 0xda667cd60c2a22c2ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xda7ae7f8fb4d6275ull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailalphatestlightmapshadow.fx
     { 0xdacd6630c4cd115eull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasstaticgloss.fx
+    { 0xdb279883a437356eull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetaillightmapshadow.fx
+    { 0xdb308551367eb4c4ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimappointlight.fx
+    { 0xdb66c68a8b8d53e5ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0xdbc2688a47b9306aull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphashemiocclusion.fx
+    { 0xdc4ea2440f503625ull, 2 },   // shaders/rashadertrunkstmbaseshadowed.fx
     { 0xdc5144ea838a6cbeull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xdc9c4875538832c4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xdcadc0412efd7030ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xdcb1e06a63177c5cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xdcb1ea3d04866cf1ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xdcf3723c5611a3e5ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtlightmapshadow.fx
+    { 0xdcff288a21aa8fa9ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xdd241acdd269cbdbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xdd2d1e2ca2a8f2a1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshascockpit.fx
     { 0xdd56b7dfad5ba6fcull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xdd7855b66b1189e8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmappointlight.fx
+    { 0xdd81bbc9e7816d39ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
     { 0xddadfa7a774e5b80ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailshadow.fx
+    { 0xddb04db1ac5f95a1ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbaseshadow.fx
     { 0xddbbc7a885a079f5ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xddbd5b2382e7baf1ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackalphatest.fx
     { 0xddd4091072ec28ffull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestlightmap.fx
     { 0xde0f5bd91ed175d5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xde146359574a0943ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasshadowocclusion.fx
     { 0xde20f66938a5b074ull, 1 },   // mods/bf2/shaders/rashadersmhasenvmaphashemiocclusion.fx
     { 0xde4c1957f3ab342full, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphascockpit.fx
     { 0xde5940bbd9b24f7eull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailalphatestpointlight.fx
     { 0xde8176f792621fe2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0xde8e347fc9923acaull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimap.fx
     { 0xdeaf6f930100100dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncracklightmap.fx
     { 0xdeb5dbb5152d37f8ull, 0 },   // shaders/rashaderwatersurrounding2d.fx
     { 0xdec0594e9390f37aull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadow.fx
+    { 0xded2a8659d3bea17ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimaphasshadow.fx
     { 0xdef146d53c90aa2bull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshascockpit.fx
+    { 0xdf1fd7f851548ef9ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmappointlight.fx
     { 0xdf3268e9ef378072ull, 2 },   // mods/bf2/shaders/rashadersmnothinghasshadowhashemiocclusion.fx
+    { 0xdf403ae6fed955c4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xdf4bdd0781ecbf78ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xdf521c570a1f1c42ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosshascockpit.fx
     { 0xdf6c5189f4e0d9a8ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetail.fx
     { 0xdfa2275495e7c2cbull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0xdfa8de1e21d257bcull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xdfc2c13c45b782c9ull, 1 },   // mods/xpack/shaders/rashaderbmnothinghashemiocclusion.fx
+    { 0xdfe44bcefef5be75ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
     { 0xdfe928669a69de8full, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosspointlight.fx
     { 0xdfed75bc537ae1c4ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirt.fx
+    { 0xdffbd6c27ad091d8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xe02d27454014421full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosspointlight.fx
     { 0xe0531fbb3d8052e4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xe05dccd1d8431e51ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xe065f659958acee9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0xe066054126e2c4c6ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadowpointlight.fx
+    { 0xe088d1671b925ee8ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0xe09e227bc2d28e9cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshashemiocclusion.fx
     { 0xe0a910071f4b3e07ull, 0 },   // shaders/rashaderleafpointlight.fx
+    { 0xe0bbcf0f1305161eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0xe0e2c5fdc32c81beull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0xe0e9bca9e9da9bafull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xe0f2897644bd1b0dull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadow.fx
+    { 0xe110fe83231dda4eull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
+    { 0xe15a4c91fbd5e3f4ull, 0 },   // mods/xpack/shaders/rashaderroaddetail.fx
     { 0xe15f70f8a4e28efeull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphascolormapgloss.fx
     { 0xe1743a3f17a539d4ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosspointlight.fx
+    { 0xe176436a55cbf1eeull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xe1877c12a9dd8814ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatest.fx
+    { 0xe191eba5d9bee09dull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0xe19e03601234c173ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetaillightmapshadow.fx
     { 0xe1a054bd289cb25aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapgloss.fx
+    { 0xe1a689247a00db13ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphascolormapglosspointlight.fx
     { 0xe1aa13006edad0d6ull, 2 },   // mods/bf2/shaders/rashadersmnothinghasshadow.fx
+    { 0xe1ceb853bebbffd9ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0xe1fb1488cc648b17ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhascolormapgloss.fx
+    { 0xe2026d7e5040c38full, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xe210f05215d78431ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xe261bc53ce05f93dull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xe2667d2cedf21962ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascockpit.fx
     { 0xe2861035211b3a79ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xe2b042930c26b3c6ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xe2b2e8597588270bull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimap.fx
     { 0xe2b9c1c7273cb3dbull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadowpointlight.fx
     { 0xe2dcd92f43be0678ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticgloss.fx
     { 0xe2de57c39d7dcb56ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphashemiocclusion.fx
+    { 0xe307fa6b9ab785efull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xe3107e37a0b51dc4ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailpointlight.fx
+    { 0xe35dd2e9b9b1d9d2ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailalphatest.fx
     { 0xe3e48060e50b8037ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xe3fe38105f11c666ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmappointlight.fx
     { 0xe407074011dbbf65ull, 2 },   // shaders/rashadertrunkstmbaseshadowed.fx
     { 0xe40d20bf734c86a1ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshascockpit.fx
+    { 0xe41de01c51e3f8e5ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhasshadowocclusion.fx
     { 0xe44ed7ff68fe8b93ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmaphasshadow.fx
     { 0xe4594c3060637645ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimation.fx
     { 0xe45b9f6646117c7eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xe4a4133f6887b520ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtlightmapshadow.fx
+    { 0xe4bf704993307471ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapgloss.fx
+    { 0xe4d0f99944c507cdull, 2 },   // mods/xpack/shaders/rashaderbmnothingpointlight.fx
+    { 0xe4daf9e00373a24dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasstaticgloss.fx
     { 0xe4e49cdc69846686ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xe4e5ea5e056957b1ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosshasdot3alphatest.fx
+    { 0xe4edffcd2541169bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphashemiocclusion.fx
+    { 0xe4f26063954e5c41ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xe4f5cd50d99d7ad3ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasstaticglosspointlight.fx
+    { 0xe4ff7b8892b55749ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosshascockpit.fx
     { 0xe501434bcb253883ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xe5143ebced3ead9cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationpointlight.fx
     { 0xe5359002441de5ebull, 2 },   // mods/bf2/shaders/rashadersmhasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xe58b0f6bdffdc97dull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xe58d16f94a266c66ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascockpit.fx
     { 0xe5bea31777fe7960ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticgloss.fx
+    { 0xe5e74d5cc2185e90ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
+    { 0xe5f3098e1f0d1484ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xe5fca93c4ca3b33eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshascockpit.fx
     { 0xe622696f75b8c9c6ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasstaticglosspointlight.fx
     { 0xe642d92e703e4064ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmap.fx
     { 0xe684d49bd36ba4ffull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestshadow.fx
+    { 0xe68e76242f585acbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshascockpit.fx
     { 0xe69f43ffce3995f9ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0xe6b0d9a6668f683bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xe6c6a073c41ef695ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestlightmap.fx
     { 0xe6dc85a875954153ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackshadow.fx
     { 0xe6f30b1775fc2f98ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xe709438edc50c431ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapglosshasdot3alphatest.fx
     { 0xe7276129f5d8b1edull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xe74a2d5b0cbe5d53ull, 1 },   // shaders/rashaderleafshadowed.fx
+    { 0xe7690c558a9c0d12ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadow.fx
+    { 0xe76c3ed14fcdd65bull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasstaticgloss.fx
     { 0xe78d44af4fac426aull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrack.fx
+    { 0xe790a9314ec7476aull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0xe7b9d4cb215a9e52ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xe7d91ccdc6dd4d4aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticgloss.fx
     { 0xe7ddb7d345b20268ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosshashemiocclusion.fx
+    { 0xe7e29d9de1a0c500ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosspointlight.fx
+    { 0xe7f0dade0796bdf5ull, 2 },   // mods/xpack/shaders/rashaderstmbasenbase.fx
+    { 0xe7f2f69b8278fcf4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatest.fx
+    { 0xe80409d42b5960c6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xe808f0627494241cull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0xe824345d1cdb8dbaull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xe845d44491a3d9ceull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasstaticglosshashemiocclusion.fx
     { 0xe855c287af3b57e1ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapusehemimappointlight.fx
+    { 0xe86607da047cbec9ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadowpointlight.fx
+    { 0xe868d8159a45dd70ull, 0 },   // shaders/rashaderwaterdistant3d.fx
     { 0xe87ee9f32fca29a1ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcracklightmap.fx
+    { 0xe88d124b1c84305cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimap.fx
     { 0xe8b2daee66944fc1ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmapusehemimappointlight.fx
+    { 0xe8ba45978c623226ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xe8cb0e326c36d910ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhascolormapgloss.fx
     { 0xe8cbbdf7bf3172dcull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xe906f01f3bcecbe8ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xe950e33b42532b7dull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphashemiocclusion.fx
+    { 0xe97df90b7dad2b7aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xe9801df45b235841ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimap.fx
+    { 0xe9c0341bbfda6e34ull, 1 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimap.fx
+    { 0xe9c5a5c57d7fa0fcull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasstaticglosshashemiocclusion.fx
     { 0xe9cf43f3f22a6b03ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xe9e34cc7d206f160ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticgloss.fx
+    { 0xea1c66a3cc5801c6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasshadowocclusion.fx
+    { 0xea355bbf11697dceull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xea88015b32edc6ceull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestlightmap.fx
     { 0xeab9a1e84d33a586ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncracklightmapshadow.fx
+    { 0xeaebd9282932537bull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xeafece724b8c4d10ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xeb0f27563f8d317cull, 2 },   // mods/bf2/shaders/rashaderbmnothinghasshadowhascolormapglosshasshadowocclusion.fx
     { 0xeb2ced40f7995a51ull, 1 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasstaticglosshasdot3alphatest.fx
     { 0xeb31db488bbe4b31ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtalphatestshadow.fx
     { 0xeb3d3c09c58d3688ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
+    { 0xeb43beb6aa23f648ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasstaticglosspointlight.fx
+    { 0xeb592c0917b7907dull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncracklightmap.fx
     { 0xeb7cc961863c21c2ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xeb93b36672260307ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailalphatestlightmap.fx
+    { 0xeb9b54801420e563ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphashemiocclusion.fx
+    { 0xebb8e86583ec7377ull, 0 },   // mods/xpack/shaders/rashaderwaterhighend3d.fx
     { 0xebd317917661d256ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xebf4a17a1a5f302eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xec115883979c9fc2ull, 1 },   // shaders/rashadertrunkstmbase.fx
     { 0xec4331980823bfa1ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasstaticgloss.fx
+    { 0xec6cc676b8fe9545ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhashemiocclusion.fx
     { 0xec6fba9be0556c34ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0xec92058a6c9350ebull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatest.fx
     { 0xec940b9545cbf88aull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xec952b85db3a0905ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xeccf58725d2be8c6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xecdd4de6693a1c77ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaillightmap.fx
+    { 0xecea635e61e731c0ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapgloss.fx
     { 0xecece51c8734ab2eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphashemiocclusion.fx
     { 0xed040d32ac1912adull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailalphatestlightmapshadow.fx
     { 0xed0f052520ba5f14ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshascockpit.fx
+    { 0xed10d5c3dede96e7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshascockpit.fx
     { 0xed10dcae3656c245ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasstaticgloss.fx
+    { 0xed2126d7466eda5cull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmaphasshadowpointlight.fx
     { 0xed361b5479e01566ull, 0 },   // shaders/rashaderroaddetail.fx
+    { 0xed48ce193fde1991ull, 0 },   // shaders/rashaderleafpointlight.fx
     { 0xed56c0e7d6c325a5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphashemiocclusion.fx
     { 0xed6efa12b21181c9ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xed776922ea4f990aull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadowhasshadowocclusion.fx
+    { 0xed7ba847b2b015abull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
     { 0xed7fff22f44b39ceull, 2 },   // mods/bf2/shaders/rashaderbmusehemimappointlight.fx
+    { 0xed80628499024406ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphascockpit.fx
+    { 0xed8b195866538cbaull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasstaticgloss.fx
+    { 0xeda8ccc51982d0e7ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimap.fx
     { 0xedb264edbdaf9188ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailalphatestlightmap.fx
     { 0xede8659541e11e45ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
+    { 0xee395538955df043ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xee57bb2e03425929ull, 1 },   // mods/bf2/shaders/rashaderbmusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xee68a7526fd02cc6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0xee975f4b95901042ull, 1 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xeee0b762c06937deull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xef21245745630575ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xef53cd95d4df56baull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xef559e27050a5cbbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhashemiocclusion.fx
+    { 0xef5b505120ac9c89ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xef7da2672c3efed4ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasshadowhashemiocclusion.fx
     { 0xef97688b47242603ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasstaticgloss.fx
+    { 0xefa4e9618440c9b9ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshascockpit.fx
     { 0xefaafc21ff5ccbb0ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasstaticglosshasdot3alphatesthascockpit.fx
     { 0xefae81df2605a896ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasshadowhasstaticgloss.fx
     { 0xefb611ec4977f280ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadow.fx
     { 0xefbb398de757e9d4ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetaillightmap.fx
+    { 0xefbd539bc665e2fcull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackalphatestshadow.fx
+    { 0xeff4e489e3e0b37bull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailshadow.fx
     { 0xf000035ed0aec8bfull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xf024e200bd9b62efull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphasstaticglosshasdot3alphatest.fx
+    { 0xf047efcaa9a72fffull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xf049ebd090f694bcull, 1 },   // mods/xpack/shaders/rashaderbmnothinghasstaticglosshasdot3alphatesthascockpit.fx
+    { 0xf0606c30e9082fc4ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphascolormapglosshasdot3alphatest.fx
     { 0xf061c645c6ff90f2ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xf068b7d4638253b2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xf06bf1b764cd251dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailpointlight.fx
     { 0xf090dbb5466ddd42ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xf0a575d53c85f470ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xf0b3dd0093afd2d1ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailshadow.fx
     { 0xf0bd45fe9984fff6ull, 2 },   // mods/bf2/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasshadowocclusion.fx
     { 0xf0cf3329bce6fe52ull, 0 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasstaticgloss.fx
     { 0xf0e49d12fc4b3ed1ull, 0 },   // shaders/rashaderroaddetailnoblend.fx
     { 0xf0e8e95dae532d33ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackalphatest.fx
     { 0xf10af590f0b62022ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0xf10e2b338b95cc35ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xf11b170aff3b3b4bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasstaticglosshasdot3alphatest.fx
     { 0xf122a2822262a700ull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0xf12db85efdbd770full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasshadowocclusion.fx
+    { 0xf14fd0c77dd6e189ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xf15c2ee96c48d6a6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xf163900f4c8ed291ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmapusehemimaphasstaticgloss.fx
     { 0xf1685ac17f757864ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimap.fx
+    { 0xf176994a2f45aaa0ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
+    { 0xf187254690697cceull, 0 },   // mods/xpack/shaders/rashadereditorroaddetailnoblend.fx
     { 0xf19ecbcd7f009468ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackalphatestpointlight.fx
     { 0xf1aa0f20c292cef6ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshascockpit.fx
     { 0xf2111fbdf1d50545ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestlightmapshadow.fx
     { 0xf276656647298f8cull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestshadow.fx
     { 0xf282243e973598b6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphascolormapgloss.fx
     { 0xf2bfdbb4df0cba8bull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xf2c0d0576df8645dull, 2 },   // mods/xpack/shaders/rashaderbmnothinghascolormapgloss.fx
+    { 0xf2c36a9d5939380eull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xf2d1ad0275f11c26ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphascolormapgloss.fx
     { 0xf31c400ffe0e4571ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackalphatestlightmap.fx
     { 0xf32a92b829db1a3full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapglosspointlight.fx
     { 0xf32b882063971e5cull, 0 },   // shaders/rashaderleaf.fx
     { 0xf33799e7120e57a6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xf3500160d7edef53ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmappointlight.fx
+    { 0xf350529eee49e70full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhashemiocclusion.fx
     { 0xf370d010e023d42bull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosshascockpit.fx
+    { 0xf38b47b67b6d608cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmaphascolormapgloss.fx
+    { 0xf38fc7e1a4e9fb06ull, 2 },   // mods/xpack/shaders/rashaderbmnothinghasshadowhascolormapgloss.fx
     { 0xf3b06372a5d11deaull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xf3d8efd07bb7b258ull, 1 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasstaticglosshashemiocclusion.fx
+    { 0xf3dbf135ec00b112ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xf3f211d64bee7c9eull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadow.fx
+    { 0xf407e74dbdc583caull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xf42465f330a238adull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
+    { 0xf4480e63da14250aull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailalphatestpointlight.fx
     { 0xf44f3ab003f676f3ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmapusehemimaphasstaticglosspointlight.fx
     { 0xf44f642c027d6d24ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosshasdot3alphatest.fx
+    { 0xf470becded5e2abbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosshashemiocclusion.fx
     { 0xf475d825c509774dull, 2 },   // mods/bf2/shaders/rashadersmhasnormalmapobjspacenormalmaphasenvmapusehemimaphasshadowpointlight.fx
+    { 0xf486a9b38e032fbbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xf5215dc6e2462d2eull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xf545e61f3257e577ull, 2 },   // mods/xpack/shaders/rashadersmhasenvmappointlight.fx
+    { 0xf54f6c11780732ceull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasshadowhashemiocclusion.fx
+    { 0xf56da5ecdff87b30ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xf58d0b9ff8ce2fe8ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasstaticglosshashemiocclusion.fx
     { 0xf5a89e91294f45b2ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xf5bd6d9aa1b7a63full, 2 },   // mods/xpack/shaders/rashaderstmbaseshadow.fx
+    { 0xf5c18c4b5b3e3055ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xf628c4375103f17eull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailndetailparallaxdetailalphatestlightmapshadow.fx
     { 0xf64738b50d469457ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimap.fx
     { 0xf65119fd25e02407ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphascolormapglosshasdot3alphatesthascockpit.fx
     { 0xf691536e07ce682cull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailshadow.fx
+    { 0xf6932f1376af8aa1ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapobjspacenormalmaphasshadowhashemiocclusion.fx
     { 0xf6a1dd055ed9e42dull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xf6a828c42f933502ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphasstaticglosspointlight.fx
     { 0xf6b53031dc03990full, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcracklightmap.fx
+    { 0xf6cb5b1a0de734d8ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xf6d4a6f13e0a6230ull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xf6d4d6437cca8ad3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasstaticglosshashemiocclusion.fx
+    { 0xf6d6d0142ecfe8fbull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0xf6e74965add607beull, 1 },   // shaders/rashaderleafog.fx
     { 0xf6ea2435efad6ce0ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xf7163684a4ec994cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xf7215d9187af397aull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhascolormapglosspointlight.fx
     { 0xf7419b850b49ac77ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xf763c4079d5627bfull, 2 },   // mods/xpack/shaders/rashaderstmbaseparallaxdetailpointlight.fx
+    { 0xf76ecb42611fdbeeull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasstaticglosshasdot3alphatest.fx
+    { 0xf76feffa70c7a23eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmap.fx
+    { 0xf77052c57fcd21a8ull, 2 },   // mods/xpack/shaders/rashadertrunkstmdetailshadowed.fx
     { 0xf77eb5f3e1e47a38ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xf78b7ba00c1ede2aull, 2 },   // mods/bf2/shaders/rashaderstmbasendetailparallaxdetailshadow.fx
     { 0xf79097217af47e46ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasshadow.fx
+    { 0xf797ac0f09cfe9b5ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetaillightmapshadow.fx
     { 0xf79b91de3ba565f6ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmapusehemimaphashemiocclusion.fx
+    { 0xf7d763f323168deaull, 2 },   // mods/xpack/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
     { 0xf7f929690f5dd231ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhascolormapgloss.fx
+    { 0xf81ea08af9f42f41ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphascolormapglosspointlight.fx
+    { 0xf823a344b9f68c21ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimapusehemimaphascolormapglosshashemiocclusion.fx
+    { 0xf8252ed2b886bbe3ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshashemiocclusion.fx
+    { 0xf83095e8b8440cebull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasshadowhashemiocclusion.fx
+    { 0xf8386c00488b4cd0ull, 2 },   // mods/xpack/shaders/rashadersmusehemimaphashemiocclusion.fx
+    { 0xf84dacb3e1cd7313ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphascolormapglosshashemiocclusion.fx
+    { 0xf853adbf7c8b0f0cull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphascockpit.fx
     { 0xf858b0de06d5dde5ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xf8679700c33fa863ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshasdot3alphatesthashemiocclusion.fx
+    { 0xf86e9b5010994913ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatest.fx
     { 0xf87f90e7f5de7a51ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasshadowocclusion.fx
     { 0xf8a046dba963827cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphascolormapglosshasdot3alphatest.fx
+    { 0xf8aaba1391dfd225ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestlightmap.fx
     { 0xf8acb921583ece04ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmapusehemimaphasshadowhashemiocclusion.fx
     { 0xf8c8387b0eb21a28ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xf8d24bc0e3bd311cull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphascolormapglosspointlight.fx
     { 0xf8d98b7cf70ad593ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimaphascolormapglosspointlight.fx
     { 0xf9001711047d7ab6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasstaticglosspointlight.fx
+    { 0xf90d924318341352ull, 0 },   // mods/xpack/shaders/rashadereditorroaddetail.fx
     { 0xf91d520760127986ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xf98a71b6597d5b71ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimapusehemimaphascolormapglosshasdot3alphatestpointlight.fx
+    { 0xf99294f679c8dbbbull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimap.fx
     { 0xf9c949a9ff0c3b73ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosspointlight.fx
     { 0xf9ca50cc4190210full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphasshadowhasstaticglosshashemiocclusion.fx
     { 0xf9e49ca29b9bc5d9ull, 2 },   // mods/bf2/shaders/rashaderbmhasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
     { 0xf9eb8113824becefull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailcrackndetailncrackparallaxdetailalphatestlightmapshadow.fx
     { 0xf9ec4e0b16e2d0e6ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xf9f2f9567309e724ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmaphasshadowhasshadowocclusion.fx
     { 0xfa18637806a62c1bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapglosshasdot3alphatesthascockpit.fx
+    { 0xfa1e98d05236a160ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasshadowhasstaticgloss.fx
+    { 0xfa5f332dc0b6b276ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xfad6b88ab28c61cbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmapusehemimaphashemiocclusion.fx
     { 0xfaf575bb9c27adc3ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailparallaxdetailalphatestlightmapshadow.fx
     { 0xfafcb4e875ff34c8ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrack.fx
+    { 0xfb16be04dcbd184full, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailshadow.fx
     { 0xfb4f025a8a245527ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosshasdot3alphatest.fx
+    { 0xfb8d5cad231f5db2ull, 2 },   // mods/xpack/shaders/rashaderbmusehemimaphasstaticglosshasdot3alphatest.fx
+    { 0xfb8f45a0d8b98954ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhashemiocclusion.fx
     { 0xfb914cd6ea4fd6c7ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xfbb0320994208ab8ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmaphascolormapgloss.fx
     { 0xfbbf6f8dbfd97483ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestpointlight.fx
+    { 0xfbc24f87ee3a6d28ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhascolormapglosshashemiocclusion.fx
     { 0xfbdd45226265e280ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphasshadowhasstaticgloss.fx
     { 0xfbedadf8b2533e99ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmapusehemimaphasstaticgloss.fx
     { 0xfbff9282258e0c03ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailndetailparallaxdetail.fx
+    { 0xfc15edac853b6d1full, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xfc1cf7978a8ea143ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphasshadowhasstaticglosshasshadowocclusion.fx
+    { 0xfc2434cf2823bd39ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestpointlight.fx
+    { 0xfc29cb7dab6cf502ull, 2 },   // mods/xpack/shaders/rashaderstmbasendetailalphatestpointlight.fx
     { 0xfc2d8c1c5f36381bull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmapusehemimaphascolormapgloss.fx
+    { 0xfc573ddb9f3dd101ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmap.fx
     { 0xfc910a5f486b342full, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationusehemimaphascolormapglosshashemiocclusion.fx
     { 0xfc9cdd29e36d1557ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhascolormapglosshashemiocclusion.fx
+    { 0xfc9e39122cc58356ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xfca42626bb72a84dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestlightmap.fx
+    { 0xfcc5fe02f4cda634ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphasenvmaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
     { 0xfccb1a4130291b9cull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasenvmaphashemiocclusion.fx
+    { 0xfccdb5a15d3780a6ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasshadowhasstaticgloss.fx
+    { 0xfcfd961898a99b09ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmapusehemimaphasshadowhasstaticglosshasdot3alphatest.fx
+    { 0xfd1c674ac847a547ull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasstaticglosshasdot3alphatest.fx
+    { 0xfd1f1c4d20f46f8aull, 1 },   // mods/xpack/shaders/rashaderbmusehemimaphasstaticgloss.fx
+    { 0xfd27b6583c8c50a1ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtndetailparallaxdetail.fx
+    { 0xfd4eed8ee513902full, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatestpointlight.fx
     { 0xfd71da668ded11d9ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasstaticgloss.fx
+    { 0xfd83d7cadf905f50ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetailpointlight.fx
     { 0xfd96d53a795cbebbull, 2 },   // mods/bf2/shaders/rashaderstmbaseparallaxdetailalphatest.fx
     { 0xfdb0a3f090b53157ull, 2 },   // mods/bf2/shaders/rashaderstmbase.fx
     { 0xfe1152b03de96b92ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtparallaxdetailalphatestlightmapshadow.fx
+    { 0xfe17377055390fedull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xfe1dc14288fd11ffull, 1 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasgimaphascockpit.fx
     { 0xfe2961d753e238f7ull, 2 },   // mods/bf2/shaders/rashaderbmhasgimaphasenvmaphascolormapglosshashemiocclusion.fx
+    { 0xfe3f3b65528afcd3ull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasstaticgloss.fx
+    { 0xfe4c5542154fa04eull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphasgimaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
+    { 0xfe519d518332f273ull, 2 },   // mods/xpack/shaders/rashaderstmbasedetaildirtcrackndetailncrackparallaxdetailalphatest.fx
     { 0xfe701627a5be3895ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphasenvmapusehemimaphasshadowhascolormapglosshasdot3alphatesthashemiocclusion.fx
     { 0xfe72d1a2e0286e12ull, 2 },   // mods/bf2/shaders/rashaderstmbasedetailalphatest.fx
     { 0xfe8878d151596d27ull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasgimapusehemimaphascockpit.fx
+    { 0xfea1923d595d69e6ull, 2 },   // mods/xpack/shaders/rashaderbmhasuvanimationhasnormalmaphasenvmapusehemimaphasshadowhasshadowocclusion.fx
     { 0xfeb915b7aba122dbull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasenvmaphascolormapgloss.fx
+    { 0xfebcbd1ef4995ffaull, 2 },   // mods/xpack/shaders/rashaderbmhasgimaphasenvmaphasshadowhasshadowocclusion.fx
     { 0xfedd56c71923db93ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimaphasenvmaphasshadowhashemiocclusion.fx
     { 0xfeff82aae095514cull, 2 },   // mods/bf2/shaders/rashaderbmnothinghascolormapglosshasdot3alphatestpointlight.fx
     { 0xff05bee399c54766ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasgimaphascolormapglosshasdot3alphatest.fx
+    { 0xff080402304e4c9dull, 0 },   // shaders/rashaderwatersurrounding3d.fx
+    { 0xff23edd3cb7585b5ull, 2 },   // mods/xpack/shaders/rashaderbmhasenvmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
     { 0xff7625830d0a3203ull, 2 },   // mods/bf2/shaders/rashaderbmhasuvanimationhasnormalmaphasgimapusehemimaphasshadowhasstaticglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xff8f274abfc92fd0ull, 2 },   // mods/xpack/shaders/rashadersmhasnormalmapusehemimaphashemiocclusion.fx
+    { 0xff9559878405a10eull, 0 },   // shaders/rashaderroaddetail.fx
     { 0xffae2afb49b76a5aull, 2 },   // mods/bf2/shaders/rashaderbmhasnormalmaphasshadowhascolormapglosshasdot3alphatesthasshadowocclusion.fx
+    { 0xffb2be78c13de097ull, 2 },   // mods/xpack/shaders/rashaderbmhasnormalmaphascolormapglosspointlight.fx
     { 0xffb3918a1cb05261ull, 0 },   // mods/bf2/shaders/rashaderbmnothinghasstaticglosshasdot3alphatest.fx
     { 0xffe5c278ee2bef5dull, 2 },   // mods/bf2/shaders/rashaderstmbasedetaildirtndetailparallaxdetailalphatestlightmap.fx
