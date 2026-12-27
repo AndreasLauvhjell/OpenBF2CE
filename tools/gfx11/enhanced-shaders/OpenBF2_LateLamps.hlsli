@@ -15,6 +15,7 @@ float3 OBF2_LateLampAir(float4 clip, float way)
 	float metres = max(length(ray), 0.1);
 	float2 uv = clamp(clip.xy / clip.w * float2(0.5, -0.5) + 0.5, 0.0, 0.9999);
 	float3 light = OBF2_LampsInAir(float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), ray / metres, metres, uv * OBF2ManyLightsParams.yz, FogRange, FogColor.w, way / metres, OBF2FogLight[3].w);
+	obf2LampPoint = float3(0.0, 0.0, 0.0);       // the corners of a cloud cannot know a point of one pixel: a lamp right before a cloud keeps its glow only
 	return OBF2_LampAirOnScreen(float3(0.0, 0.0, 0.0), light);
 }
 

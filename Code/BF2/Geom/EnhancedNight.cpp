@@ -17,7 +17,7 @@
 
 namespace dice { namespace hfe {
 
-namespace dx9rend { extern IBase* g_Renderer; } // BF2Render.cpp
+namespace dx9rend { extern IBase* g_Renderer; unsigned int rendererGetNightMode(); } // BF2Render.cpp
 
 namespace geom {
 
@@ -34,6 +34,14 @@ const float kRoadsOfGround = 2.0f;
 
 // Open level ground has 0.85 of GIColor in the light files of the level (light-simulation), so the moon is measured against that.
 const float kMoonOfSky = 0.85f;
+
+// openbf2.gfx.enhanced.nightSky: part of the even light of the sky that is left, 2026 realistic. 1 with night vision: it has its own light. Not 0, for the moon is divided by it (enhancedNightValues).
+const float kLeastSky = 0.02f;
+float skyLeft()
+{
+    if (enhancedTierRealism() == 0 || dx9rend::rendererGetNightMode() != 0) return 1.0f;
+    return (std::min)((std::max)(::bf2gfx11::enhanced::get().nightSky.load(std::memory_order_relaxed), kLeastSky), 1.0f);
+}
 
 std::atomic<bool> g_on{false};
 
@@ -108,15 +116,29 @@ bool enhancedNightValues(float (&out)[kNightFloats])
     Vec3 sky;
     sky.x = sky.y = sky.z = 0.0f;
     if (moon > 0.0f && g_Terrain) static_cast<Terrain*>(g_Terrain)->getGIColorTimes2(&sky);
-    const float values[kNightFloats] = { 1.0f, kLampsOnWalls, colour[3], g_LightManager->getOccludedSkyNightIntensity(), range[0], range[1], range[2], range[3], lamps.x, lamps.y, lamps.z, bounce,
-        sky.x * moon, sky.y * moon, sky.z * moon, moon > 0.0f ? 1.0f : 0.0f };
+    // OBF2_NightAmbient is max(w * range.y + range.w, least) - (w * range.x + range.z)^3, and every surface multiplies its sky light, its glint and the moon with it. So the third root goes into the
+    // cube, and all of it gets `left` times as much without another number in the shaders. The moon has a switch of its own, so it is divided by the same.
+    const float left = skyLeft(), root = std::cbrt(left), moonNow = moon / left;
+    const float values[kNightFloats] = { 1.0f, kLampsOnWalls, colour[3] * left, g_LightManager->getOccludedSkyNightIntensity(), range[0] * root, range[1] * left, range[2] * root, range[3] * left,
+        lamps.x, lamps.y, lamps.z, bounce, sky.x * moonNow, sky.y * moonNow, sky.z * moonNow, moon > 0.0f ? 1.0f : 0.0f,
+        (std::min)((std::max)(::bf2gfx11::enhanced::get().lampSeen.load(std::memory_order_relaxed), 0.0f), 2.0f),
+        ::bf2gfx11::enhanced::get().lampSilhouettes.load(std::memory_order_relaxed) != 0 ? 1.0f : 0.0f, 0.0f, 0.0f };
     std::memcpy(out, values, sizeof(out));
     return true;
 }
 
 void enhancedNightThings(float (&night)[kNightFloats])
 {
-    if (night[0] > 0.5f) night[2] = 1.0f;
+    if (night[0] > 0.5f) night[2] = skyLeft();
+}
+
+Vec3 enhancedNightEffects(const Vec3& light)
+{
+    if (!enhancedNightOn()) return light;
+    const float left = skyLeft();
+    Vec3 now;
+    now.x = light.x * left; now.y = light.y * left; now.z = light.z * left;
+    return now;
 }
 
 } } } // namespace dice::hfe::geom

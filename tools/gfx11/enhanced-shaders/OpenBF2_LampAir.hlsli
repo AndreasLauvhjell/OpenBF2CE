@@ -39,6 +39,15 @@ float obf2NightLampAlong(float h, float from, float to)
 	return OBF2_NIGHT_LAMP_AIR * 0.005 * q * (atan(to * q) - atan(from * q)) * end * end;
 }
 
+// A lamp is seen from afar (switch lampSeen). A thing in the fog sends little light, a lamp a lot, so in real fog the lamp is still seen where the wall beside it is not. Two parts, only for lamps of a night level:
+//   its glow gets the fog of a place nearer by, so it ends OBF2Night[4].x times as far away as everything else;
+//   its bulb or glass is a small bright point, at least one pixel wide. It has the shape of the housing: nothing over a street lamp, nothing behind a flood light.
+//     Only for a lamp that stands at the glass of its mesh.
+// Walls hide it. For soldiers and vehicles in the fog see lampEnd in openbf2_fogvolume.fx (switch lampSilhouettes).
+static float3 obf2LampPoint = float3(0.0, 0.0, 0.0);
+#define OBF2_LAMP_POINT 0.10             // radius of the glass, metres
+#define OBF2_LAMP_DEEP 0.35              // metres: the place of a lamp lies this much inside its glass at most
+
 // camera = its place in the world, direction = unit vector to the pixel, metres = distance of the surface, pixel = place in the picture, in pixels of the view as the list counts them (OBF2ManyLightsParams.yz; the picture itself can be smaller, see temporalScale). fog, least = FogRange and FogColor.w of the engine (calcFog),
 // alongView = part of a metre along the ray that counts as distance along the view, dust = optical depth per metre. Result: light on the scale of OpenBF2_FogLight.hlsli.
 float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pixel, float4 fog, float least, float alongView, float dust)
@@ -49,6 +58,9 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 	float tileIndex = tile.y * head.x + tile.x;
 	float air = min(3.9 * fog.x / max(1.0 - fog.z, 1e-3), 0.02) + dust;
 	float3 sum = float3(0, 0, 0);
+	const float seen = OBF2Night[4].x >= 1.0 ? 1.0 / OBF2Night[4].x : 1.0;
+	const bool points = OBF2Night[4].x >= 1.0;
+	obf2LampPoint = float3(0.0, 0.0, 0.0);
 	const int texelCount = (int)ceil(head.w * (1.0 / 64.0));
 	[loop] for (int chunk4 = 0; chunk4 < texelCount; ++chunk4)       // as in OBF2_ManyLightsDiffuseEx
 	{
@@ -76,6 +88,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				float place = clamp(nearest, 0.0, metres);           // the brightest place on the way
 				float amount = obf2LampAlong(sqrt(h2), from, end) / scale;
 				bool atNight = false;
+				float farther = 1.0;
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
@@ -85,6 +98,18 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 					{
 						amount = obf2NightLampAlong(sqrt(h2), from, end) / scale;
 						b.rgb *= rsqrt(max(max(b.r, max(b.g, b.b)), 1.0));      // the levels have lamps of 0.5 to 6: the root, else the air of Devils Perch is grey everywhere
+						// The housing. Right at the lamp the air has light from all of its glass, so the middle of the glow has half of it on either side.
+						float whole = max(length(d.xyz), 1e-3), off = sqrt(h2) / scale;
+						d.xyz /= whole;
+						amount *= lerp(0.5, OBF2_NightCone(d.xyz, b.w, normalize(direction * place - to)), off / (off + 0.4));
+						farther = seen;
+						[branch] if (points && b.w > 1000.0 && nearest > 0.0 && metres > nearest - OBF2_LAMP_DEEP)
+						{
+							float wide = OBF2_LAMP_POINT + 0.8 * nearest / OBF2ManyLightsParams.z, w = nearest * alongView * farther;      // a pixel is about 1 / height of the distance wide
+							float2 f = w * fog.xy + fog.zw;
+							obf2LampPoint += b.rgb / max(max(b.r, max(b.g, b.b)), 1e-3) * (whole * saturate(max(f.y, least) - f.x * f.x * f.x) * exp(-off * off / (wide * wide)) * OBF2_NightCone(d.xyz, b.w, -direction));
+						}
+						b.w = 1.0; d = float4(0.0, 0.0, 0.0, -2000.0);          // done: nothing for the lines below
 					}
 					if (d.w < -2.0 && d.w > -100.0)                   // a flame: b is light already, and the length of d says how big it is. From afar as much as its light on surfaces
 					{
@@ -94,7 +119,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 					}
 					amount *= saturate((dot(normalize(direction * place - to), d.xyz / max(length(d.xyz), 1e-3)) - d.w) * b.w);
 				}
-				float2 v = place * alongView * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
+				float2 v = place * alongView * farther * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
 				amount *= saturate(max(v.y, least) - v.x * v.x * v.x) * smoothstep(1.0, 5.0, length(to));
 				if (amount <= 0.0) continue;
 				[branch] if (!atNight) amount *= OBF2_LampShadow(id, camera + direction * place, 0.0);      // at the brightest place only
@@ -108,6 +133,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 // Only light is added, on the scale of light, with a soft limit: bright day hides the glow of a lamp, a dark street shows it.
 float3 OBF2_LampAirOnScreen(float3 picture, float3 light)
 {
+	picture = max(picture, picture + (1.0 - picture) * saturate(OBF2_LAMP_POINT_LIGHT * obf2LampPoint));      // the point covers what lies behind it
 	if (max(light.r, max(light.g, light.b)) < 1e-5) return picture;
 	float3 before = obf2FogCurveBack(picture);
 	float3 more = max(obf2FogCurve(before + light) - clamp(picture, 1e-3, 0.99), 0.0);

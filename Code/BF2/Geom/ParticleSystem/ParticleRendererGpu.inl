@@ -104,8 +104,9 @@ static void psmBindParticleParameters(unsigned char* renderer)
     psmParticleParameter(renderer, 0x1E00)->setValue(dx9rend::raShaderConstantsAt(0x10C), 0);
     psmParticleParameter(renderer, 0x1E04)->setValue(dx9rend::raShaderConstantsAt(0xF8), 0);
     psmParticleParameter(renderer, 0x1E08)->setValue(dx9rend::raShaderConstantsAt(0x1D8), 0);
-    psmParticleParameter(renderer, 0x1DF8)->setValue(&g_LightManager->getEffectSunColor(), 0);
-    psmParticleParameter(renderer, 0x1DFC)->setValue(&g_LightManager->getEffectShadowColor(), 0);
+    const Vec3 effectSun = enhancedNightEffects(g_LightManager->getEffectSunColor()), effectShadow = enhancedNightEffects(g_LightManager->getEffectShadowColor());      // dx12-enhanced
+    psmParticleParameter(renderer, 0x1DF8)->setValue(&effectSun, 0);
+    psmParticleParameter(renderer, 0x1DFC)->setValue(&effectShadow, 0);
     ParticleSystemManager* manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     if (!manager->m_shaderQuality)
     {

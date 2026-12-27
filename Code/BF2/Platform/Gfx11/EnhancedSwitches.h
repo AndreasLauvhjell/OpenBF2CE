@@ -138,6 +138,9 @@ struct Switches {
     std::atomic<int> nightShaders{0};      // night levels (Devils Perch, Leviathan, Night Flight) get the shaders of the day, which know the light of a night (only with a zip of 2026, Geom/EnhancedNight.h). Read when a level loads
     std::atomic<float> nightBounce{0.0f};          // night levels, 2026 realistic: light of the lamps that ground and walls throw back (file .bounce2 of the level). It adds at most this many times the light that a place has already, 0 = off
     std::atomic<float> moonLight{0.0f};            // night levels, 2026 realistic: weak light of the moon with shadows, as part of the light of the sky. 0 = off, as in the original. Needs sunMap
+    std::atomic<float> lampSeen{0.0f};             // night levels, 2026 realistic with lampFog: each lamp has a point of light, and that point and its glow are seen up to this many times the distance of the fog, 1..2. 0 = no point, the glow ends with the fog
+    std::atomic<int> lampSilhouettes{0};           // night levels, 2026 realistic with lampFog: a soldier or a vehicle that the fog hides is a dark shape when a lamp shines behind it. 0 = it stays hidden
+    std::atomic<float> nightSky{1.0f};             // night levels, 2026 realistic: part of the even light of the sky that is left on all surfaces, 0.02..1. 1 = as in the original. Not with night vision
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
@@ -234,6 +237,9 @@ inline Switches::Switches() {
     nightShaders = envFlag("BF2_GFX_ENHANCED_NIGHTSHADERS");
     nightBounce = envFloat("BF2_GFX_ENHANCED_NIGHTBOUNCE", 0.0f);
     moonLight = envFloat("BF2_GFX_ENHANCED_MOONLIGHT", 0.0f);
+    lampSeen = envFloat("BF2_GFX_ENHANCED_LAMPSEEN", 0.0f);
+    lampSilhouettes = envFlag("BF2_GFX_ENHANCED_LAMPSILHOUETTES");
+    nightSky = envFloat("BF2_GFX_ENHANCED_NIGHTSKY", 1.0f);
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");
     surfaceRoughness = envFloat("BF2_GFX_ENHANCED_SURFACEROUGHNESS", 0.0f);

@@ -69,8 +69,9 @@ static void psmBindTrailParameters(unsigned char* renderer)
         HemiMap* fallback = g_HemiMapManager->getBaseHemiMap(); // PE 100F1490 rereads the owner.
         psmTrailParameter(renderer, 0x8FC)->setValue(fallback ? fallback->texture : 0, 0);
     }
-    psmTrailParameter(renderer, 0x908)->setValue(&g_LightManager->getEffectSunColor(), 0);
-    psmTrailParameter(renderer, 0x90C)->setValue(&g_LightManager->getEffectShadowColor(), 0);
+    const Vec3 effectSun = enhancedNightEffects(g_LightManager->getEffectSunColor()), effectShadow = enhancedNightEffects(g_LightManager->getEffectShadowColor());      // dx12-enhanced
+    psmTrailParameter(renderer, 0x908)->setValue(&effectSun, 0);
+    psmTrailParameter(renderer, 0x90C)->setValue(&effectShadow, 0);
     ParticleSystemManager* manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     if (!manager->m_shaderQuality)
     {

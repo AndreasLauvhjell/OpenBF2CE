@@ -93,6 +93,18 @@ float OBF2_Attenuation(float distSq, float invRangeSq)
 	return window * window * (0.25 / (x + 0.25));
 }
 
+#if OBF2_TIER >= 2026
+// Lamps of a night level: the part of their light that the housing round the bulb lets out this way. axis = the way the lamp lights, scale = its two angles in one number (enhancedNightLamp in Geom/EnhancedLamps.cpp),
+// below 1 = all round, 1000 more = the lamp stands at its glass. ahead = from the lamp to the place.
+float OBF2_NightCone(float3 axis, float scale, float3 ahead)
+{
+	if (scale < 1.0) return 1.0;
+	float ends = fmod(floor(scale - 1.0), 1000.0) * 0.005 - 1.0;
+	float part = saturate((dot(ahead, axis) - ends) / max(2.0 * frac(scale), 0.02));
+	return part * part * (3.0 - 2.0 * part);
+}
+#endif
+
 // Sum of the diffuse light of every light in the pixel's tile. `pixelXY` = screen pixel (vpos). `skip` = number of leading lights the legacy
 // path already applied (0 when the legacy lights are replaced, the recommended setup).
 float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, float skip, float flashOnly);
@@ -235,17 +247,25 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						// A lamp of a night level (-2000 - its strength, EnhancedLamps.cpp): the light map has its light, but not the shadow of a soldier. Only where things that move stand in its light
 						// the shader works out what it gives, with the formula of the light maps, and further down how much of that these things take away.
 						if (d.w > -1999.5) continue;
-						float number = OBF2_FetchLampShadow(id).w, far1 = rsqrt(a.w);
-						if (number < 0.0 || frac(number) < 0.25) continue;
-						night = min((-2000.0 - d.w) * saturate((far1 - sqrt(distSq)) / max(far1 - 0.5, 0.1)), 1.0) * saturate(dot(normal, dir)) * whole;
-						if (night < 0.004) continue;
+						float far1 = rsqrt(a.w), straightOn = dot(normal, dir), cone = OBF2_NightCone(d.xyz, b.w, -dir);
+						night = min((-2000.0 - d.w) * saturate((far1 - sqrt(distSq)) / max(far1 - 0.5, 0.1)), 1.0) * whole;
+						// A little for a side that looks away: a light map is coarse and has light there too
+						obf2NightAll += night * max(straightOn, 0.02);
+						obf2NightCone += night * max(straightOn, 0.02) * cone;
+						night *= saturate(straightOn) * cone;
+						float number = OBF2_FetchLampShadow(id).w;
+						if (number < 0.0 || frac(number) < 0.25 || night < 0.004) continue;
 						real = true;
 						plain = night;
 					}
-					else if (d.w < -100.0 && OBF2_IsNight()) night = -1.0;
+					else if (d.w < -100.0 && OBF2_IsNight())
+					{
+						night = -1.0;
 #ifdef OBF2_LEAF_NIGHT
-					if (night < 0.0) amount = leaf;                 // the colour knows how much of the lamp there is
+						amount = leaf;                              // the colour knows how much of the lamp there is
 #endif
+						amount *= OBF2_NightCone(d.xyz, b.w, -dir);
+					}
 #else
 					else if (obf2LampsBaked > 0.5 && d.w < -100.0) continue;
 #endif

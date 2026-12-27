@@ -279,8 +279,9 @@ static void psmBindNsaParticleParameters(unsigned char* renderer)
         dx9rend::EngineTexture* const fallback=psmBaseHemiTexture();
         psmNsaParameter(renderer, 0x580)->setValue(fallback, 0);
     }
-    psmNsaParameter(renderer, 0x594)->setValue(&g_LightManager->getEffectSunColor(), 0);
-    psmNsaParameter(renderer, 0x598)->setValue(&g_LightManager->getEffectShadowColor(), 0);
+    const Vec3 effectSun = enhancedNightEffects(g_LightManager->getEffectSunColor()), effectShadow = enhancedNightEffects(g_LightManager->getEffectShadowColor());      // dx12-enhanced
+    psmNsaParameter(renderer, 0x594)->setValue(&effectSun, 0);
+    psmNsaParameter(renderer, 0x598)->setValue(&effectShadow, 0);
     ParticleSystemManager* manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     if (!manager->m_shaderQuality)
     {

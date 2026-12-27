@@ -11,10 +11,11 @@
 //     [1]  AmbientIlluminationRange
 //     [2]  rgb = SinglePointColor, w = most that light thrown back by ground and walls may add, as part of the light that is there already (OBF2_NightBounce, 0 = off)
 //     [3]  rgb = light of the moon on a surface that looks at it, on the same scale as the rest (switch moonLight), w = 1 when there is any (OpenBF2_MoonLight.hlsli)
+//     [4]  x = how far lamps are seen, in parts of the distance of the fog (switch lampSeen, OpenBF2_LampAir.hlsli), 0 = off; y = 1: what stands before a lamp in the fog is a dark shape (switch lampSilhouettes, openbf2_fogvolume.fx)
 #ifndef OBF2_NIGHT_HLSLI
 #define OBF2_NIGHT_HLSLI
 
-float4 OBF2Night[4];
+float4 OBF2Night[5];
 
 bool OBF2_IsNight() { return OBF2Night[0].x > 0.5; }
 
@@ -53,7 +54,16 @@ float OBF2_NightLamps() { return OBF2Night[0].x < 0.5 ? 1.0 : OBF2Night[0].y; }
 static float obf2NightLost = 0.0;
 // OBF2Night[0].x on a surface with a light map or on the ground: the red has the lamps already. A name of its own, so that ground and roads do not get the code that walls have for the lamps of a day.
 static float obf2NightRed = 0.0;
-float3 OBF2_NightMoving(float3 light, float red, float3 lamp) { return OBF2Night[0].x < 0.5 ? light : max(light - min(obf2NightLost, red) * lamp, 0.0); }
+// The lamps of the light maps shine all round. Their housings do not let them (OBF2_NightCone in OpenBF2_ManyLightsTex.hlsli), so the wall over a street lamp loses its red: obf2NightAll = what the lamps
+// here would give all round, obf2NightCone = what they give. The same share of the red stays, so its strength and its shadows are those of the light map. Where the sum knows no lamp, the red stays.
+static float obf2NightAll = 0.0;
+static float obf2NightCone = 0.0;
+float3 OBF2_NightMoving(float3 light, float red, float3 lamp)
+{
+	if (OBF2Night[0].x < 0.5) return light;
+	float left = red * lerp(1.0, saturate(obf2NightCone / max(obf2NightAll, 1e-5)), saturate(obf2NightAll * 50.0));
+	return max(light - (red - left + min(obf2NightLost, left)) * lamp, 0.0);
+}
 
 // Grass, stones and rubbish read the light map themselves. The original (Undergrowth.fx of the night) gives them 3 * red * SinglePointColor and 1.5 * blue * GIColor in the picture, the shader of the day
 // 4 * green * sun and 2 * blue * GIColor. So at night the sun is the lamps, 0.75 times as strong. sun = vSunColor.

@@ -497,6 +497,28 @@ APPLY_OUT applyVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 	return o;
 }
 
+// Night levels: view distance up to which lamps light the air of this pixel. back, hidden = as in applyPS.
+// A lamp behind a tank in the fog would draw the tank as a black shape before its glow, on a level where the fog hides it. So such a thing gets the glow of the way to the background too, now up to 9 m wide (a tank from
+// the side; backgroundZ knows only soldiers and poles). A shed that the fog hides lets the glow through as well. With the switch lampSilhouettes nothing of this: what stands before a lamp is a dark shape.
+float lampEnd(float2 uv, float z, float back, float hidden)
+{
+	float end = lerp(z, back, hidden);
+	if (OBF2Night[0].x < 0.5) return end;
+	if (OBF2Night[4].y > 0.5) end = z;
+	else [branch] if (hidden > 0.0)
+	{
+		float metre = 0.5 / (z * sqrt(dot(HazeRight.xyz, HazeRight.xyz)));
+		for (int k = 0; k < 3; ++k)
+		{
+			float2 side = float2(min(metre * (2.4 * exp2(float(k))), 0.25), 0.0);           // 2.4, 4.8 and 9.6 metres
+			float both = min(viewZ(uv - side), viewZ(uv + side));
+			end = max(end, lerp(z, both, hidden * saturate((min(uv.x, 1.0 - uv.x) - side.x) * 40.0)));
+		}
+	}
+	// The level is drawn only a few metres farther than its fog, so before the sky there is no end to that way (switch lampSeen).
+	return OBF2Night[4].x >= 1.0 && end > 0.97 * HazeUp.w / (1.0 - HazeRight.w) ? OBF2_FOGV_RANGE : end;
+}
+
 float4 applyPS(APPLY_OUT i) : COLOR
 {
 	float2 pixel = floor(i.Tex / FogvSize.xy);
@@ -537,7 +559,7 @@ float4 applyPS(APPLY_OUT i) : COLOR
 	colour = OBF2_DustOnScreen(fog, colour, dot(direction, HazeSun.xyz), value.z * part, sky ? 1.0 : hazy, i.Bright);
 	// Lamps, flashes and explosions in the air before this pixel. A small thing that the fog hides gets the light of the way to the background, as above.
 	[branch] if (OBF2_LampAirOn())
-		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lerp(z, back, hidden) * metres, uv * OBF2ManyLightsParams.yz, HazeFog, HazeFogColor.w, (1.0 + HazeForward.w * (obf2FogWay - 1.0)) / metres, fog[3].w));
+		colour = OBF2_LampAirOnScreen(colour, OBF2_LampsInAir(FogvCamera.xyz, direction, lampEnd(uv, z, back, hidden) * metres, uv * OBF2ManyLightsParams.yz, HazeFog, HazeFogColor.w, (1.0 + HazeForward.w * (obf2FogWay - 1.0)) / metres, fog[3].w));
 	return float4(max(colour, 0.0), scene.a);                                              // light above white stays for the float scene
 }
 #endif

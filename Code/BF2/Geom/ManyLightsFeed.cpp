@@ -369,7 +369,7 @@ void manyLightsFrame()
     {
         const Item& it = items[i];
         frame.lights.push_back(it.light);
-        if (!realSize && it.light.spotScale > 0.0f && it.light.spotCosOuter < -2.0f)
+        if (!realSize && it.light.spotScale > 0.0f && it.light.spotCosOuter < -2.0f && it.light.spotCosOuter > -1000.0f)      // not the lamps of the level
         {
             L::SceneLight& same = frame.lights.back();
             same.direction[0] = 1.0f; same.direction[1] = same.direction[2] = 0.0f; same.spotScale = 0.5f;

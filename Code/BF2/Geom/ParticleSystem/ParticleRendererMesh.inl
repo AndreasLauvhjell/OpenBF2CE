@@ -428,11 +428,11 @@ static void psmBindMeshParticleParameters(unsigned char* renderer)
     psmMeshParameter(g_meshParticleMeshEffectState.fogRange)->setValue(dx9rend::raShaderConstantsAt(0xA8), 0);
     psmMeshParameter(g_meshParticleMeshEffectState.fogColor)->setValue(dx9rend::raShaderConstantsAt(0xBC), 0);
     {
-        const Vec3& sun = g_LightManager->getEffectSunColor();
+        const Vec3 sun = enhancedNightEffects(g_LightManager->getEffectSunColor());      // dx12-enhanced
         psmMeshParameter(g_meshParticleMeshEffectState.effectSunColor)->setValue(&sun, 0);
     }
     {
-        const Vec3& shadow = g_LightManager->getEffectShadowColor();
+        const Vec3 shadow = enhancedNightEffects(g_LightManager->getEffectShadowColor());      // dx12-enhanced
         psmMeshParameter(g_meshParticleMeshEffectState.effectShadowColor)->setValue(&shadow, 0);
     }
 }

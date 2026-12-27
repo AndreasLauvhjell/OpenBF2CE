@@ -39,6 +39,7 @@
 #include "ParticleTemplateResources.h"
 #include "ParticleRendererCallbacks.h"
 #include "../EnhancedFlames.h"           // dx12-enhanced
+#include "../EnhancedNight.h"
 #include "../EnhancedSmokeShade.h"
 #include "../EnhancedRealFlash.h"
 #include "../../Core/EnhancedFxEvents.h"
