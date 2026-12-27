@@ -9,6 +9,7 @@
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
 #include "../../RendDX9Abi/HfeAbi.h"
+#include "../../RendDX9Abi/Frontier.h"     // logf
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../Core/IBase.h"
@@ -28,6 +29,7 @@
 #include "../Platform/Gfx11/rhi/RhiDepthFirstSwitch.h"  // openbf2.gfx.depthFirst [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
+#include "../Geom/EnhancedNight.h"                     // isNightMap with the shaders of the day [CHOSEN, not recovered]
 #include "../Geom/HeightMaps.h"                        // openbf2.gfx.heightMaps [CHOSEN, not recovered]
 #include "../Geom/MapHeat.h"                           // openbf2.gfx.enhanced.mapTemperature, mapMirageMaterials [CHOSEN, not recovered]
 #include "../Geom/LodSteady.h"                         // openbf2.gfx.lodSteady [CHOSEN, not recovered]
@@ -323,6 +325,13 @@ void setQualityLodDistanceALL(int index, float value)
 bool getIsNightMap() { return static_cast<IRenderer*>(static_cast<void*>(g_Renderer))->isNightMap(); }
 void setIsNightMap(bool value)
 {
+    // A night level that has the shaders of the day must stay out of the expansion mode when its settings turn this on: the paths of that mode lead to the
+    // shaders of the night, which are not mounted.
+    if (value && ::dice::hfe::geom::enhancedNightOn())
+    {
+        ::renddx9abi::logf("[enhanced shaders] renderer.isNightMap 1: this night level has the shaders of the day already");
+        return;
+    }
     unsigned char& field = rendererTailByte(0x764);
     if (field != static_cast<unsigned char>(value))
         field = value;
