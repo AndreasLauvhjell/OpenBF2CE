@@ -139,6 +139,7 @@
 #include "../Geom/EnhancedVehicleShade.h"
 #include "../Geom/EnhancedDepthLift.h"
 #include "../Geom/EnhancedNight.h"
+#include "../Geom/EnhancedShaderRedirect.h"      // [CHOSEN, not recovered] which shader archive a level needs
 
 namespace dice {
 namespace hfe {
@@ -9224,6 +9225,10 @@ bool selectShaderArchive(const char* levelName)
         {
             fileManager->permitMountArchives(true);
             fileManager->unmountArchive(renddx9abi::HostString("Shaders_client.zip"));
+            // [CHOSEN, not recovered] The line above finds the archive in the folder of the mod or in mods/bf2. A mod of its own that mounts the archive of xpack by its path keeps it, and then a
+            // shader of the day reads parts of the shaders of the night. The 2026 shaders do not compile that way.
+            if (!nightShaders && geom::enhancedRaOverridesMounted())
+                fileManager->unmountArchive(renddx9abi::HostString("mods/xpack/Shaders_client.zip"));
             fileManager->mountArchive(archive, renddx9abi::HostString("Shaders"), true);
             fileManager->permitMountArchives(false);
             g_shaderArchiveMountPending = 0;
