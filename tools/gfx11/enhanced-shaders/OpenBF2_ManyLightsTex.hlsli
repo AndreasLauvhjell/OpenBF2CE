@@ -51,6 +51,10 @@ float OBF2_BesideThing(float up) { return 1.0 - smoothstep(0.50, 0.75, up); }
 static float3 OBF2_MLView = float3(0, 0, 0);
 // Part of the light on the other side that comes through and shows on this one: thin cloth, a flag. The caller sets it, 0 = nothing comes through.
 static float obf2LampThrough = 0.0;
+// The question for the shadow of a lamp in the light loop. A shader with cloth in it asks another one (obf2_bf2_RaShaderSM.fx), and a macro leaves the text of all the others as it is.
+#ifndef OBF2_LAMP_OPEN
+#define OBF2_LAMP_OPEN(id, place, normal, dir) OBF2_LampShadow(id, place, normal)
+#endif
 
 // Placed lamps (Geom/EnhancedLamps.cpp). Their light is in the red of the light maps already, so a house with a light map sets obf2LampsBaked = 1. A lamp that lights all round is then left out, as in the
 // original game. A lamp with a direction (switch lampDirection) lights the house, and obf2LampsTaken says which part of the red has to go away: all inside the reach of the original lamp.
@@ -295,7 +299,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				if (night < 0.0) faint = 1.0;                          // on a soldier or a vehicle always with its shadow, also when it is weak: half of it would make him darker. The original game asks once for each lamp and object, with a ray to
 																 // its middle (LightManager::gatherLights), so there the whole soldier goes dark behind a corner. Here each pixel has its own answer
 #endif
-				[branch] if (faint + unseen >= (quick ? OBF2_BURST_UNSEEN : OBF2_LIGHT_UNSEEN)) { open = OBF2_LampShadow(id, worldPos, normal); faint = 0.0; }      // last: it reads 4 to 40 texels
+				[branch] if (faint + unseen >= (quick ? OBF2_BURST_UNSEEN : OBF2_LIGHT_UNSEEN)) { open = OBF2_LAMP_OPEN(id, worldPos, normal, dir); faint = 0.0; }      // last: it reads 4 to 40 texels
 #if OBF2_TIER >= 2026
 				if (night > 0.0) { obf2NightLost += night - night * open; continue; }
 #endif
