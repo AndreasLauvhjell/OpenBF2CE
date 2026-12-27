@@ -659,6 +659,7 @@ The original game has a second set of shaders for a level with `<isnightmap> 1`.
 - Soldiers and vehicles get their light from all lamps near them, not from the nearest three only. A wall does not stop this light, as in the original game: behind a wall a soldier would else be darker than before, in a level that has no other light.
 - Soldiers and vehicles take the light of a lamp away from the ground and the walls behind them (`lampShadow`, `lampShadowMoving`). The light map keeps the lamp itself.
 - `realLight`, `exposure`, `hillShade`, `cloudShade`, the mirrors of the level (`localMirror`) and the files of the sun (`.sunground`, `.sunshade`, light maps of `objectLight`) do nothing at night: these need a sun.
+- A mod that mounts `mods/xpack/Shaders_client.zip` by its path (in `ClientArchives.con`) works too: with a 2026 zip the client drops that archive when a level gets the shaders of the day, because they do not compile together with it.
 - The shaders take 0 to 4 % more instructions on a day level, and the picture of a day does not change.
 
 Two things are new light, only in 2026 realistic, each with its own switch:
