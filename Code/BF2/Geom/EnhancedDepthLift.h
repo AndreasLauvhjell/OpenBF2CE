@@ -21,7 +21,12 @@ unsigned int enhancedDepthLiftTriangles(const std::string& mesh, unsigned int ge
 
 // Finds the still objects that overlap with an object of the same mesh, or of the same family (rails, walls, fences), and gives them different steps (StaticMesh::m_depthStep). Game thread, once per frame, before the objects are drawn.
 // The work is spread over the first frames of a level; later it only looks for new objects now and then. Not on night maps and Special Forces maps.
+// Road models (runways, helipads, crossings) that lie a little under the ground of the map are found here too: see enhancedRoadRaise.
 void enhancedDepthStepsFrame();
+
+// Metres that a road model must be drawn higher. The runway of the MEC airfield on Operation Clean Sweep stands 5 cm lower than the ground was made under it, so the ground came through in spots.
+// step = StaticMesh::m_depthStep, which counts half centimetres for a road model. Only the picture is raised: soldiers and wheels stand on the ground. 0 with the switch off and with the 2005 shaders. Any thread.
+float enhancedRoadRaise(unsigned char step);
 
 // OBF2DepthLift for this frame; zeros = switch off.
 void enhancedDepthLift(float (&values)[4]);

@@ -87,7 +87,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.ownHandShadow 0\|1` | 0 | Your own first-person hands and weapon throw a shadow on the world. 0 = off, as in the original game. Needs `thingShadows`. |
 | `openbf2.gfx.enhanced.sunMapQuick 0\|1` | 1 | Only for speed, the picture stays the same. 0 = to compare. |
 | `openbf2.gfx.enhanced.objectLight 0\|1` | 0 | New, finer light maps for walls, roofs and bridges. Tier 2026 realistic, needs the zip with the files. Read when a level loads. About 350 MB more memory on the graphics card. |
-| `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, and where pieces of a fence overlap. Set it before the level loads. Tier 2020+. |
+| `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, where pieces of a fence overlap, and where the ground comes through a runway. Set it before the level loads. Tier 2020+. |
 | `openbf2.gfx.enhanced.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
 | `openbf2.gfx.enhanced.heatHaze 0\|1` | 0 | Hot air over explosions and fires. Tier 2015+. |
 | `openbf2.gfx.enhanced.heatHazeBarrel 0\|1` | 0 | Hot air over weapon barrels that have fired much. Needs `heatHaze`. |

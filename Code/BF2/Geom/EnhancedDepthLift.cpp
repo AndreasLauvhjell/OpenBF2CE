@@ -9,7 +9,10 @@
 #include "StaticMesh.h"
 #include "StaticMeshTemplate.h"
 #include "XpLightManager.h"
+#include "../Physics/HeightmapCluster.h"
 #include "../../RendDX9Abi/Frontier.h"      // logf
+#include "../../RendDX9Abi/PluginAbi.h"
+#include "../../RendDX9Abi/PluginEntry.h"    // classManager
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include <algorithm>
@@ -200,7 +203,44 @@ void findSteps(const std::vector<StaticMeshTemplate*>& meshes, const unsigned in
     if (any) ++g_walk.meshes;
 }
 
+constexpr float kHalfCentimetre = 0.005f;                   // one step of a road model
+constexpr float kMostRaise = 0.08f;                         // metres. A road model that lies deeper is hidden on purpose, or it is a bridge or a slope
+constexpr float kFlat = 0.3f;                               // metres. A higher box is no flat piece of road
+constexpr int   kRows = 16;                                 // places in each direction where the ground is measured
+bool roadsWanted() { return switchOn() && enhancedTierYear() >= 2020; }      // the 2005 shaders show the places of the original game
+
+// How far must each object of a road model go up, so that nine tenths of the ground under it lie below its top?
+void findRaise(StaticMeshTemplate& mesh, const world::IHeightmapCluster& heights)
+{
+    if (mesh.m_bounds.dirty) meshBoundsFinalize(mesh.m_bounds);
+    const MeshBounds& box = mesh.m_bounds;
+    const std::lock_guard<std::mutex> lock(staticMeshInstancesLock());
+    if (!(box.max.y - box.min.y < kFlat)) return;
+    for (StaticMesh* const object : mesh.m_instances)
+    {
+        if (!object->m_transform) continue;
+        const float* const m = object->m_transform->m;
+        std::vector<float> over;                            // the ground over the top of the model
+        for (int i = 0; i < kRows * kRows; ++i)
+        {
+            const float u = (static_cast<float>(i % kRows) + 0.5f) / kRows, v = (static_cast<float>(i / kRows) + 0.5f) / kRows;
+            const float x = box.min.x + u * (box.max.x - box.min.x), y = box.max.y, z = box.min.z + v * (box.max.z - box.min.z);
+            const float place[3] = { x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14] };
+            over.push_back(static_cast<float>(heights.getWorldScaledHeightInWorldCoords(place[0], place[2])) - place[1]);
+        }
+        std::sort(over.begin(), over.end());
+        const float raise = over[over.size() / 2] < kMostRaise ? (std::min)(over[over.size() * 9 / 10], kMostRaise) : 0.0f;
+        const unsigned char step = raise > 0.1f * kHalfCentimetre ? static_cast<unsigned char>(std::ceil(raise / kHalfCentimetre - 0.1f)) : 0;
+        const bool told = object->m_depthStep == step;
+        object->m_depthStep = step;                         // one store: a drawing thread may read it
+        if (told) continue;
+        ::renddx9abi::logf("[enhanced depth] road model at %.0f/%.2f/%.0f lies under the ground: drawn %.1f cm higher", m[12], m[13], m[14], 100.0f * kHalfCentimetre * object->m_depthStep);
+    }
+}
+
 } // namespace
+
+float enhancedRoadRaise(const unsigned char step) { return step && roadsWanted() ? kHalfCentimetre * static_cast<float>(step) : 0.0f; }
 
 void enhancedDepthStepsFrame()
 {
@@ -213,12 +253,23 @@ void enhancedDepthStepsFrame()
     if (dx9rend::rendererIsExpansionPack()) return;                     // its shaders are not all known
     if (g_walk.name.empty() && std::chrono::steady_clock::now() < g_walk.next) return;
     GeometryTemplateRegistry* const registry = static_cast<IGeometryTemplateManager*>(g_GeometryTemplateManager)->getTemplateRegistry();
+    const world::IHeightmapCluster* const roads = roadsWanted() && classManager
+        ? static_cast<world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster")))) : nullptr;
     unsigned int visits = 0;
     for (GeometryTemplateRegistry::const_iterator at = registry->lower_bound(g_walk.name); at != registry->end(); ++at)
     {
         if (++visits > kVisits) { g_walk.name = at->first; return; }
         if (!at->second || at->second->getClassId() != kStaticMeshClass) continue;
         StaticMeshTemplate& mesh = *static_cast<StaticMeshTemplate*>(at->second);
+        if (mesh.m_isRoad)
+        {
+            const std::size_t placed = mesh.m_loaded && roads ? mesh.m_instances.size() : 0;
+            if (!placed || g_walk.done[&mesh] == placed) continue;
+            g_walk.done[&mesh] = placed;
+            findRaise(mesh, *roads);
+            visits += static_cast<unsigned int>(placed);
+            continue;
+        }
         const Family* const family = familyOf(at->first);
         std::vector<StaticMeshTemplate*> meshes;
         std::size_t count = 0;

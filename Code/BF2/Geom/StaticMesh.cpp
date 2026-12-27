@@ -65,6 +65,7 @@
 #include <unordered_map>                        // mesh draw probe
 #include "../Core/PerfCache.h"
 #include "../Core/DepthMode.h"          // BF2_DX_REVDEPTH
+#include "EnhancedDepthLift.h"           // enhancedRoadRaise
 #include "RoadCompiled.h"               // roadCompiledRendererDepthBias
 #include "StaticBoxCache.h"               // [CHOSEN, not recovered]
 
@@ -2721,6 +2722,7 @@ void StaticMesh::drawVanilla()
             {
                 // the road arm
                 std::memcpy(op.world.value, m_transform->m, sizeof(op.world.value));
+                op.world.value[13] += enhancedRoadRaise(m_depthStep);       // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift (EnhancedDepthLift.h)
                 std::memcpy(op.viewProjection.value,
                             dx9rend::rendererGetRenderViewDup()->getViewProjectionMatrixPtr()->m,
                             sizeof(op.viewProjection.value));
@@ -3404,6 +3406,7 @@ void staticMeshDrawExpansion(void* self)
             {
                 // PE 0x100FB760, inlined road arm.
                 std::memcpy(op.world.value, mesh.m_transform->m, sizeof(op.world.value));
+                op.world.value[13] += enhancedRoadRaise(mesh.m_depthStep);       // [CHOSEN, not recovered] openbf2.gfx.enhanced.depthLift (EnhancedDepthLift.h)
                 std::memcpy(op.viewProjection.value,
                             dx9rend::rendererGetRenderViewDup()->getViewProjectionMatrixPtr()->m,
                             sizeof(op.viewProjection.value));
