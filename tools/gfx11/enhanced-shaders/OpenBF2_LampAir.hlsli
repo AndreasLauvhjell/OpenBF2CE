@@ -10,7 +10,7 @@
 //
 // How much air: the fog of the map. A map with complete fog at 400 m has 3.9 / 400 = 0.01 per metre (sight of 400 m by the usual definition, 2 % contrast), a clear map much less, plus its dust.
 // So this never adds fog, only light, and nobody sees less or farther. The light stops at the surface: a soldier in front of a lamp has less lit air before him than the wall behind.
-// [CHOSEN]: walls stop the light of a lamp in the air only with lampShadow, and a light closer than 5 m counts less: the flash of the own weapon must not blind.
+// [CHOSEN]: walls stop the light of a lamp in the air only with lampShadow, and never on a night level (obf2NightLampAlong), and a light closer than 5 m counts less: the flash of the own weapon must not blind.
 #ifndef OBF2_LAMPAIR_HLSLI
 #define OBF2_LAMPAIR_HLSLI
 
@@ -30,27 +30,13 @@ float obf2LampAlong(float h, float from, float to)
 	return max(0.885 * end * end * (1.0 - 0.5 * h) * (0.375 * even + 1.5 * ahead + 1.875 * line2), 0.0);
 }
 
-#define OBF2_LAMPAIR_READS 8
-// A lamp of a night level: the part of its light along the way that no wall stops. Night has only this light in its air, so one place for the whole way showed: a roof or a post cut its outline out of the glow, with a
-// hard edge. Here the places lie so that each stands for the same share of the light (falloff), one read for each. h, from, end as in obf2LampAlong; nearest, scale as below.
-float obf2LampAirOpen(float light, float3 camera, float3 direction, float nearest, float scale, float h, float from, float end)
+// A lamp of a night level. No shadow picture is asked: with this light alone in the air every edge of such a picture stood in the sky as a dark arc or cone, also with 8 places along the way
+// (pictures of 2026-12-27). Instead the light lies close round the lamp, as real light does (1 / d^2, soft inside 0.07 of the range), so little of it passes a wall: a wall 3 m before a street lamp shows a tenth of its
+// glow. The same all round. Nothing here has an edge. h, from, to as above.
+float obf2NightLampAlong(float h, float from, float to)
 {
-	float4 lamp = OBF2_FetchLampShadow(light);
-	if (lamp.w < -0.5 || OBF2LampShadowParams.w < 0.5) return 1.0;
-	float size = OBF2LampShadowParams.z, q = rsqrt(h * h + 0.25), first = atan(from * q), last = atan(end * q), open = 0.0;
-	obf2LampColumns = floor(1.0 / (OBF2LampShadowParams.x * 3.0 * size) + 0.01);
-	obf2LampBlock = floor(lamp.w);
-	obf2LampLive = float4(0, 0, 0, 0);
-	[branch] if (lamp.w - obf2LampBlock > 0.25) obf2LampLive = OBF2_FetchLampShadow(light + 1024.0);
-	[loop] for (int i = 0; i < OBF2_LAMPAIR_READS; ++i)
-	{
-		float3 way = camera + direction * (nearest + tan(lerp(first, last, (i + 0.5) / OBF2_LAMPAIR_READS)) / (q * scale)) - lamp.xyz;
-		float side = obf2LampSideOf(way), reach = length(way);
-		float3 seen = obf2LampToSide(way, side);
-		float2 texel = clamp(floor(float2(seen.x, -seen.y) / max(seen.z, 1e-4) * (0.5 * (size - 4.0)) + 0.5 * size), 0.0, size - 1.0);
-		open += obf2LampAt(texel, obf2LampCorner(side)) < reach * 0.999 - 0.03 ? 0.0 : 1.0;
-	}
-	return open / OBF2_LAMPAIR_READS;
+	float q = rsqrt(h * h + 0.005), end = 1.0 - h * h;
+	return OBF2_NIGHT_LAMP_AIR * 0.005 * q * (atan(to * q) - atan(from * q)) * end * end;
 }
 
 // camera = its place in the world, direction = unit vector to the pixel, metres = distance of the surface, pixel = place in the picture, in pixels of the view as the list counts them (OBF2ManyLightsParams.yz; the picture itself can be smaller, see temporalScale). fog, least = FogRange and FogColor.w of the engine (calcFog),
@@ -95,6 +81,11 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
 					if (d.w < -1400.0 && d.w > -1999.5) continue;      // the second copy of a lamp of a night level (EnhancedLamps.cpp)
 					atNight = d.w < -1999.5;
+					if (atNight)
+					{
+						amount = obf2NightLampAlong(sqrt(h2), from, end) / scale;
+						b.rgb *= rsqrt(max(max(b.r, max(b.g, b.b)), 1.0));      // the levels have lamps of 0.5 to 6: the root, else the air of Devils Perch is grey everywhere
+					}
 					if (d.w < -2.0 && d.w > -100.0)                   // a flame: b is light already, and the length of d says how big it is. From afar as much as its light on surfaces
 					{
 						amount *= min(4.0 * length(d.xyz) * abs(a.w), 1.0);
@@ -106,8 +97,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				float2 v = place * alongView * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
 				amount *= saturate(max(v.y, least) - v.x * v.x * v.x) * smoothstep(1.0, 5.0, length(to));
 				if (amount <= 0.0) continue;
-				[branch] if (atNight) amount *= obf2LampAirOpen(id, camera, direction, nearest, scale, sqrt(h2), from, end);
-				else amount *= OBF2_LampShadow(id, camera + direction * place, 0.0);      // at the brightest place only
+				[branch] if (!atNight) amount *= OBF2_LampShadow(id, camera + direction * place, 0.0);      // at the brightest place only
 				sum += (b.rgb < 1.0 ? pow(max(b.rgb, 0.0), 2.2) : b.rgb) * amount;
 			}
 		}
