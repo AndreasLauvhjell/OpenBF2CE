@@ -42,6 +42,7 @@ scalar obf2Ggx(scalar nh, scalar power)
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_NightSide.hlsli"
 #include "shaders/OpenBF2_MoonLight.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #include "shaders/OpenBF2_LodFade.hlsli"   // switch lodFade
@@ -716,6 +717,11 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 #if OBF2_TIER >= 2026 && OBF2_SM5
 	// At night the shadow of the moon takes light from all sides from a vehicle, as in the original game, and the distance takes light too. Lamps keep theirs.
+	#if _HASPERPIXELLIGHTING_ && _HASNORMALMAP_ && !_HASCOCKPIT_
+		OBF2_NightBumps(input.OBF2Clip, normalize(normal), vec3(0, 0, 1), normalize(lightVec), normalize(input.Interpolated[__HVECINTERPIDX].xyz));
+	#elif _HASPERPIXELLIGHTING_ && !_HASNORMALMAP_
+		OBF2_NightRound(input.OBF2Clip, normal, false);
+	#endif
 	const vec3 obf2Many = OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light)
 	const scalar obf2NightPart = OBF2_NightMoon(dirShadow * dirOccShadow) * OBF2_NightAmbient(input.OBF2Clip.w);
 	specular *= OBF2_NightAmbient(input.OBF2Clip.w);
@@ -749,7 +755,7 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 				const scalar obf2Moon = OBF2_MoonFacing(obf2SideOf(input.OBF2Clip));
 			#endif
 			outColor.rgb += OBF2Night[3].rgb * OBF2_MoonShare(input.OBF2Clip, obf2SideOf(input.OBF2Clip), obf2Moon * dirShadow * OBF2_NightAmbient(input.OBF2Clip.w));      // switch moonLight
-			outColor.rgb += OBF2_NightBounce(input.OBF2Clip, obf2SideOf(input.OBF2Clip), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
+			outColor.rgb += OBF2_NightBounce(input.OBF2Clip, OBF2_ThingRoundOr(obf2SideOf(input.OBF2Clip)), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
 		#endif
 	#endif
 #endif

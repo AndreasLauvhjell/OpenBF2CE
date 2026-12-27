@@ -49,6 +49,8 @@ float OBF2_BesideThing(float up) { return 1.0 - smoothstep(0.50, 0.75, up); }
 // sets OBF2_MLView (the unit vector from the surface to the camera; zero = no specular). The sheen is small (0.12) and sits next to the diffuse sum, so the average brightness near a light
 // stays within a few percent and the colour stays the light's colour. Tier 2015/2020 keep the plain Lambert sum of the retail units.
 static float3 OBF2_MLView = float3(0, 0, 0);
+// Part of the light on the other side that comes through and shows on this one: thin cloth, a flag. The caller sets it, 0 = nothing comes through.
+static float obf2LampThrough = 0.0;
 
 // Placed lamps (Geom/EnhancedLamps.cpp). Their light is in the red of the light maps already, so a house with a light map sets obf2LampsBaked = 1. A lamp that lights all round is then left out, as in the
 // original game. A lamp with a direction (switch lampDirection) lights the house, and obf2LampsTaken says which part of the red has to go away: all inside the reach of the original lamp.
@@ -140,7 +142,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				bool scatter = dot(normal, normal) < 0.01;
 				float amount;
 #if defined(OBF2_TIER) && OBF2_TIER >= 2026
-				float ndl = scatter ? obf2Scatter(dir.y) : saturate((dot(normal, dir) + 0.2) * (1.0 / 1.2));
+				float ndl = scatter ? obf2Scatter(dir.y) : max(saturate((dot(normal, dir) + 0.2) * (1.0 / 1.2)), -obf2LampThrough * dot(normal, dir));
 				amount = att * ndl;
 				if (!scatter && dot(OBF2_MLView, OBF2_MLView) > 0.5)
 				{

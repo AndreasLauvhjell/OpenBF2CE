@@ -36,6 +36,7 @@ scalar obf2Ggx(scalar nh, scalar power, scalar more)
 #endif
 #if OBF2_SHARP_SUN && OBF2_SM5
 #include "shaders/OpenBF2_ThingShade.hlsli"
+#include "shaders/OpenBF2_NightSide.hlsli"
 #include "shaders/OpenBF2_MoonLight.hlsli"
 #include "shaders/OpenBF2_SoftShadow.hlsli"
 #endif
@@ -323,8 +324,8 @@ SMVariableVSOutput vs(SMVariableVSInput input)
 #else
 	vec4 lighting = lit(dot(normalize(lVec), input.Normal), dot(normalize(hVec), input.Normal), SpecularPower);
 	Out.DiffuseAndHemiLerp.rgb = (lighting.y * Lights[0].color) * 0.5;
-	#if OBF2_REALISM && OBF2_SM5 && !_POINTLIGHT_
-		Out.HalfVecAndOccShadow.xyz = getWorldNormal(input);      // for cloth, see the pixel shader
+	#if (OBF2_REALISM || OBF2_TIER >= 2026) && OBF2_SM5 && !_POINTLIGHT_
+		Out.HalfVecAndOccShadow.xyz = getWorldNormal(input);      // for cloth and for the lamps of a night, see the pixel shader
 	#endif
 	#if _POINTLIGHT_
 		Out.Specular = (lighting.z * Lights[0].color * /*StaticGloss*/0.15) * 0.5;
@@ -567,10 +568,17 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	outColor.rgb *= OBF2_NightAmbient(input.OBF2Clip.w);
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
+#if OBF2_TIER >= 2026
+	#if _OBJSPACENORMALMAP_
+		OBF2_NightBumps(input.OBF2Clip, normalize(normal.xyz), normalize(normal.xyz), normalize(input.LightVec), normalize(input.HalfVecAndOccShadow.xyz));
+	#else
+		OBF2_NightBumps(input.OBF2Clip, normalize(normal.xyz), vec3(0, 0, 1), normalize(input.LightVec), normalize(input.HalfVecAndOccShadow.xyz));
+	#endif
+#endif
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
 	#if OBF2_REALISM
 	outColor.rgb += OBF2Night[3].rgb * OBF2_MoonShare(input.OBF2Clip, obf2SideOf(input.OBF2Clip), obf2Moon * OBF2_NightAmbient(input.OBF2Clip.w));      // switch moonLight
-	outColor.rgb += OBF2_NightBounce(input.OBF2Clip, obf2SideOf(input.OBF2Clip), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
+	outColor.rgb += OBF2_NightBounce(input.OBF2Clip, OBF2_ThingRoundOr(obf2SideOf(input.OBF2Clip)), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
 	#endif
 #endif
 	outColor.rgb *= diffuseTex;
@@ -596,10 +604,13 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	outColor.rgb *= OBF2_NightAmbient(input.OBF2Clip.w);
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
+#if OBF2_TIER >= 2026
+	OBF2_NightRound(input.OBF2Clip, input.HalfVecAndOccShadow.xyz, HemiMapSkyColor.w > 1.5);      // above 1.5 = a flag, see OBF2_Cloth
+#endif
 	outColor.rgb += OBF2_ManyLights(input.OBF2Clip);   // many dynamic lights, 0 when off (units guess: true light units, as dot3Light*Lights.color)
 	#if OBF2_REALISM
 	outColor.rgb += OBF2Night[3].rgb * OBF2_MoonShare(input.OBF2Clip, obf2SideOf(input.OBF2Clip), obf2Moon * OBF2_NightAmbient(input.OBF2Clip.w));      // switch moonLight
-	outColor.rgb += OBF2_NightBounce(input.OBF2Clip, obf2SideOf(input.OBF2Clip), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
+	outColor.rgb += OBF2_NightBounce(input.OBF2Clip, OBF2_ThingRoundOr(obf2SideOf(input.OBF2Clip)), outColor.rgb, 1.0);      // night: light of the lamps from ground and walls
 	#endif
 #endif
 	outColor.rgb *= diffuseTex;

@@ -176,19 +176,9 @@ float3 obf2SideOf(float4 clip)
 	return dot(n, fromCam) > 0.0 ? -n : n;
 }
 
-// Switch bumpLight: a normal of a normal map in the world. The shader has it in the space of the texture only, but it has the directions to the sun and to the eye in both spaces, and two directions and
-// their cross product are enough to carry it over. A mirrored texture turns the cross product round: the side of the triangle tells which way is right. plain = the normal without bumps in the
-// space of the texture, (0, 0, 1), or for a normal map that holds the whole normal the normal itself. ray = direction from the camera. w = 0 where one looks along the sun: there the two directions are
-// one, and nothing is known.
-float4 obf2ToWorld(float3 normal, float3 plain, float3 toSun, float3 toEye, float3 ray, float3 side)
-{
-	float3 sun = OBF2RealLight[6].xyz, eye = -ray, over = cross(sun, eye);
-	float a = dot(normal, toSun), b = dot(normal, toEye), d = dot(sun, eye), room = 1.0 - d * d;
-	float3 both = cross(toSun, toEye), flat = sun * (a - b * d) + eye * (b - a * d);
-	float turned = clamp(20.0 * dot(plain, both) * dot(over, side) / max(room, 0.03), -1.0, 1.0);      // not known where sun, eye and normal lie in one plane: there it goes softly through 0
-	float3 world = flat + over * (dot(normal, both) * turned);
-	return float4(normalize(world + side * 1e-3), smoothstep(0.03, 0.15, room) * smoothstep(-0.2, 0.2, dot(world, side) / max(room, 0.03)));
-}
+#include "shaders/OpenBF2_ThingNormal.hlsli"
+// Switch bumpLight: a normal of a normal map in the world.
+float4 obf2ToWorld(float3 normal, float3 plain, float3 toSun, float3 toEye, float3 ray, float3 side) { return obf2CarryNormal(normal, plain, toSun, toEye, OBF2RealLight[6].xyz, ray, side); }
 float3 obf2RayTo(float4 clip)
 {
 	float3 fromCam = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));

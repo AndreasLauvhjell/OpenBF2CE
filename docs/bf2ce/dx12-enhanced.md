@@ -645,7 +645,7 @@ Not tested in this round: other maps, tiers 2010 to 2020 in the game, expansion 
 
 ## Night levels
 
-One set of shaders for day and night (`openbf2.gfx.enhanced.nightShaders`, `OpenBF2_Night.hlsli`, `Geom/EnhancedNight.cpp`). Compiled and calculated, not built and not seen in the game yet.
+One set of shaders for day and night (`openbf2.gfx.enhanced.nightShaders`, `OpenBF2_Night.hlsli`, `Geom/EnhancedNight.cpp`). Seen in the game on Leviathan on 27 December 2026 (2026 realistic).
 
 The original game has a second set of shaders for a level with `<isnightmap> 1`. Their light differs from that of a day in four things, and the shaders of the day now know them:
 
@@ -658,6 +658,8 @@ The original game has a second set of shaders for a level with `<isnightmap> 1`.
 
 - Soldiers and vehicles get their light from all lamps near them, not from the nearest three only. A wall does not stop this light, as in the original game: behind a wall a soldier would else be darker than before, in a level that has no other light.
 - Soldiers and vehicles take the light of a lamp away from the ground and the walls behind them (`lampShadow`, `lampShadowMoving`). The light map keeps the lamp itself.
+- Round things have a round shade under a lamp, with the bumps of their normal map (`OpenBF2_NightSide.hlsli`). By day the light list has flashes for the most part, and there the flat side of each triangle is enough. A flag shows 40 % of the light on its other side.
+- The lit air (2026 realistic, `lampFog`) takes one light of each pair of lamps. Its shadows come from 8 places along the way, so a roof cuts no hard outline into the glow. The head, the arm and the post of a lamp (up to 2.5 m from the light) stop no light at night: the light of these levels hangs under or over its glass, and its own lamp threw cones of shadow into the air.
 - `realLight`, `exposure`, `hillShade`, `cloudShade`, the mirrors of the level (`localMirror`) and the files of the sun (`.sunground`, `.sunshade`, light maps of `objectLight`) do nothing at night: these need a sun.
 - A mod that mounts `mods/xpack/Shaders_client.zip` by its path (in `ClientArchives.con`) works too: with a 2026 zip the client drops that archive when a level gets the shaders of the day, because they do not compile together with it.
 - The shaders take 0 to 4 % more instructions on a day level, and the picture of a day does not change.

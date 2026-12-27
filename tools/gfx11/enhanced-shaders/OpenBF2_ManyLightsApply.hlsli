@@ -51,6 +51,10 @@ float3 OBF2_FlashLightsAtWorld(float3 worldPos, float3 normal, float4 clip)
 	return OBF2_ManyLightsDiffuseEx(worldPos, nn < 0.01 ? float3(0, 0, 0) : normal * rsqrt(nn), pixel, 0.0, 1.0);
 }
 
+// The round normal of this pixel in the world, for the lamps of a night level (OpenBF2_NightSide.hlsli). Zero = the side of the triangle: enough for a flash, but a barrel under a lamp showed its flat sides.
+static float3 obf2ThingRound = float3(0, 0, 0);
+float3 OBF2_ThingRoundOr(float3 side) { return dot(obf2ThingRound, obf2ThingRound) > 0.5 ? obf2ThingRound : side; }
+
 // clip = the interpolated clip position of the pixel (float4, w kept). Returns the summed diffuse light of every light in the pixel's tile.
 float3 OBF2_ManyLights(float4 clip)
 {
@@ -61,6 +65,7 @@ float3 OBF2_ManyLights(float4 clip)
 	float3 n = cross(ddx(fromCam), ddy(fromCam));                                // from the camera-relative position: full precision
 	n *= rsqrt(max(dot(n, n), 1e-30));                                           // a long thin triangle can give 0 here: normalize() would make an invalid number
 	n = (dot(n, ray) > 0.0) ? -n : n;                                            // towards the camera
+	n = OBF2_ThingRoundOr(n);
 	OBF2_MLView = -ray;                                                          // used by the tier 2026 sheen only
 	obf2LampSimpler = obf2SimplerAt(length(fromCam));
 	float2 ndc = clip.xy / clip.w;
