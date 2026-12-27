@@ -27,10 +27,10 @@ namespace {
 
 // On walls the shaders of the night take red of the light map four times, those of the day twice (RaShaderSTM.fx of both games).
 // The original then takes away part of it: a second pass over the shadows of the lamps darkens floors by about 0.6 and the ceiling at a lamp to nearly nothing (measured in the pictures of all three
-// levels). Without that pass bright floors burn out to white, so the lamps are held to a level just over that of the original floors. Ceilings and walls at a lamp stay lit.
-const float kLampsOnWalls = 2.0f * 0.7f;
+// levels). Without that pass bright floors burn out to white, so the lamps are held to the level of the original floors (12 pictures of ae18bf62: 0.7 and 0.8 were 1.3 and 1.45 times too bright). Ceilings and walls at a lamp stay lit.
+const float kLampsOnWalls = 2.0f * 0.55f;
 // On the ground: night 2 * red * SinglePointColor, day 4 * w * SunColor (TerrainShader_Hi.fx of both games). Terrain::setSunColor stores a quarter of what it gets.
-const float kLampsOnGround = 0.5f * 4.0f * 0.8f;
+const float kLampsOnGround = 0.5f * 4.0f * 0.6f;
 
 // Open level ground has 0.85 of GIColor in the light files of the level (light-simulation), so the moon is measured against that.
 const float kMoonOfSky = 0.85f;
