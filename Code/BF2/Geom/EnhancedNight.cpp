@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EnhancedNight.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedNight.h"
+#include "EnhancedMoon.h"
 #include "EnhancedShaderRedirect.h"             // enhancedTierYear
 #include "Terrain.h"
 #include "XpLightManager.h"
@@ -8,6 +9,7 @@
 #include "../Platform/Gfx11/Switch.h"
 #include "../RendDX9/RendDX9Base.h"             // raShaderConstantsAt
 #include "../Game/Main/IVideoOptions.h"
+#include "../Game/Objects/Visual/LightSource.h"
 #include "../RendMisc/IRenderer.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
 #include <algorithm>
@@ -31,9 +33,6 @@ const float kLampsOnWalls = 2.0f;
 const float kLampsOnGround = 0.5f * 4.0f;
 // On roads: night 4 * red * SinglePointColor, day 4 * w * SunColor, the colour of the ground (RoadCompiled.fx of both games). So a road gets twice what the ground beside it gets, as much as a wall.
 const float kRoadsOfGround = 2.0f;
-
-// Open level ground has 0.85 of GIColor in the light files of the level (light-simulation), so the moon is measured against that.
-const float kMoonOfSky = 0.85f;
 
 // openbf2.gfx.enhanced.nightSky: part of the even light of the sky that is left, 2026 realistic. 1 with night vision: it has its own light. Not 0, for the moon is divided by it (enhancedNightValues).
 const float kLeastSky = 0.02f;
@@ -112,15 +111,15 @@ bool enhancedNightValues(float (&out)[kNightFloats])
     dx9rend::raShaderConstantsAmbientIlluminationRange(range);
     const Vec3& lamps = g_LightManager->getSinglePointColor();
     const float bounce = enhancedTierRealism() != 0 ? (std::min)((std::max)(::bf2gfx11::enhanced::get().nightBounce.load(std::memory_order_relaxed), 0.0f), 1000.0f) : 0.0f;
-    const float moon = enhancedNightMoonOn() ? kMoonOfSky * ::bf2gfx11::enhanced::get().moonLight.load(std::memory_order_relaxed) : 0.0f;
-    Vec3 sky;
-    sky.x = sky.y = sky.z = 0.0f;
-    if (moon > 0.0f && g_Terrain) static_cast<Terrain*>(g_Terrain)->getGIColorTimes2(&sky);
+    const float moon = enhancedNightMoonOn() ? ::bf2gfx11::enhanced::get().moonLight.load(std::memory_order_relaxed) : 0.0f;
+    Vec3 moonColour = { 0.0f, 0.0f, 0.0f };
+    world::LightSource* const sun = moon > 0.0f ? g_LightManager->getSkyLight() : 0;            // black at night, and it stands where the moon is
+    if (sun) moonColour = enhancedMoonLight(lamps, sun->getDirection());
     // OBF2_NightAmbient is max(w * range.y + range.w, least) - (w * range.x + range.z)^3, and every surface multiplies its sky light, its glint and the moon with it. So the third root goes into the
     // cube, and all of it gets `left` times as much without another number in the shaders. The moon has a switch of its own, so it is divided by the same.
     const float left = skyLeft(), root = std::cbrt(left), moonNow = moon / left;
     const float values[kNightFloats] = { 1.0f, kLampsOnWalls, colour[3] * left, g_LightManager->getOccludedSkyNightIntensity(), range[0] * root, range[1] * left, range[2] * root, range[3] * left,
-        lamps.x, lamps.y, lamps.z, bounce, sky.x * moonNow, sky.y * moonNow, sky.z * moonNow, moon > 0.0f ? 1.0f : 0.0f,
+        lamps.x, lamps.y, lamps.z, bounce, moonColour.x * moonNow, moonColour.y * moonNow, moonColour.z * moonNow, moon > 0.0f ? 1.0f : 0.0f,
         (std::min)((std::max)(::bf2gfx11::enhanced::get().lampSeen.load(std::memory_order_relaxed), 0.0f), 2.0f),
         ::bf2gfx11::enhanced::get().lampSilhouettes.load(std::memory_order_relaxed) != 0 ? 1.0f : 0.0f, 0.0f, 0.0f };
     std::memcpy(out, values, sizeof(out));

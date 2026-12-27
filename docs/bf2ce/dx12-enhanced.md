@@ -91,7 +91,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.lampDirection` | 0, 1 | 0 | both zips of 2026, `manyLights 1` | The lamps of a map light forward in a wide soft cone, two to four times as far as in the original, with the falloff of a real lamp but 8 times its strength (2026 faithful: 28 times), so that one sees by day that it is on, and not the wall behind them. In the original they are point lights that reach 3 to 5 m, so the wall behind a lamp gets the most light and the plane in front of it none. Near a lamp its own light takes the place of the light in the light map. Such a lamp throws no shadow. On a night level the lamps keep their reach and strength, and the housing of each one stops its light. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.nightShaders` | 0, 1 | 0 | both zips of 2026, terrain quality above Low; set it before the level loads | Night levels (`<isnightmap>`: Devils Perch, Leviathan, Night Flight) get the shaders of the day, which know the light of a night: the lamps in the light maps, the darkness with distance, the shadow of the moon and night vision. All other switches then work there too, and so do the paths of `openbf2.mt`. 0 = the original shaders of the night. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.nightBounce` | 0 to 1000 | 0 | 2026 realistic, `nightShaders 1`, `globalLight 1`, a level with a `.bounce` or `.bounce2` file | Night levels: the light of the lamps that ground and walls throw back, on ground, roads, walls, soldiers and vehicles. It adds at most this many times the light that a place has already: 0.5 = at most half as much again, so a black hiding place stays black. 1000 = as calculated, without that limit. [How it works](#night-levels) |
-| `openbf2.gfx.enhanced.moonLight` | 0 to 1 | 0 | 2026 realistic, `nightShaders 1`, `sunMap 1` | Night levels: a weak light of the moon with shadows, on ground, roads, walls, soldiers and vehicles. The number is its strength against the light of the open sky. It gets darker with the distance as the sky does. The original game has none. [How it works](#night-levels) |
+| `openbf2.gfx.enhanced.moonLight` | 0 to 1 | 0 | 2026 realistic, `nightShaders 1`, `sunMap 1` | Night levels: a weak light of the moon with shadows, on ground, roads, walls, soldiers and vehicles. Each level has its own strength and colour, worked out from the moon in the picture of its sky; the number is how much of that is shown. 1 = as a camera would show it beside the lamps. A level can bring [its own moon](#moon-of-a-level). It gets darker with the distance as the sky does. The original game has none. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.nightSky` | 0.02 to 1 | 1 | 2026 realistic, `nightShaders 1` | Night levels: what is left of the even light of the sky, on ground, walls, soldiers, vehicles, plants, grass, smoke and dust. 1 = as in the original. 1 is about a night with a full moon already, 0.4 with `moonLight 0.1` a dark night with a weak moon. Lamps keep their strength. With night vision it does nothing. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.lampSeen` | 0, 1 to 2 | 0 | 2026 realistic, `nightShaders 1`, `lampFog 1` | Night levels: each lamp shows as a small bright point, and that point and its glow are seen this many times farther than the fog. 0 = no point, and the glow ends with the fog. Lamps are known up to 200 m away with lighting on High, 100 m on Medium. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.lampSilhouettes` | 0, 1 | 0 | 2026 realistic, `nightShaders 1`, `lampFog 1` | Night levels: a soldier or a vehicle that the fog hides is a dark shape when a lamp shines behind it. 0 = it stays hidden. [How it works](#night-levels) |
@@ -389,6 +389,7 @@ FSR 4.1 has run in the game in full size: 166 frames per second against 208 with
 | `bounce/<level>.bounce`, `.bounce2`, `.groundlight` | sky light and light that comes back from ground and walls |
 | `mirrors/<level>.mirrors` | what metal, windows and water mirror |
 | `heat/<level>.heat.txt` | how hot the level is and which ground shows a mirage, see below |
+| `moon/<level>.moon.txt` | the moon of a night level: how much of it is lit, clouds, colour, strength, see below |
 
 - Each file is optional, and so is the zip. The sections below say what the game does without a file.
 - `tools/gfx11/enhanced-shaders/pack-level-light.py` makes the zip from finished files and from older zips: `python pack-level-light.py mashtuur_city <level folder> <folders, files or zips>`.
@@ -413,6 +414,25 @@ materials sand/asphalt
 - The file only says how the level is. The player turns the effects on with `groundHeat` and `heatMirage`.
 - To find good values, try them in the console with `mapTemperature` and `mapMirageMaterials` while the level runs, then write them into the file. The file is read again at each level load.
 - `pack-level-light.py` puts the file into the zip with the light files.
+
+### Moon of a level
+
+`moon/<level>.moon.txt` in `client_dx12.zip` of a night level is a text file for `moonLight` (`Geom/EnhancedMoon.cpp`). The three night levels of the original game need none, their values are in the program. For example `moon/leviathan.moon.txt`, with the values that the program has:
+
+```
+# How much of the disc is lit, per cent. 100 = full moon, 50 = half moon
+lit 67
+# How much of its light the clouds hold back, per cent
+clouds 27
+# Colour. Only the share between the three numbers counts
+colour 0.998/0.999/1.013
+# Times the calculated light
+strength 1
+```
+
+- Each line is optional, and so is the file. A night level that the program does not know and that has no file gets a full moon in a clear sky. The height comes from the sun of the level (`Lightmanager.sunDirection`), so put that where the moon is in the picture of the sky.
+- `strength` counts light, and the picture shows its 2.2th root: `strength 4.6` looks twice as bright.
+- The file is read at each level load. The renderer log then tells the values and the light in lux.
 
 ### Extra maps beside a texture
 
@@ -693,7 +713,21 @@ Lamps in the fog:
 Two things are new light, only in 2026 realistic, each with its own switch:
 
 - `nightBounce`: the light of the lamps that ground and walls throw back. It comes from the same files as by day (`objects/bounce/<level>.bounce2` or `.bounce`, with `.groundlight`), calculated with the lamps of the level and without a sun. Such a file is not compared with the sun of the level. Lamps and sky stay as the light maps have them; only the light that comes back is added. Its unit: red 1 of a light map on a wall, 4 times `singlePointColor`. The ground shows its lamps half as strong (2 times `singlePointColor`), so it gets half of it. The original game is nearly black in places where the calculated light is not, so the light that is added is held: `added = light * most / (most + light)`, with `most` = `nightBounce` times the light that is there. Black stays black, and what the distance makes dark stays dark.
-- `moonLight`: the sun of a night level is black, but it stands where the moon is in the picture of the sky. With this switch it gives `moonLight` * 0.85 * `terrain.GIColor` on a surface that looks at it, times the darkness with distance. The shadows of houses and trees come from the sharp picture of `sunMap` (5 cm for each texel, 56 m round the camera). The light is gone before that, 29 to 37 m from the camera on the three levels, so nobody sees farther than in the original game. Leaves and grass do not get it. With `sunMap 0` there is no moonlight.
-- `nightSky` is no new light but less of the old one. The game mixes the light of a level each frame from a High and a Low set (`terrain.GIColorHigh` and `Low`, and so on): Low in the open, more of High in the shade, as an eye that gets used to the dark. In real light the Low sky is 1 to 4 % of what a lamp gives. A full moon gives 0.05 to 0.3 lux and a lit street 5 to 15, so the original is about a night with a full moon in the open, and up to five times too bright in the shade. With 0.4 the sky is 0.1 to 0.5 % of a lamp. `moonLight 0.25` alone is less than a tenth of a full moon. The switch scales `OBF2_NightAmbient` from the program (`enhancedNightValues`), so no shader has another number for it; the moon is divided by it and keeps its own strength.
-- The colour of the moonlight is that of `terrain.GIColor`, a little blue. Real moonlight is sunlight from a grey stone, slightly redder than daylight; it looks blue because the eye sees blue better in the dark.
+- `moonLight`: the sun of a night level is black, but it stands where the moon is in the picture of the sky. With this switch it gives light to a surface that looks at it, times the darkness with distance. How much is worked out for each level, see the table below. The shadows of houses and trees come from the sharp picture of `sunMap` (5 cm for each texel, 56 m round the camera). The light is gone before that, 29 to 37 m from the camera on the three levels, so nobody sees farther than in the original game. Leaves and grass do not get it. With `sunMap 0` there is no moonlight.
+- `nightSky` is no new light but less of the old one. The game mixes the light of a level each frame from a High and a Low set (`terrain.GIColorHigh` and `Low`, and so on): Low in the open, more of High in the shade, as an eye that gets used to the dark. In real light the Low sky is 1 to 4 % of what a lamp gives. A full moon gives 0.05 to 0.3 lux and a lit street 5 to 15, so the original is about a night with a full moon in the open, and up to five times too bright in the shade. With 0.4 the sky is 0.1 to 0.5 % of a lamp. The switch scales `OBF2_NightAmbient` from the program (`enhancedNightValues`), so no shader has another number for it; the moon is divided by it and keeps its own strength.
+- Strength and colour of the moon come from the moon that each level shows. The picture of the sky was drawn without the bend of the dome (`skydome.staticMesh`, `domeRotation`), and there all three moons are round and stand within 2 degrees of the sun of the level:
+
+  | | Devils Perch | Leviathan | Night Flight |
+  | --- | --- | --- | --- |
+  | Moon in the picture: height, direction | 54, 145 | 49, 142 | 50, 231 |
+  | Sun of the level: height, direction | 54, 146 | 48, 140 | 50, 229 |
+  | Part of the disc that is lit | 41 % (30 to 60 is possible: clouds stand before the rest) | 67 % | 100 % |
+  | Light that drifting clouds hold back, mean | 28 % | 27 % | 27 % |
+  | Light of the moon | 0.009 lux | 0.026 lux | 0.15 lux |
+  | Light in the game, `moonLight 1` | 0.05 | 0.08 | 0.22 |
+  | Same, `moonLight 0.25` | 0.012 | 0.019 | 0.055 |
+  | For comparison: even light of the sky in the open | 0.20/0.30/0.50 | 0.20/0.20/0.30 | 0.20/0.20/0.30 |
+
+  The brightness of the pixels was not used, for the pictures are painted. A full moon gives 0.265 lux above the air (magnitude -12.74). A half moon gives a tenth of that, for its hills throw shadows (`0.026 * angle + 4e-9 * angle^4` magnitudes, Allen, Astrophysical Quantities). Clean air takes 0.2 magnitudes from a light overhead, more from a low one. Then it is set against a street of 10 lux, red 0.5 in a light map, with the 2.2th root, because the game multiplies its light in the numbers of a picture. That last step is our choice. The light follows `singlePointColor`, so it goes up and down with the lamps between dark and light places.
+- The colour is that of the lit part of the drawn moon: nearly white, a little blue on Devils Perch. Before 27 December it was that of `terrain.GIColor`, much bluer. Real moonlight is sunlight from a grey stone, slightly redder than daylight; it looks blue because the eye sees blue better in the dark.
 - A set of a mod named `night` in `ShaderSets_client.zip` is not used while the switch works. Put 0 for such a mod.

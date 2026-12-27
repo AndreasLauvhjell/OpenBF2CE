@@ -137,7 +137,7 @@ struct Switches {
     std::atomic<float> vanillaLightGlowReach{1.0f};      // ... that card is seen this many times farther away, 1 = as in the original, 1..8
     std::atomic<int> nightShaders{0};      // night levels (Devils Perch, Leviathan, Night Flight) get the shaders of the day, which know the light of a night (only with a zip of 2026, Geom/EnhancedNight.h). Read when a level loads
     std::atomic<float> nightBounce{0.0f};          // night levels, 2026 realistic: light of the lamps that ground and walls throw back (file .bounce2 of the level). It adds at most this many times the light that a place has already, 0 = off
-    std::atomic<float> moonLight{0.0f};            // night levels, 2026 realistic: weak light of the moon with shadows, as part of the light of the sky. 0 = off, as in the original. Needs sunMap
+    std::atomic<float> moonLight{0.0f};            // night levels, 2026 realistic: weak light of the moon with shadows, part of what the moon of the level gives (Geom/EnhancedMoon.h). 0 = off, as in the original. Needs sunMap
     std::atomic<float> lampSeen{0.0f};             // night levels, 2026 realistic with lampFog: each lamp has a point of light, and that point and its glow are seen up to this many times the distance of the fog, 1..2. 0 = no point, the glow ends with the fog
     std::atomic<int> lampSilhouettes{0};           // night levels, 2026 realistic with lampFog: a soldier or a vehicle that the fog hides is a dark shape when a lamp shines behind it. 0 = it stays hidden
     std::atomic<float> nightSky{1.0f};             // night levels, 2026 realistic: part of the even light of the sky that is left on all surfaces, 0.02..1. 1 = as in the original. Not with night vision

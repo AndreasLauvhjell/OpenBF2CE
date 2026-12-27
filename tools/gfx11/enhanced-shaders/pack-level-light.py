@@ -29,6 +29,7 @@ KINDS = {
     ".objmaps.csv": ("lightmaps-new", None),
     ".objbreak": ("lightmaps-new", b"OBJBRK02"),
     ".heat.txt": ("heat", None),            # text: temperature, materials
+    ".moon.txt": ("moon", None),            # text: how the moon of a night level is
 }
 SUN_AT = {".sunground": 28, ".sunshade": 36, ".bounce": 64, ".bounce2": 64, ".mirrors": 64}         # byte of the direction to the sun, three floats
 STEP = 1 << 20          # bytes read at a time: a ground map of 0.125 m has 268 MB

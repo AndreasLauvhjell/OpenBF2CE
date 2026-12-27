@@ -1,8 +1,8 @@
 // [CHOSEN, not recovered] See MapHeat.h.
 #ifdef BF2_IMAGE_RENDDX9
 #include "MapHeat.h"
-#include "EnhancedHeightMaps.h"                   // enhancedReadText
 #include "EnhancedRealLight.h"
+#include "MapText.h"
 #include "../Physics/HeightmapCluster.h"
 #include "../Physics/MaterialManager.h"
 #include "../RendDX9/RendDX9Base.h"
@@ -46,37 +46,24 @@ struct Now
     Values file, values;
 } g_now;                                        // draw thread only
 
-// heat/<level>.heat.txt: a word, a blank, the value. Lines with # and empty lines are left out.
+// heat/<level>.heat.txt
 Values readFile(const std::string& level)
 {
     Values values;
-    std::string text;
     const std::string file = "objects/heat/" + level + ".heat.txt";
-    if (!enhancedReadText(file.c_str(), text))
+    const bool there = mapTextRead(file, "heat", [&values](const std::string& word, const std::string& value)
     {
-        ::renddx9abi::logf("[enhanced heat] %s: no file, the sun and the clouds decide", file.c_str());
-        return values;
-    }
-    const char* const blank = " \t\r";
-    std::size_t from = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;            // some editors begin a text with these
-    while (from < text.size())
-    {
-        const std::size_t to = (std::min)(text.find('\n', from), text.size());
-        std::string line = text.substr(from, to - from);
-        from = to + 1;
-        line.erase(line.find_last_not_of(blank) + 1);
-        line.erase(0, (std::min)(line.find_first_not_of(blank), line.size()));
-        if (line.empty() || line[0] == '#') continue;
-        const std::size_t end = (std::min)(line.find_first_of(blank), line.size());
-        std::string word = line.substr(0, end);
-        for (char& c : word) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        const std::size_t start = line.find_first_not_of(blank, end);
-        const std::string value = start == std::string::npos ? std::string() : line.substr(start);
         char* rest = 0;
         const float number = std::strtof(value.c_str(), &rest);
         if (word == "temperature" && rest != value.c_str() && number > -100.0f && number < 100.0f) { values.warm = true; values.celsius = number; }
         else if (word == "materials" && !value.empty()) { values.listed = true; values.materials = value; }
-        else ::renddx9abi::logf("[enhanced heat] %s: can not read the line \"%s\"", file.c_str(), line.c_str());
+        else return false;
+        return true;
+    });
+    if (!there)
+    {
+        ::renddx9abi::logf("[enhanced heat] %s: no file, the sun and the clouds decide", file.c_str());
+        return values;
     }
     ::renddx9abi::logf("[enhanced heat] %s: read, temperature %s, materials %s", file.c_str(), values.warm ? std::to_string(static_cast<int>(values.celsius)).c_str() : "not given",
                        values.listed ? values.materials.c_str() : "not given");

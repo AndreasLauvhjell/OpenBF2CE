@@ -425,6 +425,7 @@ set SOURCES3=^
  "%BF2%\Geom\EnhancedObjectBreak.cpp" ^
  "%BF2%\Geom\EnhancedDepthLift.cpp" ^
  "%BF2%\Geom\EnhancedNight.cpp" ^
+ "%BF2%\Geom\EnhancedMoon.cpp" ^
  "%BF2%\Geom\EnhancedWaterDefines.cpp" ^
  "%BF2%\Geom\Overgrowth\OvergrowthShadowReceiver.cpp" ^
  "%BF2%\Platform\Gfx11\fx\ShaderLater.cpp" ^
