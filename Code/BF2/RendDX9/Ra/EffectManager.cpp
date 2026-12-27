@@ -1356,7 +1356,9 @@ unsigned int EffectManager::readEffectFile(const std::string& name, unsigned cha
         return size;
     }
 
-    if (generateMissingShader(name))
+    // [CHOSEN, not recovered] The answer is also true when nothing was made for this path, and the shipped code then calls itself until the stack is
+    // full. Such an effect is now a missing one.
+    if (generateMissingShader(name) && (raGetFileInfo(path, info) || findMemoryFile(path)))
         return readEffectFile(name, bufferOut);               // the shipped recursion
 
     ::renddx9abi::logf("EffectManager.cpp:871: Can't find effect file: %s Loading Filename:%s",
