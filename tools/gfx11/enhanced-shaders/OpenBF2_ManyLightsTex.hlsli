@@ -272,8 +272,8 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				if (quick) obf2LampSize = 0.0;                          // a sharp shadow, 4 reads: it is over before the eye finds its edge
 #if OBF2_TIER >= 2026
 				obf2LampOnlyMoving = night > 0.0;
-				if (night < 0.0) { open = 1.0; faint = 0.0; }          // walls do not stop it, as in the original game: behind a wall a soldier would else be darker than he was, in a level that has no other light
-				else
+				if (night < 0.0) faint = 1.0;                          // on a soldier or a vehicle always with its shadow, also when it is weak: half of it would make him darker. The original game asks once for each lamp and object, with a ray to
+																 // its middle (LightManager::gatherLights), so there the whole soldier goes dark behind a corner. Here each pixel has its own answer
 #endif
 				[branch] if (faint + unseen >= (quick ? OBF2_BURST_UNSEEN : OBF2_LIGHT_UNSEEN)) { open = OBF2_LampShadow(id, worldPos, normal); faint = 0.0; }      // last: it reads 4 to 40 texels
 #if OBF2_TIER >= 2026

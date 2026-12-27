@@ -79,6 +79,7 @@ std::unordered_map<std::uintptr_t, std::chrono::steady_clock::time_point> g_pict
 unsigned int g_picturedLevel = 0;          // the pictures that these times belong to: the next level has other lamps
 const float kLampComes = 0.5f;             // seconds in which one takes the place of the other
 
+const float kPair = 1.5f;                  // metres between the two copies of a lamp of a night level
 const float kSameFire = 2.5f;              // metres between the light of the flames and the light that the effect of the fire has from the original game
 
 // The size of the light of a flame, a shot or an explosion: the length of its direction.
@@ -344,6 +345,26 @@ void manyLightsFrame()
     if (pictures != g_picturedLevel) { g_pictured.clear(); g_picturedLevel = pictures; }
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     const bool realSize = ::bf2gfx11::enhanced::get().fireSize.load(std::memory_order_relaxed) != 0;
+    // Night levels: many lamps hang there twice, the second one beside or over the first. Both light soldiers and vehicles, and one picture says for both what a wall stops.
+    static std::vector<size_t> firsts;
+    static std::vector<std::pair<size_t, size_t> > pairs;                      // second, first
+    firsts.clear();
+    pairs.clear();
+    if (pictures && enhancedNightOn())
+        for (size_t i = 0; i < count; ++i)
+            if (items[i].placed && !enhancedNightSecond(items[i].light)) firsts.push_back(i);
+    const auto firstOfPair = [&](const float* place)
+    {
+        int best = -1;
+        float least = kPair * kPair;
+        for (const size_t i : firsts)
+        {
+            const float* const other = items[i].light.position;
+            const float x = place[0] - other[0], y = place[1] - other[1], z = place[2] - other[2], way2 = x * x + y * y + z * z;
+            if (way2 < least) { least = way2; best = static_cast<int>(i); }
+        }
+        return best;
+    };
     for (size_t i = 0; i < count; ++i)
     {
         const Item& it = items[i];
@@ -363,7 +384,8 @@ void manyLightsFrame()
         const bool round = l.spotScale > 0.0f && l.spotCosOuter < -1000.0f;      // a lamp that looks nowhere
         const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, reach), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(sizeOf(l)) : 0.0f, it.carried,
             { round ? 0.0f : l.direction[0], round ? 0.0f : l.direction[1], round ? 0.0f : l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed, blast };       // below: lamps, flames and shots, whose numbers mean something else
-        if (enhancedNightSecond(l)) { std::copy(l.position, l.position + 3, shadow); shadow[3] = -1.0f; }      // a picture that nobody reads would cost as much as any other
+        const int first = enhancedNightSecond(l) ? firstOfPair(l.position) : -1;
+        if (first >= 0) { std::copy(l.position, l.position + 3, shadow); shadow[3] = -1.0f; pairs.push_back(std::make_pair(i, static_cast<size_t>(first))); }      // one picture for both, see below
         else enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, blast ? it.blastPlace : it.light.position, blast ? it.blastReach : reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
         if (pictures && it.placed && !enhancedNightOn())       // a night level has no other light: a soldier would be dark until the picture is there. On walls the red of the light map has the lamp anyway
@@ -374,6 +396,7 @@ void manyLightsFrame()
             dim(frame.lights.back(), part);
         }
     }
+    for (const auto& pair : pairs) std::copy(&frame.shadow[pair.second * 4], &frame.shadow[pair.second * 4] + 4, &frame.shadow[pair.first * 4]);
     const std::uint64_t size = frame.viewWidth && frame.viewHeight ? sizeKey(frame.viewWidth, frame.viewHeight) : 0;
     L::publish(std::move(frame));
     g_publishedSize.store(size, std::memory_order_release);
