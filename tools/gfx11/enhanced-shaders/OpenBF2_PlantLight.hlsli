@@ -5,6 +5,12 @@
 // The walls between lamp and tree count (switch lampShadow).
 #ifndef OBF2_PLANTLIGHT_HLSLI
 #define OBF2_PLANTLIGHT_HLSLI
+#ifdef OBF2_LEAVES
+// Lamps of a night level on leaves, as parts of OBF2_LEAF_FRONT: middle, and how much the side changes it (OpenBF2_ManyLightsTex.hlsli). From traced pictures of Devils Perch: with the formula of the
+// other lights a crown beside a street lamp was 2.1 times too bright on the near side and half as bright as it should be on the far side.
+#define OBF2_LEAF_NIGHT 0.17
+#define OBF2_LEAF_NIGHT_SIDE 0.10
+#endif
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 
 #define OBF2_LEAF_ROUND 0.5              // length of the normal for leaves, 1 = a hard surface

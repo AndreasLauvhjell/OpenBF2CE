@@ -38,6 +38,7 @@ int OBF2_Active_bf2_RaShaderLeaf = OBF2_TIER;   // proof marker, read by the ren
 #include "shaders/OpenBF2_Wind.hlsli"
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
+#define OBF2_LEAVES 1
 #include "shaders/OpenBF2_PlantLight.hlsli"      // switch manyLights: lamps, fires and explosions
 #endif
 #if OBF2_REALISM && OBF2_SM5 && !defined(OVERGROWTH) && !defined(_POINTLIGHT_)

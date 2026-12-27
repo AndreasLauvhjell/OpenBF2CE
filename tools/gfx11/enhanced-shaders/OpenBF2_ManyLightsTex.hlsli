@@ -151,6 +151,11 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 					float nl = saturate(dot(normal, dir));
 					amount += att * 0.12 * nl * pow(nh, 24.0);
 				}
+#ifdef OBF2_LEAF_NIGHT
+				// Leaves let much of a light through, so by a lamp of the night the far side of a crown is not black and the near side gets a third of what a wall there gets.
+				float leaf = att * (OBF2_LEAF_NIGHT + OBF2_LEAF_NIGHT_SIDE * dot(normal, dir));
+				if (OBF2_IsNight()) amount = max(amount, 1e-4);            // the light behind the leaf counts too: below it is known what kind of light it is
+#endif
 #else
 				float ndl = scatter ? obf2Scatter(dir.y) : saturate(dot(normal, dir));
 				amount = att * ndl;
@@ -238,6 +243,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						plain = night;
 					}
 					else if (d.w < -100.0 && OBF2_IsNight()) night = -1.0;
+#ifdef OBF2_LEAF_NIGHT
+					if (night < 0.0) amount = leaf;                 // the colour knows how much of the lamp there is
+#endif
 #else
 					else if (obf2LampsBaked > 0.5 && d.w < -100.0) continue;
 #endif
