@@ -50,6 +50,11 @@ template <class T> const T* lampAt(const std::vector<T>& all, const float* at)
     return lamp == all.end() || lamp->x >= at[0] + kSame ? 0 : &*lamp;
 }
 
+// The second copy of a lamp of a night level has "ObjectTemplate.castsDynamicShadow 1" in its file. The console has two lines of that name, and the one that sets the flag of every template comes first
+// (Scene/Object/ObjectManagerConsole.cpp), so the answer stands there. getCastsDynamicShadow() of a light is always false.
+const unsigned int kCastsDynamicShadow = 0x800u;
+bool isSecondCopy(const world::LightSourceTemplate& kind) { return (kind.getFlags() & kCastsDynamicShadow) != 0 || kind.getCastsDynamicShadow(); }
+
 template <class T, std::size_t N> std::vector<T> sorted(const T (&list)[N])
 {
     std::vector<T> all(std::begin(list), std::end(list));
@@ -72,7 +77,7 @@ bool enhancedIsNightLamp(const world::LightSourceTemplate* kind)
 void enhancedNightLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light)
 {
     // The second copies are not in the light maps, so the shaders must not look for shadows in their light. The original has no lit air, so there is nothing that they should give it.
-    light.spotCosOuter = kind.getCastsDynamicShadow() ? kConeSecond : kConeNight - (std::max)(kind.getIntensity(), 0.0f);
+    light.spotCosOuter = isSecondCopy(kind) ? kConeSecond : kConeNight - (std::max)(kind.getIntensity(), 0.0f);
     light.spotScale = 0.001f;
     light.direction[0] = 0.0f; light.direction[1] = -1.0f; light.direction[2] = 0.0f;      // its length says how much of the lamp there is (dim in ManyLightsFeed.cpp)
     if (!::bf2gfx11::enhanced::get().lampDirection.load(std::memory_order_relaxed)) return;
@@ -81,7 +86,7 @@ void enhancedNightLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::light
     if (!lamp) return;                                                                     // nothing stops its light: all round
     light.direction[0] = lamp->toX; light.direction[1] = lamp->toY; light.direction[2] = lamp->toZ;
     // Two numbers in one, for OBF2_NightCone in OpenBF2_ManyLightsTex.hlsli: 1 + the cosine where the light ends (steps of 1 / 200 above -1), and behind the point half the way from there to full light.
-    // 1000 more for a lamp that stands at the glass of its mesh: it shows as a point of light (switch lampSeen, OpenBF2_LampAir.hlsli). Others would be a point in empty air.
+    // 1000 more for a lamp that stands in the glass of its mesh: it shows as a point of light (switch lampSeen, OpenBF2_LampAir.hlsli). Others would be a point in empty air.
     const float none = std::cos(static_cast<float>(lamp->none) * kRadians), full = std::cos(static_cast<float>(lamp->full) * kRadians);
     light.spotScale = (lamp->glass ? 1001.0f : 1.0f) + std::floor((none + 1.0f) * 200.0f + 0.5f) + (std::min)((std::max)(0.5f * (full - none), 0.01f), 0.99f);
 }

@@ -19,7 +19,19 @@ FIXTURES = {
     'xp1_lightbulb': (DOWN, 140, 165), 'xp1_lightbulb_glow': (DOWN, 140, 165),       # a bare bulb: only its socket stops light
     'xp1_lightbulb_shade': (DOWN, 60, 80),      # the bulb stands 3 cm over the edge of a cone of sheet metal, 12 cm wide
     'floodlight': (DOWN, 80, 110),              # a mast with three heads that look out and down. The level has one lamp in the middle for all three
-    'xp1_motion_lamp': ((0.0, -0.26, 0.97), 40, 75), 'xp1_motion_lamp_glow': ((0.0, -0.26, 0.97), 40, 75), 'xp1_construction_lamp': ((0.0, 0.26, 0.97), 40, 75),      # floods: the way of their glass
+    # Floods: the way of their glass. It is flat and lies open, so it lights wide: the wall and the door under the lamp get about half of what a lamp without a housing gives them, the wall over it nothing.
+    'xp1_motion_lamp': ((0.0, -0.26, 0.97), 60, 100), 'xp1_motion_lamp_glow': ((0.0, -0.26, 0.97), 60, 100), 'xp1_construction_lamp': ((0.0, 0.26, 0.97), 60, 100),
+}
+# mesh: middle of its glass or bulb in the space of the mesh, metres from it at most. Only a lamp that stands there can show as a point of light (switch lampSeen): the levels have lamps up to 1.5 m beside their mesh,
+# and those were white points in empty air (night round of 2026-12-27). Lamps on a mast of flood lights are not here: they stand up to 4 m under its heads.
+BOWL, SMALL = 0.25, 0.15
+GLASS = {
+    'lamp_post': ([(1.69, 2.48, 0.0)], BOWL), 'xp1_light_glow_17': ([(1.69, 2.48, 0.0)], BOWL),
+    'lamppost_highway_01': ([(-1.0, 2.97, 0.0)], BOWL), 'xp1_lamppost_highway_01_glow': ([(-1.0, 2.97, 0.0)], BOWL),
+    'lamppost_highway_02': ([(-2.15, 2.85, 0.0), (2.15, 2.85, 0.0)], BOWL), 'xp1_lamppost_highway_02_glow': ([(-2.15, 2.85, 0.0), (2.15, 2.85, 0.0)], BOWL),
+    'xp1_devils_lamp': ([(0.0, 2.4, 0.0)], SMALL),
+    'xp1_lightbulb': ([(0.0, 0.04, 0.0)], SMALL), 'xp1_lightbulb_glow': ([(0.0, 0.04, 0.0)], SMALL), 'xp1_lightbulb_shade': ([(0.0, 0.0, 0.0)], SMALL),
+    'xp1_motion_lamp': ([(0.0, -0.05, 0.18)], SMALL), 'xp1_motion_lamp_glow': ([(0.0, 0.27, 0.08)], SMALL), 'xp1_construction_lamp': ([(0.0, 0.22, 0.06)], SMALL),
 }
 NEAR = 1.5          # metres: a lamp hangs in this mesh
 PAIR = 3.0          # metres: the second copy of a lamp (DY in its name) takes the cone of the first
@@ -28,6 +40,15 @@ PAIR = 3.0          # metres: the second copy of a lamp (DY in its name) takes t
 def unit(v):
     n = math.sqrt(sum(c * c for c in v)) or 1.0
     return tuple(c / n for c in v)
+
+
+def at_glass(row, place):
+    if row['fixture'] not in GLASS:
+        return 0
+    way = [place[c] - float(row['fixture_' + 'xyz'[c]]) for c in range(3)]
+    here = [sum(way[c] * float(row['t%d%d' % (r, c)]) for c in range(3)) for r in range(3)]      # in the space of the mesh
+    glasses, most = GLASS[row['fixture']]
+    return int(min(math.dist(here, g) for g in glasses) <= most)
 
 
 def main():
@@ -40,7 +61,7 @@ def main():
         cone = None
         if b['fixture'] in FIXTURES and float(b['distance_m']) <= NEAR:
             axis, full, none = FIXTURES[b['fixture']]
-            cone = (unit([sum(axis[r] * float(b['t%d%d' % (r, c)]) for r in range(3)) for c in range(3)]), full, none, b['fixture'], int(b['fixture'] != 'floodlight'))      # the lamp of a mast stands up to 4 m under its heads
+            cone = (unit([sum(axis[r] * float(b['t%d%d' % (r, c)]) for r in range(3)) for c in range(3)]), full, none, b['fixture'], int(a['dynamic_copy'] == '0') and at_glass(b, place))
         elif a['kind'] == 'shell' and a['dynamic_copy'] == '0':        # on a wall or under a ceiling: nothing behind it
             none = min(int(a['half_angle_deg']), 170)
             cone = (unit([float(a['axis_' + c]) for c in 'xyz']), max(none - 25, 30), none, 'house', 0)
@@ -50,7 +71,7 @@ def main():
             continue
         near = [(math.dist(lamp[2], o[2]), i) for i, o in enumerate(lamps) if o[0] == lamp[0] and not o[1] and o[3] and math.dist(lamp[2], o[2]) < PAIR]
         if near:
-            lamp[3] = lamps[min(near)[1]][3]
+            lamp[3] = (*lamps[min(near)[1]][3][:4], 0)
     print('// Made by tools/gfx11/enhanced-shaders/gen-night-lamps.py. x, y, z of the lamp, the way it lights, half angle of full light and of no light, in degrees, 1 = the lamp stands at the glass of its mesh (it can show as a point of light). Lamps that are not here light all round.')
     for level in dict.fromkeys(l[0] for l in lamps):
         kinds = {}
