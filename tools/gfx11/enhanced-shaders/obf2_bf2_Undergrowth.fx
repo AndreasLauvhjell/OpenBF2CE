@@ -362,7 +362,7 @@ float4 PShader(
 	terrainColor.rgb = lerp(terrainColor.rgb, 1, indata.LightAndScale.w);
 	float3 terrainLightMap = tex2D(terrainLightmap, indata.Tex2);
 #if OBF2_TIER >= 2026 && OBF2_SM5
-	terrainLightMap = OBF2_NightGrass(terrainLightMap, indata.OBF2Clip.w);
+	OBF2_NightGrass(terrainLightMap, vSunColor, indata.OBF2Clip.w);
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #if OBF2_SHARP_SUN
@@ -402,6 +402,7 @@ float4 PShader(
 	OBF2_UseGroundLight(indata.OBF2Clip, float3(0.0, 1.0, 0.0));                                // as the ground under it
 	obf2SunWarm = 0.0;                                        // painted for the light of the ground
 	terrainLight = OBF2_RealLight(terrainLight - pointColor * 2, terrainLightMap.y * terrainShadow.x * indata.OBF2Grass.y, terrainLightMap.z, 2 * vSunColor.rgb * OBF2RealLight[1].w + vGIColor.rgb) * OBF2_RealPaint(vSunColor.rgb, vGIColor.rgb) + pointColor * 2;      // switch realLight, as the ground
+	terrainLight += OBF2_NightGroundBounce(indata.OBF2Clip, float3(0.0, 1.0, 0.0), terrainLight, 0.75);      // night: light of the lamps from the ground under it
 	#endif
 	float obf2Shade = indata.OBF2Grass.x;
 	float4 obf2Soil = obf2GrassSoil(indata.OBF2Foot, obf2Shade);
@@ -462,7 +463,9 @@ VS2PS_Simple VShader_Simple(
 	indata.TerrainLightmap.y *= OBF2_CloudShade(pos.xyz);
 #endif
 #if OBF2_TIER >= 2026 && OBF2_SM5
-	indata.TerrainLightmap.xyz = OBF2_NightGrass(indata.TerrainLightmap.xyz, outdata.Pos.w);
+	float3 obf2Map = indata.TerrainLightmap.xyz;
+	OBF2_NightGrass(obf2Map, vSunColor, outdata.Pos.w);
+	indata.TerrainLightmap.xyz = obf2Map;
 #endif
 	float3 light = 0;
 

@@ -54,8 +54,14 @@ static float obf2NightLost = 0.0;
 static float obf2NightRed = 0.0;
 float3 OBF2_NightMoving(float3 light, float red, float3 lamp) { return OBF2Night[0].x < 0.5 ? light : max(light - min(obf2NightLost, red) * lamp, 0.0); }
 
-// Grass reads the light map itself. The original gives it half of the lamps and a quarter of the sky that the ground under it has: so it stays as dark as it was. What the grass shader calls sun is the lamps.
-float3 OBF2_NightGrass(float3 lightmap, float w) { return OBF2Night[0].x < 0.5 ? lightmap : float3(0.0, 0.5 * lightmap.x, 0.25 * lightmap.z * OBF2_NightAmbient(w)); }
+// Grass, stones and rubbish read the light map themselves. The original (Undergrowth.fx of the night) gives them 3 * red * SinglePointColor and 1.5 * blue * GIColor in the picture, the shader of the day
+// 4 * green * sun and 2 * blue * GIColor. So at night the sun is the lamps, 0.75 times as strong. sun = vSunColor.
+void OBF2_NightGrass(inout float3 lightmap, inout float4 sun, float w)
+{
+	if (OBF2Night[0].x < 0.5) return;
+	lightmap = float3(0.0, lightmap.x, 0.75 * lightmap.z * OBF2_NightAmbient(w));
+	sun.rgb = 0.75 * OBF2Night[2].rgb;
+}
 
 // The way of the light for small shapes in the ground. At night the lamps give it, from many sides, so it comes from above.
 float3 OBF2_NightWay(float3 sun) { return OBF2Night[0].x < 0.5 ? sun : float3(0.0, -1.0, 0.0); }
