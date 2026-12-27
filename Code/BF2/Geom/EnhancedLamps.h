@@ -16,13 +16,11 @@ bool enhancedLampsWanted();
 /// A placed lamp whose light is in the light maps already.
 bool enhancedIsLamp(const world::LightSourceTemplate* kind);
 /// A lamp of a night level that has the shaders of the day (EnhancedNight.h). There all lamps are point lights that stand still. Their light is in the light maps of houses and ground; soldiers and
-/// vehicles get it from here. Half of them are second copies ("DY" in their name) with a stronger light for the shadows of soldiers in the original game.
+/// vehicles get it from here. Ask only for a light that belongs to the level itself, not to an effect or a vehicle. Many of them are second copies ("DY" in their name) with a stronger light for the shadows of soldiers in the original game.
 bool enhancedIsNightLamp(const world::LightSourceTemplate* kind);
 /// The mark of such a lamp for the shaders: all round, and how strong it is in the light maps.
 void enhancedNightLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light);
-/// Call for two such lamps after that: when `second` is the second copy of the lamp `first`, it gets a mark, and the lit air takes the light of one of them only.
-void enhancedNightPair(::bf2gfx11::lights::SceneLight& second, const ::bf2gfx11::lights::SceneLight& first);
-/// True for a light with that mark. No shader asks for its shadow: it lights soldiers and vehicles only, and there no wall stops the lamps of a night level.
+/// True for the second copy of a lamp. It does not light the air, and no shader asks for its shadow: it lights soldiers and vehicles only, and there no wall stops the lamps of a night level.
 bool enhancedNightSecond(const ::bf2gfx11::lights::SceneLight& light);
 
 /// True for a placed lamp whose light is in the light maps already. Fills colour, reach, direction and cone of `light`, and changes `range` (metres).

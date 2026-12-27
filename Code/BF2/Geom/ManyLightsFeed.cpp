@@ -108,6 +108,18 @@ bool inView(const float* m, const float* p, float radius)
     return true;
 }
 
+// False for a light of an effect, a vehicle or a soldier: no light map has it, whatever its template says.
+bool ofTheLevel(const world::LightSource& light)
+{
+    for (world::IObject* above = light.getParent(); above; above = above->getParent())
+    {
+        const world::IObjectTemplate* const kind = above->getTemplate();
+        const unsigned int id = kind ? kind->getClassID() : 0u;
+        if (id == world::CID_EffectBundleTemplate || id == world::CID_SoldierTemplate || above->queryInterface(world::IID_IPlayerControlObject)) return false;
+    }
+    return true;
+}
+
 std::uintptr_t keyOfFlash(const ::bf2gfx11::lights::SceneLight& l)
 {
     std::uint32_t h = 2166136261u;
@@ -199,7 +211,7 @@ void manyLightsFrame()
             it.light.spotScale = 0.0f;
         }
         it.importance = (c.x + c.y + c.z) * intensity * range * range;
-        const bool nightLamp = enhancedIsNightLamp(templ);
+        const bool nightLamp = enhancedIsNightLamp(templ) && ofTheLevel(*src);
         if (nightLamp)                                      // openbf2.gfx.enhanced.nightShaders
         {
             const Vec3& all = g_LightManager->getDynamicPointColor();      // brighter in the dark parts of the level (updateExpansionLighting)
@@ -219,9 +231,6 @@ void manyLightsFrame()
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
         items.push_back(it);
     }
-    if (enhancedNightOn())
-        for (Item& it : items)
-            if (it.placed) for (const Item& other : items) if (other.placed) enhancedNightPair(it.light, other.light);
     {   // flash lights of effects (openbf2.gfx.enhanced.effectLights), of weapons and of tracers: same list, same sort
         static std::vector<FlashItem> flashes;
         flashes.clear();
