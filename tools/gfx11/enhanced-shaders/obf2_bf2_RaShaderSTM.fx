@@ -304,6 +304,9 @@ vsStaticMesh(VS_IN indata)
 		Out.ColorOrPointLightFog.a = OBF2_FogCorner(Out.Pos);
 	#else
 		Out.Fog = OBF2_FogCorner(Out.Pos);      // with radialFog in the pixel shader, see psStaticMesh
+	#if OBF2_TIER >= 2026 && OBF2_SM5
+		Out.ColorOrPointLightFog.a = OBF2_NightAmbient(Out.Pos.w);      // at the corners of the wall, as in the original: a long wall keeps light far away, and nobody hides better in front of it
+	#endif
 	#endif
 
 	return Out;
@@ -548,10 +551,10 @@ getLightmap(VS_OUT indata)
 		vec3 obf2Lm = obf2Texel.rgb;
 		if (LightMapOffset.x < 0.0) obf2Texel.gb = OBF2_ObjectLightEven(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy, obf2Texel.gb);
 		if (LightMapOffset.x < 0.0) obf2Lm = OBF2_ObjectLight(obf2Texel, OBF2_FlatNormal(indata.OBF2Clip));      // switch objectLight
-		if (OBF2RealLight[0].w <= 0.0 && OBF2SwitchState.x < 0.5)      // OBF2_RealWall reads the light map as it is, and the contact shadow draws the corners itself
+		if (OBF2RealLight[0].w <= 0.0 && OBF2SwitchState.x < 0.5 && !OBF2_IsNight())      // OBF2_RealWall reads the light map as it is, and the contact shadow draws the corners itself
 	#else
 		vec3 obf2Lm = tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
-		if (OBF2SwitchState.x < 0.5)
+		if (OBF2SwitchState.x < 0.5 && !OBF2_IsNight())
 	#endif
 		obf2Lm.b *= 1.0 + OBF2_WALL_SKY_DEPTH * (obf2Lm.b - OBF2_WALL_SKY_CENTRE);
 		return obf2Lm;
@@ -863,7 +866,7 @@ obf2WallColour(VS_OUT indata)
 			}
 		#endif
 #if OBF2_TIER >= 2026 && OBF2_SM5
-		OBF2_NightAfter(lightmap, obf2Moon, indata.OBF2Clip.w);
+		OBF2_NightAfterFar(lightmap, obf2Moon, indata.ColorOrPointLightFog.a);
 #endif
 	
 #if OBF2_TIER >= 2020 && OBF2_SM5
@@ -1055,7 +1058,7 @@ obf2WallColour(VS_OUT indata)
 			}
 		#endif
 #if OBF2_TIER >= 2026 && OBF2_SM5
-		OBF2_NightAfter(lightmap, obf2Moon, indata.OBF2Clip.w);
+		OBF2_NightAfterFar(lightmap, obf2Moon, indata.ColorOrPointLightFog.a);
 #endif
 
 #if OBF2_REALISM && OBF2_SM5

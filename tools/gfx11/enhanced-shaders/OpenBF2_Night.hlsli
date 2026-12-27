@@ -38,12 +38,13 @@ float OBF2_NightBefore(inout float3 lightmap)
 	return counts;
 }
 // After the shadows: the sky loses what the moon does not reach, and gets darker with the distance. Green stays as the part of the glint.
-void OBF2_NightAfter(inout float3 lightmap, float counts, float w)
+void OBF2_NightAfterFar(inout float3 lightmap, float counts, float left)
 {
 	if (OBF2Night[0].x < 0.5) return;
-	lightmap.b *= lerp(1.0, saturate(lightmap.g + OBF2Night[0].w), counts) * OBF2_NightAmbient(w);
-	lightmap.g *= OBF2_NightAmbient(w);
+	lightmap.b *= lerp(1.0, saturate(lightmap.g + OBF2Night[0].w), counts) * left;
+	lightmap.g *= left;
 }
+void OBF2_NightAfter(inout float3 lightmap, float counts, float w) { OBF2_NightAfterFar(lightmap, counts, OBF2_NightAmbient(w)); }
 
 // Lamps on walls
 float OBF2_NightLamps() { return OBF2Night[0].x < 0.5 ? 1.0 : OBF2Night[0].y; }
