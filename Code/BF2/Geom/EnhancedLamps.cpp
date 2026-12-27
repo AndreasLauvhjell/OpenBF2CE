@@ -26,6 +26,7 @@ const Lamp kLamps[] =
 // The cone in the air: full light up to 57 degrees from the middle, none from 104 degrees on (cosine 0.55 and -0.25). On surfaces the shader takes the light of a flat glass. It reads from the cosine what kind of lamp it is (OpenBF2_ManyLightsTex.hlsli):
 // -0.25 = a lamp with a glass in the mesh, -0.26 = another lamp, under -2 = all round, as the original game has it.
 const float kConeGlass = -0.25f, kConeOther = -0.26f, kConeRound = -1001.0f;
+const float kConeSecond = -1500.0f;                     // the second copy of a lamp of a night level: as kConeRound, but the air has the light of the first one already (OpenBF2_LampAir.hlsli)
 const float kConeNight = -2000.0f;                      // minus the strength in the light maps: a lamp of a night level, all round
 const float kSame = 0.1f;                               // metres: the light of the list and the light of the map are the same
 const float kSoft = 1.25f;                              // 1 / (0.55 + 0.25)
@@ -50,6 +51,16 @@ void enhancedNightLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::light
     light.spotScale = 0.001f;
     light.direction[0] = 0.0f; light.direction[1] = -1.0f; light.direction[2] = 0.0f;      // its length says how much of the lamp there is (dim in ManyLightsFeed.cpp). The way it points means nothing
 }
+
+void enhancedNightPair(::bf2gfx11::lights::SceneLight& second, const ::bf2gfx11::lights::SceneLight& first)
+{
+    if (second.spotCosOuter != kConeRound || first.spotCosOuter > kConeNight) return;
+    float far2 = 0.0f;
+    for (int i = 0; i < 3; ++i) { const float d = second.position[i] - first.position[i]; far2 += d * d; }
+    if (far2 < 9.0f) second.spotCosOuter = kConeSecond;      // 3 m: most pairs of the three levels are 0.6 m apart, some up to 3 m
+}
+
+bool enhancedNightSecond(const ::bf2gfx11::lights::SceneLight& light) { return light.spotScale > 0.0f && light.spotCosOuter == kConeSecond; }
 
 bool enhancedLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light, float& range)
 {

@@ -219,6 +219,9 @@ void manyLightsFrame()
         it.key = reinterpret_cast<std::uintptr_t>(src) & ~std::uintptr_t(1);
         items.push_back(it);
     }
+    if (enhancedNightOn())
+        for (Item& it : items)
+            if (it.placed) for (const Item& other : items) if (other.placed) enhancedNightPair(it.light, other.light);
     {   // flash lights of effects (openbf2.gfx.enhanced.effectLights), of weapons and of tracers: same list, same sort
         static std::vector<FlashItem> flashes;
         flashes.clear();
@@ -351,7 +354,8 @@ void manyLightsFrame()
         const bool round = l.spotScale > 0.0f && l.spotCosOuter < -1000.0f;      // a lamp that looks nowhere
         const LampShadowWish wish = { it.quick && inView(frame.viewProj, l.position, reach), fire && !it.free, fire ? 0.5f + 0.7f * std::sqrt(sizeOf(l)) : 0.0f, it.carried,
             { round ? 0.0f : l.direction[0], round ? 0.0f : l.direction[1], round ? 0.0f : l.direction[2] }, l.spotScale > 0.0f && l.spotCosOuter > -0.2f ? l.spotCosOuter : -1.0f, it.placed, blast };       // below: lamps, flames and shots, whose numbers mean something else
-        enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, blast ? it.blastPlace : it.light.position, blast ? it.blastReach : reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
+        if (enhancedNightSecond(l)) { std::copy(l.position, l.position + 3, shadow); shadow[3] = -1.0f; }      // a picture that nobody reads would cost as much as any other
+        else enhancedLampShadowOf(it.atFlame ? it.flameKey : it.key, blast ? it.blastPlace : it.light.position, blast ? it.blastReach : reach, haveCam ? dx * dx + dy * dy + dz * dz : 0.0f, shadow, wish);
         std::copy(shadow, shadow + 4, &frame.shadow[i * 4]);
         if (pictures && it.placed && !enhancedNightOn())       // a night level has no other light: a soldier would be dark until the picture is there. On walls the red of the light map has the lamp anyway
         {

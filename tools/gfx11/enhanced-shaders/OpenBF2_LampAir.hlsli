@@ -30,6 +30,29 @@ float obf2LampAlong(float h, float from, float to)
 	return max(0.885 * end * end * (1.0 - 0.5 * h) * (0.375 * even + 1.5 * ahead + 1.875 * line2), 0.0);
 }
 
+#define OBF2_LAMPAIR_READS 8
+// A lamp of a night level: the part of its light along the way that no wall stops. Night has only this light in its air, so one place for the whole way showed: a roof or a post cut its outline out of the glow, with a
+// hard edge. Here the places lie so that each stands for the same share of the light (falloff), one read for each. h, from, end as in obf2LampAlong; nearest, scale as below.
+float obf2LampAirOpen(float light, float3 camera, float3 direction, float nearest, float scale, float h, float from, float end)
+{
+	float4 lamp = OBF2_FetchLampShadow(light);
+	if (lamp.w < -0.5 || OBF2LampShadowParams.w < 0.5) return 1.0;
+	float size = OBF2LampShadowParams.z, q = rsqrt(h * h + 0.25), first = atan(from * q), last = atan(end * q), open = 0.0;
+	obf2LampColumns = floor(1.0 / (OBF2LampShadowParams.x * 3.0 * size) + 0.01);
+	obf2LampBlock = floor(lamp.w);
+	obf2LampLive = float4(0, 0, 0, 0);
+	[branch] if (lamp.w - obf2LampBlock > 0.25) obf2LampLive = OBF2_FetchLampShadow(light + 1024.0);
+	[loop] for (int i = 0; i < OBF2_LAMPAIR_READS; ++i)
+	{
+		float3 way = camera + direction * (nearest + tan(lerp(first, last, (i + 0.5) / OBF2_LAMPAIR_READS)) / (q * scale)) - lamp.xyz;
+		float side = obf2LampSideOf(way), reach = length(way);
+		float3 seen = obf2LampToSide(way, side);
+		float2 texel = clamp(floor(float2(seen.x, -seen.y) / max(seen.z, 1e-4) * (0.5 * (size - 4.0)) + 0.5 * size), 0.0, size - 1.0);
+		open += obf2LampAt(texel, obf2LampCorner(side)) < reach * 0.999 - 0.03 ? 0.0 : 1.0;
+	}
+	return open / OBF2_LAMPAIR_READS;
+}
+
 // camera = its place in the world, direction = unit vector to the pixel, metres = distance of the surface, pixel = place in the picture, in pixels of the view as the list counts them (OBF2ManyLightsParams.yz; the picture itself can be smaller, see temporalScale). fog, least = FogRange and FogColor.w of the engine (calcFog),
 // alongView = part of a metre along the ray that counts as distance along the view, dust = optical depth per metre. Result: light on the scale of OpenBF2_FogLight.hlsli.
 float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pixel, float4 fog, float least, float alongView, float dust)
@@ -66,9 +89,12 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				float4 b = OBF2_FetchLights(base + 1.0);             // colour * intensity, spotScale
 				float place = clamp(nearest, 0.0, metres);           // the brightest place on the way
 				float amount = obf2LampAlong(sqrt(h2), from, end) / scale;
+				bool atNight = false;
 				if (b.w > 0.0)
 				{
 					float4 d = OBF2_FetchLights(base + 2.0);          // spot axis, cos of the outer half angle
+					if (d.w < -1400.0 && d.w > -1999.5) continue;      // the second copy of a lamp of a night level (EnhancedLamps.cpp)
+					atNight = d.w < -1999.5;
 					if (d.w < -2.0 && d.w > -100.0)                   // a flame: b is light already, and the length of d says how big it is. From afar as much as its light on surfaces
 					{
 						amount *= min(4.0 * length(d.xyz) * abs(a.w), 1.0);
@@ -80,7 +106,8 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 				float2 v = place * alongView * fog.xy + fog.zw;       // calcFog: the fog between the lamp and the camera
 				amount *= saturate(max(v.y, least) - v.x * v.x * v.x) * smoothstep(1.0, 5.0, length(to));
 				if (amount <= 0.0) continue;
-				amount *= OBF2_LampShadow(id, camera + direction * place, 0.0);      // at the brightest place only
+				[branch] if (atNight) amount *= obf2LampAirOpen(id, camera, direction, nearest, scale, sqrt(h2), from, end);
+				else amount *= OBF2_LampShadow(id, camera + direction * place, 0.0);      // at the brightest place only
 				sum += (b.rgb < 1.0 ? pow(max(b.rgb, 0.0), 2.2) : b.rgb) * amount;
 			}
 		}

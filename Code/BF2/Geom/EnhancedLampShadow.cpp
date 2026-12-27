@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "EnhancedLampShadow.h"
 #include "EnhancedLampGround.h"
+#include "EnhancedNight.h"
 #include "EnhancedShaderRedirect.h"                  // enhancedTierYear
 #include "EnhancedStillMeshes.h"
 #include "GeometryTemplateManager.h"
@@ -64,6 +65,9 @@ constexpr float kSmallCaster = 0.9f;               // metres: a rocket or a rifl
 constexpr float kOwnLamp = 0.35f;                  // metres: what of a lamp post or a lamp on a wall lies nearer to the light does not stop it. Its glass and its shade
 constexpr float kOwnWall = 0.06f;                  // the same for walls and roofs, and for all with short lights: a shell bursts on the wall, and the wall counts
 constexpr float kHouse = 2.0f;                     // metres: an object that is wider and longer than this is no lamp. A lamp hangs closer under its ceiling than kOwnLamp
+constexpr float kOwnNight = 2.5f;                  // metres: the same as kOwnLamp on a night level. There the light hangs under or over its glass, and half of the lamps have a second light 0.6 m higher: head, arm and post threw
+                                                   // cones and arcs of shadow into the lit air, and the head stopped the light on a soldier under it
+constexpr float kPost = 4.0f;                      // metres: a longer thing is a wall or a fence, no lamp post with its arm
 constexpr float kLeastPlant = 0.75f;               // metres, half the size of a plant: smaller ones stop no light
 constexpr float kPlantSeen = 0.1f;                 // half its size, as a share of the way from a short light: a tree farther away stops little of it
 constexpr float kPlantNear = 12.0f;                // metres: a tree that is closer to the light has its fine mesh
@@ -122,6 +126,7 @@ struct Lamp                                        // game thread only
     bool              fire = false;
     bool              blast = false;
     bool              carried = false;
+    bool              atNight = false;             // a placed lamp of a night level
     unsigned int      sides = 0;                   // of the picture that have the walls, one bit each
     float             aim[3] = { 0, 0, 0 };        // where a lamp of the map looks, zero = not known
     unsigned int      litFrame = 0;                // number of the frame in whose picture it is, for short lights
@@ -417,7 +422,9 @@ float ownOf(const Lamp& lamp, const StaticMeshTemplate& mesh, const Mat4& world)
     if (burnsIn(lamp, mesh, world)) return -kBurnsNear;
     if (lamp.quick) return kOwnWall;
     const MeshBounds& b = mesh.m_bounds;
-    return (std::min)(b.max.x - b.min.x, b.max.z - b.min.z) > kHouse ? kOwnWall : kOwnLamp;
+    const float wide = b.max.x - b.min.x, deep = b.max.z - b.min.z;
+    if ((std::min)(wide, deep) > kHouse) return kOwnWall;
+    return lamp.atNight && (std::max)(wide, deep) <= kPost ? kOwnNight : kOwnLamp;
 }
 void setOwn(std::vector<Draw>& draws, std::size_t from, float own) { for (; from < draws.size(); ++from) draws[from].world[3] = own; }
 
@@ -576,6 +583,7 @@ void enhancedLampShadowOf(std::uintptr_t key, const float* position, float range
         lamp.since = now;
     }
     lamp.carried = wish.carried;
+    lamp.atNight = wish.lamp && enhancedNightOn();
     const float along = std::sqrt(wish.axis[0] * wish.axis[0] + wish.axis[1] * wish.axis[1] + wish.axis[2] * wish.axis[2]);      // shorter than 1 while the lamp fades
     if (wish.lamp && along > 1e-3f) for (int i = 0; i < 3; ++i) lamp.aim[i] = wish.axis[i] / along;
     lamp.seen = now;

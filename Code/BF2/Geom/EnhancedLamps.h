@@ -20,6 +20,10 @@ bool enhancedIsLamp(const world::LightSourceTemplate* kind);
 bool enhancedIsNightLamp(const world::LightSourceTemplate* kind);
 /// The mark of such a lamp for the shaders: all round, and how strong it is in the light maps.
 void enhancedNightLamp(const world::LightSourceTemplate& kind, ::bf2gfx11::lights::SceneLight& light);
+/// Call for two such lamps after that: when `second` is the second copy of the lamp `first`, it gets a mark, and the lit air takes the light of one of them only.
+void enhancedNightPair(::bf2gfx11::lights::SceneLight& second, const ::bf2gfx11::lights::SceneLight& first);
+/// True for a light with that mark. No shader asks for its shadow: it lights soldiers and vehicles only, and there no wall stops the lamps of a night level.
+bool enhancedNightSecond(const ::bf2gfx11::lights::SceneLight& light);
 
 /// True for a placed lamp whose light is in the light maps already. Fills colour, reach, direction and cone of `light`, and changes `range` (metres).
 /// Without the switch only a mark is set: houses with a light map then leave the lamp out, as in the original game.
