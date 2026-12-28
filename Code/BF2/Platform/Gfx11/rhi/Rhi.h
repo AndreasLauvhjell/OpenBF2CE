@@ -253,7 +253,7 @@ struct ComputeBindings {
 // [CHOSEN, not recovered] A dispatch that reads and writes textures (D3D12). Its root signature is fixed: constants b0 and b1 (copied, at most MaxComputeBlock bytes each), Texture2D t0-t15,
 // RWTexture2D u0-u7 (one level each), samplers s0 = point clamp and s1 = linear clamp. A texture may not be read and written by the same dispatch. An empty place reads as zero, and a
 // write to it is dropped. Depth textures are read as one float. A dispatch is outside a pass, and the next command sees what it wrote.
-enum : uint32_t { MaxComputeTextures = 16, MaxComputeImages = 8, MaxComputeBlock = 1024 };
+enum : uint32_t { MaxComputeTextures = 16, MaxComputeImages = 8, MaxComputeBlock = 2048 };
 struct ComputeTextureBindings {
     TextureRef read[MaxComputeTextures], write[MaxComputeImages];
     uint32_t writeLevel[MaxComputeImages] = {};

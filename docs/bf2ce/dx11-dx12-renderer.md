@@ -287,6 +287,29 @@ Do not sample the texture when the value says that there is none: it can hold th
 - Without an HDR screen, with DX9 and DX11, or if Windows refuses, everything is as with 0.
 - A screenshot shows the common picture. HDR can be judged only on the screen itself.
 
+### Compute shaders for passes of the engine
+
+`Platform/Gfx11/EnhancedCompute.h`, DX12 only. A pass that is now a pixel shader over the whole screen can run as a compute shader. Written on 28 December 2026, test bench only.
+
+1. Ask `computeAvailable(device)`. On DX9 and DX11 it is false, and the pass stays a pixel shader. So keep the pixel shader.
+2. Give the text of the shader once with `computeGiveText(name, text)`: `cs_5_0`, entry `main`, the includes already in it. A thread of its own compiles it. The result goes into the shader store.
+3. Make the texture that the shader writes with `D3DUSAGE_RENDERTARGET | kUsageComputeWrite`. Give that bit only when `computeAvailable` is true: a real Direct3D 9 device does not know it.
+4. In each frame: if `computeReady(device, name)`, call `compute(device, call)`. If either is false, draw the old way. Nothing was written then.
+
+- The renderer ends the open pass and makes all changes of state. The target or the depth buffer of the last draw can be read at once, and draws can go on into it after that.
+- A call holds up to 16 textures to read, 8 to write, and two blocks of constants of 2048 bytes.
+- It does not run on a thread that records a drawing context.
+- A shader with a fault, or a wrong call, gives one line in the renderer log: `[DRAW] compute shader <name> ...`.
+
+### Why objects are not culled on the graphics card
+
+Looked at on 28 December 2026, and left out for now. All numbers are calculated.
+
+- In the 150 busiest camera places of 30 levels the static objects and near trees have 46 000 triangles on average, and 144 000 at most. A GTX 1060 needs about 0.05 to 0.15 ms for all of them together at a billion triangles per second, which is a third of what it can do. Culling saves a part of that.
+- The time goes into the pixels. For hidden pixels there is `openbf2.gfx.depthFirst`, which also works inside one object.
+- The sun map does not gain from it. Its large pictures are kept and made anew only now and then. And what the camera does not see can still throw a shadow that it sees.
+- A mod with many times more objects has `openbf2.gfx.hideCovered`, which saves work of the processor too.
+
 ### Measuring and fault finding
 Each of these costs time. Do not read frame rates from a run that has one on.
 `BF2_DX_PERF=1` (per-frame cost lines), `BF2_STAGETIMES=1` (time and, since the last commit, device call counts per part of the frame), `BF2_DX_INPUTLAT=1`, `BF2_DX_FRAMETIMES=<file>`, `BF2_DX_SAMPLE=1` (thread sampler), `BF2_DX_GPUTIME=1` (graphics card time), `BF2_RENDDX9_LOG=<file>`, `BF2_GFX_DX11_DEBUG=1`, `BF2_GFX_DX12_DEBUG=1`, `BF2_GFX_DX12_GBV=1` (debug layer, GPU validation), `BF2_GFX_DX12_DRED=1` (device removed report; since the last commit it names the command list and the memory at the fault), `BF2_DX12_SYNC=1` (run every list to its end), `BF2_DX_LOCKFPS=<n>` (frame cap for tests), `BF2_DX_UAFMARK` (poison released objects).

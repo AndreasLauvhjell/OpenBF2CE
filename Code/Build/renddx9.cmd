@@ -378,6 +378,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9CoarseShading.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9DepthPicture.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9HdrOutput.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Compute.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
