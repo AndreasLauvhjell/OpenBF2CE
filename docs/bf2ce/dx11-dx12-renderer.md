@@ -317,6 +317,7 @@ Do not sample the texture when the value says that there is none: it can hold th
 - A frame uses one kind only, because the last bit of a depth can differ. It is model 6 when no pipeline that tests depth waits for its second state, and none has for 60 frames. A new pipeline sends the whole picture back to model 5 until it is ready. Until that change counts, up to five frames can hold both kinds.
 - A pipeline with a depth test that cannot be made keeps the picture on model 5 as long as its shaders are loaded. Smoke, water and things without a depth test do not.
 - The log says `bf2rhi: shader model 6: the card and Windows give 6.6` once, and after that how many pipelines are ready, how many failed, and which kind the picture uses.
+- It can be switched while the game runs, also when no new pipeline is made: off after about five frames, on after 60. The first time on takes as long as the second states need. No frame holds both kinds because of the switch. The log says `shader model 6: switched on` or `switched off`.
 - `BF2_DX_INSTANCE` is off with model 6, and `BF2_DX_EARLYDEPTH` draws with the normal shader. Both change the byte code of model 5.
 - `BF2_DX12_SHADERMODEL=66` is for the test bench. It says that the card can do it when Windows says no. Never use it in the game.
 

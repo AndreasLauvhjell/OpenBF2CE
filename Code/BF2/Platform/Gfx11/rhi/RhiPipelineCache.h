@@ -28,6 +28,8 @@ public:
     // Pipelines that a draw had to wait for since the last call. Any thread.
     struct DrawCost { unsigned count, ms, longestMs; };
     DrawCost takeDrawCost() { return { drawCount_.exchange(0), drawUs_.exchange(0) / 1000, drawLongestUs_.exchange(0) / 1000 }; }
+    // Once a frame: starts or ends shader model 6 when the setting or the shader set changed.
+    void step(Device& device) { six_.step(device); }
     // BF2_DX_INSTANCE: the pipeline for a group of draws whose vertex constants stand `rows` apart. Null until it is ready.
     const PipelineRef* instanced(Device& device, const PipelineRef& pipeline, uint32_t rows) { return sixWanted() ? nullptr : instances_.twin(device, pipeline, rows); }   // the change of the byte code does not work for shader model 6
 
