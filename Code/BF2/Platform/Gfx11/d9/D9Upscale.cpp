@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] See D9Upscale.h.
+#include "D9CoarseShading.h"
 #include "D9Device.h"
 #include "D9Internal.h"
 #include "D9Upscale.h"
@@ -180,7 +181,11 @@ bool upscalerAvailable(IDirect3DDevice9* device)
 bool upscale(IDirect3DDevice9* device, const UpscaleInput& input)
 {
     if (!upscalerAvailable(device)) return false;
-    return bf2d9::runFsr(device, input);
+    if (!bf2d9::runFsr(device, input)) return false;
+    // openbf2.gfx.coarseShading and its two sisters: the world is as large as this, not as the screen
+    const bf2d9::BaseTexture* const world = bf2d9::fromInterface(input.color);
+    if (world && world->image && world->image->texture) bf2d9::coarseWorldUpscaled(world->image->texture->width, world->image->texture->height);
+    return true;
 }
 
 bool upscalerNews(std::string& line) { return upscaleTold(line); }
