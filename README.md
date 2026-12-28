@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Admin third person (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Retail ignores the camera keys while a player is on foot. On this branch a server operator can name players who may use them on foot. A listed player gets the chase camera and the other external views with the normal keys. The server does the check, so a player who is not on the list keeps retail behaviour. Both lists are empty by default, which also keeps retail behaviour. It is meant as a debugging tool, not as a way to play.
