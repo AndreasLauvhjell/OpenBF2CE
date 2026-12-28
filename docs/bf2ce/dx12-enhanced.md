@@ -203,7 +203,8 @@ With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and t
 - Needs Direct3D 12, shader model 6.6 from the card and Windows, and `dxcompiler.dll` and `dxil.dll` beside `BF2.exe`. Without them the game stays on shader model 5 and the log says why (`bf2sm6: stays on shader model 5: ...`). Direct3D 11, Faithful and 2005 always use shader model 5.
 - Every pair of shaders is compiled for shader model 5 first, as before. That code gives the registers and the places of the constants. `Platform/Gfx11/fx/Sm6Twin.cpp` then makes the same pair for shader model 6 on a thread of low priority and refuses it when a register, a constant or a link between the two shaders differs. The result goes into the shader store.
 - When the renderer changes over: [the renderer guide](dx11-dx12-renderer.md#shader-model-6-beside-shader-model-5).
-- This first step gives no new effect and no speed. It is the base for compute shaders and bindless textures in shader model 6.
+- With `openbf2.gfx.enhanced.compute 1` the three compute shaders run with shader model 6 too. The one that sorts vehicles, soldiers and clouds into squares lets neighbouring threads join their numbers (wave operations). If the card takes no pipeline of that kind, the same shader runs with shader model 5. The log says `bf2sm6: compute shader ... runs with shader model 6`.
+- This gives no new effect. The gain in speed is not measured yet and is probably small. It is the base for bindless textures in shader model 6.
 - Test without the game: `tools/gfx11/fxsm6.cpp` makes all pairs of an effect file and reports each fault.
 
 Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md). Ready files with all effects of 2026 realistic and of 2026 faithful are in [content/dx12-enhanced](content/dx12-enhanced/requirements.md).
