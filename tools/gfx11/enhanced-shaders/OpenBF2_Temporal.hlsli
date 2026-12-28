@@ -21,7 +21,9 @@ float rawDepth(float2 uv)
 
 // The lens of a picture in picture scope lies in the picture as a disc: xy = its middle in parts of the picture, zw = 1 / radius in such parts. All zero = there is none. z below 0 = it lies on top of the
 // weapon too. The depth there belongs to the world behind it, so nobody knows where its points were one frame ago: no older frame may be used. Drawn without the shift, so it needs none.
+#ifndef OBF2_TAA_DISC_GIVEN
 float4 TaaDisc : TAADISC;
+#endif
 bool inLens(float2 uv)
 {
 	float2 d = (uv - TaaDisc.xy) * TaaDisc.zw;
