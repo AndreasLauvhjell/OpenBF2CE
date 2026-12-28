@@ -9,6 +9,8 @@
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../../Gfx/BlockFormats.h"
 #include "../DepthPicture.h"
+#include "../EnhancedCompute.h"
+#include "D9Compute.h"
 #include "../HdrOutput.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "../fx/ShaderPack.h"
@@ -1638,6 +1640,7 @@ Device::~Device()
         recSignal_.notify();
         for (auto& t : recThreads_) t.join();
     }
+    if (!owner_) computeForget(gpu_.get());
     for (Held* h : held_) h->drop();
     held_.clear();
     for (auto& j : jobStash_) free_.push_back(std::move(j));
@@ -2315,6 +2318,10 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
     if (!levels || levels > full) levels = full;
     if ((usage & D3DUSAGE_AUTOGENMIPMAP) && levels > 1)
         log("[FRONTIER] D3DUSAGE_AUTOGENMIPMAP with %u levels: the levels below 0 are not regenerated (retail uses it only with 1 level)", unsigned(levels));
+    // EnhancedCompute.h: a compute shader may write it too. The bit goes no further: Direct3D 9 does not know it.
+    const bool computeWrite = (usage & bf2gfx11::kUsageComputeWrite) && gpuRef_->supportsTextureCompute() && levels == 1 && faces == 1 && depth == 1 && creatingSamples_ <= 1 &&
+                              (f->rhi == Format::RGBA16F || f->rhi == Format::RGBA32F || f->rhi == Format::RG16F || f->rhi == Format::R32F || f->rhi == Format::R16F);
+    usage &= ~static_cast<DWORD>(bf2gfx11::kUsageComputeWrite);
     ImageRef image = std::make_shared<Image>();
     image->device = home();
     image->format = f;
@@ -2345,6 +2352,7 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
         if (creatingSamples_ > 1 && (usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))) d.samples = creatingSamples_;
         if (usage & D3DUSAGE_RENDERTARGET) d.usage |= bf2rhi::UsageRenderTarget;
         if (usage & D3DUSAGE_DEPTHSTENCIL) d.usage |= bf2rhi::UsageDepthStencil;
+        if (computeWrite) d.usage |= bf2rhi::UsageStorage;
         // StretchRect may need to draw into an image that was not created as a target (none so far).
         if ((d.usage & bf2rhi::UsageRenderTarget) && d.format == Format::BGRX8) d.format = Format::BGRA8; // copy compatible with the back buffer
         image->texture = gpuRef_->createTexture(d);
