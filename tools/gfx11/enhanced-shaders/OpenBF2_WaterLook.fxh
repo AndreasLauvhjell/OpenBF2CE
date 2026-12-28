@@ -51,6 +51,7 @@ float3 obf2Calmer(float3 normal, float share)
 // So the shade shows well where one looks down into murky water, and hardly at a flat angle or on clear water. Sums of light are made in light, not on the scale of the screen.
 // Checked with a simulation of the light in the water: half a metre inside the shade less than a tenth of the sun is left.
 static float3 obf2BodyLeft = float3(1, 1, 1);            // part of its light that the water still gets
+static bool obf2BodyKnown = false;                       // true = obf2BodyLeft is found, in the sun too, where it is 1
 float obf2BodyCurve() { return 1.0 / (OBF2RealLight[0].w > 0.0 ? clamp(OBF2RealLight[2].y, 0.4, 1.0) : 0.68); }      // from the screen to light: the film curve of the ground beside the water
 // body = colour of the water in the sun, mirrored = what it mirrors, share = how much of that. Returns the colour that gives the right sum when it is mixed with the mirror on the scale of the screen.
 float3 obf2BodyInShade(float3 body, float3 mirrored, float share)

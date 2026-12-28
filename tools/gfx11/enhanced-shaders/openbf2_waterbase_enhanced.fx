@@ -297,7 +297,8 @@ in OPENBF2_VS_OUT VsData
 		// the colour for that.
 		vec3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;
 		scalar inSun = saturate(inLight / max(saturate(-Lights[0].dir.y), 0.05));                        // the light map holds sun x slope
-		if (obf2Lum(white) > 0.0) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
+		obf2BodyKnown = obf2Lum(white) > 0.0;
+		if (obf2BodyKnown) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
 	}
 #endif
 

@@ -132,7 +132,9 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 #endif
 	float reached = lerp(OBF2_WATER_SKY_SHADE, 1.0, shade);
 #ifdef OBF2_WATER_BODY_IN_SHADE
-	if (obf2BodyLeft.g < 0.999) reached = 1.0;           // obf2BodyInShade makes the shade
+	// obf2BodyInShade makes the shade. In the full sun too: `shade` is sun x height of the sun there (0.30 on Clean Sweep), so water with 100 % of the sun was darker than water with 99 %. The light map of the
+	// sea wavers between the two, and that stood as dark squares, dots and rims in the water 10 m and more from the bank.
+	if (obf2BodyKnown) reached = 1.0;
 #endif
 	float3 body = lerp(colour, over, saturate(((OBF2_WATER_NIGHT ? 0.4 : OBF2_WATER_SKY) * reached - share) / (1.0 - min(share, 0.9))));
 #ifdef OBF2_WATER_BODY_IN_SHADE
