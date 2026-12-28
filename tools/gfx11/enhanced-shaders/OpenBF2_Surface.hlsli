@@ -73,6 +73,18 @@ void OBF2_SurfaceCalm(inout OBF2Surface s, float more)
 // orange highlight as strong as that of bare steel (corrugated walls on Kubra Dam). Rust = the table says metal, and the texture is strongly orange here. Grey and zinc parts of the sheet stay as they are.
 void OBF2_SurfaceRust(inout OBF2Surface s, float3 albedo)
 {
+	// A map with a value for each texel (<texture>_rm.dds) lets the steel vary from 0.35 to 0.65, and the light spots of the compressed gloss picture come out smooth. The highlight and the mirror are then up to ten times
+	// as strong there: square blotches on a garage door (Clean Sweep), pale streaks on the roof of a hangar (Daqing, 2026-12-28). Steel on houses is weathered: no smoother than the texture as a whole, as without a map.
+	[branch] if (OBF2SurfaceRow.z > 0.5 && OBF2SurfaceParams.y <= 0.0 && OBF2SurfaceParams.z <= 0.0 && s.a2 > 0.0)
+	{
+#if OBF2_REALISM
+		float least = OBF2_GLOSS_STEEL;
+#else
+		float least = OBF2SurfaceRow.x > 0.0 ? min(OBF2SurfaceRow.x, OBF2_GLOSS_STEEL) : OBF2_GLOSS_STEEL;
+#endif
+		least *= s.metal * smoothstep(0.12, 0.2, sqrt(sqrt(max(s.a2 - s.turn, 0.0))));      // polished steel and chrome (0.12 and less) stay
+		s.a2 = max(s.a2, min(least * least * least * least + s.turn, 1.0));
+	}
 	float rust = saturate(5.9 * (albedo.r - albedo.b) / max(albedo.r, 0.02) - 1.47) * step(albedo.b, albedo.g) * smoothstep(0.05, 0.3, s.metal);      // 0.25 = not yet, 0.42 = all. The wall on Kubra Dam has about 0.4 on average
 	s.metal *= 1.0 - rust;
 	float rough = OBF2_RUST_ROUGH * OBF2_RUST_ROUGH;

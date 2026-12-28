@@ -53,11 +53,11 @@ void OBF2_GlossRough(inout OBF2Surface s, float gloss, float mean)
 
 #ifdef OBF2_REALLIGHT_WALL
 // Roofs of clay tiles and weathered sheets. A picture that holds several materials (mixed) says 0.27 to 0.33 for the tiles, and OBF2_GlossRough leaves such pictures alone: a roof far away then mirrored the sky as a blue
-// patch (Wake Island, 2026-12-24). Only sides that slant: floors, upright walls and window panes stay as they are, and so does everything as smooth as glass. up = height of the flat normal.
+// patch (Wake Island, 2026-12-24). Only sides that slant: floors, upright walls and window panes stay as they are, and so does everything as smooth as glass. up = height of the flat normal, below 0 = the roof from inside.
 void OBF2_RoofRough(inout OBF2Surface s, float up)
 {
 	if (OBF2SurfaceParams.w <= 0.0 || s.a2 <= 0.0 || s.mixed < 0.5) return;
-	float slant = smoothstep(0.2, 0.4, up) * (1.0 - smoothstep(0.97, 0.995, up)), listed = sqrt(sqrt(max(s.a2 - s.turn, 0.0)));
+	float slant = smoothstep(0.2, 0.4, abs(up)) * (1.0 - smoothstep(0.97, 0.995, abs(up))), listed = sqrt(sqrt(max(s.a2 - s.turn, 0.0)));
 	float r = max(listed, lerp(OBF2_GLOSS_WALL, OBF2_GLOSS_STEEL, s.metal) * OBF2SurfaceParams.w * slant * smoothstep(0.12, 0.2, listed));
 	s.a2 = min(r * r * r * r + s.turn, 1.0);
 }
