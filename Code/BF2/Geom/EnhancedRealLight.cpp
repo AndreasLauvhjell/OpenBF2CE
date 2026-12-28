@@ -786,6 +786,7 @@ struct BounceMap
     dx9rend::EngineTexture* texture = 0;
     std::string name;                   // level that was looked for, also when it has no file
     float place[kBouncePlaceFloats] = {};
+    float lamps[3] = {};                // night: SinglePointColor that the file was made with, 0 = the file does not say it
     bool fine = false;                  // looked for NAME.bounce2 first
     unsigned int number = 0;            // g_levelNumber when the files were looked for
 } g_bounceMap;                          // draw thread only
@@ -832,6 +833,23 @@ bool anotherSun(const float* toSun, const Vec3& toGround)      // three numbers
 {
     if (toGround.x == 0.0f && toGround.y == 0.0f && toGround.z == 0.0f) return false;
     return -(toSun[0] * toGround.x + toSun[1] * toGround.y + toSun[2] * toGround.z) < 0.995f;
+}
+
+// The file of a night level has no sun. A direction of 0/0/0 says that the three numbers after it, the colour of the sun by day, are SinglePointColor as the file was made with. Files before v4 have a sun there.
+void keepLamps(const BounceHead& head)
+{
+    const bool night = head.light[0] == 0.0f && head.light[1] == 0.0f && head.light[2] == 0.0f;
+    for (int i = 0; i < 3; ++i) g_bounceMap.lamps[i] = night && std::isfinite(head.light[3 + i]) ? head.light[3 + i] : 0.0f;
+}
+
+// The game changes the colour of the lamps while it runs (LightManager::updateExpansionLighting, night vision): what ground and walls throw back changes with it.
+// Files of v4 hold the light of the lamps only.
+void followLamps(float* place)      // kBouncePlaceFloats numbers
+{
+    const Vec3 now = g_LightManager->getSinglePointColor();
+    const float live[3] = { now.x, now.y, now.z };
+    for (int i = 0; i < 3; ++i)
+        if (g_bounceMap.lamps[i] > 0.01f) place[8 + i] *= (std::min)((std::max)(live[i] / g_bounceMap.lamps[i], 0.0f), 20.0f);
 }
 
 // 0 when the file fits, else the reason for the log. `found` tells apart a level without a file, which is no fault. groundPath = the file of the ground, groundFault = why it is not used, or 0.
@@ -906,6 +924,7 @@ const char* readBounceMap(const std::string& path, const std::string& groundPath
     std::memcpy(g_bounceMap.place, place, sizeof(place));
     g_bounceMap.place[16] = 1.0f / static_cast<float>(head.nx * head.layers);
     g_bounceMap.place[17] = 1.0f / static_cast<float>(head.nz * (fine.empty() ? 4 : 8));
+    keepLamps(head);
     return 0;
 }
 
@@ -964,6 +983,7 @@ const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& 
         1.0f / static_cast<float>(more.width), 1.0f / static_cast<float>(more.height), 1.0f, static_cast<float>(more.blocksAt), more.low[0], more.low[1], more.low[2], 1.0f / more.block,
         static_cast<float>(more.many[0]), static_cast<float>(more.many[1]), static_cast<float>(more.many[2]), static_cast<float>(more.across) };
     std::memcpy(g_bounceMap.place, place, sizeof(place));
+    keepLamps(head);
     return 0;
 }
 
@@ -1014,10 +1034,15 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
         if (fault && g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
         ::renddx9abi::logf("[enhanced light] bounce light of %s: %s", g_level.name.c_str(), fault ? fault : "read");
         if (!fault) ::renddx9abi::logf("[enhanced light] light on the ground of %s: %s", g_level.name.c_str(), groundFault ? groundFault : "read");
+        if (!fault && night) ::renddx9abi::logf("[enhanced light] lamps in the bounce light of %s: %s", g_level.name.c_str(), g_bounceMap.lamps[0] > 0.01f ? "follow the game" : "fixed, an older file");
     }
     if (!g_bounceMap.texture) return 0;
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
-    if (night) return g_bounceMap.texture;                      // OBF2_NightBounce: the numbers of the lamps as they are in the file
+    if (night)                                                  // OBF2_NightBounce
+    {
+        followLamps(place);
+        return g_bounceMap.texture;
+    }
     if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] += 1.0f;
     if (place[18] > 0.5f && ::bf2gfx11::enhanced::get().bounceSky.load(std::memory_order_relaxed)) place[18] += 2.775f;       // fitted on five maps against traced light; only for the fine points
     float gain[3];

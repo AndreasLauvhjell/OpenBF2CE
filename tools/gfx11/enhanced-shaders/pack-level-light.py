@@ -112,7 +112,9 @@ def main():
         if mark and not head.startswith(mark):
             sys.exit(f"{source}: starts with {head[:8]!r}, not with {mark!r}")
         if ending in SUN_AT:
-            suns[name] = struct.unpack_from("<3f", head, SUN_AT[ending])
+            sun = struct.unpack_from("<3f", head, SUN_AT[ending])
+            if any(sun):        # 0/0/0 = a night level, it has no sun
+                suns[name] = sun
     first = next(iter(suns), None)
     for name, sun in suns.items():
         cosine = sum(a * b for a, b in zip(sun, suns[first])) / (math.hypot(*sun) * math.hypot(*suns[first]))

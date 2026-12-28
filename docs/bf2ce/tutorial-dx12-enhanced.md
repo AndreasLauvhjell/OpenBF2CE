@@ -79,7 +79,7 @@ This is for people who make or judge light files. The programs and the finished 
 
 Move a house, or change the sun, and you must calculate the level again.
 
-Known limits: water reads 2 to 10 % too dark from `.bounce2` (the `.groundlight` file covers the water). Some walls keep weak blotches. The mean error in dark rooms is still 29 % (Sharqi Peninsula). Night levels of the expansion have no files yet.
+Known limits: water reads 2 to 10 % too dark from `.bounce2` (the `.groundlight` file covers the water). Some walls keep weak blotches. The mean error in dark rooms is still 29 % (Sharqi Peninsula). The night levels of the expansion have v3 files, made with lamps that shine all round; v4 files with the right cones are being calculated (2026-12-28).
 
 ### Depth, roughness and metal for your own objects
 
