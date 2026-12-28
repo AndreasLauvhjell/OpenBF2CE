@@ -23,13 +23,15 @@ std::atomic<int>& coarseWater();
 
 // A target with a depth picture was drawn into. The largest one that has nearly the size of the back buffer is the picture of the world: look() takes it from here. Any thread.
 void coarseTargetSeen(uint32_t width, uint32_t height);
+// An upscaler made the picture of this frame from a world of this size (UpscaleInput::color). That world gets the rates of the next frame, also when it is much smaller than the screen. Once per frame, any thread.
+void coarseWorldUpscaled(uint32_t width, uint32_t height);
 
 // Of the device that presents. Its thread only.
 class CoarseShading {
 public:
     // At the end of a frame, outside a pass: records the two draws that look at `picture`. False: off, or not possible.
     // The target that the world is drawn into (coarseTargetSeen) can be larger than the picture: when Windows makes a window smaller than the resolution that was asked for, the back buffer has
-    // the size of the window and the world keeps the resolution.
+    // the size of the window and the world keeps the resolution. With an upscaler it is smaller (coarseWorldUpscaled).
     bool look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const bf2rhi::TextureRef& picture);
     // The rates for the next frame, for a target of the size of the world. Empty: all fine.
     const bf2rhi::TextureRef& rates() const { return rates_; }
