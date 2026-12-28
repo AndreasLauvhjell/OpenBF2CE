@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Bot grenade team-kill prevention (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In 240 logged vanilla rounds with 64 bots, own hand grenades killed team mates about 11 times per round and bots killed themselves with explosives about 6 times per round. Vanilla bots check for friends only on static attacks. With this branch a bot can apply the friendly check to every hand-grenade throw, widen the checked radius and height, hold the throw when too close, move the aim point to where the blast hits the most enemies minus friendlies, and warn friendly bots near the aim point. It is server-only AI and changes no protocol, so retail clients are unaffected. Every switch defaults to the vanilla value. The values are [CHOSEN, not recovered]. The branch was not compiled and is untested in game on this base.
