@@ -158,7 +158,7 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 				bool scatter = dot(normal, normal) < 0.01;
 				float amount;
 #if defined(OBF2_TIER) && OBF2_TIER >= 2026
-				float ndl = scatter ? obf2Scatter(dir.y) : max(saturate((dot(normal, dir) + 0.2) * (1.0 / 1.2)), -obf2LampThrough * dot(normal, dir));
+				float ndl = scatter ? obf2Scatter(dir.y) : max(saturate((dot(normal, dir) + 0.2) * (1.0 / 1.2)), obf2LampThrough * max(-dot(normal, dir), OBF2_CLOTH_FOLD));
 				amount = att * ndl;
 				if (!scatter && dot(OBF2_MLView, OBF2_MLView) > 0.5)
 				{

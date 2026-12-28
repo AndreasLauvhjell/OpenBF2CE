@@ -26,11 +26,11 @@ scalar obf2Ggx(scalar nh, scalar power, scalar more)
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #if OBF2_TIER >= 2026
-// Flags (obf2LampThrough): light that comes through is asked for on the side of the cloth that looks at the lamp, else the shadow of a lamp calls it the back of a wall and gives nothing. And 0.2 m nearer to the lamp:
+// Flags (obf2LampThrough): the shadow is asked for as if the cloth looked straight at the lamp, else the shadow of a lamp calls it the back of a wall and gives nothing, or a dark line where it turns away. And 0.2 m nearer to the lamp:
 // the cloth moves and is one layer thin, so it would lie in its own shadow, triangle by triangle.
 // OBF2_LAMP_CLOTH: and only things that stand still throw a shadow on it, see obf2LampOnlyStill.
 #define OBF2_LAMP_CLOTH 1
-#define OBF2_LAMP_OPEN(id, place, normal, dir) OBF2_LampShadow(id, place + dir * (obf2LampThrough > 0.0 ? 0.2 : 0.0), obf2LampThrough > 0.0 && dot(normal, dir) < 0.0 ? -normal : normal)
+#define OBF2_LAMP_OPEN(id, place, normal, dir) OBF2_LampShadow(id, place + dir * (obf2LampThrough > 0.0 ? 0.2 : 0.0), obf2LampThrough > 0.0 ? dir : normal)
 #endif
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
