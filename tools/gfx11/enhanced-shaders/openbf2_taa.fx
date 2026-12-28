@@ -115,13 +115,12 @@ float4 motionPS(VS_OUT i) : COLOR
 		at[k] = uv + stride;
 		still += stride / 16.0;
 	}
-	float limit = OBF2_TAA_MOVED;
-	if (weapon)                                                                            // it is near and always sways a little. In the shade all differences on it are small, so there the limit is lower too
-	{
-		float light = 0.0;
-		for (int l = 0; l < 16; ++l) light += now[l] / 16.0;
-		limit *= 0.3 * clamp(light * 10.0, 0.15, 1.0);
-	}
+	// In the shade all differences are small. With one limit for all, nothing that moved there was ever searched for, and it left a trail. So below a brightness of 0.25 the limit and the price of the search are
+	// a part of the light of the place.
+	float light = 0.0;
+	for (int l = 0; l < 16; ++l) light += now[l] / 16.0;
+	const float shade = clamp(light * 4.0, 0.05, 1.0);
+	const float limit = OBF2_TAA_MOVED * (weapon ? 0.3 * clamp(light * 10.0, 0.15, 1.0) : shade);      // the weapon is near and always sways a little
 	float none = misfit(now, at, float2(0.0, 0.0));
 	if (none < limit) return float4(0.0, 0.0, none, none);                                  // almost the whole picture ends here
 	float2 best = 0.0, middle = 0.0;
@@ -138,7 +137,7 @@ float4 motionPS(VS_OUT i) : COLOR
 			for (float x = -reach; x <= reach; x += 1.0)
 			{
 				float2 stride = middle + float2(x, y) * size;
-				float bad = misfitBelow(now, at, stride, 0.0004 * length(stride), least);
+				float bad = misfitBelow(now, at, stride, 0.0004 * shade * length(stride), least);
 				if (bad < least) { least = bad; best = stride; }
 			}
 		}
