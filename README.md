@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Rain and snow (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. The Battlefield 2 1.50 renderer contains a working rain system, but no console command can switch it on. This branch adds the `rainManager` console object, with the names and value types that Battlefield 2142 uses. A level script or the in-game console can then make rain or snow until the next level load. Only the client changes, and nothing is sent over the network, so it works on retail servers. There is no rain sound, and roofs do not stop the drops.
