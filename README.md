@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Bot snipers: range-scaled aim, steady fire, neck/head aim (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bot snipers shoot with the normal bot spread at any distance, press fire while the scope is still coming up, fire while running or standing in the open, and aim at the middle of the body. Here a zoomed sniper-kit bot gets a spread that is normalised to a reference range (so a long shot has the same angular hit chance as a 30 m one), holds its fire press until the weapon is zoomed, stops and goes prone or crouched before it fires (with bounded timeouts so it never freezes), and aims at the neck or head of its target for the target's pose. A separate server setting makes snipers go for the head in every pose, and four range multipliers change the AI weapon ranges bots read. It is server-only AI with a small engine hook for the spread, changes no protocol, and is not retail behaviour; the values are [CHOSEN, not recovered]. The branch was not compiled on this base; the test logging of the original branch was removed.
