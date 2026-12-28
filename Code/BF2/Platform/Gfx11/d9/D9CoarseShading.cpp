@@ -36,7 +36,7 @@ float step3(float3 a, float3 b) { const float3 d = abs(a - b); return max(d.r, m
 
 // D3D12_SHADING_RATE: 1 = one colour for two pixels above each other, 4 = beside each other, 5 = 2 x 2.
 const char kChoose[] = R"(
-cbuffer Values : register(b0) { uint2 size; uint tile; uint frame; float limit; uint2 wanted; };   // wanted: the squares of the target that is drawn into
+cbuffer Values : register(b0) { uint2 size; uint tile; uint frame; float limit; uint2 wanted; int reach; };   // wanted: the squares of the target that is drawn into
 Texture2D<float2> differences : register(t0);
 RWTexture2D<uint> rates : register(u0);
 [numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID)
@@ -45,16 +45,16 @@ RWTexture2D<uint> rates : register(u0);
     const uint2 squares = (size + tile - 1) / tile;
     const int2 count = int2(squares), here = int2((id.xy * 2 + 1) * squares / (wanted * 2));   // the same square when the sizes are the same
     float2 most = 0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
+    for (int y = -reach; y <= reach; ++y)
+        for (int x = -reach; x <= reach; ++x)
             most = max(most, differences.Load(int3(clamp(here + int2(x, y), 0, count - 1), 0)));
     const bool turn = ((id.x & 3) + (id.y & 3) * 4) == (frame * 5 & 15);
     rates[id.xy] = turn ? 0 : (most.x <= limit ? 4 : 0) | (most.y <= limit ? 1 : 0);
 })";
 
-struct Values { uint32_t width, height, tile, frame; float limit; uint32_t across, down, none; };
+struct Values { uint32_t width, height, tile, frame; float limit; uint32_t across, down; int32_t reach; };
 
-std::atomic<uint64_t> g_target{ 0 }, g_screen{ 0 };   // width in the high half, height in the low half
+std::atomic<uint64_t> g_target{ 0 }, g_screen{ 0 }, g_upscaled{ 0 };   // width in the high half, height in the low half
 bool near8(uint32_t a, uint32_t b) { return a && a >= b - b / 8 && a <= b + b / 8; }
 
 void say(const char* text) { std::fprintf(stderr, "[coarse shading] %s\n", text); std::fflush(stderr); }
@@ -76,11 +76,17 @@ void coarseTargetSeen(uint32_t width, uint32_t height)
     while (static_cast<uint64_t>(width) * height > (before >> 32) * (before & 0xffffffffu) && !g_target.compare_exchange_weak(before, size, std::memory_order_relaxed)) {}
 }
 
+void coarseWorldUpscaled(uint32_t width, uint32_t height)
+{
+    g_upscaled.store(static_cast<uint64_t>(width) << 32 | height, std::memory_order_relaxed);
+}
+
 void CoarseShading::forget()
 {
     *this = CoarseShading();
     g_target.store(0, std::memory_order_relaxed);
     g_screen.store(0, std::memory_order_relaxed);
+    g_upscaled.store(0, std::memory_order_relaxed);
 }
 
 bool CoarseShading::prepare(bf2rhi::Device& gpu, uint32_t width, uint32_t height, uint32_t targetWidth, uint32_t targetHeight)
@@ -133,15 +139,18 @@ bool CoarseShading::look(bf2rhi::Device& gpu, bf2rhi::CommandList& list, const b
     kinds_ = static_cast<uint8_t>((forSolid > 0 ? bf2rhi::CoarseSolid : 0) | (forSmoke > 0 ? bf2rhi::CoarseSmoke : 0) | (forWater > 0 ? bf2rhi::CoarseWater : 0));
     const int level = (std::min)(forSolid > 0 ? forSolid : forSmoke > 0 ? forSmoke : forWater, 3);
     rates_.reset();
+    const uint64_t upscaled = g_upscaled.exchange(0, std::memory_order_relaxed);
     if (level <= 0 || !picture || picture->samples > 1) return false;
     const uint64_t screen = static_cast<uint64_t>(picture->width) << 32 | picture->height;
     if (g_screen.exchange(screen, std::memory_order_relaxed) != screen) g_target.store(0, std::memory_order_relaxed);
-    const uint64_t seen = g_target.load(std::memory_order_relaxed);
+    const uint64_t seen = upscaled ? upscaled : g_target.load(std::memory_order_relaxed);
     uint32_t width = static_cast<uint32_t>(seen >> 32), height = static_cast<uint32_t>(seen);
     if (!seen) { width = picture->width; height = picture->height; }
     if (!prepare(gpu, picture->width, picture->height, width, height)) return false;
+    // A pixel of a smaller world covers more than one of the screen: neighbours in the world differ by so much more than neighbours on the screen, and a square of the world lies on more squares of the picture.
+    const float smaller = (std::min)(1.0f, static_cast<float>(targetWidth_) / static_cast<float>(width_));
     // half a step more: a stored colour is a whole number of steps
-    const Values values = { width_, height_, tile_, frame_++, limits[level - 1] + 0.5f / 255.0f, made_->width, made_->height, 0 };
+    const Values values = { width_, height_, tile_, frame_++, (limits[level - 1] + 0.5f / 255.0f) * (upscaled ? smaller : 1.0f), made_->width, made_->height, upscaled && smaller < 0.9f ? 2 : 1 };
     bf2rhi::ComputeTextureBindings b;
     b.constants[0] = &values;
     b.constantSize[0] = sizeof values;
