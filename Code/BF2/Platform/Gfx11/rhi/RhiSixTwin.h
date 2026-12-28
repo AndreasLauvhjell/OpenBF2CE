@@ -8,6 +8,7 @@
 // what does not test depth never holds the picture back.
 #pragma once
 #include "RhiDepthFirst.h"
+#include "RhiBindlessSwitch.h"
 #include "RhiEarlyDepth.h"
 #include <functional>
 #include <memory>
@@ -15,12 +16,19 @@
 
 namespace bf2rhi {
 
-// Who compiles. Set before the first device is made. Both are asked from several threads at once.
+// What a source makes of a pair.
+struct SixPair {
+    std::vector<uint8_t> vertex, pixel;     // DXIL
+    bool byNumber = false;                  // the pixel shader reads its textures as RhiTextureNumbers.h says
+};
+
+// Who compiles. Set before the first device is made. All are asked from several threads at once.
 struct SixSource {
     std::function<bool()> wanted;       // the shader set that is loaded asks for model 6. Cheap
     // The same two shaders as DXIL, with the same registers, constant offsets and signatures, for a card with shader model `model` (66 = 6.6). `pixel` is empty for a pair without one. May take seconds.
+    // `byNumber`: the pixel shader should read its textures by number; one that cannot keeps t0-t15, and SixPair::byNumber says which it is. Not asked for: never by number.
     // False: this pair stays as it is.
-    std::function<bool(const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, std::vector<uint8_t>& vertexSix, std::vector<uint8_t>& pixelSix)> pair;
+    std::function<bool(const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, bool byNumber, SixPair& out)> pair;
     // A compute shader of the engine as DXIL (d9/D9Compute.cpp). Empty or false: it runs with shader model 5.
     std::function<bool(const std::string& text, const std::string& entry, bool strict, std::vector<uint8_t>& code, std::string& error)> compute;
 };
@@ -156,15 +164,15 @@ private:
         const std::vector<uint8_t>* const pixel = desc.pixel ? desc.pixel->byteCode() : nullptr;
         if (!vertex || (desc.pixel && !pixel)) return false;
         static const std::vector<uint8_t> none;
-        std::vector<uint8_t> vertexSix, pixelSix;
-        if (!sixSource().pair(*vertex, pixel ? *pixel : none, item.device->shaderModel(), vertexSix, pixelSix) || vertexSix.empty() || (pixel && pixelSix.empty())) return false;
+        SixPair six;
+        if (!sixSource().pair(*vertex, pixel ? *pixel : none, item.device->shaderModel(), pixel && bindlessMode() > 0 && item.device->takesNumbers(), six) || six.vertex.empty() || (pixel && six.pixel.empty())) return false;
         const PipelineRef keep = item.pipeline.lock();
         if (!keep) return false;
         if (normal.depthOnly) {          // first: once the pipeline has its second state a frame may use both
             const PipelineDesc front = depthTwinOf(desc);
-            if (!item.device->addSix(*normal.depthOnly, front, vertexSix, front.pixel ? pixelSix : none)) return false;
+            if (!item.device->addSix(*normal.depthOnly, front, six.vertex, front.pixel ? six.pixel : none, front.pixel && six.byNumber)) return false;
         }
-        if (!item.device->addSix(*keep, desc, vertexSix, pixelSix)) return false;
+        if (!item.device->addSix(*keep, desc, six.vertex, six.pixel, six.byNumber)) return false;
         if (keep->earlyReady.load(std::memory_order_acquire)) item.device->shareSix(*keep, *keep->early);
         return true;
     }

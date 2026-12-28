@@ -441,7 +441,9 @@ public:
     // Shader model 6 (RhiSixTwin.h). 66 = the card and Windows take 6.6; below 60: none.
     virtual int shaderModel() const { return 0; }
     // Any thread: a second state for a pipeline that was made from `desc`, with these two shaders (DXIL) in place of its own.
-    virtual bool addSix(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel) { (void)pipeline; (void)desc; (void)vertex; (void)pixel; return false; }
+    // `byNumber`: the pixel shader reads its textures as RhiTextureNumbers.h says; only where takesNumbers().
+    virtual bool addSix(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, bool byNumber) { (void)pipeline; (void)desc; (void)vertex; (void)pixel; (void)byNumber; return false; }
+    virtual bool takesNumbers() const { return false; }
     // `to` draws with the second state of `from` as well, if there is one.
     virtual void shareSix(Pipeline& from, Pipeline& to) { (void)from; (void)to; }
     // Any thread. Whole frames: the pipelines draw with their second state, or none does. True counts some frames later.

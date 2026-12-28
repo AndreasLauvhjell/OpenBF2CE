@@ -150,6 +150,7 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | Less mouse delay when the graphics card is the slow part | `openbf2.gfx.lowLatency 1` | built, not run |
 | Coarser shading where it is hard to see (needs a card with variable rate shading tier 2) | `openbf2.gfx.coarseShading`, `coarseSmoke`, `coarseWater`, 0 to 3 | run: thick smoke 118 to 148 FPS, no gain on a street or on water at 1440p |
 | HDR10 on a screen that has it ([how it works](docs/bf2ce/dx11-dx12-renderer.md#hdr10)) | `openbf2.gfx.hdr 1`, DX12 | not built yet, test bench only. Light above white needs shaders that give it (2026 realistic) |
+| Textures by number and many draws in one command, for shader model 6 ([how it works](docs/bf2ce/dx11-dx12-renderer.md#textures-by-number-and-joined-draws-bindless)) | `openbf2.gfx.bindless 1` or `2`, DX12, before the map loads | not built yet, test bench only. Needs a shader set for model 6, which is not in this branch |
 | No light for smoke behind smoke | `openbf2.gfx.smokeLayers 1` | run on Mashtuur City with the shaders of 2026: 7 to 8 % less work for the card when smoke fills the picture, but up to 17 % more with a burning wreck. Leave it off for normal play |
 | Room for more smoke, and faster smoke | `openbf2.gfx.particleRoom`, `openbf2.gfx.particleFast` | built, not run |
 | Heavy models of mods get lighter with the distance | `openbf2.gfx.autoLod 0.5` | built, not run |

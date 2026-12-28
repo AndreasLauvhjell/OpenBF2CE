@@ -28,6 +28,7 @@
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
 #include "../Platform/Gfx11/d9/D9HdrOutput.h"          // openbf2.gfx.hdr [CHOSEN, not recovered]
 #include "../Platform/Gfx11/rhi/RhiDepthFirstSwitch.h"  // openbf2.gfx.depthFirst [CHOSEN, not recovered]
+#include "../Platform/Gfx11/rhi/RhiBindlessSwitch.h"    // openbf2.gfx.bindless [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
 #include "../Geom/EnhancedNight.h"                     // isNightMap with the shaders of the day [CHOSEN, not recovered]
@@ -1327,6 +1328,8 @@ float getHdrWhite() { return ::bf2d9::hdrWish().white.load(); }
 void setHdrWhite(float v) { ::bf2d9::hdrWish().white.store(v > 0.0f ? v : 0.0f); }
 float getHdrBrightest() { return ::bf2d9::hdrWish().brightest.load(); }
 void setHdrBrightest(float v) { ::bf2d9::hdrWish().brightest.store(v > 0.0f ? v : 0.0f); }
+int getBindless() { return ::bf2rhi::bindlessMode() > 0 ? ::bf2rhi::bindlessMode() : 0; }
+void setBindless(int v) { ::bf2rhi::bindlessSwitch().store(v < 0 ? 0 : v > 2 ? 2 : v); }
 int getDepthFirst() { return ::bf2rhi::depthFirstMode(); }
 void setDepthFirst(int v) { ::bf2rhi::depthFirstSwitch().store(v < 0 ? 0 : v > 2 ? 2 : v); }
 float getAutoLod() { return ::dice::hfe::geom::meshdetail::allowedPixels().load(); }
@@ -1882,6 +1885,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hdrBrightest", float, true, getHdrBrightest()
 // [CHOSEN, not recovered] For a slow graphics card: the depth of ground, houses and vehicles goes to the card first, so its shaders leave out what is covered
 // (Platform/Gfx11/rhi/RhiDepthFirst.h). DX11 and DX12. 0 = off, 1 = on, 2 = on with more lines in the log. Set it before the map loads; then it can be changed at any time.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.depthFirst", int, true, getDepthFirst(), setDepthFirst, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] DX12 with shader model 6 and the speed set: textures by number (Platform/Gfx11/rhi/RhiTextureNumbers.h). 0 = off, 1 = the shaders get the numbers of their textures,
+// 2 = and draws of one pipeline that follow each other go to the card as one command. 1 and 2 live. On from 0, or back to 0: before the map loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.bindless", int, true, getBindless(), setBindless, kRendererConsoleTag)
 
 // [CHOSEN, not recovered] Heavy models: coarser index lists where the triangles are too small to see (Geom/MeshDetail.h). The largest
 // error in pixels, 0.5 is a good value, 0 = off. Set it before the map loads; then it can be changed at any time.
