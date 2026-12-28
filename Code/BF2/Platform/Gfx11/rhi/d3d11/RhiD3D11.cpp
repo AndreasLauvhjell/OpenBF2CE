@@ -59,6 +59,13 @@ FormatInfo formatInfo(Format f)
     case Format::BC1: return { DXGI_FORMAT_BC1_UNORM, DXGI_FORMAT_BC1_UNORM, none, 8, true };
     case Format::BC2: return { DXGI_FORMAT_BC2_UNORM, DXGI_FORMAT_BC2_UNORM, none, 16, true };
     case Format::BC3: return { DXGI_FORMAT_BC3_UNORM, DXGI_FORMAT_BC3_UNORM, none, 16, true };
+    case Format::BC4: return { DXGI_FORMAT_BC4_UNORM, DXGI_FORMAT_BC4_UNORM, none, 8, true };
+    case Format::BC4Snorm: return { DXGI_FORMAT_BC4_SNORM, DXGI_FORMAT_BC4_SNORM, none, 8, true };
+    case Format::BC5: return { DXGI_FORMAT_BC5_UNORM, DXGI_FORMAT_BC5_UNORM, none, 16, true };
+    case Format::BC5Snorm: return { DXGI_FORMAT_BC5_SNORM, DXGI_FORMAT_BC5_SNORM, none, 16, true };
+    case Format::BC6HU: return { DXGI_FORMAT_BC6H_UF16, DXGI_FORMAT_BC6H_UF16, none, 16, true };
+    case Format::BC6HS: return { DXGI_FORMAT_BC6H_SF16, DXGI_FORMAT_BC6H_SF16, none, 16, true };
+    case Format::BC7: return { DXGI_FORMAT_BC7_UNORM, DXGI_FORMAT_BC7_UNORM, none, 16, true };
     // depth formats are typeless so that shaders can sample them (shadow maps)
     case Format::D16: return { DXGI_FORMAT_R16_TYPELESS, DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_D16_UNORM, 2, false };
     case Format::D24S8: return { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS,

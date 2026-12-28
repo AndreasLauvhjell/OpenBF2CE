@@ -239,8 +239,8 @@ private:
         const uint64_t texels = static_cast<uint64_t>((std::max)(d.Width, UINT64(4))) * (std::max)(d.Height, UINT(4)) * d.DepthOrArraySize;
         uint32_t halfBytes;   // for one texel
         switch (d.Format) {
-        case DXGI_FORMAT_BC1_UNORM: case DXGI_FORMAT_BC4_UNORM: halfBytes = 1; break;
-        case DXGI_FORMAT_BC2_UNORM: case DXGI_FORMAT_BC3_UNORM: case DXGI_FORMAT_BC5_UNORM: case DXGI_FORMAT_BC7_UNORM: case DXGI_FORMAT_R8_UNORM: case DXGI_FORMAT_A8_UNORM: halfBytes = 2; break;
+        case DXGI_FORMAT_BC1_UNORM: case DXGI_FORMAT_BC4_UNORM: case DXGI_FORMAT_BC4_SNORM: halfBytes = 1; break;
+        case DXGI_FORMAT_BC2_UNORM: case DXGI_FORMAT_BC3_UNORM: case DXGI_FORMAT_BC5_UNORM: case DXGI_FORMAT_BC7_UNORM: case DXGI_FORMAT_BC5_SNORM: case DXGI_FORMAT_BC6H_UF16: case DXGI_FORMAT_BC6H_SF16: case DXGI_FORMAT_R8_UNORM: case DXGI_FORMAT_A8_UNORM: halfBytes = 2; break;
         case DXGI_FORMAT_R8G8_UNORM: case DXGI_FORMAT_B5G6R5_UNORM: case DXGI_FORMAT_B5G5R5A1_UNORM: case DXGI_FORMAT_B4G4R4A4_UNORM: halfBytes = 4; break;
         case DXGI_FORMAT_R16G16B16A16_UNORM: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R32G32_FLOAT: halfBytes = 16; break;
         case DXGI_FORMAT_R32G32B32A32_FLOAT: halfBytes = 32; break;

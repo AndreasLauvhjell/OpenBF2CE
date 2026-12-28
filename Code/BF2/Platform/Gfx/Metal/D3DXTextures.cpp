@@ -2,6 +2,7 @@
 #if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include <atomic>
 #include "D3DXHelpers.h"
+#include "../BlockFormats.h"
 #if defined(__APPLE__)
 #include "RefTrace.h" // [TEMP] [RETIRE-WHEN: rend-deinit-reftrace]
 #endif
@@ -114,6 +115,7 @@ static HRESULT loadTexture(IDirect3DDevice9* device,const Image& im,UINT w,UINT 
     if(im.info.ResourceType!=D3DRTYPE_TEXTURE) return D3DERR_INVALIDCALL;
     // DDS cube/volume payloads remain available through parse and the G3b
     // factories; the public D3DXCreateTexture APIs create 2D textures only.
+    const UINT askedW=w,askedH=h; (void)askedW; (void)askedH;
     auto powerOfTwo=[](unsigned n) { unsigned v=1; while(v<n && v<0x80000000u) v<<=1; return v; };
     if(w==D3DX_DEFAULT || w==0) w=powerOfTwo(im.info.Width);
     else if(w==D3DX_DEFAULT_NONPOW2 || w==D3DX_FROM_FILE) w=im.info.Width;
@@ -129,6 +131,17 @@ static HRESULT loadTexture(IDirect3DDevice9* device,const Image& im,UINT w,UINT 
     }
     else if(unsigned(format)==D3DX_FROM_FILE) { format=im.sourceFormat; if(!pixelBytes(format)) return D3DERR_NOTAVAILABLE; }
     if(levels==D3DX_DEFAULT) levels=0;
+#if defined(BF2_D3DX_PORT)
+    // BC4 to BC7 cannot be made here, so the texture is the picture of the file with the mips of the file. If the caller wants another size or a colour key, it becomes an ordinary one.
+    if(bf2blocks::isNew(format)) {
+        const bool sizeFromCaller=askedW!=D3DX_DEFAULT && askedW && askedW<D3DX_FROM_FILE;
+        const bool heightFromCaller=askedH!=D3DX_DEFAULT && askedH && askedH<D3DX_FROM_FILE;
+        if(!sizeFromCaller) w=im.info.Width; if(!heightFromCaller) h=im.info.Height;
+        if(im.info.Format==format && w==im.info.Width && h==im.info.Height && !key && (filter==D3DX_DEFAULT || !(filter&(D3DX_FILTER_SRGB_IN|D3DX_FILTER_SRGB_OUT)))) {
+            if(!levels || levels>im.info.MipLevels) levels=im.info.MipLevels;
+        } else format=im.info.Format==D3DFORMAT(bf2blocks::BC6H) || im.info.Format==D3DFORMAT(bf2blocks::BC6HSigned)?D3DFMT_A16B16G16R16F:D3DFMT_A8R8G8B8;
+    }
+#endif
     HRESULT hr=D3DXCreateTexture(device,w,h,levels,usage,format,pool,out); if(FAILED(hr)) return hr;
     auto* texture=*out;
     for(unsigned l=0;l<texture->GetLevelCount();++l) {

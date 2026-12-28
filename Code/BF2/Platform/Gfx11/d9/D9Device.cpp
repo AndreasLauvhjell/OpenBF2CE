@@ -7,6 +7,7 @@
 #include "../Switch.h"
 #include "../../../Core/Mt/CoreGroup.h"   // openbf2.mt.domain 2 to 4: where the threads of the layer run
 #include "../../Gfx/Effect/FxBuild.h"
+#include "../../Gfx/BlockFormats.h"
 #include "../DepthPicture.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "../fx/ShaderPack.h"
@@ -388,6 +389,7 @@ HRESULT Direct3D::CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD usage, D3
     else if (type == D3DRTYPE_CUBETEXTURE) use = 5;
     else if (type == D3DRTYPE_VOLUMETEXTURE) use = 6;
     else use = 0;
+    if (bf2blocks::isNew(format)) format = D3DFMT_DXT5;   // the card can do the same with them; not in the table of a D3D9 runtime
     for (const FormatAnswer& f : kFormats) {
         if (f.format != static_cast<unsigned long>(format)) continue;
         return (f.mask >> use) & 1 ? D3D_OK : D3DERR_NOTAVAILABLE;

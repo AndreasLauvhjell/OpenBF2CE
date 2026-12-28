@@ -36,7 +36,7 @@ Per feature, each with a README and a tutorial: [hit registration](hit-registrat
 [OpenAL Soft and HRTF](openal-soft-hrtf.md) ([tutorial](tutorial-hrtf.md)),
 [prone get-up](prone-get-up.md) ([tutorial](tutorial-prone-get-up.md)),
 [client settings file](client-settings-file.md) ([tutorial](tutorial-client-settings-file.md)),
-[DX11 and DX12 renderer](dx11-dx12-renderer.md) ([tutorial](tutorial-dx11-dx12-renderer.md)),
+[DX11 and DX12 renderer](dx11-dx12-renderer.md) ([tutorial](tutorial-dx11-dx12-renderer.md)), [new texture formats](dx12-textures.md),
 [shader sets and shader cache of a mod](tutorial-shader-sets.md),
 [picture-in-picture scope](../pip-scope.md) ([tutorial](../tutorial-pip-scope.md)), only in the branches with the DX11 and DX12 renderer,
 [shaders from DX9 to DX11 and DX12: dos and don'ts](shader-dx9-to-dx12.md) for modders.

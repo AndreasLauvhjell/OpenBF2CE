@@ -4,6 +4,7 @@
 
 #include "../../RendDX9Abi/Frontier.h"
 #include "Texture.h"
+#include "../Platform/Gfx/BlockFormats.h"
 #include <ostream>
 
 // PE 0x1000CB80. File-local placement keeps the D3D enum formatter visible to
@@ -82,6 +83,10 @@ int bitsPerPixel(unsigned int d3dFormat)
         case 827611204: return 4;   // 'DXT1'
         case 861165636:             // 'DXT3'
         case 894720068: return 8;   // 'DXT5'
+        // [CHOSEN, not recovered] DX11 and DX12, Platform/Gfx/BlockFormats.h
+        case bf2blocks::BC4: case bf2blocks::BC4Signed: return 4;
+        case bf2blocks::BC5: case bf2blocks::BC5Signed: case bf2blocks::BC6H: case bf2blocks::BC6HSigned: case bf2blocks::BC7: return 8;
+        case 32: return 32;         // A8B8G8R8, a usual format in files with a DX10 header
 
         // [CHOSEN, not recovered] dx12-enhanced: the readable depth buffer (EnhancedDepthEffects.cpp), D24S8 storage. Only the DX11/DX12 layer makes one.
         case 1515474505: return 32; // 'INTZ'

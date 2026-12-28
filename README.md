@@ -149,6 +149,7 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | Heavy models of mods get lighter with the distance | `openbf2.gfx.autoLod 0.5` | built, not run |
 | No flicker between two levels of detail | `openbf2.gfx.lodSteady 1` | built, not run |
 | Very large textures of mods fit into the memory of the card | `openbf2.gfx.textureFit 1` | built, not run |
+| Textures in BC7, BC5, BC4 and BC6H: better quality at the size of DXT5 ([how to](docs/bf2ce/dx12-textures.md)) | put `<texture>_dx12.dds` beside the texture; `openbf2.gfx.dx12Textures 0` turns it off | not built yet, test bench only |
 | Height maps beside the textures, for shaders that give flat walls, vehicles, ground and roads depth ([how to](docs/bf2ce/dx11-dx12-renderer.md#height-maps-beside-the-textures)) | `openbf2.gfx.heightMaps 1` | built, not tried; needs a shader that reads them |
 | One zip for the DX11 and DX12 files of a level: `Levels/<level>/client_dx12.zip` ([how to](docs/bf2ce/dx11-dx12-renderer.md#one-zip-for-the-files-of-a-level)) | the file is there | built, and used for the light files on seven maps on 2026-12-26 |
 | Picture-in-picture scope: only the lens zooms, drawn with several threads ([page](docs/pip-scope.md), [tutorial](docs/tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | built, not tried with Direct3D 11 and 12 |

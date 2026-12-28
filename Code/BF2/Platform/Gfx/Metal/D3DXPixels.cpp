@@ -1,12 +1,20 @@
 // [CHOSEN, not recovered] D3D-packed color conversion and CPU image filtering.
 #if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "D3DXHelpers.h"
+#include "../BlockDecode.h"
+#include "../BlockFormats.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
 namespace bf2d3dx {
-unsigned blockSize(D3DFORMAT f) { return f==D3DFMT_DXT1 || f==D3DFMT_DXT3 || f==D3DFMT_DXT5?4:1; }
+// BC4, BC5, BC6H and BC7: only the DX11 and DX12 layer has them.
+#if defined(BF2_D3DX_PORT)
+static unsigned newBlockBytes(D3DFORMAT f) { return bf2blocks::blockBytes(f); }
+#else
+static unsigned newBlockBytes(D3DFORMAT) { return 0; }
+#endif
+unsigned blockSize(D3DFORMAT f) { return f==D3DFMT_DXT1 || f==D3DFMT_DXT3 || f==D3DFMT_DXT5 || newBlockBytes(f)?4:1; }
 unsigned pixelBytes(D3DFORMAT f) {
     switch(f) {
     case D3DFMT_R8G8B8: return 3;
@@ -17,7 +25,7 @@ unsigned pixelBytes(D3DFORMAT f) {
     case D3DFMT_G16R16: case D3DFMT_A2R10G10B10: case D3DFMT_A2B10G10R10: case D3DFMT_R32F: case D3DFMT_G16R16F: return 4;
     case D3DFMT_A16B16G16R16: case D3DFMT_A16B16G16R16F: case D3DFMT_G32R32F: case D3DFMT_DXT1: return 8;
     case D3DFMT_A32B32G32R32F: case D3DFMT_DXT3: case D3DFMT_DXT5: return 16;
-    default: return 0;
+    default: return newBlockBytes(f);
     }
 }
 unsigned rowBytes(D3DFORMAT f,unsigned w) { return ((w+blockSize(f)-1)/blockSize(f))*pixelBytes(f); }
@@ -132,6 +140,17 @@ static void writeBlock(D3DFORMAT f,unsigned char* p,const Color* c) {
         std::memcpy(p+2,&abits,6);
     }
 }
+static void unpackNewBlocks(D3DFORMAT f,const unsigned char* src,unsigned w,unsigned h,unsigned pitch,float* rgba) {
+    const unsigned n=newBlockBytes(f);
+    for(unsigned by=0;by<h;by+=4) for(unsigned bx=0;bx<w;bx+=4) {
+        const auto* p=src+std::size_t(by/4)*pitch+(bx/4)*n; bf2blocks::Texel t[16];
+        if(f==D3DFORMAT(bf2blocks::BC7)) { unsigned char b[16][4]; bf2blocks::decodeBC7(p,b); for(unsigned i=0;i<16;++i) for(unsigned k=0;k<4;++k) t[i].v[k]=b[i][k]/255.f; }
+        else if(f==D3DFORMAT(bf2blocks::BC4) || f==D3DFORMAT(bf2blocks::BC4Signed)) bf2blocks::decodeBC4(p,f==D3DFORMAT(bf2blocks::BC4Signed),t);
+        else if(f==D3DFORMAT(bf2blocks::BC5) || f==D3DFORMAT(bf2blocks::BC5Signed)) bf2blocks::decodeBC5(p,f==D3DFORMAT(bf2blocks::BC5Signed),t);
+        else { std::uint16_t b[16][3]; bf2blocks::decodeBC6H(p,f==D3DFORMAT(bf2blocks::BC6HSigned),b); for(unsigned i=0;i<16;++i) { for(unsigned k=0;k<3;++k) t[i].v[k]=float(unhalf(b[i][k])); t[i].v[3]=1; } }
+        for(unsigned y=0;y<4 && by+y<h;++y) for(unsigned x=0;x<4 && bx+x<w;++x) std::memcpy(rgba+((std::size_t(by)+y)*w+bx+x)*4,t[y*4+x].v,16);
+    }
+}
 struct Weight { unsigned index; double value; };
 static unsigned boundary(int i,unsigned n,bool mirror) {
     int period=int(n)*(mirror?2:1); i%=period; if(i<0) i+=period;
@@ -179,6 +198,11 @@ bool convert(const void* src,D3DFORMAT sf,unsigned sw,unsigned sh,unsigned sp,vo
         const unsigned rows=(sh+blockSize(sf)-1)/blockSize(sf),n=rowBytes(sf,sw);
         Bytes copy(std::size_t(rows)*n); for(unsigned y=0;y<rows;++y) std::memcpy(copy.data()+y*n,a+y*sp,n);
         for(unsigned y=0;y<rows;++y) std::memcpy(b+y*dp,copy.data()+y*n,n); return true;
+    }
+    if(newBlockBytes(df)) return false; // There is no encoder for them here.
+    if(newBlockBytes(sf)) {
+        std::vector<float> rgba(std::size_t(sw)*sh*4); unpackNewBlocks(sf,a,sw,sh,sp,rgba.data());
+        return convert(rgba.data(),D3DFMT_A32B32G32R32F,sw,sh,sw*16,dst,df,dw,dh,dp,filter,key);
     }
     if(std::size_t(dw)*dh>std::numeric_limits<std::size_t>::max()/sizeof(Color)) return false;
     std::vector<Color> colors(std::size_t(dw)*dh);

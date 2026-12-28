@@ -81,6 +81,7 @@ Set these before a map loads, best in the settings file of the mod:
 | --- | --- |
 | Models with very many triangles | `openbf2.gfx.autoLod 0.5` (the largest error on the screen, in pixels). `openbf2.gfx.autoLodTriangles 2000` says from how many triangles a material counts as heavy |
 | Very large textures | `openbf2.gfx.textureFit 1`. If they do not fit into the memory of the card, the largest ones start one step smaller |
+| Textures that look better at the same size | Put `my_wall_de_dx12.dds` in BC7 beside `my_wall_de.dds`, see [new texture formats](dx12-textures.md) |
 | Much smoke and fire at the same time | `openbf2.gfx.particleRoom 4` (1 to 16 times the original number). Thick smoke then stays thick. It is cover, so all players of a server should have the same value |
 | Shaders of its own for day, night or one map | `openbf2.gfx.useModShaders 1`, see [shader sets](tutorial-shader-sets.md) |
 

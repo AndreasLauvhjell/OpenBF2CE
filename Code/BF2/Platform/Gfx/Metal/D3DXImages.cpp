@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] Portable D3DX image codecs; Linux port: issue #36.
 #if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "D3DXHelpers.h"
+#include "../BlockFormats.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -44,6 +45,17 @@ static const PixelFormat formats[]={
     {D3DFMT_A8L8,0x20001,16,0xff,0,0,0xff00},
     {D3DFMT_A8,2,8,0,0,0,0xff}
 };
+#if defined(BF2_D3DX_PORT)
+// Formats that only the DX11 and DX12 layer has. Fills `format` (unknown = the file cannot be used) and `cube`; false = an ordinary header.
+static bool newHeader(const unsigned char* p,std::size_t size,D3DFORMAT& format,bool& cube) {
+    if(bf2blocks::hasLongHeader(p,size)) {
+        bf2blocks::Dx10 d={0,false}; if(size>=bf2blocks::LongHeader) d=bf2blocks::readDx10(p);
+        format=D3DFORMAT(d.format); cube=d.cube; return true;
+    }
+    const unsigned f=(u32(p+80)&4)?bf2blocks::fromLetters(u32(p+84)):0; cube=false;
+    if(f) format=D3DFORMAT(f); return f!=0;
+}
+#endif
 static bool dimensions(unsigned w,unsigned h,unsigned d=1) {
     return w && h && d && w<=16384 && h<=16384 && d<=2048;
 }
@@ -206,9 +218,15 @@ bool metadata(const void* bytes,std::size_t size,D3DXIMAGE_INFO& info) {
         if(u32(p+4)!=124 || u32(p+76)!=32) return false;
         i.Width=u32(p+16); i.Height=u32(p+12); i.MipLevels=std::max(1u,u32(p+28)); i.ImageFileFormat=D3DXIFF_DDS;
         unsigned caps=u32(p+112),flags=u32(p+80);
+#if defined(BF2_D3DX_PORT)
+        bool cube=false; const bool isNew=newHeader(p,size,i.Format,cube); if(cube) caps|=0xfe00;
+#else
+        const bool isNew=false;
+#endif
         if(caps&0x200000) { i.Depth=u32(p+24); i.ResourceType=D3DRTYPE_VOLUMETEXTURE; }
         if(caps&0x200) { if((caps&0xfc00)!=0xfc00 || (caps&0x200000) || i.Width!=i.Height) return false; i.ResourceType=D3DRTYPE_CUBETEXTURE; }
-        if((flags&0x20) && (u32(p+88)==8 || u32(p+88)==16)) i.Format=u32(p+88)==8?D3DFMT_P8:D3DFMT_A8P8;
+        if(isNew) ;
+        else if((flags&0x20) && (u32(p+88)==8 || u32(p+88)==16)) i.Format=u32(p+88)==8?D3DFMT_P8:D3DFMT_A8P8;
         else if(flags&4) { auto f=static_cast<D3DFORMAT>(u32(p+84)); if(pixelBytes(f) && (blockSize(f)>1 || f==D3DFMT_A16B16G16R16 || f>=D3DFMT_R16F)) i.Format=f; }
         else for(const auto& f:formats) if((flags&0x20043)==f.flags && u32(p+88)==f.bits && u32(p+92)==f.r && u32(p+96)==f.g && u32(p+100)==f.b && u32(p+104)==f.a) { i.Format=f.format; break; }
     } else if(size>=33 && !std::memcmp(p,"\x89PNG\r\n\x1a\n",8)) {
@@ -232,19 +250,25 @@ bool metadata(const void* bytes,std::size_t size,D3DXIMAGE_INFO& info) {
 static bool dds(const unsigned char* p,std::size_t size,Image& out) {
     if(size<128 || u32(p+4)!=124 || u32(p+76)!=32) return false;
     auto& i=out.info; i.Width=u32(p+16); i.Height=u32(p+12); i.Depth=1; i.MipLevels=std::max(1u,u32(p+28)); i.ImageFileFormat=D3DXIFF_DDS; i.ResourceType=D3DRTYPE_TEXTURE;
-    const unsigned caps=u32(p+112);
+    unsigned caps=u32(p+112);
+#if defined(BF2_D3DX_PORT)
+    D3DFORMAT newFormat=D3DFMT_UNKNOWN; bool cube=false; const bool isNew=newHeader(p,size,newFormat,cube),longHeader=bf2blocks::hasLongHeader(p,size); if(cube) caps|=0xfe00;
+#else
+    const D3DFORMAT newFormat=D3DFMT_UNKNOWN; const bool isNew=false,longHeader=false;
+#endif
     if(caps&0x200000) { i.ResourceType=D3DRTYPE_VOLUMETEXTURE; i.Depth=u32(p+24); }
     if(caps&0x200) { if((caps&0xfc00)!=0xfc00 || (caps&0x200000) || i.Width!=i.Height) return false; i.ResourceType=D3DRTYPE_CUBETEXTURE; }
     if(!dimensions(i.Width,i.Height,i.Depth) || i.MipLevels>mipCount(i.Width,i.Height,i.Depth)) return false;
     const unsigned flags=u32(p+80);
-    const bool indexed=(flags&0x20)!=0; const unsigned indexBytes=u32(p+88)/8;
+    const bool indexed=!isNew && (flags&0x20)!=0; const unsigned indexBytes=u32(p+88)/8;
     if(indexed && indexBytes!=1 && indexBytes!=2) return false;
     i.Format=D3DFMT_UNKNOWN;
-    if(indexed) i.Format=D3DFMT_A8R8G8B8;
+    if(isNew) i.Format=newFormat;
+    else if(indexed) i.Format=D3DFMT_A8R8G8B8;
     else if(flags&4) { const auto f=static_cast<D3DFORMAT>(u32(p+84)); if(pixelBytes(f) && (blockSize(f)>1 || f==D3DFMT_A16B16G16R16 || f>=D3DFMT_R16F)) i.Format=f; }
     else for(const auto& f:formats) if((flags&0x20043)==f.flags && u32(p+88)==f.bits && u32(p+92)==f.r && u32(p+96)==f.g && u32(p+100)==f.b && u32(p+104)==f.a) { i.Format=f.format; break; }
     if(i.Format==D3DFMT_UNKNOWN) return false;
-    std::size_t offset=128;
+    std::size_t offset=longHeader?bf2blocks::LongHeader:128; if(size<offset) return false;
     // Legacy DDS palette entries are RGBA bytes (PALETTEENTRY), not D3DCOLOR.
     // Expand to a G3b color format instead of publishing a P8 Metal resource.
     const unsigned char* palette=nullptr;
@@ -484,6 +508,10 @@ bool serialize(const Image& im,D3DXIMAGE_FILEFORMAT format,Bytes& out) {
     bool found=false;
     for(const auto& f:formats) if(f.format==i.Format) { set32(out,80,f.flags); set32(out,88,f.bits); set32(out,92,f.r); set32(out,96,f.g); set32(out,100,f.b); set32(out,104,f.a); found=true; break; }
     if(!found) { set32(out,80,4); set32(out,84,i.Format); }
+    if(bf2blocks::isNew(i.Format)) {
+        out.resize(bf2blocks::LongHeader,0); set32(out,84,bf2blocks::letters('D','X','1','0')); set32(out,128,bf2blocks::toDxgi(i.Format));
+        set32(out,132,i.ResourceType==D3DRTYPE_VOLUMETEXTURE?4:3); set32(out,136,faces==6?4:0); set32(out,140,1);
+    }
     set32(out,108,0x1000|(i.MipLevels>1?0x400008:0)|((faces==6 || i.Depth>1)?8:0)); set32(out,112,faces==6?0xfe00:i.ResourceType==D3DRTYPE_VOLUMETEXTURE?0x200000:0);
     for(unsigned face=0;face<faces;++face) for(unsigned l=0;l<i.MipLevels;++l) {
         const auto& bytes=im.data[face*i.MipLevels+l];

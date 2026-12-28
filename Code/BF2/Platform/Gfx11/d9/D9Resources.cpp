@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: textures, surfaces and buffers of the D3D9 shaped layer.
 #include "D9Device.h"
 #include "../../../Core/DepthMode.h"   // BF2_DX_REVDEPTH
+#include "../../Gfx/BlockFormats.h"
 #include <algorithm>
 #include <cstring>
 #include <cstdio>
@@ -42,6 +43,13 @@ const FormatMap* findFormat(D3DFORMAT format)
         { D3DFMT_DXT3, Format::BC2, 16, true, Convert::None },
         { D3DFMT_DXT4, Format::BC3, 16, true, Convert::None },
         { D3DFMT_DXT5, Format::BC3, 16, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC4), Format::BC4, 8, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC4Signed), Format::BC4Snorm, 8, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC5), Format::BC5, 16, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC5Signed), Format::BC5Snorm, 16, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC6H), Format::BC6HU, 16, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC6HSigned), Format::BC6HS, 16, true, Convert::None },
+        { static_cast<D3DFORMAT>(bf2blocks::BC7), Format::BC7, 16, true, Convert::None },
         { D3DFMT_D16, Format::D16, 2, false, Convert::None },
         { D3DFMT_D16_LOCKABLE, Format::D16, 2, false, Convert::None },
         { D3DFMT_D24S8, Format::D24S8, 4, false, Convert::None },
