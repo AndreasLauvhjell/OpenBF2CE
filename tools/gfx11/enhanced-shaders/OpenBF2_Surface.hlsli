@@ -78,11 +78,13 @@ void OBF2_SurfaceRust(inout OBF2Surface s, float3 albedo)
 	[branch] if (OBF2SurfaceRow.z > 0.5 && OBF2SurfaceParams.y <= 0.0 && OBF2SurfaceParams.z <= 0.0 && s.a2 > 0.0)
 	{
 #if OBF2_REALISM
-		float least = OBF2_GLOSS_STEEL;
+		// Paint and stone in such a map get the limit too that they have without a map (OBF2_GlossRough): a painted door is no steel for the map, so its smooth spots stayed. Glass and glazed tiles (0.31 and less) keep theirs.
+		float listed = sqrt(sqrt(max(s.a2 - s.turn, 0.0)));
+		float least = lerp(OBF2_GLOSS_WALL * smoothstep(0.31, 0.35, listed) * saturate(OBF2SurfaceParams.w), OBF2_GLOSS_STEEL * smoothstep(0.12, 0.2, listed), s.metal);
 #else
 		float least = OBF2SurfaceRow.x > 0.0 ? min(OBF2SurfaceRow.x, OBF2_GLOSS_STEEL) : OBF2_GLOSS_STEEL;
-#endif
 		least *= s.metal * smoothstep(0.12, 0.2, sqrt(sqrt(max(s.a2 - s.turn, 0.0))));      // polished steel and chrome (0.12 and less) stay
+#endif
 		s.a2 = max(s.a2, min(least * least * least * least + s.turn, 1.0));
 	}
 	float rust = saturate(5.9 * (albedo.r - albedo.b) / max(albedo.r, 0.02) - 1.47) * step(albedo.b, albedo.g) * smoothstep(0.05, 0.3, s.metal);      // 0.25 = not yet, 0.42 = all. The wall on Kubra Dam has about 0.4 on average
