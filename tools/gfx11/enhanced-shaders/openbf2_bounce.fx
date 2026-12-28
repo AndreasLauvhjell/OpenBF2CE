@@ -32,6 +32,7 @@
 //   VEHICLESHADE, VEHICLECOUNT  the vehicles and soldiers near the camera (vehicleShade): ground, floors and walls beside them see less sky. The light maps know that for houses, but not for things that move
 //   SMOKEBALLS, SMOKETHICK, SMOKECOUNT  smoke and dust as soft clouds (smokeShade): they take sun from the last draw, at any distance
 //   BOUNCEDETAIL  x = places to each side in draw 2, y = 1: two directions at once also with temporal anti-aliasing (switch bounceDetail)
+//   TEXLAYER7, BOUNCETILES  which vehicles and clouds count in each square of 16 x 16 pixels, and where the shade of grass can fall (openbf2_tiles.hlsl, openbf2_tiles_grass.hlsl, switch compute). Only for speed
 //   BOUNCESKY  rgb = light of the sky on open ground (OBF2RealLight[1]), w = strength 0..1 (0 = no change)
 //   BOUNCESUN  rgb = light of the sun on a surface that looks at it (OBF2RealLight[0]), w = 1: it is known. For the shadow of smoke
 //   OBF2SunMap, OBF2HillShade, OBF2FarShade, OBF2ClipToWorld  where the sun reaches a surface, as in the shaders of the world. Only the shadow of smoke asks
@@ -61,6 +62,7 @@ float4 BounceDetail : BOUNCEDETAIL = { 8.0, 0.0, 0.0, 0.0 };
 float4 VehicleShade[96] : VEHICLESHADE;                       // Geom/EnhancedVehicleShade.h, three for each vehicle and soldier
 float4 VehicleParts[72] : VEHICLEPARTS;                       // ... six for each vehicle: left, right, bottom, top of four slabs / the cuts between them, under a roof / the filled share of each
 float4 VehicleCount : VEHICLECOUNT = { 0.0, 0.0, 0.0, 0.0 };  // x = how many, y = strength (vehicleShade), z = how clear the sky is (0 = clouds, 1 = clear), w = 1: z is known
+float4 BounceTiles : BOUNCETILES = { 0.0, 0.0, 0.0, 0.0 };    // 1 / width, 1 / height of TEXLAYER7, 0 = it is not there
 #include "shaders/OpenBF2_SmokeShade.hlsli"
 #include "shaders/OpenBF2_SunMap.hlsli"
 texture DepthTex : TEXLAYER0;
@@ -70,11 +72,13 @@ texture LightTex : TEXLAYER3;
 texture SunTex : TEXLAYER4;
 texture FrontTex : TEXLAYER5;
 texture SunDepthTex : TEXLAYER6;
+texture TilesTex : TEXLAYER7;
 sampler DepthSampler  = sampler_state { Texture = (DepthTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler FrontSampler  = sampler_state { Texture = (FrontTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SunDepthSampler = sampler_state { Texture = (SunDepthTex); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SceneSampler  = sampler_state { Texture = (SceneTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SoftSampler   = sampler_state { Texture = (SceneTex);  MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+sampler TilesSampler  = sampler_state { Texture = (TilesTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler NormalSampler = sampler_state { Texture = (NormalTex); MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler LightSampler  = sampler_state { Texture = (LightTex);  MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 sampler SunSampler    = sampler_state { Texture = (SunTex);    MinFilter = Point;  MagFilter = Point;  MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -126,6 +130,8 @@ float3 pack24(float v)
 float unpack24(float3 v) { return v.x + (v.y + v.z / 255.0) / 255.0; }
 
 float3 normalAt(float2 uv) { return normalize(tex2Dlod(NormalSampler, float4((floor(uv / FogvSize.xy * 0.5) + 0.5) * FogvSize.zw, 0, 0)).xyz * 2.0 - 1.0 + 1e-5); }
+
+float4 tilesAt(float2 pixel) { return tex2Dlod(TilesSampler, float4((floor(pixel / 16.0) + 0.5) * BounceTiles.xy, 0, 0)); }
 
 // 1 = the sun arrives, 0 = something in the picture close by stands before it.
 float sunNear(float3 p, float3 n, float z, float jitter)
@@ -315,6 +321,7 @@ float4 sunPS(VS_OUT i) : COLOR
 	const float2 fade = OBF2_BOUNCE_FADE;
 	const float3 away = pack24(z / OBF2_BOUNCE_RANGE);
 	if (z >= fade.y) return float4(1.0, away);
+	[branch] if (BounceTiles.x > 0.0) if (tilesAt(pixel).x < 0.0) return float4(1.0, away);      // no grass near enough towards the sun: openbf2_tiles_grass.hlsl
 	// A pixel with no light above that of the sky has no sun to lose: no search. The largest distance tells the filter of the last draw to leave it out. Well below the limit only, so that a dark spot
 	// in a sunny ground texture still helps its neighbours. Asphalt and other dark ground looks like that in the full sun too, so there the pictures of the sun are asked first.
 	float3 p = viewRay(uv) * z, n = surfaceNormal(uv, p, z);
@@ -399,12 +406,30 @@ float hiddenByBox(float2 x, float2 z, float low, float top, float3 look, bool ha
 // this high at least, but not more than half as high as the top of the slab.
 #define VEHICLE_FLOOR 0.3
 
-float vehicleHides(float3 p, float3 n)
+// Which of them can matter at this pixel: a bit for each, x = vehicles and soldiers, yz = clouds of smoke 0 to 31 and 32 to 63. openbf2_tiles.hlsl has asked them for each square of 16 x 16 pixels.
+// Without its answer all of them. open = no grass shades this pixel or one round it.
+uint3 thingsAt(float2 pixel, out bool open)
+{
+	open = false;
+	const uint vehicles = min(uint(VehicleCount.x + 0.5), 32u), clouds = min(uint(SmokeCount.x + 0.5), 64u);
+	uint3 all_ = uint3(vehicles > 31u ? 0xffffffffu : (1u << vehicles) - 1u, clouds > 31u ? 0xffffffffu : (1u << clouds) - 1u, clouds > 63u ? 0xffffffffu : clouds > 32u ? (1u << (clouds - 32u)) - 1u : 0u);
+	[branch] if (BounceTiles.x > 0.0)
+	{
+		const float4 stored = tilesAt(pixel);
+		const uint4 found = uint4(stored < 0.0 ? -stored - 1.0 : stored);                  // whole numbers, exact
+		open = stored.y < 0.0;
+		all_ &= uint3(found.x | (found.y << 24), ((found.y >> 8) & 0xffffu) | (found.z << 16), ((found.z >> 16) & 0xffu) | (found.w << 8));
+	}
+	return all_;
+}
+
+float vehicleHides(float3 p, float3 n, uint things)
 {
 	float hidden = 0.0;
-	const int count = min(int(VehicleCount.x + 0.5), 32);
-	[loop] for (int k = 0; k < count; ++k)
+	[loop] while (things != 0u)
 	{
+		const int k = firstbitlow(things);
+		things &= things - 1u;
 		float4 a = VehicleShade[k * 3], b = VehicleShade[k * 3 + 1], c = VehicleShade[k * 3 + 2];
 		bool soldier = c.w < 0.0;
 		float3 q = p - a.xyz, up = cross(c.xyz, b.xyz), at = float3(dot(q, b.xyz), dot(q, up), dot(q, c.xyz)), size = float3(a.w, b.w, abs(c.w));
@@ -451,12 +476,13 @@ float vehicleHides(float3 p, float3 n)
 }
 
 // Part of the sun that comes through smoke and dust. A place inside a cloud, or on the far side of it, has only a part of the cloud before it, or none.
-float throughSmoke(float3 p)
+float throughSmoke(float3 p, uint2 clouds)
 {
 	float thick = 0.0;
-	const int count = min(int(SmokeCount.x + 0.5), 64);
-	[loop] for (int k = 0; k < count; ++k)
+	[loop] while ((clouds.x | clouds.y) != 0u)
 	{
+		const int k = clouds.x != 0u ? firstbitlow(clouds.x) : 32 + firstbitlow(clouds.y);
+		if (clouds.x != 0u) clouds.x &= clouds.x - 1u; else clouds.y &= clouds.y - 1u;
 		float4 ball = SmokeBalls[k];
 		float3 to = ball.xyz - p;
 		float along = dot(to, HazeSun.xyz), power = (dot(to, to) - along * along) * ball.w;
@@ -486,11 +512,13 @@ float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left o
 	if (BounceSky.w <= 0.0) return scene;
 	const float power = max(BounceKnown.y, 0.4);
 	float clear = clearAt(front, uv), smoke = 1.0;
-	[branch] if (SmokeCount.x > 0.5)
+	bool open;
+	const uint3 things = thingsAt(pixel, open);
+	[branch] if ((things.y | things.z) != 0u)
 	{
 		// The sky lies behind the fog of the map: it gets nothing. Under clouds there is no sun to stop.
 		float part = saturate((clear - HazeFogColor.w) * 8.0) * (VehicleCount.w > 0.5 ? VehicleCount.z : 1.0);
-		[branch] if (part > 0.0) smoke = lerp(1.0, throughSmoke(viewRay(uv) * front), part);
+		[branch] if (part > 0.0) smoke = lerp(1.0, throughSmoke(viewRay(uv) * front, things.yz), part);
 	}
 	[branch] if (min(z, sunZ) >= fade.y)                                                   // far away: only the shadow of smoke
 	{
@@ -525,7 +553,8 @@ float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left o
 		}
 	}
 	light /= sum.y;
-	if (sunDrawn) for (int v = -1; v <= 2; ++v)                                            // 4 x 4 pixels: each start of the ray counts once
+	[branch] if (open) sunSum = float2(1.0, 1.0);
+	else if (sunDrawn) for (int v = -1; v <= 2; ++v)                                       // 4 x 4 pixels: each start of the ray counts once
 	{
 		for (int u = -1; u <= 2; ++u)
 		{
@@ -546,9 +575,9 @@ float4 applyWith(VS_OUT i, const bool sunDrawn)      // false: draw 4 was left o
 	// tyre over a sunny street shone (Mashtuur City, 2026-12-25). What is left is for things that move, which the file does not know.
 	light *= 1.0 - BounceKnown.x * OBF2_BOUNCE_KNOWN;
 	free = lerp(1.0, free, keep);
-	[branch] if (VehicleCount.x > 0.5)                                                     // the darker one of both: near its tracks they have found the same vehicle
+	[branch] if (things.x != 0u)                                                           // the darker one of both: near its tracks they have found the same vehicle
 	{
-		float hides = vehicleHides(p, n) * VehicleCount.y * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;
+		float hides = vehicleHides(p, n, things.x) * VehicleCount.y * saturate((fade.y - z) / (fade.y - fade.x)) * sharedWith(z, front) * BounceSky.w;
 		free = min(free, 1.0 - hides);
 		// The light of a pixel is an estimate, so on pale sand a part of the sky's light counts as sun. Right under a vehicle there is no sun: that part goes too.
 		sun *= 1.0 - OBF2_VEHICLE_UNDER * saturate((hides - 0.7) * 5.0);
