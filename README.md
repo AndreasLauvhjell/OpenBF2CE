@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Red blood (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Bullet and knife hits on soldiers make a red mist instead of the retail puff: a light pink mist for body, limb and vest hits and a pinker one for head hits. Only the colour of the existing hit effects changes; damage and every other effect stay the same. The change is client-only and nothing is sent over the network, so it works on retail servers.
