@@ -50,20 +50,26 @@ public:
         item->hasPixel = desc.pixel != nullptr;
         item->pipeline = pipeline;
         item->holds = desc.depth.test && desc.depthFormat != Format::Unknown && !(desc.pixel && desc.pixel->soft);
-        if (!on) {                       // the loaded shader set does not ask for it. Kept for the case that a later one does: pipelines of the menu live on
+        if (on != on_) follow(device, on);
+        if (!on) {                       // kept for the case that model 6 is asked for later: pipelines of the menu live on
             if (later_.size() >= sweep_) { drop(later_); sweep_ = (std::max)(size_t(512), later_.size() * 2); }
             later_.push_back(std::move(item));
-            if (used_) { device.useSix(false); used_ = false; }
             return;
         }
-        drop(later_);
-        later_.push_back(std::move(item));
-        for (const auto& i : later_) { open_.push_back(i); waiting_.push_back(i); }
-        later_.clear();
+        open_.push_back(item);
+        waiting_.push_back(std::move(item));
         decide(device);
-        const unsigned most = (std::max)(1u, (std::min)(4u, std::thread::hardware_concurrency() / 4));
-        if (threads_.size() < most && waiting_.size() > idle_) threads_.emplace_back([this] { run(); });
-        signal_.notify_all();
+        wake();
+    }
+
+    // Once a frame: the setting or the shader set can change while no new pipeline is made.
+    void step(Device& device)
+    {
+        if (!sixSource().pair || device.shaderModel() == 0) return;
+        const bool on = sixWanted();
+        if (on == on_.load(std::memory_order_relaxed) || !able(device, on)) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stop_ && on != on_) follow(device, on);
     }
 
     void stop()
@@ -100,14 +106,35 @@ private:
     }
 
     // mutex_ held.
+    void follow(Device& device, bool on)
+    {
+        on_ = on;
+        if (sixCounts().ready.load()) std::fprintf(stderr, "bf2rhi: shader model 6: switched %s\n", on ? "on" : "off, the shaders of model 5 draw");
+        if (on) {
+            drop(later_);
+            for (const auto& i : later_) { open_.push_back(i); waiting_.push_back(i); }
+            later_.clear();
+        }
+        decide(device);
+        if (on) wake();
+    }
+
+    // mutex_ held.
+    void wake()
+    {
+        const unsigned most = (std::max)(1u, (std::min)(4u, std::thread::hardware_concurrency() / 4));
+        while (threads_.size() < most && waiting_.size() > idle_ + started_) { ++started_; threads_.emplace_back([this] { run(); }); }
+        signal_.notify_all();
+    }
+
+    // mutex_ held.
     void decide(Device& device)
     {
         drop(open_);
         unsigned waits = 0, stuck = 0;
         for (const auto& i : open_) if (i->holds) ++(i->failed ? stuck : waits);
-        used_ = sixCounts().ready.load() && !waits && !stuck;
-        device.useSix(used_);
-        if (waits || !waiting_.empty()) return;
+        device.useSix(on_ && sixCounts().ready.load() && !waits && !stuck);
+        if (!on_ || waits || !waiting_.empty()) return;
         const unsigned ready = sixCounts().ready.load(), failed = sixCounts().failed.load();
         if (ready + failed < told_ + (told_ ? 25 : 1) && stuck == stuck_) return;
         told_ = ready + failed;
@@ -145,6 +172,7 @@ private:
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
 #endif
         std::unique_lock<std::mutex> lock(mutex_);
+        --started_;
         for (;;) {
             ++idle_;
             signal_.wait(lock, [this] { return stop_ || !waiting_.empty(); });
@@ -170,11 +198,12 @@ private:
     std::condition_variable signal_;
     std::deque<std::shared_ptr<Item>> waiting_;
     Items open_;                         // waiting, being made, or failed
-    Items later_;                        // made while no shader set asked for model 6
+    Items later_;                        // made while model 6 was not asked for
     size_t sweep_ = 512;
     std::vector<std::thread> threads_;
-    size_t idle_ = 0;
-    bool stop_ = false, used_ = false;
+    size_t idle_ = 0, started_ = 0;      // threads that wait for work, and threads that do not run yet
+    std::atomic<bool> on_{ false };      // written with mutex_ held
+    bool stop_ = false;
     unsigned told_ = 0, stuck_ = 0;
 };
 

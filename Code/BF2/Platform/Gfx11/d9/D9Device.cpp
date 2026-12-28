@@ -3389,6 +3389,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     dropCopies();
     memoryLog();
     noteDrawWork();
+    pipelines_.step(*gpuRef_);
     showPicture();
     dumpFrameIfAsked();
     coarse_.look(*gpuRef_, list_, backBuffer_->image->texture);
