@@ -1507,6 +1507,8 @@ bool getGfx_bounceSky() { return ::bf2gfx11::enhanced::settings().bounceSky.load
 void setGfx_bounceSky(bool v) { ::bf2gfx11::enhanced::settings().bounceSky.store(v ? 1 : 0); }
 bool getGfx_bounceDirections() { return ::bf2gfx11::enhanced::settings().bounceDirections.load() != 0; }
 void setGfx_bounceDirections(bool v) { ::bf2gfx11::enhanced::settings().bounceDirections.store(v ? 1 : 0); }
+bool getGfx_compute() { return ::bf2gfx11::enhanced::settings().compute.load() != 0; }
+void setGfx_compute(bool v) { ::bf2gfx11::enhanced::settings().compute.store(v ? 1 : 0); }
 bool getGfx_globalLight() { return ::bf2gfx11::enhanced::settings().globalLight.load() != 0; }
 void setGfx_globalLight(bool v) { ::bf2gfx11::enhanced::settings().globalLight.store(v ? 1 : 0); }
 int getGfx_lightMapDetail() { return ::bf2gfx11::enhanced::settings().lightMapDetail.load(); }
@@ -1752,6 +1754,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bumpLight", bool, true, getGfx_bumpL
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceFine", bool, true, getGfx_bounceFine(), setGfx_bounceFine, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceSky", bool, true, getGfx_bounceSky(), setGfx_bounceSky, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.bounceDirections", bool, true, getGfx_bounceDirections(), setGfx_bounceDirections, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.compute", bool, true, getGfx_compute(), setGfx_compute, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.globalLight", bool, true, getGfx_globalLight(), setGfx_globalLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightMapDetail", int, true, getGfx_lightMapDetail(), setGfx_lightMapDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundShadows", bool, true, getGfx_groundShadows(), setGfx_groundShadows, kRendererConsoleTag)

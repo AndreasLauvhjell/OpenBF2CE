@@ -6,7 +6,7 @@
 namespace dice { namespace hfe { namespace dx9rend {
 
 enum EnhancedPass { PassContactShadow, PassDepthWithoutGrass, PassBounceLight, PassSunHaze, PassFog, PassCopy, PassWaterSource, PassTemporal, PassDepthOfField, PassHeatHaze, PassShockwave, PassExposure, PassBloom, PassPolish, PassSunMap, PassHandDepth, PassGrassGround,
-                    PassBounceFind, PassBounceSmooth, PassBounceSun, PassBounceApply, PassFogFind, PassFogLight, PassFogSmooth, PassFogApply,      // parts of PassBounceLight and PassFog: do not add them to the others
+                    PassBounceFind, PassBounceSmooth, PassBounceTiles, PassBounceSun, PassBounceApply, PassFogFind, PassFogLight, PassFogSmooth, PassFogApply,      // parts of PassBounceLight and PassFog: do not add them to the others
                     PassCount };
 
 /// Start of the draw stage: reads the answers of older frames and sets the first stamp. Draw thread.

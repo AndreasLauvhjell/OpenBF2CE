@@ -25,6 +25,7 @@
 #include "../Geom/EnhancedLens.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "../Platform/Gfx11/EnhancedCompute.h"
 #include "../Platform/Gfx11/EnhancedJitter.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -37,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -323,14 +325,19 @@ void setFog(Effect* effect, const FogValues& fog)
 
 // Smoke and dust as soft clouds (Geom/EnhancedSmokeShade.h) for OpenBF2_SmokeShade.hlsli. The dark rays in the air take only the clouds that matter most: each costs an answer in every pixel of the fog.
 const unsigned int kSmokeRays = 32;
-void setSmoke(Effect* effect, const float* camera, float strength, unsigned int most)
+struct SmokeBalls { float place[geom::kSmokeShades * 4]; unsigned int count; };
+void setSmoke(Effect* effect, const float* camera, float strength, unsigned int most, SmokeBalls* copy = 0)
 {
     float balls[geom::kSmokeShades * 4], through[geom::kSmokeShades];
     const unsigned int clouds = strength > 0.0f ? geom::enhancedSmokeShades({ camera[0], camera[1], camera[2] }, balls, through, most) : 0;
     const float smoke[4] = { static_cast<float>(clouds), (std::min)(strength, 1.0f), 0.0f, 0.0f };
     setValue(effect, "SMOKECOUNT", smoke);
+    if (copy)
+        copy->count = clouds;
     if (!clouds)
         return;
+    if (copy)
+        std::copy(balls, balls + clouds * 4u, copy->place);
     setValue(effect, "SMOKEBALLS", balls);
     setValue(effect, "SMOKETHICK", through);
 }
@@ -662,6 +669,8 @@ void releaseLens()
     g_lens.mirror.stage = 0;
     textureReleaseRef(g_lens.mirror.texture);
 }
+#include "EnhancedCompute.inl"
+
 bool discShown() { return g_lens.discStage != 0 && g_lens.discStage == g_stage.load(std::memory_order_relaxed); }
 
 // Around our passes. The depth buffer must be away while its texture is read (the layer gives zero otherwise), and the scene goes on afterwards with the target,
@@ -1039,6 +1048,7 @@ void enhancedSceneDepthRelease()
     releaseNoGrass();
     releaseFogTargets();
     releaseBounceTargets();
+    releaseTiles();
     releaseTemporalTargets();
     releaseMirror();
     releaseGround();
@@ -1297,7 +1307,8 @@ bool enhancedDrawBounceLight()
     setValue(effect, "VEHICLESHADE", vehicles);
     setValue(effect, "VEHICLEPARTS", parts);
     setValue(effect, "VEHICLECOUNT", count);
-    setSmoke(effect, camera, ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeShade), geom::kSmokeShades);      // smoke and dust between the ground and the sun
+    SmokeBalls balls;
+    setSmoke(effect, camera, ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeShade), geom::kSmokeShades, &balls);      // smoke and dust between the ground and the sun
     float pattern[4];
     framePattern(pattern);
     pattern[3] = geom::enhancedSunMapWhole() ? 1.0f : 0.0f;       // sunMap and thingShadows draw the shadows of all solid things
@@ -1324,6 +1335,15 @@ bool enhancedDrawBounceLight()
     // With the pictures of the sun this draw looks for grass only: what one depth has and the other one has not. The same depth twice = the sun is free everywhere (streets without grass, or grassShade 0).
     // bounceDetail 0: grass has no shade here either.
     const bool sunDrawn = pattern[3] < 0.5f || (forSun != ground && detail > 0u) || !effectHasTechnique(effect, "OpenBF2BounceApplyOpen");      // no such technique: the zip is older than the program
+    // Which vehicles, clouds and blades of grass can matter in each square of the picture (switch compute). Without the answer the two draws below ask all of them, for the same picture.
+    EngineTexture* tiles;
+    {
+        const EnhancedTimed part(PassBounceTiles);
+        tiles = findTiles(view, fog, ground, { vehicles, many, balls.place, balls.count, sunDrawn && pattern[3] > 0.5f && forSun == g_texture });
+    }
+    const float tileSize[4] = { tiles ? 1.0f / static_cast<float>(tiles->width) : 0.0f, tiles ? 1.0f / static_cast<float>(tiles->height) : 0.0f, 0.0f, 0.0f };
+    setValue(effect, "BOUNCETILES", tileSize);
+    setValue(effect, "TEXLAYER7", tiles);
     if (sunDrawn)
     {
         const EnhancedTimed part(PassBounceSun);
@@ -1337,7 +1357,7 @@ bool enhancedDrawBounceLight()
     postProductionPassSelect();
     { const EnhancedTimed part(PassBounceApply); drawPass(effect, sunDrawn ? "OpenBF2BounceApply" : "OpenBF2BounceApplyOpen"); }
     postProductionPassDone();
-    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6" })
+    for (const char* const texture : { "TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3", "TEXLAYER4", "TEXLAYER5", "TEXLAYER6", "TEXLAYER7" })
         setValue(effect, texture, 0);                                         // the effect keeps no reference, so the textures can be freed
     return true;
 }
@@ -1877,7 +1897,9 @@ void drawTemporal(EngineTexture* whole)
     if (!g_texture || !effect || !state.kept || !g_worldDepth || !readView(view))
         return;
     const unsigned int tilesX = (view.width + 7u) / 8u, tilesY = (view.height + 7u) / 8u;
-    if (g_temporal[0] && (g_temporal[0]->width != whole->width || g_temporal[0]->height != whole->height || g_movement->width != tilesX || g_movement->height != tilesY))
+    static bool writable = false;              // g_temporal was made for a compute shader too (switch compute)
+    const bool byCompute = whole->width == view.width && whole->height == view.height && computeWanted();
+    if (g_temporal[0] && (writable != byCompute || g_temporal[0]->width != whole->width || g_temporal[0]->height != whole->height || g_movement->width != tilesX || g_movement->height != tilesY))
     {
         for (EngineTexture*& target : g_temporal)
             textureReleaseRef(target);
@@ -1893,7 +1915,8 @@ void drawTemporal(EngineTexture* whole)
     {
         g_movement = createTarget(tilesX, tilesY, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
         for (EngineTexture*& target : g_temporal)
-            target = createTarget(whole->width, whole->height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET);
+            target = createTarget(whole->width, whole->height, D3DFMT_A16B16G16R16F, D3DUSAGE_RENDERTARGET | (byCompute ? ::bf2gfx11::kUsageComputeWrite : 0u));
+        writable = byCompute;
         const bool made = g_movement && g_temporal[0] && g_temporal[1];
         ::renddx9abi::logf("[enhanced depth] temporal anti-aliasing targets %ux%u %s", whole->width, whole->height, made ? "created" : "FAILED, the edges stay as they are");
         if (!made)
@@ -1992,8 +2015,13 @@ void drawTemporal(EngineTexture* whole)
         setValue(effect, "TEXLAYER3", g_movement);
         setValue(effect, "TEXLAYER5", steady ? g_steady[0] : 0);
         setValue(effect, "TEXLAYER6", steady ? g_steady[1] : 0);
-        geom::lightManagerSetRenderTargetTexture(0, fresh);
-        drawPass(effect, "OpenBF2TaaResolve");
+        EngineTexture* const read[7] = { g_texture, scene, old, g_movement, g_worldDepth, steady ? g_steady[0] : 0, steady ? g_steady[1] : 0 };
+        const float* const values[10] = { place[0], place[1], place[2], viewValues, size, use, tiles, disc, fogRange, fogColor };
+        if (!byCompute || !computeResolve(view, read, values, fresh))
+        {
+            geom::lightManagerSetRenderTargetTexture(0, fresh);
+            drawPass(effect, "OpenBF2TaaResolve");
+        }
         setValue(effect, "TEXLAYER2", 0);
         setValue(effect, "TEXLAYER5", 0);
         setValue(effect, "TEXLAYER6", 0);

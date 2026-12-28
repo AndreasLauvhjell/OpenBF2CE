@@ -130,6 +130,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.sunMapSize` | 2048, 4096, 8192 | 4096 | `sunMap 1` | finer shadows, more memory on the graphics card: 9 cm and 64 MB, 5 cm and 256 MB, 2 cm and 1 GB. Farther away than 60 m the texels are four times as wide |
 | `openbf2.gfx.enhanced.thingShadows` | 0, 1 | 0 | `sunMap 1`, both zips of 2026 | Soldiers and vehicles throw a sharp sun shadow on themselves, on each other, on the ground and on houses: a handle, a hatch or a ladder has its own small shadow. In the shadow map of the game one texel is a decimetre or more, so a low sun drew steps like a comb on the side of a tank. Two more pictures from the sun hold only the things that move, drawn anew in each frame with the same mesh that you see: 26 m wide with 0.6 cm for each texel, and 128 m wide with 3 cm. Farther away, and for your own hands, the shadow map of the game stays. The shadow distance of the game still counts. 260 MB more memory on the graphics card with `sunMapSize 4096`. For the graphics card only; the processor draws the vehicles near you twice more Vehicles up to 400 m away have their shadow too, in a third picture with 20 cm for each texel. |
 | `openbf2.gfx.enhanced.ownHandShadow` | 0, 1 | 0 | `thingShadows 1` | 1 = your own hands and weapon in the first-person view stand in the shadow pictures too. Then floating arms throw a shadow on the ground, and the weapon has a second shadow of itself beside the one of `handShade`. 0 = they stay out, as in the original game. A vehicle that you sit in keeps its shadow. A shadow of the whole soldier for the own player is work for later. Built 2026-12-26, not judged in the game yet. |
+| `openbf2.gfx.enhanced.compute` | 0, 1 | 0 | Direct3D 12, tier 2020+ | Not built, not measured. Only for speed, the picture stays the same: some steps of our passes run as compute shaders (see "Compute shaders" below). `bounceLight 1` and `temporalAA 1` use it. Without it, on Direct3D 11 and while the shaders are made the pixel shaders draw as before. Changes at once |
 | `openbf2.gfx.enhanced.sunMapQuick` | 0, 1 | 1 | `sunMap 1` and `thingShadows 1` | Built and measured 2026-12-25 (x64, Direct3D 12, GTX 1060, one place on Fushe Pass, 2026 Realistic): 34.6 ms of the graphics card without it, 30.2 ms with it, two runs each, and the two pictures look the same. Not looked at yet: driving vehicles and the shadow of your own soldier. Only for speed: the picture stays the same. Small pictures say for each 8 x 8 texels how near the light is stopped at all, so a place with nothing near needs one read in place of 17 for each of up to five pictures. Of the pictures with soldiers and vehicles only the part is made new where such a thing is or was. Calculated for 6 million places: no difference. 0 = search everywhere, to compare |
 | `openbf2.gfx.enhanced.bounceLight` | 0, 1 | 0 | `realLight 1`, 2026 realistic, MSAA off | Light goes from one surface to the next: a sunny road lights the shaded wall beside it. Corners get a little darker. Grass, bushes, stones and boxes throw a short sun shadow (up to 2 m). Only things that are in the picture count. Takes the place of `ssao` |
 | `openbf2.gfx.enhanced.bounceLightStrength` | 0 to 1 | 1 | `bounceLight 1` | how strong |
@@ -321,6 +322,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `streetMirror` | 0 | 1 | - |
 | `sunHaze` | 0 | 0 | - |
 | `sunMap` | 0 | 1 | 1 |
+| `compute` | 0 | - | - |
 | `sunMapQuick` | 1 | - | - |
 | `sunMapSize` | 4096 | 4096 | 4096 |
 | `sunShadowDetail` | 2 | 2 | 2 |
@@ -778,3 +780,22 @@ The game draws the same picture as on a common screen, into the same back buffer
 | The HUD keeps its brightness | The pixel shader compares the back buffer with the picture before the HUD, and leaves out the gain where they differ |
 
 Needs `floatScene 1` and `exposure 1` or `glare 1`, which 2026 realistic has. Without them (2005, 2026 faithful) the picture is the common one at the brightness of white. There is no gain map with night vision, through a camera screen, with MSAA, and while the ears ring after an explosion. The gain map takes 8 bytes for each pixel: 28 MB at 2560 x 1440, 63 MB at 3840 x 2160. Without HDR nothing is made or drawn.
+
+## Compute shaders
+
+`RendDX9/EnhancedCompute.inl`, contract `Platform/Gfx11/EnhancedCompute.h`, switch `openbf2.gfx.enhanced.compute` (off). Written on 28 December 2026, Direct3D 12 only, shader model 5.0. Tried in the cloud on made-up scenes; not built, not measured on a card.
+
+A full-screen draw answers every question again in every pixel. A compute shader can ask once for a group of pixels and share the answer. The picture stays the same, so the switch is about speed only. These steps use it:
+
+| Shader | What it does | Who uses the answer | Compared with the pixel shaders |
+| --- | --- | --- | --- |
+| `openbf2_tiles.hlsl` | For each square of 16 x 16 pixels: which vehicles and soldiers (up to 32) and clouds of smoke (up to 64) can change something there | The last draw of `openbf2_bounce.fx`. A pixel then asks about 9 things in place of 96 in a full scene | Same picture |
+| `openbf2_tiles_grass.hlsl` | Whether a blade of grass stands within 2 m towards the sun from the square | The draw `OpenBF2BounceSun`, which skips its 20 steps where the answer is no, and the last draw, which skips 16 reads | Same shadow, last draw within 0.00003 |
+| `openbf2_taa_resolve.hlsl` | The step "resolve" of `openbf2_taa.fx`: a group of 8 x 8 pixels reads its surroundings once. Only when the world has the size of the screen | `temporalAA` | Within 0.0001 |
+
+Rules for a new step:
+
+1. The pixel shader stays, and it is what runs without the answer. A step that a pixel shader cannot do needs a new look at Direct3D 11.
+2. Put the text that both need into one `.hlsli` file (`OpenBF2_TaaResolve.hlsli`), so that they cannot drift apart.
+3. A limit in a shader that sorts things out must be the limit of the shader that uses them. The comments in both files name each other.
+4. The line `[enhanced timing]` shows the cost: `bounce squares` is the price, `bounce sun`, `bounce apply)` and `temporal` must fall by more.
