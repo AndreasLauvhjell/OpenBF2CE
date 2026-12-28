@@ -475,15 +475,21 @@ private:
         return false;
     }
 
-    static std::string outputSemantic(const std::string& s)
+    std::string outputSemantic(const std::string& s) const
     {
         const std::string l = lower(s);
+        if (options_.vertex) return l == "position" || l == "position0" ? "SV_Position" : std::string();
         if (l.compare(0, 5, "color") == 0 && l.size() <= 6) return "SV_Target" + (l.size() == 6 ? l.substr(5) : std::string("0"));
         if (l == "depth" || l == "depth0") return "SV_Depth";
         return std::string();
     }
     void outputs()
     {
+        if (!options_.vertex) {
+            // the place of the pixel: an input, in the parameters of a function or in a struct
+            for (size_t k = 1; k + 1 < words_.size(); ++k)
+                if (is(k, ":") && (lower(words_[k + 1].text) == "vpos" || lower(words_[k + 1].text) == "vpos0")) change(k + 1, "SV_Position");
+        }
         std::set<std::string> returned;
         for (const Function& f : functions_) {
             if (is(f.close + 1, ":")) {
@@ -496,10 +502,12 @@ private:
             if (s == structs_.end()) continue;
             // Only a struct with nothing but outputs of a pixel shader: a struct of a vertex shader has a position or texture coordinates.
             bool only = true;
-            for (size_t k = s->second.open; k < s->second.close; ++k)
+            for (size_t k = s->second.open; k < s->second.close && !options_.vertex; ++k)
                 if (is(k, ":") && outputSemantic(words_[k + 1].text).empty()) only = false;
-            for (size_t k = s->second.open; only && k < s->second.close; ++k)
-                if (is(k, ":")) change(k + 1, outputSemantic(words_[k + 1].text));
+            for (size_t k = s->second.open; only && k < s->second.close; ++k) {
+                const std::string with = is(k, ":") ? outputSemantic(words_[k + 1].text) : std::string();
+                if (!with.empty()) change(k + 1, with);
+            }
         }
     }
 

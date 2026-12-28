@@ -17,6 +17,8 @@
 namespace bf2gfx11 {
 
 struct Sm51Options {
+    // The text is for a vertex shader: its output POSITION becomes SV_Position, all else keeps its name.
+    bool vertex = false;
     // Sampler name -> register s#, the Direct3D 9 stage. The texture gets t# with the same number. A sampler that is not listed gets its registers from the compiler.
     std::map<std::string, uint32_t> registers;
     // Sampler name -> HLSL expression (uint) with the number of its texture in the table: Texture2D bf2_table[8192] : register(t0, space1). For tex2D samplers only: a cube or 3D sampler here is an
