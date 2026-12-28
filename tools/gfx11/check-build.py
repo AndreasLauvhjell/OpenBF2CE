@@ -34,6 +34,7 @@ def from_disk(f):
 def build(tree, unit, tag, dll):
     out = os.path.join(tree, 'o', tag + '_' + unit.replace('/', '_') + '.o'); os.makedirs(os.path.dirname(out), exist_ok=True)
     more = ['-DBF2_IMAGE_RENDDX9'] if dll else []
+    if unit.startswith(('Geom/', 'RendDX9/')): more += ['-Dsmall=char']      # as rpcndr.h of Windows has it: a variable must not have that name
     if '/d9/D9D3dx' in unit: more += ['-DBF2_D3DX_PORT=1']
     p = subprocess.run([GXX, *FLAGS, *more, 'BF2/' + unit, '-o', out], cwd=tree, capture_output=True, text=True)
     if p.returncode: return unit, None, None, [l for l in p.stderr.splitlines() if 'error' in l]
