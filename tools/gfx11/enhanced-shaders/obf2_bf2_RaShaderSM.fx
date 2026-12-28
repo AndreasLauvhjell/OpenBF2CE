@@ -472,7 +472,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 		// side the player saw. Here the side that is seen gets the sun when it looks at the sun, and else the part that shines through the cloth.
 		vec3 obf2Up = normalize(input.HalfVecAndOccShadow.xyz), obf2Seen = obf2SideOf(input.OBF2Clip);
 		scalar obf2Sun = dot(obf2Up, -OBF2SunDirection.xyz) * (dot(obf2Up, obf2Seen) < 0.0 ? -1.0 : 1.0);
-		input.DiffuseAndHemiLerp.rgb = 0.5 * Lights[0].color.rgb * (obf2Sun > 0.0 ? obf2Sun : -OBF2_CLOTH_THROUGH * obf2Sun);
+		input.DiffuseAndHemiLerp.rgb = 0.5 * Lights[0].color.rgb * max(obf2Sun, OBF2_CLOTH_THROUGH * max(-obf2Sun, OBF2_CLOTH_FOLD));      // a fold that is seen edge-on to the sun is not black, as with the lamps of a night
 		if (obf2Sun < 0.0) input.Specular = 0.0;
 	}
 	#endif
@@ -503,6 +503,13 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 #if OBF2_REALISM && OBF2_SM5
 	// Switch realLight: the sky on open ground, and how much of it reaches this pixel.
 	vec3 obf2Side = obf2SideOf(input.OBF2Clip);
+	#if !_HASNORMALMAP_ && OBF2_SHARP_SUN && !_POINTLIGHT_
+	[branch] if (OBF2_Cloth(HemiMapSkyColor))
+	{	// a flag is soft: with the flat side of each triangle the light from the ground made hard corners in it
+		vec3 obf2Round = normalize(input.HalfVecAndOccShadow.xyz);
+		obf2Side = dot(obf2Round, obf2Side) < 0.0 ? -obf2Round : obf2Round;
+	}
+	#endif
 	#if _HASNORMALMAP_
 	[branch] if (OBF2_BumpLightOn())
 	{	// switch bumpLight: round and with the bumps, not flat for each triangle
