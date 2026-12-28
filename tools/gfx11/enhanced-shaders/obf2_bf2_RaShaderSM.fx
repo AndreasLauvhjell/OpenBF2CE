@@ -481,7 +481,16 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#else
 		const bool obf2Asked = any(input.DiffuseAndHemiLerp.rgb > 0.0) || any(input.Specular > 0.0);
 	#endif
-	const scalar obf2Level = OBF2_IsNight() ? 1.0 : OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, 1.0 / obf2Free, Lights[0].specularColor.w, obf2Asked);
+	// The shade of the level as the original game knows it: its own map of the houses, or the shadow that is baked into the ground below. OBF2_ThingSun gives the better answer where it has one, as in
+	// RaShaderBM. Both multiplied made a soldier at the edge of a shade dark twice.
+	#if _HASHEMIOCCLUSION_
+		const scalar obf2Stock = groundcolor.a;
+	#elif _HASSHADOWOCCLUSION_
+		const scalar obf2Stock = dirOccShadow;
+	#else
+		const scalar obf2Stock = 1.0;
+	#endif
+	const scalar obf2Level = OBF2_IsNight() ? obf2Stock : OBF2_ThingSun(input.OBF2Clip, Lights[0].pos, obf2Stock / obf2Free, Lights[0].specularColor.w, obf2Asked);
 	// Switch thingShadows, also where the game gives this soldier no shadow map, for example too far away. Where the level lets no sun through there is nothing to search for.
 	obf2ThingSelf = 1.0;
 	dirShadow = OBF2_ThingPicturesIf(obf2Asked && obf2Level > 0.0, dirShadow, input.OBF2Clip);
@@ -492,11 +501,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 			const scalar obf2Moon = OBF2_MoonFacing(obf2SideOf(input.OBF2Clip)) * dirShadow;
 		#endif
 	#endif
-	#if _HASSHADOWOCCLUSION_
-		dirShadow *= dirOccShadow * obf2Level;
-	#else
-		dirShadow *= obf2Level;
-	#endif
+	dirShadow *= obf2Level;
 #else
 	const scalar obf2Free = 1.0;
 #endif
@@ -539,7 +544,7 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#endif
 	vec3 obf2Open = Lights[0].color.rgb * (obf2Free * OBF2RealLight[1].w) + obf2SkyOpen;
 #endif
-#if _HASHEMIOCCLUSION_
+#if _HASHEMIOCCLUSION_ && !(OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_)
 	dirShadow *= groundcolor.a;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_SOLDIERRELIEF
