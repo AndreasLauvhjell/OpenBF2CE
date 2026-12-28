@@ -786,7 +786,7 @@ struct BounceMap
     dx9rend::EngineTexture* texture = 0;
     std::string name;                   // level that was looked for, also when it has no file
     float place[kBouncePlaceFloats] = {};
-    float lamps[3] = {};                // night: SinglePointColor that the file was made with, 0 = the file does not say it
+    float lamps[3] = {};                // night: SinglePointColor that the file was made with, by day 0
     bool fine = false;                  // looked for NAME.bounce2 first
     unsigned int number = 0;            // g_levelNumber when the files were looked for
 } g_bounceMap;                          // draw thread only
@@ -828,14 +828,14 @@ const char* readGroundLight(const std::string& path, const BounceHead& bounce, s
     return "cut off";
 }
 
-// toGround all 0 = a night level: lamps made that light, and it has no sun to compare.
+// toGround all 0 = a night level: only lamps may have made that light, and the direction in the file must be 0/0/0 too. The files before v4 were calculated with a sun by mistake.
 bool anotherSun(const float* toSun, const Vec3& toGround)      // three numbers
 {
-    if (toGround.x == 0.0f && toGround.y == 0.0f && toGround.z == 0.0f) return false;
+    if (toGround.x == 0.0f && toGround.y == 0.0f && toGround.z == 0.0f) return toSun[0] != 0.0f || toSun[1] != 0.0f || toSun[2] != 0.0f;
     return -(toSun[0] * toGround.x + toSun[1] * toGround.y + toSun[2] * toGround.z) < 0.995f;
 }
 
-// The file of a night level has no sun. A direction of 0/0/0 says that the three numbers after it, the colour of the sun by day, are SinglePointColor as the file was made with. Files before v4 have a sun there.
+// The file of a night level has no sun (anotherSun). The three numbers after the direction, by day the colour of the sun, are SinglePointColor as the file was made with.
 void keepLamps(const BounceHead& head)
 {
     const bool night = head.light[0] == 0.0f && head.light[1] == 0.0f && head.light[2] == 0.0f;
@@ -843,7 +843,7 @@ void keepLamps(const BounceHead& head)
 }
 
 // The game changes the colour of the lamps while it runs (LightManager::updateExpansionLighting, night vision): what ground and walls throw back changes with it.
-// Files of v4 hold the light of the lamps only.
+// The files hold the light of the lamps only.
 void followLamps(float* place)      // kBouncePlaceFloats numbers
 {
     const Vec3 now = g_LightManager->getSinglePointColor();
@@ -867,7 +867,7 @@ const char* readBounceMap(const std::string& path, const std::string& groundPath
     for (const float v : { head.lowX, head.lowZ, head.step, head.first, head.stretch, head.growth, head.most[0], head.most[1], head.most[2], head.ground, head.groundStep, head.light[0], head.light[1], head.light[2] })
         if (!std::isfinite(v)) return "bad numbers";
     if (head.step < 0.1f || head.stretch <= 0.0f || head.growth <= 0.0f) return "bad numbers";
-    if (anotherSun(head.light, toGround)) return "made for another sun";
+    if (anotherSun(head.light, toGround)) return toGround.y == 0.0f ? "made with a sun, but this is a night level" : "made for another sun";
     std::vector<unsigned char> data(static_cast<std::size_t>(size) - sizeof(head));
     if (stream.read(data.data(), static_cast<unsigned int>(data.size())) != data.size()) return "cut off";
     const unsigned char* const ground = data.data();                    // 2 bytes for each point of the ground, low byte first
@@ -958,7 +958,7 @@ const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& 
                            more.low[0], more.low[1], more.low[2], more.block })
         if (!std::isfinite(v)) return "bad numbers";
     if (head.step < 0.1f || head.stretch <= 0.0f || head.growth <= 0.0f || more.block < 0.1f) return "bad numbers";
-    if (anotherSun(head.light, toGround)) return "made for another sun";
+    if (anotherSun(head.light, toGround)) return toGround.y == 0.0f ? "made with a sun, but this is a night level" : "made for another sun";
     const int managed = dx9rend::textureManagerSwapManaged(0);
     g_bounceMap.texture = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(more.width, more.height, D3DFMT_A8R8G8B8, 1, D3DUSAGE_DYNAMIC, 0));
     dx9rend::textureManagerSwapManaged(managed);
@@ -1034,7 +1034,6 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
         if (fault && g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
         ::renddx9abi::logf("[enhanced light] bounce light of %s: %s", g_level.name.c_str(), fault ? fault : "read");
         if (!fault) ::renddx9abi::logf("[enhanced light] light on the ground of %s: %s", g_level.name.c_str(), groundFault ? groundFault : "read");
-        if (!fault && night) ::renddx9abi::logf("[enhanced light] lamps in the bounce light of %s: %s", g_level.name.c_str(), g_bounceMap.lamps[0] > 0.01f ? "follow the game" : "fixed, an older file");
     }
     if (!g_bounceMap.texture) return 0;
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
