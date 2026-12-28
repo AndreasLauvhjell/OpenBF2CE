@@ -39,7 +39,7 @@ struct Notes {
 };
 Notes& notes() { static Notes& n = *new Notes; return n; }      // never destroyed: a worker may still ask while the process ends
 
-std::atomic<int> g_zip{ -1 }, g_card{ -1 };              // -1: not known yet
+std::atomic<int> g_zip{ -1 }, g_card{ -1 };              // -1: not known yet. g_card: the shader model of the card, 0 = below 6.0
 std::atomic<unsigned> g_noted{ 0 }, g_compiled{ 0 }, g_stored{ 0 }, g_failed{ 0 };
 
 bool idOf(const std::vector<uint8_t>& dxbc, Id& id)
@@ -154,6 +154,18 @@ bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex
     return sm51PixelText(part, options, out, why);
 }
 
+// Through the store. False with the messages of the compiler.
+bool compileKept(const std::string& text, const std::string& entry, Sm6Stage kind, int minor, bool strict, std::vector<uint8_t>& dxil, std::string& error)
+{
+    const std::string key = std::string("sm6 1 ") + sm6Profile(kind, minor) + (strict ? " strict " : " ") + sm6CompilerVersion() + " " + entry + "\n" + text;
+    if (storedShader(key, dxil)) { ++g_stored; return true; }
+    if (storedShaderError(key, error)) return false;
+    if (!compileSm6(text, entry, kind, minor, {}, strict, dxil, error)) { storeShaderError(key, error); return false; }
+    ++g_compiled;
+    storeShader(key, dxil);
+    return true;
+}
+
 struct Twin { std::vector<uint8_t> dxil; ShaderFacts facts; };
 
 bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, Twin& twin, std::string& who, std::string& why)
@@ -174,15 +186,7 @@ bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const Sha
     std::string text;
     if (!textOf(*note, five, vertex, text, why)) return false;
     const Sm6Stage kind = stage == bf2fx::VertexShader ? Sm6Stage::Vertex : Sm6Stage::Pixel;
-    const bool strict = shaderIsStrict(stage);
-    const std::string key = std::string("sm6 1 ") + sm6Profile(kind, minor) + (strict ? " strict " : " ") + sm6CompilerVersion() + " " + note->entry + "\n" + text;
-    if (storedShader(key, twin.dxil)) ++g_stored;
-    else {
-        if (storedShaderError(key, why)) return false;
-        if (!compileSm6(text, note->entry, kind, minor, {}, strict, twin.dxil, why)) { storeShaderError(key, why); return false; }
-        ++g_compiled;
-        storeShader(key, twin.dxil);
-    }
+    if (!compileKept(text, note->entry, kind, minor, shaderIsStrict(stage), twin.dxil, why)) return false;
     if (!sm6Facts(twin.dxil, twin.facts)) { why = "no reflection of the twin"; return false; }
     return fits(five, twin.facts, stage, why);
 }
@@ -220,7 +224,7 @@ void sm6SetZip(bool six)
 
 void sm6SetCard(int model)
 {
-    g_card.store(model >= 60 ? 1 : 0, std::memory_order_release);
+    g_card.store(model >= 60 ? model : 0, std::memory_order_release);
     if (model < 60) forget();
 }
 
@@ -273,6 +277,16 @@ bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psD
     vsDxil.swap(vertex.dxil);
     psDxil.swap(pixel.dxil);
     return true;
+}
+
+bool sm6Compute(const std::string& text, const std::string& entry, bool strict, std::vector<uint8_t>& dxil, std::string& error)
+{
+    const int minor = std::min(6, g_card.load(std::memory_order_acquire) - 60);
+    if (minor < 0 || !sm6Compiler()) { error = "no shader model 6"; return false; }
+    if (compileKept("#define OBF2_SM6 1\n" + text, entry, Sm6Stage::Compute, minor, strict, dxil, error)) return true;
+    ++g_failed;
+    say("compute shader", error);
+    return false;
 }
 
 Sm6Counts sm6Counts() { return { g_noted.load(), g_compiled.load(), g_stored.load(), g_failed.load() }; }

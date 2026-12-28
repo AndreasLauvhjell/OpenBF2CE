@@ -34,6 +34,9 @@ bool sm6Notes();
 bool sm6Noted(const bf2fx::Bytes& dxbc);
 void sm6Note(const bf2fx::Bytes& dxbc, uint32_t stage, const std::shared_ptr<const std::string>& text, const std::string& tail, const std::string& entry, bool modern);
 
+// For Sm5Compiler.cpp: a compute shader (written for cs_5_0, entry point `entry`) as shader model 6. Needs sm6Wanted(). The text is compiled with OBF2_SM6 defined, for parts that are quicker there.
+bool sm6Compute(const std::string& text, const std::string& entry, bool strict, std::vector<uint8_t>& dxil, std::string& error);
+
 struct Sm6Counts { unsigned noted, compiled, stored, failed; };
 Sm6Counts sm6Counts();
 

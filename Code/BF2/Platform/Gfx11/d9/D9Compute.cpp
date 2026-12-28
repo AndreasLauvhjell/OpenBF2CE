@@ -5,7 +5,9 @@
 #include "../EnhancedCompute.h"
 #include "../Switch.h"
 #include "../fx/Sm5Compiler.h"
+#include "../fx/Sm6Twin.h"
 #include <condition_variable>
+#include <cstdio>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -20,6 +22,7 @@ struct Entry {
     std::string text;
     State state = NoCode;
     bool told = false;                      // a call that could not run is in the log
+    bool six = false, onlyFive = false;     // `code` is shader model 6 (fx/Sm6Twin.h); the card took no pipeline of that kind
     std::shared_ptr<const bf2fx::Bytes> code;
     bf2rhi::PipelineRef pipeline;           // of Works::gpu
 };
@@ -54,9 +57,12 @@ unsigned __stdcall workMain(void*)
             bf2gfx11::ComputeSource source;
             source.text = job->text;
             const auto code = std::make_shared<bf2fx::Bytes>();
+            const bool ask = !job->onlyFive;
             hold.unlock();
-            const bool good = bf2gfx11::compileComputeStored(source, *code, error);
+            const bool six = ask && bf2gfx11::sm6Wanted() && bf2gfx11::sm6Compute(source.text, source.entry, source.strict, *code, error);
+            const bool good = six || bf2gfx11::compileComputeStored(source, *code, error);
             hold.lock();
+            job->six = six;
             job->code = code;
             job->state = good ? Entry::Coded : Entry::Failed;
         } else {
@@ -70,7 +76,9 @@ unsigned __stdcall workMain(void*)
             w.making = false;
             if (w.gpu == gpu) {             // computeForget may wait for this
                 job->pipeline = made;
-                job->state = made ? Entry::Ready : Entry::Failed;
+                job->onlyFive = job->six && !made;
+                job->state = made ? Entry::Ready : job->onlyFive ? Entry::NoCode : Entry::Failed;      // shader model 5 comes next
+                if (job->six) std::fprintf(stderr, "bf2sm6: compute shader %s %s\n", name.c_str(), made ? "runs with shader model 6" : "stays on shader model 5: no pipeline");
             }
             w.rested.notify_all();
         }
