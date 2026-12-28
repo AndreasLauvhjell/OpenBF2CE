@@ -26,9 +26,10 @@
 #include "shaders/OpenBF2_Tier.fxh"
 
 #define OBF2_TUBE_MIDDLE 0.16      // brightness (light, white = 1) that the gain tries to give the picture
-#define OBF2_TUBE_LEAST 0.5        // least and most gain. Most is low: the level is lit for the original night vision already
-#define OBF2_TUBE_MOST 2.6
+#define OBF2_TUBE_LEAST 0.7        // least and most gain. Dark places are about as bright as in the original pass with 0.7 to 1.2 (12 places, pictures of 2026-12-28): the level is lit for night vision already,
+#define OBF2_TUBE_MOST 1.2         // and more would show things that the original hides
 #define OBF2_TUBE_FULL 0.9         // the phosphor shines no brighter
+#define OBF2_TUBE_BEND 0.18        // from this brightness on, light counts less and less (tubeBends)
 #define OBF2_TUBE_HALO 0.019       // radius of the halo in radians: 1.1 degrees
 #define OBF2_TUBE_GRAIN 0.0011     // size of a spark in radians
 #define OBF2_TUBE_NOISE 0.045      // noise of a surface with the signal 1, against that signal
@@ -56,6 +57,10 @@ float tubeSees(float3 colour)
 	float leaves = max(light.g - 0.5 * (light.r + light.b), 0.0);
 	return dot(light, float3(0.6, 0.35, 0.05)) + 1.5 * leaves;
 }
+// The levels light their lamps 4 to 6 times as strong with night vision, so the ground under a lamp has up to 10 times the light that the phosphor can show. The original pass cuts that off: 10 to 55 % of its
+// picture is one flat green. A modern tube switches itself on and off so fast that places in strong light keep their detail. Here: straight up to OBF2_TUBE_BEND, then the logarithm, with no step in between.
+// Light 1 gives 0.49, light 6 gives 0.81.
+float tubeBends(float light) { return min(light, OBF2_TUBE_BEND) + 0.18 * log(1.0 + max(light - OBF2_TUBE_BEND, 0.0) / 0.18); }
 float3 sceneAt(float2 uv) { return tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb; }
 
 float4 measurePS(VS_OUT i) : COLOR
@@ -141,11 +146,11 @@ float4 applyPS(VS_OUT i) : COLOR
 		float turn = 0.785398 * float(k) + 0.39;
 		seen += tubeSees(sceneAt(i.Tex + float2(cos(turn), sin(turn)) * (k % 2 ? 1.0 : 0.6) * soft)) * gain;
 	}
-	seen *= 0.1;
+	seen = tubeBends(seen * 0.1);
 
-	// The halo and the veil come from inside the tube, on top of the picture. A large bright wall is no lamp: its halo ends at a part of the full light too.
+	// The halo and the veil come from inside the tube, on top of the picture. Ground and walls in strong light are no lamps: the halo is weak on what is bright itself, or it would wash out the detail there.
 	float disc = tex2Dlod(HaloSampler, float4(i.Tex, 0, 0)).x;
-	float halo = 0.34 * (1.0 - exp(-14.0 * disc)), veil = 0.02 * min(tube.y * gain, 1.0) + 0.003;
+	float halo = 0.34 * (1.0 - exp(-14.0 * disc)) / (1.0 + 60.0 * seen * seen), veil = 0.02 * min(tube.y * gain, 1.0) + 0.003;
 	float signal = seen + halo + veil;
 
 	// Noise of counting: spread = root of the light, and the gain makes both stronger. The eye adds up a few pictures of the tube, so one goes softly into the next.

@@ -750,7 +750,8 @@ A real tube, and what the shader does with it:
 | --- | --- |
 | Light falls on a cathode of gallium arsenide. It sees green, red and most of all near infrared, nearly no blue. Leaves throw back infrared, so they are bright | Red counts 0.6, green 0.35, blue 0.05. The game has no infrared, so a green surface gets more |
 | The picture comes from a phosphor of one colour | P43: yellow-green (CIE x 0.333, y 0.556). White phosphor: pale blue-white |
-| The gain (40 000 and more) turns itself down when much light comes in, for the whole picture | One pixel measures the picture. Down in 0.1 s, up in 0.7 s. The most is 2.6 times, for the level is lit for night vision already |
+| The gain (40 000 and more) turns itself down when much light comes in, for the whole picture | One pixel measures the picture. Down in 0.1 s, up in 0.7 s. It stays between 0.7 and 1.2 times, for the level is lit for night vision already. Dark places are then as bright as in the original (12 places, 2026-12-28) |
+| A modern tube switches itself on and off so fast that places in strong light keep their detail | Light counts less and less from 0.18 on (a logarithm). The levels light their lamps 4 to 6 times as strong with night vision. The original cuts that off: 1 to 55 % of its picture is one flat green. Needs `floatScene 1`; without it the scene itself is cut off at white |
 | A lamp cannot be brighter than the phosphor. Electrons that bounce inside the tube make a halo of always the same size round it | A disc of 1.1 degrees radius with a soft rim round what is brighter than the tube can show. In a scope it is larger in the picture, as it should be |
 | In the dark few photons come in, and each one is a spark. The noise of counting is the root of the number | Grain with that spread, a spark is 1.1 thousandths of the distance wide or 1.5 pixels. Single bright sparks in the dark |
 | Less light, less sharp | 0.4 to 1.2 thousandths of the distance |
