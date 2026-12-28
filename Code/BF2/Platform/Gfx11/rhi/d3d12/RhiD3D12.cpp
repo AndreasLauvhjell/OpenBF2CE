@@ -489,9 +489,14 @@ struct D3D12Pipeline : Pipeline {
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     bool scissor = false;
     GraveyardRef graveyard;
+    // Shader model 6 (RhiSixTwin.h): the same with DXIL. `six` is set once, before `sixReady`
+    ComPtr<ID3D12PipelineState> six;
+    std::atomic<bool> sixReady{ false };
     ~D3D12Pipeline() override
     {
-        if (graveyard) graveyard->bury(state.Get());
+        if (!graveyard) return;
+        graveyard->bury(state.Get());
+        if (six) graveyard->bury(six.Get());
     }
 };
 struct D3D12Sampler : Sampler {
@@ -577,6 +582,10 @@ public:
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
     bool compilesPipelines() const override { return true; }
     PipelineRef createPipeline(const PipelineDesc& desc) override;
+    int shaderModel() const override { return shaderModel_; }
+    bool addSix(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel) override;
+    void shareSix(Pipeline& from, Pipeline& to) override;
+    void useSix(bool on) override { sixAsked_.store(on, std::memory_order_relaxed); }
     std::shared_ptr<HostMemory> createHostMemory(uint32_t size) override;
     BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) override;
     uint64_t submittedTicket() override { return open_ || owesSignal_ || !mergePending_.empty() ? signalled_ + 1 : signalled_; }   // what is not executed yet ends before the next signal
@@ -742,6 +751,16 @@ private:
     friend struct Replayer;
     friend struct PreSink;
     bool check(HRESULT hr, const char* what);
+    bool makeState(const PipelineDesc& desc, D3D12_SHADER_BYTECODE vertex, D3D12_SHADER_BYTECODE pixel, ComPtr<ID3D12PipelineState>& state, D3D12_PRIMITIVE_TOPOLOGY& topology);
+    // Shader model 6. Lists are recorded up to MaxFrameSlots - 1 frames ahead, so a change counts from a frame that nobody records yet: sixFrom_ = that frame * 2 + the new value.
+    void stepSix();        // submit thread, when a frame begins
+    bool sixIn(uint64_t frame) const { const uint64_t from = sixFrom_.load(std::memory_order_acquire); return (frame >= from >> 1) == ((from & 1) != 0) && from; }
+    ID3D12PipelineState* stateOf(const D3D12Pipeline& p) const { return p.sixReady.load(std::memory_order_acquire) && sixIn(workingFrame()) ? p.six.Get() : p.state.Get(); }
+    int shaderModel_ = 0;
+    std::mutex sixLock_;   // D3D12Pipeline::six
+    std::atomic<bool> sixAsked_{ false };
+    std::atomic<uint64_t> sixFrom_{ 0 };
+    uint32_t sixQuiet_ = 0;
     bool createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize);
     ComPtr<ID3D12Resource> committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
                                      D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear = nullptr);
@@ -1154,6 +1173,11 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         error = lastError();
         return false;
     }
+    for (int model = 0x66; model >= 0x60 && !shaderModel_; --model) {     // the runtime refuses a number that it does not know
+        D3D12_FEATURE_DATA_SHADER_MODEL highest = { static_cast<D3D_SHADER_MODEL>(model) };
+        if (SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &highest, sizeof highest))) shaderModel_ = (highest.HighestShaderModel >> 4) * 10 + (highest.HighestShaderModel & 15);
+    }
+    if (const char* const forced = std::getenv("BF2_DX12_SHADERMODEL")) shaderModel_ = std::atoi(forced);      // test bench
     D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
     partialTables_ = SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options)) && options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2;
     imageLoads_ = options.TypedUAVLoadAdditionalFormats != FALSE;
@@ -2099,6 +2123,39 @@ PipelineRef D3D12Device::createTextureComputePipeline(const void* bytecode, size
     return out;
 }
 
+// A change counts after the one before it. Back to model 5 at once; to model 6 only after 60 frames without a new pipeline that waits, so the picture does not go to and fro.
+void D3D12Device::stepSix()
+{
+    const uint64_t from = sixFrom_.load(std::memory_order_relaxed), now = frameNumber_.load();
+    const bool asked = sixAsked_.load(std::memory_order_relaxed);
+    sixQuiet_ = asked ? sixQuiet_ + 1 : 0;
+    if (from >> 1 > now || asked == ((from & 1) != 0) || (asked && sixQuiet_ < 60)) return;
+    sixFrom_.store((now + MaxFrameSlots) << 1 | (asked ? 1 : 0), std::memory_order_release);
+}
+
+bool D3D12Device::addSix(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel)
+{
+    D3D12Pipeline& p = static_cast<D3D12Pipeline&>(pipeline);
+    ComPtr<ID3D12PipelineState> made;
+    D3D12_PRIMITIVE_TOPOLOGY topology;
+    if (vertex.empty() || !makeState(desc, { vertex.data(), vertex.size() }, { pixel.empty() ? nullptr : pixel.data(), pixel.size() }, made, topology)) return false;
+    std::lock_guard<std::mutex> lock(sixLock_);
+    if (p.sixReady.load()) return true;
+    p.six = made;
+    p.sixReady.store(true);
+    return true;
+}
+
+void D3D12Device::shareSix(Pipeline& from, Pipeline& to)
+{
+    D3D12Pipeline& a = static_cast<D3D12Pipeline&>(from);
+    D3D12Pipeline& b = static_cast<D3D12Pipeline&>(to);
+    std::lock_guard<std::mutex> lock(sixLock_);
+    if (!a.sixReady.load() || b.sixReady.load()) return;
+    b.six = a.six;
+    b.sixReady.store(true);
+}
+
 PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
 {
     const slowframe::Zone zone("makes a pipeline");
@@ -2113,11 +2170,16 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     out->depthFormat = desc.depthFormat;
     out->samples = std::max(1u, desc.samples);
     out->scissor = desc.raster.scissor;
+    if (!makeState(desc, { vertex->code.data(), vertex->code.size() }, pixel ? D3D12_SHADER_BYTECODE{ pixel->code.data(), pixel->code.size() } : D3D12_SHADER_BYTECODE{}, out->state, out->topology)) return nullptr;
+    return out;
+}
 
+bool D3D12Device::makeState(const PipelineDesc& desc, D3D12_SHADER_BYTECODE vertex, D3D12_SHADER_BYTECODE pixel, ComPtr<ID3D12PipelineState>& state, D3D12_PRIMITIVE_TOPOLOGY& topology)
+{
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p = {};
     p.pRootSignature = root_.Get();
-    p.VS = { vertex->code.data(), vertex->code.size() };
-    if (pixel) p.PS = { pixel->code.data(), pixel->code.size() };
+    p.VS = vertex;
+    p.PS = pixel;
 
     std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
     for (const VertexElement& e : desc.elements)
@@ -2181,11 +2243,11 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     p.RasterizerState.MultisampleEnable = TRUE;
 
     switch (desc.topology) {
-    case Topology::PointList: out->topology = D3D_PRIMITIVE_TOPOLOGY_POINTLIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT; break;
-    case Topology::LineList: out->topology = D3D_PRIMITIVE_TOPOLOGY_LINELIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE; break;
-    case Topology::LineStrip: out->topology = D3D_PRIMITIVE_TOPOLOGY_LINESTRIP; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE; break;
-    case Topology::TriangleStrip: out->topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; break;
-    default: out->topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; break;
+    case Topology::PointList: topology = D3D_PRIMITIVE_TOPOLOGY_POINTLIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT; break;
+    case Topology::LineList: topology = D3D_PRIMITIVE_TOPOLOGY_LINELIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE; break;
+    case Topology::LineStrip: topology = D3D_PRIMITIVE_TOPOLOGY_LINESTRIP; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE; break;
+    case Topology::TriangleStrip: topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; break;
+    default: topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; break;
     }
     // D3D11 cuts strips at the highest index by itself
     if (desc.topology == Topology::TriangleStrip || desc.topology == Topology::LineStrip)
@@ -2201,9 +2263,7 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
         d.DepthEnable = FALSE;
         d.StencilEnable = FALSE;
     }
-    if (!check(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out->state)), "CreateGraphicsPipelineState"))
-        return nullptr;
-    return out;
+    return check(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&state)), "CreateGraphicsPipelineState");
 }
 
 SamplerRef D3D12Device::createSampler(const SamplerState& s)
@@ -2891,6 +2951,7 @@ struct Replayer final : CommandSink {
     }
 
     const D3D12Pipeline* bound = nullptr;
+    ID3D12PipelineState* boundState = nullptr;   // of `bound`, for the frame of this list
     struct { Buffer* buffer; uint32_t offset, stride; } streams[MaxStreams + 1] = {};
     Buffer* indices = nullptr;
     bool wide = false;
@@ -3185,6 +3246,7 @@ struct Replayer final : CommandSink {
     void pipeline(Pipeline* p) override
     {
         bound = static_cast<D3D12Pipeline*>(p);
+        boundState = bound ? device.stateOf(*bound) : nullptr;
         pipelineDirty = scissorDirty = true;
         if (!(fast & FastPipeline)) { sentState = nullptr; sentScissor = -1; }
     }
@@ -3416,8 +3478,8 @@ struct Replayer final : CommandSink {
                 dropArguments();
             }
         }
-        if (sentState != bound->state.Get()) {
-            sentState = bound->state.Get();
+        if (sentState != boundState) {
+            sentState = boundState;
             c->SetPipelineState(sentState);
         }
         if (sentTopology != bound->topology) {
@@ -3524,7 +3586,7 @@ struct Replayer final : CommandSink {
                 for (auto& k : stage) k.placed = 0;
         }
         if (pipelineDirty) {
-            c->SetPipelineState(bound->state.Get());
+            c->SetPipelineState(boundState);
             c->IASetPrimitiveTopology(bound->topology);
             pipelineDirty = false;
         }
@@ -3606,7 +3668,7 @@ struct Replayer final : CommandSink {
                 for (auto& k : stage) k.placed = 0;
         }
         if (pipelineDirty) {
-            c->SetPipelineState(bound->state.Get());
+            c->SetPipelineState(boundState);
             c->IASetPrimitiveTopology(bound->topology);
             pipelineDirty = false;
         }
@@ -4896,6 +4958,7 @@ bool D3D12Device::present(uint32_t interval)
     }
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;
+    stepSix();
     keepAlive().frame.fetch_add(1, std::memory_order_relaxed);
     Frame& next = frames_[frameNumber_ % frameSlots()];
     if (!aheadOn_) {

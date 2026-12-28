@@ -1,0 +1,181 @@
+// [CHOSEN, not recovered] DX12 renderer: every pipeline a second time with shaders of shader model 6 (DXIL), for the shader set that asks for it. Off without a source. No graphics API here.
+//
+// The shaders of model 5 stay the ones that the rest of the renderer knows: registers, constants, signatures. Their pipeline is there first and draws. Threads of low priority ask the source for the
+// same pair in model 6 and give the pipeline a second state. A pipeline cannot hold one shader of each kind, so it is always the pair.
+//
+// The last bit of a depth can differ between the two kinds, and the engine draws some things again over the same depth. So a frame uses one kind only (Device::useSix): model 6 when no pipeline that
+// tests depth waits for its second state. A new one sends the whole picture back to model 5 until it is ready. One that cannot be made keeps it there as long as its shaders live. Smoke, water and
+// what does not test depth never holds the picture back.
+#pragma once
+#include "RhiDepthFirst.h"
+#include "RhiEarlyDepth.h"
+#include <functional>
+#include <memory>
+
+namespace bf2rhi {
+
+// Who compiles. Set before the first device is made. Both are asked from several threads at once.
+struct SixSource {
+    std::function<bool()> wanted;       // the shader set that is loaded asks for model 6. Cheap
+    // The same two shaders as DXIL, with the same registers, constant offsets and signatures, for a card with shader model `model` (66 = 6.6). `pixel` is empty for a pair without one. May take seconds.
+    // False: this pair stays as it is.
+    std::function<bool(const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, std::vector<uint8_t>& vertexSix, std::vector<uint8_t>& pixelSix)> pair;
+};
+inline SixSource& sixSource() { static SixSource& s = *new SixSource; return s; }
+inline bool sixWanted() { const SixSource& s = sixSource(); return s.wanted && s.pair && s.wanted(); }
+
+struct SixCounts { std::atomic<unsigned> ready{ 0 }, failed{ 0 }; };
+inline SixCounts& sixCounts() { static SixCounts& c = *new SixCounts; return c; }
+
+// Makes the second states. One per PipelineCache; the device must live longer.
+class SixMaker {
+public:
+    ~SixMaker() { stop(); }
+
+    // Any thread that draws: for each pipeline that PipelineCache makes, after addDepthTwin.
+    void add(Device& device, const PipelineDesc& desc, const PipelineRef& pipeline)
+    {
+        if (!pipeline || !sixSource().pair || device.shaderModel() == 0) return;
+        const bool on = sixWanted();
+        if (!able(device, on)) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (stop_) return;
+        auto item = std::make_shared<Item>();
+        item->device = &device;
+        item->desc = desc;               // without the shaders: a pipeline does not keep those of an old map
+        item->desc.vertex.reset();
+        item->desc.pixel.reset();
+        item->vertex = desc.vertex;
+        item->pixel = desc.pixel;
+        item->hasPixel = desc.pixel != nullptr;
+        item->pipeline = pipeline;
+        item->holds = desc.depth.test && desc.depthFormat != Format::Unknown && !(desc.pixel && desc.pixel->soft);
+        if (!on) {                       // the loaded shader set does not ask for it. Kept for the case that a later one does: pipelines of the menu live on
+            if (later_.size() >= sweep_) { drop(later_); sweep_ = (std::max)(size_t(512), later_.size() * 2); }
+            later_.push_back(std::move(item));
+            if (used_) { device.useSix(false); used_ = false; }
+            return;
+        }
+        drop(later_);
+        later_.push_back(std::move(item));
+        for (const auto& i : later_) { open_.push_back(i); waiting_.push_back(i); }
+        later_.clear();
+        decide(device);
+        const unsigned most = (std::max)(1u, (std::min)(4u, std::thread::hardware_concurrency() / 4));
+        if (threads_.size() < most && waiting_.size() > idle_) threads_.emplace_back([this] { run(); });
+        signal_.notify_all();
+    }
+
+    void stop()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+            waiting_.clear();
+        }
+        signal_.notify_all();
+        for (std::thread& t : threads_) t.join();
+        threads_.clear();
+    }
+
+private:
+    struct Item {
+        Device* device = nullptr;
+        PipelineDesc desc;
+        std::weak_ptr<Shader> vertex, pixel;
+        std::weak_ptr<Pipeline> pipeline;
+        bool hasPixel = false, holds = false, failed = false;
+        bool gone() const { return vertex.expired() || (hasPixel && pixel.expired()); }
+    };
+
+    using Items = std::vector<std::shared_ptr<Item>>;
+    static void drop(Items& items) { items.erase(std::remove_if(items.begin(), items.end(), [](const std::shared_ptr<Item>& i) { return i->gone(); }), items.end()); }
+
+    static bool able(Device& device, bool say)
+    {
+        const int model = device.shaderModel();
+        static std::atomic<bool> told{ false };
+        if (say && !told.exchange(true)) std::fprintf(stderr, "bf2rhi: shader model 6: the card and Windows give %d.%d%s\n", model / 10, model % 10, model >= 60 ? "" : ", so the shaders of model 5 draw");
+        return model >= 60;
+    }
+
+    // mutex_ held.
+    void decide(Device& device)
+    {
+        drop(open_);
+        unsigned waits = 0, stuck = 0;
+        for (const auto& i : open_) if (i->holds) ++(i->failed ? stuck : waits);
+        used_ = sixCounts().ready.load() && !waits && !stuck;
+        device.useSix(used_);
+        if (waits || !waiting_.empty()) return;
+        const unsigned ready = sixCounts().ready.load(), failed = sixCounts().failed.load();
+        if (ready + failed < told_ + (told_ ? 25 : 1) && stuck == stuck_) return;
+        told_ = ready + failed;
+        stuck_ = stuck;
+        std::fprintf(stderr, "bf2rhi: shader model 6: %u pipelines ready, %u failed; %s\n", ready, failed,
+                     stuck ? "the picture stays on model 5, because some that failed test depth" : "the picture uses them");
+    }
+
+    bool make(Item& item, const Pipeline& normal)
+    {
+        PipelineDesc desc = item.desc;
+        desc.vertex = item.vertex.lock();
+        desc.pixel = item.pixel.lock();
+        if (!desc.vertex || (item.hasPixel && !desc.pixel)) return false;
+        const std::vector<uint8_t>* const vertex = desc.vertex->byteCode();
+        const std::vector<uint8_t>* const pixel = desc.pixel ? desc.pixel->byteCode() : nullptr;
+        if (!vertex || (desc.pixel && !pixel)) return false;
+        static const std::vector<uint8_t> none;
+        std::vector<uint8_t> vertexSix, pixelSix;
+        if (!sixSource().pair(*vertex, pixel ? *pixel : none, item.device->shaderModel(), vertexSix, pixelSix) || vertexSix.empty() || (pixel && pixelSix.empty())) return false;
+        const PipelineRef keep = item.pipeline.lock();
+        if (!keep) return false;
+        if (normal.depthOnly) {          // first: once the pipeline has its second state a frame may use both
+            const PipelineDesc front = depthTwinOf(desc);
+            if (!item.device->addSix(*normal.depthOnly, front, vertexSix, front.pixel ? pixelSix : none)) return false;
+        }
+        if (!item.device->addSix(*keep, desc, vertexSix, pixelSix)) return false;
+        if (keep->earlyReady.load(std::memory_order_acquire)) item.device->shareSix(*keep, *keep->early);
+        return true;
+    }
+
+    void run()
+    {
+#if defined(_WIN32)
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+#endif
+        std::unique_lock<std::mutex> lock(mutex_);
+        for (;;) {
+            ++idle_;
+            signal_.wait(lock, [this] { return stop_ || !waiting_.empty(); });
+            --idle_;
+            if (stop_) return;
+            const std::shared_ptr<Item> item = waiting_.front();
+            waiting_.pop_front();
+            const PipelineRef normal = item->pipeline.lock();
+            bool good = false;
+            if (normal && !item->gone()) {
+                lock.unlock();
+                try { good = make(*item, *normal); } catch (...) {}
+                lock.lock();
+                (good ? sixCounts().ready : sixCounts().failed).fetch_add(1);
+            } else good = true;          // nothing draws with it any more
+            if (good) open_.erase(std::remove(open_.begin(), open_.end(), item), open_.end());
+            else item->failed = true;
+            if (!stop_) decide(*item->device);
+        }
+    }
+
+    std::mutex mutex_;                   // guards all below
+    std::condition_variable signal_;
+    std::deque<std::shared_ptr<Item>> waiting_;
+    Items open_;                         // waiting, being made, or failed
+    Items later_;                        // made while no shader set asked for model 6
+    size_t sweep_ = 512;
+    std::vector<std::thread> threads_;
+    size_t idle_ = 0;
+    bool stop_ = false, used_ = false;
+    unsigned told_ = 0, stuck_ = 0;
+};
+
+} // namespace bf2rhi

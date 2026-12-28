@@ -27,6 +27,19 @@ inline bool depthFirstCut()
     return on;
 }
 
+// The description of Pipeline::depthOnly for `desc`: how far behind the real depth, in steps of the depth buffer. A negative number is wrong on purpose: solid things then go missing, which proves that the
+// depth is really there first.
+inline PipelineDesc depthTwinOf(const PipelineDesc& desc)
+{
+    static const int steps = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST_STEPS"); return e ? std::atoi(e) : 4; }();
+    PipelineDesc twin = desc;
+    if (desc.pixel && desc.pixel->cuts != ShaderCuts::Always) twin.pixel.reset();
+    twin.blend = BlendState();
+    for (Format& format : twin.colorFormats) format = Format::Unknown;
+    twin.raster.depthBias += static_cast<float>(steps) / depthBiasScale(desc.depthFormat == Format::D16, formatIsFloatDepth(desc.depthFormat));
+    return twin;
+}
+
 // Device-independent facts of a pipeline, and its twin that writes only depth. PipelineCache calls it for each pipeline that it makes.
 inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pipeline)
 {
@@ -60,14 +73,7 @@ inline void addDepthTwin(Device& device, const PipelineDesc& desc, Pipeline& pip
         colour = true;
     }
     if (!colour || !depthFirstMode()) return;
-    // How far behind the real depth, in steps of the depth buffer. A negative number is wrong on purpose: solid things then go missing, which proves that the depth is really there first.
-    static const int steps = [] { const char* const e = std::getenv("BF2_DX_DEPTHFIRST_STEPS"); return e ? std::atoi(e) : 4; }();
-    PipelineDesc twin = desc;
-    if (!holes) twin.pixel.reset();
-    twin.blend = BlendState();
-    for (Format& format : twin.colorFormats) format = Format::Unknown;
-    twin.raster.depthBias += static_cast<float>(steps) / depthBiasScale(desc.depthFormat == Format::D16, formatIsFloatDepth(desc.depthFormat));
-    pipeline.depthOnly = device.createPipeline(twin);
+    pipeline.depthOnly = device.createPipeline(depthTwinOf(desc));
 }
 
 class DepthFirst {
