@@ -3,6 +3,7 @@
 #include "D9Internal.h"
 #include "D9CoarseShading.h"
 #include "D9FullScreen.h"
+#include "D9HdrOutput.h"
 #include "FrameFinishWatch.h"
 #include "../DrawRunApi.h"
 #include "../fx/Sm5Compiler.h"
@@ -1009,6 +1010,12 @@ private:
     Target targets_[4];
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
+    HdrState hdr_;                            // the device that presents: openbf2.gfx.hdr, D9HdrOutput.cpp
+    std::atomic<bool> newChain_{ false };     // full screen: a new swap chain was asked for
+    void followHdr();                         // draw thread, start of Present: the switch, the screen, and the swap chain that they need
+    void hdrArrived(const char* line);
+    bf2rhi::PipelineRef hdrPipeline();
+    void showPicture();                       // the back buffer goes into the swap chain
     CoarseShading coarse_;                    // the device that presents
     std::shared_ptr<struct DepthPictures> depthPictures_;   // D9DepthPicture.cpp; empty until the first one is asked for
     uint8_t ratesFor_ = 0;                    // what rates_ counts for: bf2rhi::CoarseKind

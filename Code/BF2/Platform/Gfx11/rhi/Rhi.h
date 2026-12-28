@@ -32,7 +32,8 @@ enum class Format : uint8_t {
     R32Uint, R16Snorm,
     R8Uint,   // the rates of coarse shading (UsageShadingRate)
     // block formats that Direct3D 9 does not have (Platform/Gfx/BlockFormats.h). At the end, because the numbers above are stored in the pipeline files.
-    BC4, BC4Snorm, BC5, BC5Snorm, BC6HU, BC6HS, BC7
+    BC4, BC4Snorm, BC5, BC5Snorm, BC6HU, BC6HS, BC7,
+    RGB10A2   // the swap chain with HDR10 (Device::setHdrOutput)
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -403,6 +404,14 @@ private:
     bool inPass_ = false;
 };
 
+// openbf2.gfx.hdr: what Windows says about a screen. Nits = candela per square metre. 0 = not known.
+struct ScreenLight {
+    bool known = false;      // the screen was found
+    bool hdr = false;        // it shows HDR now: the screen can do it and it is turned on in Windows
+    float brightest = 0.0f;  // of a small bright spot
+    float white = 0.0f;      // of the white of normal programs (only with hdr)
+};
+
 struct DeviceDesc {
     bool debugLayer = false;
     bool software = false; // WARP
@@ -502,6 +511,11 @@ public:
     virtual TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) = 0;
     virtual TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) = 0;
     virtual bool present(uint32_t interval) = 0;
+    // [CHOSEN, not recovered] openbf2.gfx.hdr. With true the next createSwapChain or resizeSwapChain makes an HDR10 chain: Format::RGB10A2, and Windows reads its numbers as SMPTE ST 2084 with
+    // the colours of BT.2020. If Windows refuses, the texture has Format::BGRA8 as always: look at its format. False: the backend has no HDR.
+    virtual bool setHdrOutput(bool on) { return !on; }
+    // The screen that `monitor` (HMONITOR) names. `again` asks Windows, which takes some milliseconds; without it false comes back while the last answer still holds, and nothing is written.
+    virtual bool screenLight(void* monitor, bool again, ScreenLight& out) { (void)monitor; (void)again; (void)out; return false; }
     // Alt+Tab out of full screen (d9/D9FullScreen.h). While hidden, present() ends the frame but shows nothing. Any thread, does not wait.
     virtual void hideWindow(bool hidden) { (void)hidden; }
     // True while a picture is on its way to the window. DXGI may need the thread of the window for it, so that thread must not wait for the end.

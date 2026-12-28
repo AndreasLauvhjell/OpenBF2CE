@@ -24,6 +24,7 @@
 namespace bf2d9 {
 
 void log(const char* format, ...);
+void tellRenderer(const char* line);   // one line in the log of the renderer (bf2gfx11::setRendererLog), else log()
 
 // D3DCREATE_MULTITHREADED semantics: one lock per process for every device and resource call. With openbf2.mt.render above 2 the draw
 // runs on the render thread while the game thread creates and locks resources, and the layer's command list is not thread safe.

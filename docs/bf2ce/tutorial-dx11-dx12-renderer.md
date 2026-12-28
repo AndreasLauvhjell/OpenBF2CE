@@ -65,6 +65,7 @@ Type these in the console, or write them in `mods/<your mod>/settings/openbf2-cl
 | Less work for the processor in smoke, same picture | `openbf2.gfx.particleFast 1` | at any time |
 | No flicker of a house or vehicle that stands exactly at a limit between two models | `openbf2.gfx.lodSteady 1` | at any time |
 | A scope where only the lens zooms (first the F2000; [how to add weapons](../tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | at any time |
+| HDR10, on a screen that has it. First turn on HDR in the display settings of Windows. DX12 only | `openbf2.gfx.hdr 1` | at any time |
 | Do not draw objects that stand behind houses and hills | `openbf2.gfx.hideCovered 1` | at any time |
 | More FPS when the graphics card is the slow part, with the shaders of 2026: the card does not shade what is covered later. The processor does a little more | `openbf2.gfx.depthFirst 1` | before the map loads |
 

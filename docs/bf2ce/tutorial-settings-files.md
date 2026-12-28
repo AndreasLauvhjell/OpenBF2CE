@@ -31,6 +31,8 @@ shown is the default.
 | `openbf2.gfx.useModShaders 0\|1` | 0 | Shader sets of the mod: day, night, or one named by the map. See [shader sets](tutorial-shader-sets.md). Used from the next level load. |
 | `openbf2.gfx.lowLatency 0\|1` | 0 | Less delay from the mouse to the picture when the graphics card is the slow part (DX12). |
 | `openbf2.gfx.coarseShading 0-3`, `coarseSmoke 0-3`, `coarseWater 0-3` | 0 | Coarser shading where it is hard to see (DX12, a card with variable rate shading tier 2). |
+| `openbf2.gfx.hdr 0\|1` | 0 | HDR10 on a screen that has it (DX12). HDR must be on in Windows. |
+| `openbf2.gfx.hdrWhite <nits>`, `hdrBrightest <nits>` | 0 | With `hdr 1`: the brightness of white and of the brightest light. 0 = what Windows and the screen say. |
 | `openbf2.gfx.smokeLayers 0\|1` | 0 | No light for smoke that is hidden behind smoke (DX11, DX12, shaders of 2020 and later). |
 | `openbf2.gfx.particleFast 0\|1` | 0 | The same smoke with less work for the processor. |
 | `openbf2.gfx.particleRoom 1-16` | 1 | Room for so many times more smoke in a level. Set it before the map loads. All players of a server should have the same value. |
