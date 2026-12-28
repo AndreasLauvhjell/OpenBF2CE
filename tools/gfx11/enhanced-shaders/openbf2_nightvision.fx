@@ -6,14 +6,16 @@
 //               The game has no infrared, so it is guessed from red, green and how green a thing is (tubeSees).
 //   One colour  The picture comes from a phosphor. P43 is yellow-green, "white phosphor" (P45) is a pale blue-white.
 //   Gain        The tube makes the light 40 000 times as strong, and an automatic circuit turns that down when much light comes in, for the whole picture at once (measurePS).
-//   Full        A lamp cannot be brighter than the phosphor can shine. Electrons that bounce off the plate inside the tube make a round halo of always the same size round it, 1 to 2 degrees wide, whatever
-//               the size of the lamp (haloPS). All light in the picture makes a thin veil over the dark parts.
+//   Halo        About a fifth of the electrons bounce off the plate inside the tube and land again up to twice the gap before the plate away (US 9177764 and US 7023126). A gap of 0.25 mm is 1.1 degrees of the
+//               picture. So every point gives a fifth of its light to a round disc of that size. Round a lit pole that is 2 to 4 percent of its light, at the edge of a lit wall 10 at most: hardly seen. A lamp has
+//               some thousand times the light of the wall beside it, so its disc is as bright as the tube can show: the well known round halo, always of the same size (haloPS).
+//               All light in the picture makes a thin veil over the dark parts.
 //   Grain       In the dark few photons come in, and each one is a spark: the picture boils. The less light the more noise and the less sharp. It is the noise of counting, the root of the number, so it
 //               must not be the same everywhere as on a TV.
 //
 //   1. OpenBF2NightMeasure  one pixel, A32B32G32R32F: x = gain, y = light of the bright parts in the whole picture
-//   2. OpenBF2NightBright   360 rows: what is brighter than the phosphor can show
-//   3. OpenBF2NightHalo     360 rows: a round, flat disc of that light, with a brighter rim
+//   2. OpenBF2NightBright   360 rows: x = the light as the tube shows it, y = lamps
+//   3. OpenBF2NightHalo     360 rows: both, spread over a round, flat disc
 //   4. OpenBF2NightApply    full size
 //
 // It shows no more than the original pass: the light and the fog of the level with night vision (nightvision.con) stay, so what the fog hides stays hidden, and the largest gain is held low.
@@ -31,6 +33,9 @@
 #define OBF2_TUBE_FULL 0.9         // the phosphor shines no brighter
 #define OBF2_TUBE_BEND 0.18        // from this brightness on, light counts less and less (tubeBends)
 #define OBF2_TUBE_HALO 0.019       // radius of the halo in radians: 1.1 degrees
+#define OBF2_TUBE_BACK 0.2         // part of the electrons that bounces off
+#define OBF2_TUBE_LAMP 16.0        // more light than this comes from a lamp only (OBF2_LampAirOnScreen in OpenBF2_LampAir.hlsli). Ground and walls beside a lamp have up to 10
+#define OBF2_TUBE_DISC 0.22        // light of the halo of a lamp
 #define OBF2_TUBE_GRAIN 0.0011     // size of a spark in radians
 #define OBF2_TUBE_NOISE 0.045      // noise of a surface with the signal 1, against that signal
 
@@ -83,14 +88,15 @@ float4 measurePS(VS_OUT i) : COLOR
 
 float4 brightPS(VS_OUT i) : COLOR
 {
-	float gain = tex2Dlod(GainSampler, float4(0.5, 0.5, 0, 0)).x, sum = 0.0;
-	float2 middle = nightMiddle(i.Tex);
+	float gain = tex2Dlod(GainSampler, float4(0.5, 0.5, 0, 0)).x;
+	float2 middle = nightMiddle(i.Tex), sum = 0.0;
 	[unroll] for (int k = 0; k < 16; ++k)
 	{
-		float2 place = (float2(k % 4, k / 4) - 1.5) * 0.25;
-		sum += clamp(tubeSees(sceneAt(middle + place * NightShape.xy)) * max(gain, 1.0) - OBF2_TUBE_FULL, 0.0, 8.0);
+		float2 place = (float2(k % 4, k / 4) - 1.5) * 0.5;                                       // over 2 texels: the 64 places of haloPS lie 1.5 texels apart and must not miss a far lamp
+		float light = tubeSees(sceneAt(middle + place * NightShape.xy));
+		sum += float2(tubeBends(min(light, OBF2_TUBE_LAMP) * gain), saturate((light - OBF2_TUBE_LAMP) / 64.0));
 	}
-	return float4(sum / 16.0, 0.0, 0.0, 1.0);
+	return float4(sum / 16.0, 0.0, 1.0);
 }
 
 // 64 places on a disc, all with the same weight: a flat, round spot with a clear edge. 48 of them inside, 16 on the rim: that is a little brighter, as in photographs through a tube.
@@ -98,13 +104,13 @@ float4 haloPS(VS_OUT i) : COLOR
 {
 	float2 middle = nightMiddle(i.Tex), size = OBF2_TUBE_HALO / max(NightShape.w, 0.01) * float2(1.0 / NightShape.z, 1.0);
 	size = min(size, float2(0.25 / NightShape.z, 0.25));                                         // a scope that magnifies much
-	float sum = 0.0;
+	float2 sum = 0.0;
 	[loop] for (int k = 0; k < 64; ++k)
 	{
 		float rim = k < 48 ? sqrt((float(k) + 0.5) / 48.0) * 0.93 : 0.97, turn = 2.399963 * float(k);
-		sum += tex2Dlod(SceneSampler, float4(middle + float2(cos(turn), sin(turn)) * rim * size, 0, 0)).x;
+		sum += tex2Dlod(SceneSampler, float4(middle + float2(cos(turn), sin(turn)) * rim * size, 0, 0)).xy;
 	}
-	return float4(sum / 64.0, 0.0, 0.0, 1.0);
+	return float4(sum / 64.0, 0.0, 1.0);
 }
 
 // Two numbers 0..1 for a cell of the noise and a picture of it. Whole numbers, so all cards make the same.
@@ -148,9 +154,9 @@ float4 applyPS(VS_OUT i) : COLOR
 	}
 	seen = tubeBends(seen * 0.1);
 
-	// The halo and the veil come from inside the tube, on top of the picture. Ground and walls in strong light are no lamps: the halo is weak on what is bright itself, or it would wash out the detail there.
-	float disc = tex2Dlod(HaloSampler, float4(i.Tex, 0, 0)).x;
-	float halo = 0.34 * (1.0 - exp(-14.0 * disc)) / (1.0 + 60.0 * seen * seen), veil = 0.02 * min(tube.y * gain, 1.0) + 0.003;
+	// The halo and the veil come from inside the tube. What the halo gives to the places around is lost at the place itself, so an even wall stays as bright as it is.
+	float2 disc = tex2Dlod(HaloSampler, float4(i.Tex, 0, 0)).xy;
+	float halo = OBF2_TUBE_BACK * (disc.x - seen) + OBF2_TUBE_DISC * (1.0 - exp(-500.0 * disc.y)), veil = 0.02 * min(tube.y * gain, 1.0) + 0.003;
 	float signal = seen + halo + veil;
 
 	// Noise of counting: spread = root of the light, and the gain makes both stronger. The eye adds up a few pictures of the tube, so one goes softly into the next.

@@ -118,10 +118,12 @@ bool enhancedNightValues(float (&out)[kNightFloats])
     // OBF2_NightAmbient is max(w * range.y + range.w, least) - (w * range.x + range.z)^3, and every surface multiplies its sky light, its glint and the moon with it. So the third root goes into the
     // cube, and all of it gets `left` times as much without another number in the shaders. The moon has a switch of its own, so it is divided by the same.
     const float left = skyLeft(), root = std::cbrt(left), moonNow = moon / left;
+    // The last number: the picture goes through the night vision tube (openbf2_nightvision.fx), which has to know a lamp from a wall in its light.
+    const bool tube = enhancedTierRealism() != 0 && ::bf2gfx11::enhanced::get().nightVision.load(std::memory_order_relaxed) != 0 && dx9rend::rendererGetNightMode() != 0;
     const float values[kNightFloats] = { 1.0f, kLampsOnWalls, colour[3] * left, g_LightManager->getOccludedSkyNightIntensity(), range[0] * root, range[1] * left, range[2] * root, range[3] * left,
         lamps.x, lamps.y, lamps.z, bounce, moonColour.x * moonNow, moonColour.y * moonNow, moonColour.z * moonNow, moon > 0.0f ? 1.0f : 0.0f,
         (std::min)((std::max)(::bf2gfx11::enhanced::get().lampSeen.load(std::memory_order_relaxed), 0.0f), 2.0f),
-        ::bf2gfx11::enhanced::get().lampSilhouettes.load(std::memory_order_relaxed) != 0 ? 1.0f : 0.0f, left, 0.0f };
+        ::bf2gfx11::enhanced::get().lampSilhouettes.load(std::memory_order_relaxed) != 0 ? 1.0f : 0.0f, left, tube ? 1.0f : 0.0f };
     std::memcpy(out, values, sizeof(out));
     return true;
 }
