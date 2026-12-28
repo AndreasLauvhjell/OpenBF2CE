@@ -641,7 +641,7 @@ scalar obf2SunKept(VS_OUT indata)
 	{
 		obf2Deeper = max(OBF2HeightParams.z, 1.0);
 		scalar open = tex2Dlod(OBF2HeightMapSampler, vec4(indata.Interpolated[OBF2_HEIGHT_INTER].xy, 0, 12)).g;
-		if (open > 0.02) kept *= lerp(1.0, saturate(obf2OpenOf(open)), 0.5);
+		if (open > 0.02) kept *= lerp(1.0, saturate(obf2OpenOf(open)), 0.5 * obf2Raised);      // where the relief is off (short ends of sandbag walls) it takes no light either
 	}
 #endif
 	return min(1.0 / kept, 1.4);
