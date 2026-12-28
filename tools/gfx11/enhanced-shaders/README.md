@@ -94,5 +94,5 @@ Never edit a file inside a zip. Change the source here, then:
 python .\tools\gfx11\enhanced-shaders\check-zips.py
 ```
 
-The first command makes the three zips: 2005, 2026 realistic and 2026 faithful. `-OnHold` also makes 2010, 2015 and 2020; nobody works on them now. The second one compares every file in every zip with its source and must end with `ZIP CHECK OK`.
+The first command makes the four zips: 2005, 2026 realistic for shader model 5, the same for shader model 6, and 2026 faithful. `-OnHold` also makes 2010, 2015 and 2020; nobody works on them now. The second one compares every file in every zip with its source and must end with `ZIP CHECK OK`.
 Commit the sources and the zips together. With `--stock <folder>` the check also looks for unchanged files of the original game; there must be none.
