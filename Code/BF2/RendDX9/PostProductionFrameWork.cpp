@@ -2401,7 +2401,7 @@ bool drawPostProduction(PostProductionOwner* o)
         const EnhancedTimed timed(PassBloom);
         drawBloom(o);
     }
-    if (::bf2gfx11::active() && ::bf2gfx11::enhanced::get().postPolish.load(std::memory_order_relaxed))   // dx12-enhanced
+    if (::bf2gfx11::active() && !tube && ::bf2gfx11::enhanced::get().postPolish.load(std::memory_order_relaxed))   // dx12-enhanced. It cuts off all light above white, and the tube needs that light
     {
         const EnhancedTimed timed(PassPolish);
         drawPolish(o);

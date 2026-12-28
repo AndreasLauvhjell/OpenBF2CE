@@ -756,6 +756,6 @@ A real tube, and what the shader does with it:
 | In the dark few photons come in, and each one is a spark. The noise of counting is the root of the number | Grain with that spread, a spark is 1.1 thousandths of the distance wide or 1.5 pixels. Single bright sparks in the dark |
 | Less light, less sharp | 0.4 to 1.2 thousandths of the distance |
 
-Left out on purpose: the narrow field of real goggles (40 degrees) and the missing sense of depth, because they change the game. `bloom`, `glare` and `exposure` do not run while the tube is drawn.
+Left out on purpose: the narrow field of real goggles (40 degrees) and the missing sense of depth, because they change the game. `bloom`, `glare`, `exposure` and `postPolish` do not run while the tube is drawn. `postPolish` cuts off all light above white; with it before the tube a floor under a lamp was one flat green (Leviathan, 2026-12-28).
 
 Sources: L3Harris, Guide to Gen III image intensifier tubes; Oak Ridge National Laboratory, report Pub57090 on night vision (halo, grain, sharpness with light).
