@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Flag icon height (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Retail puts the control point icon one metre above the pole height and reads that height once. A flag that is hoisted above the pole then covers the icon. This branch uses the hoist limit of the flag template and reads it again on every update. The change only moves the icon on the client. Nothing changes on the network, so retail servers still work.
