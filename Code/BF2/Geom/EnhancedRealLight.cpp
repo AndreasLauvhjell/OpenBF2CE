@@ -947,7 +947,7 @@ const char* readBounceFine(const std::string& path, bool directions, const Vec3&
     const int size = stream.getSize();
     if (size < static_cast<int>(sizeof(head) + sizeof(more)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, directions ? "BOUNCE03" : "BOUNCE02", 8) != 0 || stream.read(&more, sizeof(more)) != sizeof(more))
         return "not a fine bounce light file";
-    if (more.width < 64 || more.height < 64 || more.width > 16384 || more.height > 16384 || head.nx < 8 || head.nz < 8 || head.layers < 2 || head.layers > 32) return "bad size";
+    if (more.width < 64 || more.height < 64 || more.width > 16384 || more.height > 8192 || head.nx < 8 || head.nz < 8 || head.layers < 2 || head.layers > 32) return "bad size";      // higher: the shader could miss the middle of a row where it reads whole numbers
     const int rows = more.ground == 1 ? 8 : 4;
     if (head.nx > more.width / head.layers || head.nz > more.height / rows) return "bad size";
     if (more.many[0] < 1 || more.many[1] < 1 || more.many[2] < 1 || more.across < 1 || more.many[0] > more.width / more.across || more.many[1] > 1024 || more.many[2] > 8192 ||
