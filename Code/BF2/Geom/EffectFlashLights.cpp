@@ -31,23 +31,23 @@ struct FlashKind {
     float duration;   // seconds, hard end
     float hot[3];     // colour at the peak (linear)
     float cool[3];    // colour late in the decay
-    float hazeRadius; // metres, 0 = no heat haze with this flash
+    float hazeRadius; // metres, 0 = no heat haze with this flash. Only what burns has it: vehicles and fuel. A grenade, a shell or a bomb leaves no hot air to be seen
     float hazeStrength;
     float hazeSeconds;
 };
 const FlashKind kKinds[] = {
     // explosions (e_exp_*): size from the name
-    { "e_exp_xlarge",   9.0f, 45.0f, 0.28f, 1.4f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.38f, 0.10f}, 14.0f, 0.8f, 3.0f },
-    { "e_exp_large",    7.0f, 32.0f, 0.22f, 1.1f, {1.00f, 0.83f, 0.56f}, {1.00f, 0.38f, 0.10f}, 10.0f, 0.7f, 2.5f },
+    { "e_exp_xlarge",   9.0f, 45.0f, 0.28f, 1.4f, {1.00f, 0.84f, 0.58f}, {1.00f, 0.38f, 0.10f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_large",    7.0f, 32.0f, 0.22f, 1.1f, {1.00f, 0.83f, 0.56f}, {1.00f, 0.38f, 0.10f},  0.0f, 0.0f, 0.0f },
     { "e_exp_fuel",     7.0f, 36.0f, 0.45f, 2.0f, {1.00f, 0.74f, 0.40f}, {1.00f, 0.30f, 0.06f}, 12.0f, 0.9f, 4.0f },
-    { "e_exp_medium",   6.0f, 24.0f, 0.18f, 0.9f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  6.0f, 0.6f, 2.0f },
-    { "e_exp_small",    4.5f, 15.0f, 0.14f, 0.7f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  3.0f, 0.5f, 1.5f },
+    { "e_exp_medium",   6.0f, 24.0f, 0.18f, 0.9f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_small",    4.5f, 15.0f, 0.14f, 0.7f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  0.0f, 0.0f, 0.0f },
     { "e_exp_air",      6.0f, 26.0f, 0.18f, 0.9f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.38f, 0.10f},  0.0f, 0.0f, 0.0f },
     { "e_exp_aa_large", 5.0f, 22.0f, 0.12f, 0.6f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  0.0f, 0.0f, 0.0f },
     { "e_exp_aa_small", 3.5f, 14.0f, 0.10f, 0.5f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  0.0f, 0.0f, 0.0f },
     { "e_exp_claymore", 5.0f, 18.0f, 0.10f, 0.5f, {1.00f, 0.84f, 0.60f}, {1.00f, 0.40f, 0.12f},  0.0f, 0.0f, 0.0f },
-    { "e_exp_mineexp",  5.0f, 18.0f, 0.12f, 0.6f, {1.00f, 0.84f, 0.60f}, {1.00f, 0.40f, 0.12f},  3.0f, 0.4f, 1.0f },
-    { "e_exp_grenade",  5.0f, 18.0f, 0.12f, 0.6f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  3.0f, 0.4f, 1.0f },
+    { "e_exp_mineexp",  5.0f, 18.0f, 0.12f, 0.6f, {1.00f, 0.84f, 0.60f}, {1.00f, 0.40f, 0.12f},  0.0f, 0.0f, 0.0f },
+    { "e_exp_grenade",  5.0f, 18.0f, 0.12f, 0.6f, {1.00f, 0.80f, 0.50f}, {1.00f, 0.35f, 0.08f},  0.0f, 0.0f, 0.0f },
     { "e_exp_flashbang",8.0f, 30.0f, 0.08f, 0.35f, {0.85f, 0.92f, 1.00f}, {0.60f, 0.70f, 1.00f}, 0.0f, 0.0f, 0.0f },
     // vehicle explosions
     { "e_vexp_*",       7.0f, 30.0f, 0.22f, 1.1f, {1.00f, 0.82f, 0.55f}, {1.00f, 0.36f, 0.09f},  8.0f, 0.7f, 2.5f },
@@ -169,7 +169,7 @@ void effectFlashLightsStartKeyed(const std::string& effectName, unsigned long lo
         effectFlashLightsStart(effectName, x, y, z);   // one-shot flashes and haze: its own switch checks
         return;
     }
-    if (!::bf2gfx11::enhanced::get().effectLights.load(std::memory_order_relaxed))
+    if (!::bf2gfx11::enhanced::get().effectLights.load(std::memory_order_relaxed) && !::bf2gfx11::enhanced::get().heatHaze.load(std::memory_order_relaxed))
         return;
     std::lock_guard<std::mutex> guard(g_lock);
     for (Fire& f : g_fires)
@@ -224,6 +224,11 @@ void effectFlashLightsPumpEvents()
     }
     // Starts first, then the positions of the fires (one slot per fire, so at most one position per fire per frame).
     P::drainMoves([](unsigned long long key, float x, float y, float z) { effectFlashLightsMove(key, x, y, z); });
+    {   // Fires that went out (0.4 s ago: their light fades that long). Not only in Collect: that one leaves early with flameLight 1 or effectLights 0, and a full list would drop fires that still burn.
+        const double t = nowSeconds();
+        std::lock_guard<std::mutex> guard(g_lock);
+        g_fires.erase(std::remove_if(g_fires.begin(), g_fires.end(), [t](const Fire& f) { return f.stopAt >= 0.0 && t - f.stopAt > 0.4; }), g_fires.end());
+    }
     if (sw.heatHaze.load(std::memory_order_relaxed))                 // [CHOSEN] hot air over the fires that burn: from the flames up to 3.5 m
     {
         std::lock_guard<std::mutex> guard(g_lock);

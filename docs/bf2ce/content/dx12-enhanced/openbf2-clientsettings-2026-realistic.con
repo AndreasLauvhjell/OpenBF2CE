@@ -247,7 +247,7 @@ openbf2.gfx.enhanced.heatMirage 0
 rem How hot a level is and which ground shows a mirage stand in client_dx12.zip of each level (heat/<level>.heat.txt), not here.
 rem While you aim the front sight is sharp and the weapon gets softer towards the eye. 0 to 2. Default 0 = off, 1 = as a real eye.
 openbf2.gfx.enhanced.sightBlur 1
-rem Hot air over explosions and fires. 0 or 1. Default 0.
+rem Hot air over fires, burning wrecks and exploding vehicles. Not over grenades and bombs. 0 or 1. Default 0.
 openbf2.gfx.enhanced.heatHaze 1
 rem Hot air over the barrel of a weapon that has fired much. 0 or 1. Default 0. Needs heatHaze 1.
 openbf2.gfx.enhanced.heatHazeBarrel 1
@@ -257,7 +257,7 @@ rem How far hot air moves the picture. 0.1 to 4. Default 1.6. 1 = weaker. Needs 
 openbf2.gfx.enhanced.heatHazeStrength 1.6
 rem The barrel of a weapon that is too hot glows dull red in the dark. The original game has no such glow. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelGlow 1
-rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
+rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. More radius and damage of the weapon make it larger. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
 rem How far a shock wave moves the picture. 0.1 to 4. Default 1.6. 1 = weaker. Needs shockwave 1.
 openbf2.gfx.enhanced.shockwaveStrength 1.6

@@ -150,7 +150,7 @@ rem Lamps, fires and explosions light the smoke. 0 or 1. Default 1. Needs manyLi
 openbf2.gfx.enhanced.smokeLamps 1
 rem Smoke ends softly at the ground and at walls. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softParticles 1
-rem Hot air over explosions and fires. 0 or 1. Default 0.
+rem Hot air over fires, burning wrecks and exploding vehicles. Not over grenades and bombs. 0 or 1. Default 0.
 openbf2.gfx.enhanced.heatHaze 1
 rem Hot air over the barrel of a weapon that has fired much. 0 or 1. Default 0. Needs heatHaze 1.
 openbf2.gfx.enhanced.heatHazeBarrel 1
@@ -166,7 +166,7 @@ rem A thin line of smoke from the barrel of an overheated weapon. The original g
 openbf2.gfx.enhanced.barrelSmoke 1
 rem The barrel of a weapon that is too hot glows dull red in the dark. The original game has no such glow. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelGlow 1
-rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. 0 or 1. Default 0.
+rem The shock wave of an explosion bends the light for a moment and throws up dust from dry ground. More radius and damage of the weapon make it larger. 0 or 1. Default 0.
 openbf2.gfx.enhanced.shockwave 1
 rem How far a shock wave moves the picture. 0.1 to 4. Default 1.6. 1 = weaker. Needs shockwave 1.
 openbf2.gfx.enhanced.shockwaveStrength 1.6
