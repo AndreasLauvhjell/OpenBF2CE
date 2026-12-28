@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Helicopter alt-fire (BF2CE branch)
 
 This branch fixes alt-fire in the gunner seat of attack helicopters, where it switches between the cannon and the TV missile. In retail, a server correction can make the client miss a press or switch twice, so the view flickers between the two weapons. The cause is that the client's prediction replay shares the key state with live input. The replay now uses its own starting state, and the live state is restored afterwards. One press now gives one switch. Only the client changes, so it works with retail servers. There is nothing to configure.
