@@ -201,7 +201,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.fsrTextureDetail 0..1` | 0 | Finer textures in modes 1 to 3. 1 = as AMD advises; thin things can flicker. |
 | `openbf2.gfx.enhanced.fsrSharpness 0..1` | 0.5 | How much FSR sharpens. 0 = nothing. |
 | `openbf2.gfx.enhanced.timing 0\|1` | 0 | Writes how long the graphics card needs for each pass into the renderer log, once per second. For tests. |
-| `openbf2.gfx.sm6 0\|1` | 1 | New, not tried in the game yet. Does something only with the zip `2026_realistic_sm6` and DX12: 0 = that zip draws with shader model 5 too. Start the game again after a change. |
+| `openbf2.gfx.sm6 0\|1` | 1 | New, not tried in the game yet. Does something only with the zip `2026_realistic_sm6` and DX12: 0 = that zip draws with shader model 5 too. Can be changed while the game runs. |
 | `openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow` | 0 | The commands exist, but nothing uses them yet. They do nothing. |
 
 ## Server file: `openbf2-serversettings.con`

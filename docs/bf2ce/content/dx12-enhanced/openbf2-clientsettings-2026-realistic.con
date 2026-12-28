@@ -322,5 +322,5 @@ rem openbf2.gfx.enhanced.shadowUndergrowth 0
 rem openbf2.gfx.enhanced.hdr 0
 rem openbf2.gfx.enhanced.heatHazeScreen 0
 rem openbf2.gfx.enhanced.effectLightGlow 0
-rem Only for the sm6 zip: 0 = draw it with shader model 5 too, to compare. Start the game again after a change.
+rem Only for the sm6 zip: 0 = draw it with shader model 5 too, to compare. Can be changed while the game runs.
 rem openbf2.gfx.sm6 0

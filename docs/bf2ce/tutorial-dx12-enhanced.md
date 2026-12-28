@@ -43,7 +43,7 @@ Shader model 6 is the newer language level for shaders in Direct3D 12. The pictu
 4. The first time, the game draws with shader model 5 while threads of low priority make the new shaders. Then the whole picture changes over. The finished shaders are saved, so the next start is quicker.
 5. Look in the renderer log for lines with `bf2sm6:` and `bf2rhi: shader model 6`. If something is missing, the game stays on shader model 5 and the log says why.
 
-To compare the two, put `openbf2.gfx.sm6 0` in the settings file and start the game again. Then the sm6 zip draws with shader model 5.
+To compare the two, type `openbf2.gfx.sm6 0` in the console. Then the sm6 zip draws with shader model 5. `openbf2.gfx.sm6 1` goes back. Wait until the renderer log says which kind the picture uses.
 
 ### Light files of a level (only 2026 realistic and faithful)
 
