@@ -1,64 +1,90 @@
-// [CHOSEN, not recovered] See Sm6Compiler.h. Compiled 2026-12-22; no code calls it yet.
-// Needs <dxcapi.h> (Windows SDK 10.0.20348 or newer). dxcompiler.dll and dxil.dll are loaded at run time, so the game
-// starts without them; nothing links against dxcompiler.lib.
+// [CHOSEN, not recovered] See Sm6Compiler.h.
+// Needs <dxcapi.h> (Windows SDK 10.0.20348 or newer). Nothing links against dxcompiler.lib.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include "Sm6Compiler.h"
-#include "../EnhancedSwitches.h"
 #include <windows.h>
+#include <d3d12shader.h>
 #include <dxcapi.h>
 #include <wrl/client.h>
 #include <cstdio>
 #include <mutex>
 
 namespace bf2gfx11 {
-
 namespace {
 
 using Microsoft::WRL::ComPtr;
 
 struct Dxc {
-    HMODULE dll = nullptr;
-    HMODULE dxil = nullptr;
     DxcCreateInstanceProc create = nullptr;
-    ComPtr<IDxcUtils> utils;
-    ComPtr<IDxcCompiler3> compiler;
+    std::string version;
     bool ok = false;
 };
 
-Dxc& dxc()
+// Beside the program of the game and nowhere else, as the library of FSR 4 (upscale/Fsr4.cpp). It stays loaded.
+HMODULE beside(const wchar_t* name)
 {
-    static Dxc d;
+    wchar_t path[1024];
+    const DWORD length = GetModuleFileNameW(nullptr, path, 1024);
+    if (!length || length >= 1024) return nullptr;
+    std::wstring file(path, length);
+    file = file.substr(0, file.find_last_of(L"\\/") + 1) + name;
+    return LoadLibraryExW(file.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+}
+
+const Dxc& dxc()
+{
+    static Dxc& d = *new Dxc;           // never destroyed: a thread may still compile while the process ends
     static std::once_flag once;
     std::call_once(once, [] {
-        // dxil.dll first: DXC signs the container through it; unsigned DXIL is rejected by the D3D12 runtime.
-        d.dxil = LoadLibraryW(L"dxil.dll");
-        d.dll = LoadLibraryW(L"dxcompiler.dll");
-        if (!d.dll || !d.dxil) {
-            std::fprintf(stderr, "bf2sm6: dxcompiler.dll / dxil.dll not found next to the game; SM6 off\n");
+        // dxil.dll first: the compiler signs through it
+        const HMODULE signs = beside(L"dxil.dll"), compiles = beside(L"dxcompiler.dll");
+        if (!signs || !compiles) {
+            std::fprintf(stderr, "bf2sm6: no %s beside the game: shader model 5 stays\n", signs ? "dxcompiler.dll" : "dxil.dll");
             return;
         }
-        d.create = reinterpret_cast<DxcCreateInstanceProc>(GetProcAddress(d.dll, "DxcCreateInstance"));
-        if (!d.create || FAILED(d.create(CLSID_DxcUtils, IID_PPV_ARGS(d.utils.GetAddressOf()))) ||
-            FAILED(d.create(CLSID_DxcCompiler, IID_PPV_ARGS(d.compiler.GetAddressOf())))) {
-            std::fprintf(stderr, "bf2sm6: DxcCreateInstance failed; SM6 off\n");
+        d.create = reinterpret_cast<DxcCreateInstanceProc>(reinterpret_cast<void*>(GetProcAddress(compiles, "DxcCreateInstance")));
+        ComPtr<IDxcCompiler3> compiler;
+        if (!d.create || FAILED(d.create(CLSID_DxcCompiler, __uuidof(IDxcCompiler3), reinterpret_cast<void**>(compiler.GetAddressOf())))) {
+            std::fprintf(stderr, "bf2sm6: dxcompiler.dll does not start: shader model 5 stays\n");
             return;
+        }
+        ComPtr<IDxcVersionInfo> info;
+        UINT32 high = 0, low = 0;
+        if (SUCCEEDED(compiler.As(&info)) && info) info->GetVersion(&high, &low);
+        d.version = std::to_string(high) + "." + std::to_string(low);
+        ComPtr<IDxcVersionInfo2> more;
+        UINT32 commits = 0;
+        char* hash = nullptr;
+        if (SUCCEEDED(compiler.As(&more)) && more && SUCCEEDED(more->GetCommitInfo(&commits, &hash))) {
+            d.version += "." + std::to_string(commits);
+            CoTaskMemFree(hash);
         }
         d.ok = true;
+        std::fprintf(stderr, "bf2sm6: dxcompiler.dll %s\n", d.version.c_str());
     });
     return d;
+}
+
+// A compiler object belongs to one thread.
+struct Tools { ComPtr<IDxcCompiler3> compiler; ComPtr<IDxcUtils> utils; };
+Tools* tools()
+{
+    static thread_local Tools t;
+    const Dxc& d = dxc();
+    if (!d.ok) return nullptr;
+    if (!t.compiler && FAILED(d.create(CLSID_DxcCompiler, __uuidof(IDxcCompiler3), reinterpret_cast<void**>(t.compiler.GetAddressOf())))) return nullptr;
+    if (!t.utils && FAILED(d.create(CLSID_DxcUtils, __uuidof(IDxcUtils), reinterpret_cast<void**>(t.utils.GetAddressOf())))) return nullptr;
+    return &t;
 }
 
 std::wstring widen(const std::string& s) { return std::wstring(s.begin(), s.end()); } // ASCII only (names, defines)
 
 } // namespace
 
-bool sm6Available()
-{
-    if (!enhanced::settings().sm6.load(std::memory_order_relaxed)) return false;
-    return dxc().ok;
-}
+bool sm6Compiler() { return dxc().ok; }
+const std::string& sm6CompilerVersion() { return dxc().version; }
 
 const char* sm6Profile(Sm6Stage stage, int minor)
 {
@@ -74,49 +100,50 @@ const char* sm6Profile(Sm6Stage stage, int minor)
     return table[static_cast<int>(stage)][minor];
 }
 
-bool compileSm6(const std::string& source, const std::string& entry, Sm6Stage stage, int minor,
-                const std::vector<std::string>& defines, std::vector<uint8_t>& dxil, std::string& error)
+bool compileSm6(const std::string& source, const std::string& entry, Sm6Stage stage, int minor, const std::vector<std::string>& defines, bool strict, std::vector<uint8_t>& dxil, std::string& error)
 {
-    Dxc& d = dxc();
-    if (!d.ok) { error = "SM6 unavailable (switch off or dxcompiler.dll missing)"; return false; }
-
-    const std::wstring wEntry = widen(entry);
-    const std::wstring wProfile = widen(sm6Profile(stage, minor));
-    std::vector<std::wstring> keep;                     // storage for the argument strings
-    keep.push_back(L"-E"); keep.push_back(wEntry);
-    keep.push_back(L"-T"); keep.push_back(wProfile);
-    keep.push_back(L"-Gis");                            // IEEE strictness, as the FXC path
-    keep.push_back(L"-Zpr");                            // row-major matrices, as the FXC path (default there)
-    keep.push_back(L"-O3");
-    for (const std::string& def : defines) { keep.push_back(L"-D"); keep.push_back(widen(def)); }
-    std::vector<LPCWSTR> args;
-    for (const std::wstring& a : keep) args.push_back(a.c_str());
+    error.clear();
+    Tools* const t = tools();
+    if (!t) { error = "no dxcompiler.dll"; return false; }
+    // -HV 2018: the language of the effects ("a ? b : c" and && on vectors). return-type: a function that ends without a return is an error for DXC and a warning for d3dcompiler.
+    std::vector<std::wstring> keep = { L"-E", widen(entry), L"-T", widen(sm6Profile(stage, minor)), L"-HV", L"2018", L"-Wno-return-type", L"-no-warnings", L"-O3" };
+    if (strict) keep.push_back(L"-Gis");
+    for (const std::string& define : defines) { keep.push_back(L"-D"); keep.push_back(widen(define)); }
+    std::vector<LPCWSTR> arguments;
+    for (const std::wstring& a : keep) arguments.push_back(a.c_str());
 
     DxcBuffer buffer = {};
     buffer.Ptr = source.data();
     buffer.Size = source.size();
     buffer.Encoding = DXC_CP_UTF8;
-
     ComPtr<IDxcResult> result;
-    const HRESULT hr = d.compiler->Compile(&buffer, args.data(), static_cast<UINT32>(args.size()), nullptr,
-                                           IID_PPV_ARGS(result.GetAddressOf()));
+    const HRESULT hr = t->compiler->Compile(&buffer, arguments.data(), static_cast<UINT32>(arguments.size()), nullptr, __uuidof(IDxcResult), reinterpret_cast<void**>(result.GetAddressOf()));
     if (FAILED(hr) || !result) { error = "IDxcCompiler3::Compile failed"; return false; }
 
     ComPtr<IDxcBlobUtf8> log;
-    if (SUCCEEDED(result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(log.GetAddressOf()), nullptr)) && log &&
-        log->GetStringLength() > 0)
+    if (SUCCEEDED(result->GetOutput(DXC_OUT_ERRORS, __uuidof(IDxcBlobUtf8), reinterpret_cast<void**>(log.GetAddressOf()), nullptr)) && log && log->GetStringLength() > 0)
         error.assign(log->GetStringPointer(), log->GetStringLength());
-
     HRESULT status = E_FAIL;
     result->GetStatus(&status);
     if (FAILED(status)) { if (error.empty()) error = "DXC compile failed"; return false; }
 
     ComPtr<IDxcBlob> blob;
-    if (FAILED(result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(blob.GetAddressOf()), nullptr)) || !blob ||
-        blob->GetBufferSize() == 0) { error = "DXC returned no object"; return false; }
-    const uint8_t* begin = static_cast<const uint8_t*>(blob->GetBufferPointer());
+    if (FAILED(result->GetOutput(DXC_OUT_OBJECT, __uuidof(IDxcBlob), reinterpret_cast<void**>(blob.GetAddressOf()), nullptr)) || !blob || blob->GetBufferSize() == 0) { error = "DXC returned no object"; return false; }
+    const uint8_t* const begin = static_cast<const uint8_t*>(blob->GetBufferPointer());
     dxil.assign(begin, begin + blob->GetBufferSize());
     return true;
+}
+
+bool sm6Facts(const std::vector<uint8_t>& dxil, ShaderFacts& facts)
+{
+    Tools* const t = tools();
+    if (!t || dxil.empty()) return false;
+    DxcBuffer buffer = {};
+    buffer.Ptr = dxil.data();
+    buffer.Size = dxil.size();
+    ComPtr<ID3D12ShaderReflection> reflection;
+    if (FAILED(t->utils->CreateReflection(&buffer, __uuidof(ID3D12ShaderReflection), reinterpret_cast<void**>(reflection.GetAddressOf()))) || !reflection) return false;
+    return readShaderFacts<D3D12_SHADER_DESC, D3D12_SHADER_INPUT_BIND_DESC, D3D12_SHADER_BUFFER_DESC, D3D12_SHADER_VARIABLE_DESC, D3D12_SIGNATURE_PARAMETER_DESC>(*reflection.Get(), facts);
 }
 
 } // namespace bf2gfx11

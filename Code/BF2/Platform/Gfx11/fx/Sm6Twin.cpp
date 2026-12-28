@@ -1,0 +1,280 @@
+// [CHOSEN, not recovered] See Sm6Twin.h.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "Sm6Twin.h"
+#include "ShaderKey.h"
+#include "Sm51Text.h"
+#include "Sm5Compiler.h"
+#include "Sm6Compiler.h"
+#include "../EnhancedSwitches.h"
+#include <d3d11shader.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
+
+namespace bf2gfx11 {
+namespace {
+
+using Id = std::array<uint8_t, 16>;         // the checksum in the head of a DXBC container
+
+struct Note {
+    std::shared_ptr<const std::string> text;
+    std::string tail, entry;
+    uint32_t stage = 0;
+    bool modern = false;
+};
+
+struct Notes {
+    std::mutex lock;                        // guards both
+    std::map<Id, std::shared_ptr<const Note>> all;
+    std::set<std::string> said;
+};
+Notes& notes() { static Notes& n = *new Notes; return n; }      // never destroyed: a worker may still ask while the process ends
+
+std::atomic<int> g_zip{ -1 }, g_card{ -1 };              // -1: not known yet
+std::atomic<unsigned> g_noted{ 0 }, g_compiled{ 0 }, g_stored{ 0 }, g_failed{ 0 };
+
+bool idOf(const std::vector<uint8_t>& dxbc, Id& id)
+{
+    if (dxbc.size() < 32 || std::memcmp(dxbc.data(), "DXBC", 4) != 0) return false;
+    std::memcpy(id.data(), dxbc.data() + 4, id.size());
+    return true;
+}
+
+bool facts5(const std::vector<uint8_t>& dxbc, ShaderFacts& facts)
+{
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    if (FAILED(D3DReflect(dxbc.data(), dxbc.size(), __uuidof(ID3D11ShaderReflection), reinterpret_cast<void**>(reflection.GetAddressOf())))) return false;
+    return readShaderFacts<D3D11_SHADER_DESC, D3D11_SHADER_INPUT_BIND_DESC, D3D11_SHADER_BUFFER_DESC, D3D11_SHADER_VARIABLE_DESC, D3D11_SIGNATURE_PARAMETER_DESC>(*reflection.Get(), facts);
+}
+
+std::string nameOf(const ShaderFacts::Value& v) { return v.semantic + std::to_string(v.index); }
+
+// Direct3D 12 matches the stages by name and place. COLOR and SV_Target of a pixel shader are the same thing here.
+bool same(const ShaderFacts::Value& a, const ShaderFacts::Value& b) { return a.system || b.system ? a.system == b.system && a.index == b.index : a.semantic == b.semantic && a.index == b.index; }
+
+// Everything that the twin reads must be what the renderer gives to the form of shader model 5. The twin may read less.
+bool fits(const ShaderFacts& five, const ShaderFacts& six, uint32_t stage, std::string& why)
+{
+    for (const ShaderFacts::Resource& r : six.resources) {
+        const ShaderFacts::Resource* const other = r.space ? nullptr : five.at(r.kind, r.slot);
+        if (!other) { why = "register of " + r.name; return false; }
+        if (r.kind == D3D_SIT_TEXTURE && r.dimension != other->dimension) { why = "kind of texture of " + r.name; return false; }
+    }
+    for (const ShaderFacts::Constant& c : six.constants) {
+        if (!c.used) continue;
+        const auto other = std::find_if(five.constants.begin(), five.constants.end(), [&c](const ShaderFacts::Constant& o) { return o.name == c.name && o.buffer == c.buffer; });
+        if (other == five.constants.end()) { why = "constant " + c.name; return false; }
+        if (other->offset != c.offset || other->size != c.size) { why = "place of constant " + c.name; return false; }
+        if (!other->used) { why = "constant " + c.name + " is not set"; return false; }
+    }
+    const auto within = [](const std::vector<ShaderFacts::Value>& some, const std::vector<ShaderFacts::Value>& all, const ShaderFacts::Value*& missing) {
+        for (const ShaderFacts::Value& v : some)
+            if (std::none_of(all.begin(), all.end(), [&v](const ShaderFacts::Value& o) { return same(v, o); })) { missing = &v; return false; }
+        return true;
+    };
+    const ShaderFacts::Value* missing = nullptr;
+    if (stage == bf2fx::VertexShader && !within(six.inputs, five.inputs, missing)) { why = "input " + nameOf(*missing); return false; }      // the vertex layout is made for the inputs of the other one
+    if (!within(five.outputs, six.outputs, missing)) { why = "no output " + nameOf(*missing); return false; }
+    if (!within(six.outputs, five.outputs, missing)) { why = "output " + nameOf(*missing); return false; }
+    return true;
+}
+
+// Every input of the pixel shader must come out of the vertex shader at the same place.
+bool joins(const ShaderFacts& vertex, const ShaderFacts& pixel, std::string& why)
+{
+    for (const ShaderFacts::Value& in : pixel.inputs) {
+        if (in.system == D3D_NAME_IS_FRONT_FACE || in.system == D3D_NAME_SAMPLE_INDEX || in.system == D3D_NAME_PRIMITIVE_ID) continue;      // made by the card
+        const auto out = std::find_if(vertex.outputs.begin(), vertex.outputs.end(), [&in](const ShaderFacts::Value& o) { return same(in, o); });
+        if (out == vertex.outputs.end()) { why = "the vertex shader does not write " + nameOf(in); return false; }
+        if (out->place != in.place || (in.mask & ~out->mask) || out->type != in.type) { why = "place of " + nameOf(in); return false; }
+    }
+    return true;
+}
+
+// The two compilers do not give a short output the same place in a register. The inputs of a linked pixel shader (Sm5Link.h: linkParameters) are put in the order of the vertex twin, which brings
+// them to the same places. Text in another form stays as it is.
+void orderInputs(std::string& text, const std::string& entry, const ShaderFacts& vertex)
+{
+    const size_t name = text.rfind(entry + "(float");
+    if (name == std::string::npos) return;
+    const size_t begin = name + entry.size() + 1, end = text.find(')', begin);
+    if (end == std::string::npos) return;
+    std::vector<std::pair<uint32_t, std::string>> parts;
+    for (size_t at = begin; at < end;) {
+        const size_t comma = std::min(text.find(", ", at), end);
+        const std::string part = text.substr(at, comma - at);
+        const size_t colon = part.rfind(": ");
+        if (colon == std::string::npos) return;
+        std::string semantic = part.substr(colon + 2);
+        for (char& c : semantic) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+        const auto out = std::find_if(vertex.outputs.begin(), vertex.outputs.end(), [&semantic](const ShaderFacts::Value& v) { return v.semantic + std::to_string(v.index) == semantic || v.semantic == semantic; });
+        if (out == vertex.outputs.end()) return;
+        uint32_t first = 0;
+        while (first < 3 && !(out->mask & (1u << first))) ++first;
+        parts.emplace_back(out->place * 4 + first, part);
+        at = comma == end ? end : comma + 2;
+    }
+    std::stable_sort(parts.begin(), parts.end(), [](const std::pair<uint32_t, std::string>& a, const std::pair<uint32_t, std::string>& b) { return a.first < b.first; });
+    std::string list;
+    for (const auto& p : parts) list += (list.empty() ? "" : ", ") + p.second;
+    text.replace(begin, end - begin, list);
+}
+
+// The text for DXC. `vertex`: the twin that a pixel shader is drawn with. False with the reason.
+bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex, std::string& out, std::string& why)
+{
+    std::string whole = *note.text + note.tail;
+    if (vertex) orderInputs(whole, note.entry, *vertex);
+    const std::string part = shaderKeyText(whole, note.entry, note.modern ? 0 : note.text->size());      // only what this shader needs: DXC reads a tenth of the text
+    if (note.modern) {
+        out = part;
+        for (size_t at = 0; (at = out.find(": COLOR", at)) != std::string::npos; ++at) {
+            const size_t after = out.find_first_not_of(" \n", at + 7);
+            if (after != std::string::npos && out[after] == '{') out.replace(at, 7, ": SV_Target");          // of a function, not of a parameter
+        }
+        return true;
+    }
+    Sm51Options options;
+    options.vertex = note.stage == bf2fx::VertexShader;
+    for (const ShaderFacts::Resource& r : five.resources) {
+        if (r.kind == D3D_SIT_SAMPLER) options.registers[r.name] = r.slot;
+        else if (r.kind == D3D_SIT_TEXTURE) options.textures[r.name] = r.slot;
+    }
+    // What d3dcompiler found to have no influence is not set by the renderer. DXC keeps some of it, for example a constant times 0.
+    for (const ShaderFacts::Constant& c : five.constants) if (!c.used) options.zero.insert(c.name);
+    return sm51PixelText(part, options, out, why);
+}
+
+struct Twin { std::vector<uint8_t> dxil; ShaderFacts facts; };
+
+bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, Twin& twin, std::string& who, std::string& why)
+{
+    Id id;
+    std::shared_ptr<const Note> note;
+    if (idOf(dxbc, id)) {
+        Notes& n = notes();
+        std::lock_guard<std::mutex> guard(n.lock);
+        const auto found = n.all.find(id);
+        if (found != n.all.end()) note = found->second;
+    }
+    who = stage == bf2fx::VertexShader ? "vertex shader" : "pixel shader";
+    if (!note || note->stage != stage) { why = "its text is not known"; return false; }
+    who += " " + note->entry;
+    ShaderFacts five;
+    if (!facts5(dxbc, five)) { why = "no reflection"; return false; }
+    std::string text;
+    if (!textOf(*note, five, vertex, text, why)) return false;
+    const Sm6Stage kind = stage == bf2fx::VertexShader ? Sm6Stage::Vertex : Sm6Stage::Pixel;
+    const bool strict = shaderIsStrict(stage);
+    const std::string key = std::string("sm6 1 ") + sm6Profile(kind, minor) + (strict ? " strict " : " ") + sm6CompilerVersion() + " " + note->entry + "\n" + text;
+    if (storedShader(key, twin.dxil)) ++g_stored;
+    else {
+        if (storedShaderError(key, why)) return false;
+        if (!compileSm6(text, note->entry, kind, minor, {}, strict, twin.dxil, why)) { storeShaderError(key, why); return false; }
+        ++g_compiled;
+        storeShader(key, twin.dxil);
+    }
+    if (!sm6Facts(twin.dxil, twin.facts)) { why = "no reflection of the twin"; return false; }
+    return fits(five, twin.facts, stage, why);
+}
+
+void say(const std::string& who, const std::string& why)
+{
+    // of the messages of a compiler the first error
+    const size_t error = why.find("error"), from = error == std::string::npos ? 0 : why.rfind('\n', error) + 1;
+    const std::string line = who + ": " + why.substr(from, std::min<size_t>(why.find('\n', from) - from, 300));
+    Notes& n = notes();
+    {
+        std::lock_guard<std::mutex> guard(n.lock);
+        if (!n.said.insert(line).second) return;
+    }
+    std::fprintf(stderr, "bf2sm6: stays on shader model 5: %s\n", line.c_str());
+    std::fflush(stderr);
+}
+
+} // namespace
+
+namespace {
+void forget()
+{
+    Notes& n = notes();
+    std::lock_guard<std::mutex> guard(n.lock);
+    n.all.clear();
+}
+} // namespace
+
+void sm6SetZip(bool six)
+{
+    g_zip.store(six ? 1 : 0, std::memory_order_release);
+    if (!six) forget();
+}
+
+void sm6SetCard(int model)
+{
+    g_card.store(model >= 60 ? 1 : 0, std::memory_order_release);
+    if (model < 60) forget();
+}
+
+bool sm6Wanted()
+{
+    return g_zip.load(std::memory_order_acquire) == 1 && g_card.load(std::memory_order_acquire) != 0 && enhanced::settings().sm6.load(std::memory_order_relaxed) != 0 && sm6Compiler();
+}
+
+bool sm6Notes() { return g_zip.load(std::memory_order_acquire) != 0 && g_card.load(std::memory_order_acquire) != 0; }
+
+bool sm6Noted(const bf2fx::Bytes& dxbc)
+{
+    Id id;
+    Notes& n = notes();
+    std::lock_guard<std::mutex> guard(n.lock);
+    return idOf(dxbc, id) && n.all.count(id) != 0;
+}
+
+void sm6Note(const bf2fx::Bytes& dxbc, uint32_t stage, const std::shared_ptr<const std::string>& text, const std::string& tail, const std::string& entry, bool modern)
+{
+    Id id;
+    if (!text || !idOf(dxbc, id)) return;
+    Notes& n = notes();
+    std::lock_guard<std::mutex> guard(n.lock);
+    if (!sm6Notes()) return;                                    // sm6SetZip came in between
+    std::shared_ptr<const Note>& place = n.all[id];
+    if (place) return;                                          // two texts with the same byte code are the same shader
+    const auto note = std::make_shared<Note>();
+    note->text = text;
+    note->tail = tail;
+    note->entry = entry;
+    note->stage = stage;
+    note->modern = modern;
+    place = note;
+    ++g_noted;
+}
+
+bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil)
+{
+    const int minor = std::min(6, model - 60);
+    Twin vertex, pixel;
+    std::string who, why;
+    bool ok = minor >= 0 && sm6Compiler();
+    if (!ok) { who = "all"; why = "no shader model 6"; }
+    ok = ok && make(vsDxbc, bf2fx::VertexShader, minor, nullptr, vertex, who, why);
+    if (ok && !psDxbc.empty()) {
+        ok = make(psDxbc, bf2fx::PixelShader, minor, &vertex.facts, pixel, who, why) && joins(vertex.facts, pixel.facts, why);
+    }
+    if (!ok) { ++g_failed; say(who, why); return false; }
+    vsDxil.swap(vertex.dxil);
+    psDxil.swap(pixel.dxil);
+    return true;
+}
+
+Sm6Counts sm6Counts() { return { g_noted.load(), g_compiled.load(), g_stored.load(), g_failed.load() }; }
+
+} // namespace bf2gfx11

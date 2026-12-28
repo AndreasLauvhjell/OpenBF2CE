@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Rewrites pixel shader text for ps_5_1 without the compiler's Direct3D 9 compatibility mode. Built 2026-12-23 (x64) and used by the offline tool tools/gfx11/fxsm51.cpp. The game does not call it yet.
+// [CHOSEN, not recovered] Rewrites shader text for a compiler without the Direct3D 9 compatibility mode of d3dcompiler_47: DXC (Sm6Twin.cpp), or ps_5_1. Offline test: tools/gfx11/fxsm6.cpp.
 //
 // Why: a table of all textures ("bindless") needs ps_5_1, and D3DCompile refuses ps_5_1 together with D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY. Without that flag it refuses tex2D, a sampler
 // that is texture and sampler in one, writes to global variables, and COLOR as an output. This file changes those four things in the text and nothing else, so the .fx files stay as they are.
@@ -12,6 +12,7 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 
 namespace bf2gfx11 {
@@ -21,6 +22,10 @@ struct Sm51Options {
     bool vertex = false;
     // Sampler name -> register s#, the Direct3D 9 stage. The texture gets t# with the same number. A sampler that is not listed gets its registers from the compiler.
     std::map<std::string, uint32_t> registers;
+    // Sampler name -> register t#, for a texture that has another number than its sampler.
+    std::map<std::string, uint32_t> textures;
+    // Constants that are read as 0. They keep their place in the constant buffer. For those that the other form of the shader does not need, so that nobody sets them.
+    std::set<std::string> zero;
     // Sampler name -> HLSL expression (uint) with the number of its texture in the table: Texture2D bf2_table[8192] : register(t0, space1). For tex2D samplers only: a cube or 3D sampler here is an
     // error. The expression must be valid in every function, for example a static variable that the entry point sets.
     std::map<std::string, std::string> tableIndex;

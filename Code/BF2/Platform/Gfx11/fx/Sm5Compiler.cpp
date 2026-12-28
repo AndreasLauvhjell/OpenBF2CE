@@ -7,6 +7,7 @@
 #include "ShaderKey.h"
 #include "ShaderLater.h"
 #include "ShaderPack.h"
+#include "Sm6Twin.h"
 #include "../../Gfx/Effect/D3DAsm.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -454,6 +455,13 @@ bool compileForStore(const std::string& path, const std::string& text, const std
     return true;
 }
 
+// A DXIL container has the same head as a DXBC one, so both can lie in the store and in the pack.
+bool storedShader(const std::string& key, bf2fx::Bytes& data) { return !g_cache.empty() && readCached(cacheName(key, "", bf2fx::PixelShader, "other ", kCompileFlags), data); }
+void storeShader(const std::string& key, const bf2fx::Bytes& data) { if (!g_cache.empty()) writeCached(cacheName(key, "", bf2fx::PixelShader, "other ", kCompileFlags), data); }
+bool storedShaderError(const std::string& key, std::string& error) { return !g_cache.empty() && knownBad(cacheName(key, "", bf2fx::PixelShader, "other ", kCompileFlags), error); }
+void storeShaderError(const std::string& key, const std::string& error) { if (!g_cache.empty()) noteBad(cacheName(key, "", bf2fx::PixelShader, "other ", kCompileFlags), "error X6000: " + error); }   // noteBad asks for "error X"
+bool shaderIsStrict(uint32_t stage) { return (fullFlags(stage) & D3DCOMPILE_IEEE_STRICTNESS) != 0; }
+
 bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error)
 {
     ID3DBlob* code = nullptr;
@@ -630,7 +638,12 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
         }
     }
     if (!compileJob(job, shaderText, bytecode, error)) return false;
-    if (job.stage == bf2fx::VertexShader) lastVertex_ = bytecode;
+    if (job.stage == bf2fx::VertexShader) {
+        lastVertex_ = bytecode;
+        // only the part that this shader needs: 1 ms, and a tenth of the memory
+        if (job.asmText.empty() && sm6Notes() && !sm6Noted(bytecode))
+            sm6Note(bytecode, job.stage, std::make_shared<std::string>(shaderKeyText(shaderText + job.wrapper, job.entry, shaderText.size())), std::string(), job.entry, false);
+    }
     if (job.stage != bf2fx::PixelShader) return true;
     auto source = std::make_shared<PixelSource>();
     source->job = job;
@@ -679,9 +692,11 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         bf2fx::Bytes d3d9;
         std::string hlsl;
         if (!assembleBlock(job.asmText, d3d9, error) || !translatePs1(d3d9, 0, hlsl, error, &varyings)) return false;
-        if (post.none()) return compileSm5(hlsl, "main", job.stage, linked, error);
-        return compileSm5(hlsl + postWrapper(post, varyings, "main", "float4", ""), "bf2_post", job.stage, linked,
-                          error);
+        if (!post.none()) hlsl += postWrapper(post, varyings, "main", "float4", "");
+        const char* const entry = post.none() ? "main" : "bf2_post";
+        if (!compileSm5(hlsl, entry, job.stage, linked, error)) return false;
+        if (sm6Notes()) sm6Note(linked, job.stage, std::make_shared<std::string>(hlsl), std::string(), entry, true);
+        return true;
     }
     std::shared_ptr<const bf2fx::src::Effect> parsed;
     {
@@ -716,7 +731,9 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
         entry = "bf2_post";
     }
-    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error, how, kD3d9Math.size() + source.text->size());
+    if (!compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error, how, kD3d9Math.size() + source.text->size())) return false;
+    if (sm6Notes()) sm6Note(linked, job.stage, source.text, job.wrapper + wrapper, entry, false);
+    return true;
 }
 
 bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error)

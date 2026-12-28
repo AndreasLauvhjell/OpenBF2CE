@@ -20,7 +20,7 @@ struct Switches {
     std::atomic<int> shadowTerrain{0};     // sun shadow map on terrain receivers
     std::atomic<int> shadowOvergrowth{0};  // ... on overgrowth (trees)
     std::atomic<int> shadowUndergrowth{0}; // ... on undergrowth (grass, bushes)
-    std::atomic<int> sm6{0};               // DXC / shader model 6 compile path (D3D12 only)
+    std::atomic<int> sm6{1};               // 0: the zip realistic_sm6 draws with shader model 5 too (fx/Sm6Twin.h). No other zip asks
     std::atomic<int> hdr{0};               // float scene targets + tone mapping
     std::atomic<float> redDotGlass{0.0f};  // 0..1: a red dot sight has real glass: less light and less red come through, a weak mirror picture, a glow round the dot (openbf2_sightglass.fx)
     std::atomic<float> scopeGlass{0.0f};   // 0..1: ... and a scope that magnifies: weak tint, the rim is softer, darker and has coloured edges. The middle and the reticle do not change
@@ -195,7 +195,7 @@ inline Switches::Switches() {
     shadowTerrain = envFlag("BF2_GFX_ENHANCED_SHADOWTERRAIN");
     shadowOvergrowth = envFlag("BF2_GFX_ENHANCED_SHADOWOVERGROWTH");
     shadowUndergrowth = envFlag("BF2_GFX_ENHANCED_SHADOWUNDERGROWTH");
-    sm6 = envFlag("BF2_GFX_ENHANCED_SM6");
+    sm6 = envInt("BF2_GFX_ENHANCED_SM6", 1) != 0 ? 1 : 0;
     hdr = envFlag("BF2_GFX_ENHANCED_HDR");
     redDotGlass = envFloat("BF2_GFX_ENHANCED_REDDOTGLASS", 0.0f);
     scopeGlass = envFloat("BF2_GFX_ENHANCED_SCOPEGLASS", 0.0f);

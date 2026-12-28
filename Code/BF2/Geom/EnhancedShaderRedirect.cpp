@@ -10,6 +10,7 @@
 #include "WaterShader.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"  // stockShaders
 #include "../Platform/Gfx11/Switch.h"
+#include "../Platform/Gfx11/fx/Sm6Twin.h"
 #include "../RendMisc/IRenderer.h"              // isExpansionPack
 #include <atomic>
 #include <cctype>
@@ -169,6 +170,7 @@ void ensureLoaded()
         if (!::dice::hfe::fileManager) return;      // too early, ask again
         g_info.loaded = true;
         ::bf2gfx11::enhanced::stockShaders().store(true, std::memory_order_relaxed);
+        ::bf2gfx11::sm6SetZip(false);
         g_raOverrides.store(0, std::memory_order_release);
         ::renddx9abi::logf("[enhanced shaders] no tier zip mounted (shaders/OpenBF2_Tier.fxh not found): stock shaders, all openbf2.gfx.enhanced switches count as off");
         return;
@@ -177,6 +179,7 @@ void ensureLoaded()
     g_info.hash = fnv1a(14695981039346656037ull, text);
     std::string stamp;                          // the one that pack-enhanced-shaders.ps1 prints
     bool ra = false;
+    int model = 5;
     for (std::size_t from = 0; from < text.size();)
     {
         std::size_t to = text.find('\n', from);
@@ -186,6 +189,7 @@ void ensureLoaded()
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (startsWith(line, "// tier ")) g_info.tier = std::atoi(line.c_str() + 8);
         else if (startsWith(line, "// realism ")) g_realism.store(std::atoi(line.c_str() + 11), std::memory_order_relaxed);     // before g_raOverrides, which releases it
+        else if (startsWith(line, "// shader model ")) model = std::atoi(line.c_str() + 16);
         else if (startsWith(line, "// content ")) stamp = line.substr(std::strlen("// content "));
         else if (startsWith(line, "// override obf2_"))
         {
@@ -200,9 +204,10 @@ void ensureLoaded()
         }
     }
     g_year.store(g_info.tier, std::memory_order_relaxed);
+    ::bf2gfx11::sm6SetZip(model >= 6);
     ::bf2gfx11::enhanced::stockShaders().store(!ra, std::memory_order_relaxed);
     g_raOverrides.store(ra ? 1 : 0, std::memory_order_release);
-    ::renddx9abi::logf("[enhanced shaders] tier zip: tier %d, %u override file(s), content %s, client hash %016llx", g_info.tier,
+    ::renddx9abi::logf("[enhanced shaders] tier zip: tier %d, shader model %d, %u override file(s), content %s, client hash %016llx", g_info.tier, model,
                        static_cast<unsigned int>(g_info.overrides.size()), stamp.empty() ? "(no stamp)" : stamp.c_str(), g_info.hash);
     if (!ra)
         ::renddx9abi::logf("[enhanced shaders] this zip has the original shaders: all openbf2.gfx.enhanced switches count as off");

@@ -390,6 +390,8 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
  "%BF2%\Platform\Gfx11\fx\ShaderKey.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm6Compiler.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm6Twin.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm51Text.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9LightList.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Upscale.cpp" ^
  "%BF2%\Platform\Gfx11\upscale\Fsr3.cpp" ^

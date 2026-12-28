@@ -97,6 +97,15 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
 // First bytes of a compiled effect of this layer (what CompileEffect returns and the .cfx files hold); the preprocessed text follows.
 extern const char kEffectEnvelope[8];
 
+// The shader store for another kind of shader container (Sm6Twin.cpp), with the pack of the mod in front of it. `key` holds everything that the result depends on. Any thread. False: not there, or no
+// store. storeShaderError keeps the message of a compile that failed, so that it is not tried again.
+bool storedShader(const std::string& key, bf2fx::Bytes& data);
+void storeShader(const std::string& key, const bf2fx::Bytes& data);
+bool storedShaderError(const std::string& key, std::string& error);
+void storeShaderError(const std::string& key, const std::string& error);
+// BF2_SHADER_FASTMATH: true when a shader of this stage is compiled with the strict rules of IEEE.
+bool shaderIsStrict(uint32_t stage);
+
 // ShaderBackend for bf2fx::build. asm vertex shaders are not translated yet and report an error.
 class Sm5Backend : public bf2fx::ShaderBackend {
 public:

@@ -14,6 +14,8 @@
 #include "../HdrOutput.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "../fx/ShaderPack.h"
+#include "../fx/Sm6Twin.h"
+#include "../rhi/RhiSixTwin.h"
 #include "LinkAhead.h"
 #include "../rhi/SlowFrame.h"   // BF2_DX_SLOWFRAME
 #include "../rhi/SlowStep.h"
@@ -445,6 +447,8 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     desc.gpuValidation = gpuValidation;
     desc.queueThreadStart = [] { ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleRecord); };   // BF2_DX12_QUEUETHREAD
     std::unique_ptr<bf2rhi::Device> gpu;
+    bf2rhi::sixSource().wanted = bf2gfx11::sm6Wanted;       // the shaders of the zip realistic_sm6
+    bf2rhi::sixSource().pair = bf2gfx11::sm6Pair;
     if (d3d12) {
         gpu = bf2rhi::createD3D12Device(desc, error);
         if (!gpu) log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());
@@ -454,6 +458,7 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
         log("CreateDevice: %s", error.c_str());
         return D3DERR_NOTAVAILABLE;
     }
+    bf2gfx11::sm6SetCard(gpu->shaderModel());
     card() = gpu->adapterName();
     log("CreateDevice: Direct3D on %s", card().c_str());
     Device* device = new Device(this, std::move(gpu));

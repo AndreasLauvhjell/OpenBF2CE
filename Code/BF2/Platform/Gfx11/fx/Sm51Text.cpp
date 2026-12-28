@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] See Sm51Text.h. Built 2026-12-23 (x64) and used by the offline tool tools/gfx11/fxsm51.cpp. The game does not call it yet.
+// [CHOSEN, not recovered] See Sm51Text.h.
 #include "Sm51Text.h"
 #include <cctype>
 #include <cstring>
@@ -433,6 +433,7 @@ private:
     {
         static const std::set<std::string> kAssign = { "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "++", "--" };
         std::set<std::string> written;
+        for (const std::string& name : options_.zero) if (globals_.count(name)) written.insert(name);
         for (const Function& f : functions_)
             for (size_t k = f.bodyOpen + 1; f.bodyOpen && k < f.bodyClose; ++k) {
                 if (!words_[k].name || is(k - 1, ".") || f.locals.count(words_[k].text) || !globals_.count(words_[k].text)) continue;
@@ -446,7 +447,7 @@ private:
             const Global& g = globals_[name];
             const std::string copy = "bf2_w" + name;
             const std::string before = words_[g.end].changed ? words_[g.end].with : ";";
-            change(g.end, before + " static " + g.type + copy + g.array + " = " + name + ";");
+            change(g.end, before + " static " + g.type + copy + g.array + " = " + (options_.zero.count(name) ? "(" + g.type + g.array + ")0" : name) + ";");
             for (const Function& f : functions_)
                 for (size_t k = f.bodyOpen + 1; f.bodyOpen && k < f.bodyClose; ++k)
                     if (words_[k].text == name && !is(k - 1, ".") && !f.locals.count(name)) change(k, copy);
@@ -525,6 +526,8 @@ private:
                 slot = " : register(t" + std::to_string(at->second) + ")";
                 sampler = " : register(s" + std::to_string(at->second) + ")";
             }
+            const auto texture = options_.textures.find(s.first);
+            if (texture != options_.textures.end()) slot = " : register(t" + std::to_string(texture->second) + ")";
             std::string out;
             if (!options_.tableIndex.count(s.first)) out = std::string(textureName(s.second.kind)) + " bf2_t" + s.first + slot + "; ";
             change(samplerAt_[s.first], out + "SamplerState bf2_s" + s.first + sampler + ";");
