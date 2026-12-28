@@ -86,9 +86,9 @@ bool drawNightTube(Effect* effect)
         // Light of the phosphor, brightest channel 1: P43 (CIE x 0.333, y 0.556), and the pale blue-white of a P45 tube
         const float colours[2][4] = { { 0.233f, 1.0f, 0.031f, 0.0f }, { 0.48f, 0.84f, 1.0f, 0.0f } };
         const float width = static_cast<float>(picture->width), height = static_cast<float>(picture->height);
-        const float small[2] = { static_cast<float>(targets.halo->width), static_cast<float>(targets.halo->height) };
+        const float haloSize[2] = { static_cast<float>(targets.halo->width), static_cast<float>(targets.halo->height) };
         const float high = 2.0f / (std::max)(rendererGetRenderView()->getProjectionMatrixPtr()->m[5], 0.1f);
-        float shape[4] = { 1.0f / small[0], 1.0f / small[1], width / height, high };
+        float shape[4] = { 1.0f / haloSize[0], 1.0f / haloSize[1], width / height, high };
         parameter("NIGHTTUBE")->setValue(tube, 0);
         parameter("NIGHTCOLOUR")->setValue(colours[::bf2gfx11::enhanced::get().nightVision.load(std::memory_order_relaxed) == 2 ? 1 : 0], 0);
         parameter("NIGHTSHAPE")->setValue(shape, 0);
