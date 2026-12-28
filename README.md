@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 # OpenBF2
 
 **What this branch is:** Battlefield 2 with new shaders, the small programs that work out light, shade, water, smoke and fog on the graphics card. It holds the whole DX11 and DX12 renderer too, because the new shaders run only on that. The other branch, `experimental/ce/dx12-renderer`, is the renderer alone: it can make the game faster (most with eight or more processor cores), and the picture is meant to stay the same as in the original.
