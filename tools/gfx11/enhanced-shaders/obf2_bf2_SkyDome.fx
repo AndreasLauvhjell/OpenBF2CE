@@ -28,7 +28,7 @@ float3 obf2SunHalo(float4 clip)
 
 #if OBF2_TIER >= 2020 && OBF2_SM5 && OBF2_REALISM
 // Switch glare: the sun itself. The original game has only the flare, a picture that lies over everything. Here a round disc of the real size (0.53 degrees) stands in the sky behind trees and houses, as bright
-// as the float scene can use; openbf2_exposure.fx makes the glow round it. Set by Geom/SkyDome.cpp: [0] xyz = way to the sun, w = 1 when there is a disc   [1] rgb = brightness (gamma, far above 1)
+// as the float scene can use; openbf2_exposure.fx makes the glow round it. Set by Geom/SkyDome.cpp: [0] xyz = way to the sun, w = 1 when there is a disc   [1] rgb = brightness (gamma, far above 1), w = part of the sky that a night takes away (switch nightSky, 0 = none)
 float4 OBF2SunDisc[2];
 #define OBF2_SUN_RADIUS 0.00465
 float3 obf2SunDisc(float4 clip, float cloud)
@@ -42,8 +42,15 @@ float3 obf2SunDisc(float4 clip, float cloud)
 	return OBF2SunDisc[1].rgb * pow(share, 1.0 / 2.2);
 }
 #define OBF2_SUN_DISC(i, cloud) vec4(obf2SunDisc((i).OBF2Clip, cloud), 0.0)
+// Switch nightSky: the picture of a night sky is painted ten times as bright as the sky beside a street with lamps, so the ground was darker than the sky and the evening never ended. It gets darker with the light that
+// it gives. Moon and stars do not: clouds of the three night levels stay under 0.24, the moon has 0.5.
+vec4 obf2SkyNight(vec4 c)
+{
+	return vec4(c.rgb * (1.0 - OBF2SunDisc[1].w * (1.0 - smoothstep(0.25, 0.45, max(c.r, max(c.g, c.b))))), c.a);
+}
 #else
 #define OBF2_SUN_DISC(i, cloud) 0
+#define obf2SkyNight(c) (c)
 #endif
 
 vec4 obf2SkyDither(vec4 c, vec2 uv)
@@ -56,7 +63,7 @@ vec4 obf2SkyDither(vec4 c, vec2 uv)
 }
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
-#define OBF2_SKY_COLOR(c, i) ((c) + vec4(obf2SunHalo((i).OBF2Clip), 0.0))
+#define OBF2_SKY_COLOR(c, i) (obf2SkyNight(c) + vec4(obf2SunHalo((i).OBF2Clip), 0.0))
 #else
 #define OBF2_SKY_COLOR(c, i) (c)
 #endif

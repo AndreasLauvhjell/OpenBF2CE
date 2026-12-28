@@ -140,7 +140,7 @@ struct Switches {
     std::atomic<float> moonLight{0.0f};            // night levels, 2026 realistic: weak light of the moon with shadows, part of what the moon of the level gives (Geom/EnhancedMoon.h). 0 = off, as in the original. Needs sunMap
     std::atomic<float> lampSeen{0.0f};             // night levels, 2026 realistic with lampFog: each lamp has a point of light, and that point and its glow are seen up to this many times the distance of the fog, 1..2. 0 = no point, the glow ends with the fog
     std::atomic<int> lampSilhouettes{0};           // night levels, 2026 realistic with lampFog: a soldier or a vehicle that the fog hides is a dark shape when a lamp shines behind it. 0 = it stays hidden
-    std::atomic<float> nightSky{1.0f};             // night levels, 2026 realistic: part of the even light of the sky that is left on all surfaces, 0.02..1. 1 = as in the original. Not with night vision
+    std::atomic<float> nightSky{1.0f};             // night levels, 2026 realistic: part of the even light of the sky that is left on all surfaces, and of the sky, the fog and the water, 0.02..1. 1 = as in the original. Not with night vision
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)

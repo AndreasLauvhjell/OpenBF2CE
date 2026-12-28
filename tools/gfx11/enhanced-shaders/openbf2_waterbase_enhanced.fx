@@ -80,8 +80,15 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 
 #if OBF2_TIER >= 2026 && OBF2_SM5
 #define OBF2_WATER_NIGHT OBF2_IsNight()
+#if OBF2_REALISM
+float obf2WaterSky() { return OBF2_IsNight() ? OBF2Night[4].z : 1.0; }      // switch nightSky: the sky in the water is as dark as the sky over it. By day 1
+#define OBF2_WATER_OWN (_WaterColor.rgb * obf2WaterSky())      // the colour of the water itself is light of the sky that comes back out of it
+#endif
 #else
 #define OBF2_WATER_NIGHT false
+#endif
+#ifndef OBF2_WATER_OWN
+#define OBF2_WATER_OWN _WaterColor.rgb
 #endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 #include "shaders/OpenBF2_WaterDepth.hlsli"
@@ -211,6 +218,9 @@ in OPENBF2_VS_OUT VsData
 #endif
 	vec3 reflection = reflect(lookup, TN);
 	vec3 envcol = texCUBE(CubeMapSampler, reflection);
+#if OBF2_REALISM && OBF2_TIER >= 2026 && OBF2_SM5
+	envcol *= obf2WaterSky();
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	float4 bank = OBF2_WaterMirrorFind(VsData.Position, lookup, TN, VsData.Wave.xy * OpenBF2PsCtl.x + obf2WakeSlope);      // what stands on the bank, a = 0 while the switch waterMirror is off
 	#if OBF2_REALISM
@@ -298,13 +308,13 @@ in OPENBF2_VS_OUT VsData
 	vec3 TN2 = vec3(0,0,0);
 #endif
 #ifdef USE_SPECULAR
-	finalColor = OBF2_WaterLook(envcol, _WaterColor.rgb, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
+	finalColor = OBF2_WaterLook(envcol, OBF2_WATER_OWN, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
 #else
-	finalColor = OBF2_WaterLook(envcol, _WaterColor.rgb, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
+	finalColor = OBF2_WaterLook(envcol, OBF2_WATER_OWN, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
 #endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 	[branch] if (OBF2_WaterDepthOn(lookup))
-		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, _WaterColor.rgb, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(inLight), OBF2_WATER_NIGHT ? 0 : clearSky);
+		finalColor = OBF2_WaterDepthColour(envcol, OBF2WaterShare, OBF2_WATER_OWN, OBF2WaterGlint, finalColor.a, TN, lookup, saturate(inLight), OBF2_WATER_NIGHT ? 0 : clearSky);
 #endif
 #else
 #ifdef USE_SPECULAR

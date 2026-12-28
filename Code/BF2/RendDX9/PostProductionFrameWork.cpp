@@ -41,6 +41,7 @@
 #include "../Geom/Terrain.h"
 #include "../Geom/XpLightManager.h"            // dx12-enhanced: the sun for drawBloom
 #include "../Geom/EnhancedRealLight.h"            // dx12-enhanced: drawExposure
+#include "../Geom/EnhancedNight.h"                    // dx12-enhanced: enhancedNightAir
 #include "../Geom/EnhancedEyeRoof.h"               // ... localExposureIndoors
 #include "../Geom/EnhancedShaderRedirect.h"       // enhancedTierRealism
 #include "../Geom/EnhancedLens.h"                   // dx12-enhanced: enhancedCopyTexture
@@ -1384,6 +1385,8 @@ void postProductionUpdateFog(float underwaterDepth)
         rgbw[1] = F<0x2C>(o);
         rgbw[2] = F<0x30>(o);
         rgbw[3] = F<0x40>(o);
+        const float air = geom::enhancedNightAir();                 // dx12-enhanced: nightSky, 1 by day. The stored colour stays that of the level
+        for (int i = 0; i != 3; ++i) rgbw[i] *= air;
         raShaderConstantsSetFogColor(rgbw);
 
         float range[4];

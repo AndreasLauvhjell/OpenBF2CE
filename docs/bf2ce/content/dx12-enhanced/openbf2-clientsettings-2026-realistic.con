@@ -120,7 +120,7 @@ rem Night levels: light of the lamps that ground and walls throw back (needs the
 openbf2.gfx.enhanced.nightBounce 0.5
 rem Night levels: very weak light of the moon with shadows. Each level has its own strength and colour, from the moon in its sky; this is how much of it is shown. 0 to 1. Default 0 = none, as in the original game. Needs sunMap.
 openbf2.gfx.enhanced.moonLight 0.25
-rem Night levels: how much is left of the even light of the sky, on everything that no lamp lights. 0.02 to 1. Default 1 = as in the original game. 0.4 with moonLight 0.1 = a dark night with a weak moon.
+rem Night levels: how much is left of the even light of the sky, on everything that no lamp lights, and of the sky, the fog and the water. 0.02 to 1. Default 1 = as in the original game. 0.4 with moonLight 0.1 = a dark night with a weak moon.
 openbf2.gfx.enhanced.nightSky 1
 rem Night levels: each lamp shows as a point of light, and that point and its glow are seen this many times farther than the fog. 1 to 2, 0 = off. Default 0. Needs lampFog.
 openbf2.gfx.enhanced.lampSeen 1.3

@@ -15,6 +15,7 @@
 #include "StaticMeshTemplate.h"
 #include "XpLightManager.h"
 #include "EnhancedRealLight.h"               // enhancedSunDisc
+#include "EnhancedNight.h"                   // enhancedNightAir
 #include "EnhancedHeightMaps.h"              // enhancedSizedLayerHandle
 #include "../Platform/Gfx11/EnhancedSwitches.h"
 #include "../Platform/Gfx11/Switch.h"
@@ -1262,7 +1263,8 @@ bool SkyDome::enhancedDisc(bool set)
     }
     static bool s_there = false;                                // the shader holds a disc now. Draw thread
     const bool wanted = ::bf2gfx11::enhanced::get().glare.load(std::memory_order_relaxed) != 0;
-    if (!wanted && !(set && s_there))
+    const float night = 1.0f - enhancedNightAir();              // switch nightSky: the picture of the sky gets as dark as its light
+    if (!wanted && !(set && (s_there || night > 0.0f)))
         return false;
     float disc[8] = {};
     bool there = false;
@@ -1275,10 +1277,11 @@ bool SkyDome::enhancedDisc(bool set)
             fillFlareFrame(&frame);
         there = frame.shown && enhancedSunDisc(frame.direction, disc);
     }
+    disc[7] = night;
     if (set)
     {
         const bool has = dx9rend::effectSetFloatsByName(dx9rend::effectD3dxHandle(m_effect), "OBF2SunDisc", disc, 8);
-        s_there = there && has;
+        s_there = (there || night > 0.0f) && has;
     }
     return there;
 }

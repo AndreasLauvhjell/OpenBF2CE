@@ -34,6 +34,10 @@ void enhancedNightThings(float (&night)[kNightFloats]);
 /// Draw thread. light = effectSunColor or effectShadowColor, the light of smoke, dust and debris. With openbf2.gfx.enhanced.nightSky they get darker with everything else, else smoke would shine in the dark.
 Vec3 enhancedNightEffects(const Vec3& light);
 
+/// Any thread. Part of the brightness of the sky that is left (openbf2.gfx.enhanced.nightSky), for the picture of the sky and for the fog, which has the colour of the sky. 1 by day, with night vision and in
+/// 2026 faithful. Without it the ground got darker and the air did not: everything far away was a grey dusk, brighter than the ground at your feet.
+float enhancedNightAir();
+
 /// Any thread: the level gets the weak light of the moon (openbf2.gfx.enhanced.moonLight, 2026 realistic). It needs the sharp picture of the sun map (EnhancedSunMap.cpp), which is not made at night without it.
 bool enhancedNightMoonOn();
 

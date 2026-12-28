@@ -121,7 +121,7 @@ bool enhancedNightValues(float (&out)[kNightFloats])
     const float values[kNightFloats] = { 1.0f, kLampsOnWalls, colour[3] * left, g_LightManager->getOccludedSkyNightIntensity(), range[0] * root, range[1] * left, range[2] * root, range[3] * left,
         lamps.x, lamps.y, lamps.z, bounce, moonColour.x * moonNow, moonColour.y * moonNow, moonColour.z * moonNow, moon > 0.0f ? 1.0f : 0.0f,
         (std::min)((std::max)(::bf2gfx11::enhanced::get().lampSeen.load(std::memory_order_relaxed), 0.0f), 2.0f),
-        ::bf2gfx11::enhanced::get().lampSilhouettes.load(std::memory_order_relaxed) != 0 ? 1.0f : 0.0f, 0.0f, 0.0f };
+        ::bf2gfx11::enhanced::get().lampSilhouettes.load(std::memory_order_relaxed) != 0 ? 1.0f : 0.0f, left, 0.0f };
     std::memcpy(out, values, sizeof(out));
     return true;
 }
@@ -130,6 +130,8 @@ void enhancedNightThings(float (&night)[kNightFloats])
 {
     if (night[0] > 0.5f) night[2] = skyLeft();
 }
+
+float enhancedNightAir() { return enhancedNightOn() ? skyLeft() : 1.0f; }
 
 Vec3 enhancedNightEffects(const Vec3& light)
 {

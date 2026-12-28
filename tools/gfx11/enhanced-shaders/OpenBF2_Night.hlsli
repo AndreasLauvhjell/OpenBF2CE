@@ -11,7 +11,7 @@
 //     [1]  AmbientIlluminationRange
 //     [2]  rgb = SinglePointColor, w = most that light thrown back by ground and walls may add, as part of the light that is there already (OBF2_NightBounce, 0 = off)
 //     [3]  rgb = light of the moon on a surface that looks at it, on the same scale as the rest (switch moonLight), w = 1 when there is any (OpenBF2_MoonLight.hlsli)
-//     [4]  x = how far lamps are seen, in parts of the distance of the fog (switch lampSeen, OpenBF2_LampAir.hlsli), 0 = off; y = 1: what stands before a lamp in the fog is a dark shape (switch lampSilhouettes, openbf2_fogvolume.fx)
+//     [4]  x = how far lamps are seen, in parts of the distance of the fog (switch lampSeen, OpenBF2_LampAir.hlsli), 0 = off; y = 1: what stands before a lamp in the fog is a dark shape (switch lampSilhouettes, openbf2_fogvolume.fx); z = part of the light of the sky that is left (switch nightSky), for what is drawn with the colour of the sky itself: water
 #ifndef OBF2_NIGHT_HLSLI
 #define OBF2_NIGHT_HLSLI
 
