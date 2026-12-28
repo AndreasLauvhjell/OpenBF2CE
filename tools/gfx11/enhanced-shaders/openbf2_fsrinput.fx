@@ -44,6 +44,11 @@ sampler DoubtSampler = sampler_state { Texture = (MotionTex); MinFilter = Linear
 #ifndef OBF2_FSR_DOUBT_MISFIT
 #define OBF2_FSR_DOUBT_MISFIT 20.0    // ... and this much for each step of 1.0 in brightness between the old and the new picture
 #endif
+// In the shade all differences are small: a dark thing that moved there left a trail with three times the error of one in the sun (made-up scene). So below this brightness the difference counts as a part of
+// the light of the place, as in openbf2_taa.fx. The second number is the darkest light that is still told apart.
+#ifndef OBF2_FSR_SHADE
+#define OBF2_FSR_SHADE float2(0.25, 0.01)
+#endif
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 VS_OUT fsrVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = float4(pos.xy, 0, 1); o.Tex = tex; return o; }
@@ -69,7 +74,10 @@ FSR_OUT inputPS(VS_OUT i)
 	FSR_OUT o;
 	o.Step = float4(stride, 0.0, 0.0);
 	o.Depth = raw;
-	o.Doubt = saturate(OBF2_FSR_DOUBT + OBF2_FSR_DOUBT_MISFIT * tex2Dlod(DoubtSampler, float4((pixel + 0.5) * 0.125 * TaaTiles.xy, 0, 0)).a);
+	float light = 0.0;                                                                     // mean of the 8 x 8 pixels round this one
+	[unroll] for (int k = 0; k < 4; ++k) light += 0.25 * brightness(tex2Dlod(SoftSampler, float4(uv + (float2(k % 2, k / 2) * 4.0 - 2.0) * TaaSize.xy, 0, 0)).rgb);
+	float misfit = tex2Dlod(DoubtSampler, float4((pixel + 0.5) * 0.125 * TaaTiles.xy, 0, 0)).a / clamp(light / OBF2_FSR_SHADE.x, OBF2_FSR_SHADE.y / OBF2_FSR_SHADE.x, 1.0);
+	o.Doubt = saturate(OBF2_FSR_DOUBT + OBF2_FSR_DOUBT_MISFIT * misfit);
 	if (lens) o.Doubt = 0.9;                                                               // with 1 the edges in the lens would get no smoothing at all
 	return o;
 }
