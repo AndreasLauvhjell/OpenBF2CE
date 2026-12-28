@@ -5,7 +5,7 @@
 #include "../EnhancedCompute.h"
 #include "../Switch.h"
 #include "../fx/Sm5Compiler.h"
-#include "../fx/Sm6Twin.h"
+#include "../rhi/RhiSixTwin.h"
 #include <condition_variable>
 #include <cstdio>
 #include <map>
@@ -22,7 +22,7 @@ struct Entry {
     std::string text;
     State state = NoCode;
     bool told = false;                      // a call that could not run is in the log
-    bool six = false, onlyFive = false;     // `code` is shader model 6 (fx/Sm6Twin.h); the card took no pipeline of that kind
+    bool six = false, onlyFive = false;     // `code` is shader model 6 (rhi/RhiSixTwin.h); the card took no pipeline of that kind
     std::shared_ptr<const bf2fx::Bytes> code;
     bf2rhi::PipelineRef pipeline;           // of Works::gpu
 };
@@ -59,7 +59,7 @@ unsigned __stdcall workMain(void*)
             const auto code = std::make_shared<bf2fx::Bytes>();
             const bool ask = !job->onlyFive;
             hold.unlock();
-            const bool six = ask && bf2gfx11::sm6Wanted() && bf2gfx11::sm6Compute(source.text, source.entry, source.strict, *code, error);
+            const bool six = ask && bf2rhi::sixWanted() && bf2rhi::sixSource().compute && bf2rhi::sixSource().compute(source.text, source.entry, source.strict, *code, error);
             const bool good = six || bf2gfx11::compileComputeStored(source, *code, error);
             hold.lock();
             job->six = six;

@@ -449,6 +449,7 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     std::unique_ptr<bf2rhi::Device> gpu;
     bf2rhi::sixSource().wanted = bf2gfx11::sm6Wanted;       // the shaders of the zip realistic_sm6
     bf2rhi::sixSource().pair = bf2gfx11::sm6Pair;
+    bf2rhi::sixSource().compute = bf2gfx11::sm6Compute;
     if (d3d12) {
         gpu = bf2rhi::createD3D12Device(desc, error);
         if (!gpu) log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());

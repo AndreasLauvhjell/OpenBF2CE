@@ -311,6 +311,7 @@ Do not sample the texture when the value says that there is none: it can hold th
 - A pipeline with a depth test that cannot be made keeps the picture on model 5 as long as its shaders are loaded. Smoke, water and things without a depth test do not.
 - The log says `bf2rhi: shader model 6: the card and Windows give 6.6` once, and after that how many pipelines are ready, how many failed, and which kind the picture uses.
 - It can be switched while the game runs, also when no new pipeline is made: off after about five frames, on after 60. The first time on takes as long as the second states need. No frame holds both kinds because of the switch. The log says `shader model 6: switched on` or `switched off`.
+- Compute shaders ask for model 6 first and fall back to model 5. Each keeps the kind that it started with, because the results are the same.
 - `BF2_DX_INSTANCE` is off with model 6, and `BF2_DX_EARLYDEPTH` draws with the normal shader. Both change the byte code of model 5.
 - `BF2_DX12_SHADERMODEL=66` is for the test bench. It says that the card can do it when Windows says no. Never use it in the game.
 
@@ -322,6 +323,15 @@ Looked at on 28 December 2026, and left out for now. All numbers are calculated.
 - The time goes into the pixels. For hidden pixels there is `openbf2.gfx.depthFirst`, which also works inside one object.
 - The sun map does not gain from it. Its large pictures are kept and made anew only now and then. And what the camera does not see can still throw a shadow that it sees.
 - A mod with many times more objects has `openbf2.gfx.hideCovered`, which saves work of the processor too.
+
+### Why there is no bindless
+
+Looked at on 28 December 2026, and left out for now. The counts are calculated from the files of 30 levels, five busy camera places each. They hold static objects and near trees.
+
+- 143 draws on average today. Equal things as one draw: 79. With a texture table too (bindless): 62. So the table itself takes away 17 draws, and 43 in the worst case.
+- Only 7 of the 143 stand next to an equal draw, because the engine sorts from near to far. So the sort must change before `BF2_DX_INSTANCE` can do much, and then hidden pixels cost more. `openbf2.gfx.depthFirst` can win that back.
+- Fewer draws save work of the processor. The 2026 shaders wait for the graphics card, so the frame rate would stay the same.
+- A mod with many more objects may gain. Then the sort and `BF2_DX_INSTANCE` come first, and the texture table last.
 
 ### Measuring and fault finding
 Each of these costs time. Do not read frame rates from a run that has one on.

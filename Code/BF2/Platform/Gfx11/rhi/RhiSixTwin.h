@@ -11,6 +11,7 @@
 #include "RhiEarlyDepth.h"
 #include <functional>
 #include <memory>
+#include <string>
 
 namespace bf2rhi {
 
@@ -20,6 +21,8 @@ struct SixSource {
     // The same two shaders as DXIL, with the same registers, constant offsets and signatures, for a card with shader model `model` (66 = 6.6). `pixel` is empty for a pair without one. May take seconds.
     // False: this pair stays as it is.
     std::function<bool(const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, std::vector<uint8_t>& vertexSix, std::vector<uint8_t>& pixelSix)> pair;
+    // A compute shader of the engine as DXIL (d9/D9Compute.cpp). Empty or false: it runs with shader model 5.
+    std::function<bool(const std::string& text, const std::string& entry, bool strict, std::vector<uint8_t>& code, std::string& error)> compute;
 };
 inline SixSource& sixSource() { static SixSource& s = *new SixSource; return s; }
 inline bool sixWanted() { const SixSource& s = sixSource(); return s.wanted && s.pair && s.wanted(); }
