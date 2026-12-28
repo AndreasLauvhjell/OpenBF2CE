@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Bot Hellfire (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In retail, helicopter gunner bots never fire the TV-guided Hellfire-class launchers of the AH-1Z, Mi-28 Havoc and Z-10. Here a bot gunner selects the launcher, picks an enemy vehicle in range and steers the missile onto it from the server. Aim error, reaction delay and line-of-fire checks keep it from being a perfect shot. A launcher without an AI template gets one made by the engine, so no game data is needed; optional data files are in `data/bot-hellfire/`. The feature is a non-retail extension and not retail compatible, and it is off by default. Only the dedicated server needs this branch.
