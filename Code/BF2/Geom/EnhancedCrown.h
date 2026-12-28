@@ -19,6 +19,11 @@ namespace dice { namespace hfe { namespace geom {
 /// True when the far trees of this level carry the shade of the crown in their shadow value. EnhancedRealLight.cpp.
 bool enhancedCrownPacked();
 
+/// The shade of the level at the foot of a tree (the shadow map of the overgrowth, 0..1), as our light needs it. The original game multiplies the colours of sun and sky with it, so a tree on a texel of 0 is black but
+/// for the lamps beside it, and OBF2_TreePlace cannot find the open light again from colours that are 0 (a palm on Clean Sweep, 2026-12-28). A tree sees at least the part of the sky that the darkest ground
+/// under a building sees: the 0.132 of OBF2_RealGround in OpenBF2_RealLight.hlsli. The part of the sun is the square of this, below 2 %. Other zips and the original shaders keep the value of the level.
+inline float enhancedTreeShade(float shadow) { return enhancedCrownPacked() ? (std::max)(shadow, 0.132f) : shadow; }
+
 struct EnhancedCrownLight { float sun = 1.0f, sky = 1.0f; };
 
 /// centre = xyz, w = density for each metre. size = 1 / half size for x, y, z, w = density * mean half size, 0 = no crown. toSun has the length 1. Everything in the space of the mesh.
@@ -123,7 +128,7 @@ struct EnhancedCrownPacker
         Vec3 point;
         point.x = place[0]; point.y = place[1]; point.z = place[2];
         const EnhancedCrownLight light = enhancedCrownLight(m_centre, m_size, point, m_toSun);
-        return static_cast<short>(steps(shadow, 63) << 9 | steps(light.sun, 31) << 4 | steps(light.sky, 15));
+        return static_cast<short>(steps(enhancedTreeShade(shadow), 63) << 9 | steps(light.sun, 31) << 4 | steps(light.sky, 15));
     }
 
 private:

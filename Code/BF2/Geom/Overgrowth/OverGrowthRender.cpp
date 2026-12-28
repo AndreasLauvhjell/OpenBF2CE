@@ -10,6 +10,7 @@
 #include "../GeometryInstanceData.h"          // 100C88A0's +0x28 / +0x2C and the +0xF4 opacity slot
 #include "../MeshTemplate.h"                  // IGeometryTemplate::createInstance (+0x24), MeshBounds
 #include "../StaticMesh.h"                    // StaticMesh::m_float25C - the instance's shadow value
+#include "../EnhancedCrown.h"                 // [CHOSEN, not recovered] dx12-enhanced: enhancedTreeShade
 #include "../StaticMeshTemplate.h"            // the template bounds the shadow walk reads at +0xFC
 #include "../Terrain.h"                       // terrainFrustumIntersectsBox - sub_101C7980
 #include "../XpLightManager.h"                // g_LightManager's type
@@ -485,7 +486,7 @@ void* acquireGeometry(OverGrowthGeometryRecord* pool, OverGrowthInstance* instan
 // stored as its bits). The pools' geometries are StaticMesh instances.
 inline void geometrySetShadowValue(void* geometry, const OverGrowthInstance* instance)
 {
-    static_cast<StaticMesh*>(static_cast<GeometryInstanceData*>(geometry))->m_float25C = instance->shadow;
+    static_cast<StaticMesh*>(static_cast<GeometryInstanceData*>(geometry))->m_float25C = enhancedTreeShade(instance->shadow);      // [CHOSEN, not recovered] the shadow itself outside "2026 realistic"
 }
 
 
