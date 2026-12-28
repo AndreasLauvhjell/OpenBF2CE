@@ -30,7 +30,9 @@ enum class Format : uint8_t {
     Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N,
     // textures a compute shader writes (UsageStorage) or a table it reads
     R32Uint, R16Snorm,
-    R8Uint    // the rates of coarse shading (UsageShadingRate)
+    R8Uint,   // the rates of coarse shading (UsageShadingRate)
+    // block formats that Direct3D 9 does not have (Platform/Gfx/BlockFormats.h). At the end, because the numbers above are stored in the pipeline files.
+    BC4, BC4Snorm, BC5, BC5Snorm, BC6HU, BC6HS, BC7
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };

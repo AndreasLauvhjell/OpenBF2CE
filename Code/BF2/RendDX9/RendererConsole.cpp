@@ -31,6 +31,7 @@
 #include "../Geom/LodSteady.h"                         // openbf2.gfx.lodSteady [CHOSEN, not recovered]
 #include "../Geom/HiddenObjects.h"                     // openbf2.gfx.hideCovered [CHOSEN, not recovered]
 #include "TextureFit.h"
+#include "ModernTextures.h"   // openbf2.gfx.dx12Textures [CHOSEN, not recovered]
 #include "../Geom/ParticleSystem/ParticleSwitches.h"     // openbf2.gfx.particleRoom, particleFast [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
@@ -1321,6 +1322,8 @@ int getTextureFit() { return ::dice::hfe::dx9rend::texturefit::setting().load();
 void setHeightMaps(bool v) { ::dice::hfe::geom::setHeightMapUser(::dice::hfe::geom::HeightMapsByConsole, v); }
 bool getHeightMaps() { return (::dice::hfe::geom::heightMapUsers().load() & ::dice::hfe::geom::HeightMapsByConsole) != 0; }
 void setTextureFit(int v) { ::dice::hfe::dx9rend::texturefit::setting().store(v <= 0 ? 0 : v < 64 ? 1 : v); }
+bool getDx12Textures() { return ::dice::hfe::dx9rend::moderntextures::setting().load(); }
+void setDx12Textures(bool v) { ::dice::hfe::dx9rend::moderntextures::setting().store(v); }
 int getParticleRoom() { return ::dice::hfe::geom::particles::room().load(); }
 void setParticleRoom(int v) { ::dice::hfe::geom::particles::room().store(v < 1 ? 1 : v > 16 ? 16 : v); }
 int getParticleFast() { return ::dice::hfe::geom::particles::fast().load(); }
@@ -1365,6 +1368,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.lodSteady", bool, true, getLodSteady(), setLo
 // [CHOSEN, not recovered] Large textures: if the textures of a map do not fit in the memory of the card, the largest start with a smaller mip
 // (TextureFit.h). 0 = off, 1 = the room comes from the card, 64 or more = room in MB. Set it before the map loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.textureFit", int, true, getTextureFit(), setTextureFit, kRendererConsoleTag)
+// [CHOSEN, not recovered] DX11 and DX12 take <texture>_dx12.dds instead of <texture>.dds when a mod has both, for example in BC7 (ModernTextures.h).
+// 1 = on, 0 = off. Set it before the map loads.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.dx12Textures", bool, true, getDx12Textures(), setDx12Textures, kRendererConsoleTag)
 // [CHOSEN, not recovered] Height maps beside the textures (<texture>_h.dds) are loaded and given to the shaders that read them (Geom/HeightMaps.h). DX11 and DX12.
 // 0 = off, 1 = on. Set it before the map loads.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.heightMaps", bool, true, getHeightMaps(), setHeightMaps, kRendererConsoleTag)

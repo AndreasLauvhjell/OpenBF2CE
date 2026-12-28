@@ -16,6 +16,7 @@
 #include "../IO/File/FileChangeManager.h"
 #include "../Menu/BF2HudManager.h"    // atlasCacheLoadAtlases: getAtlasList (+0x374), typed (RW-266)
 #include "RendDX9Base.h"
+#include "ModernTextures.h"   // <texture>_dx12.dds, DX10 header [CHOSEN, not recovered]
 #include "Texture.h"
 #include "TextureAtlas/TextureAtlas.h"
 #include "TextureFit.h"
@@ -312,7 +313,7 @@ private:
     EngineTexture* createCubeTexture(unsigned int w, unsigned int format, unsigned int mips,
                                      unsigned int usage, EngineTexture* tex);
     bool seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& stream,
-                                      D3DXIMAGE_INFO& info, int mipSkip);
+                                      D3DXIMAGE_INFO& info, int mipSkip, int headerBytes = 128);
 
     // The texture cache: normalised name -> texture, in strcmp order (sub_10019920 builds it).
     typedef std::map<std::string, EngineTexture*> TextureCache;
@@ -553,6 +554,14 @@ bool TextureManager::init()
 
 static std::map<std::string, std::string> s_foundPaths;     // filled during sweepPass2 only
 
+// [CHOSEN, not recovered] openbf2.gfx.dx12Textures: DX11 and DX12 take <texture>_dx12.dds when it lies beside the file.
+static void takeDx12File(std::string& path)
+{
+    const std::string beside = moderntextures::nameBeside(path);
+    if (!beside.empty() && fileManagerExists(beside))
+        path = beside;
+}
+
 void TextureManager::findTexturePath(std::string& out, const std::string& name)
 {
     if (!s_foundPaths.empty())
@@ -575,6 +584,7 @@ void TextureManager::findTexturePath(std::string& out, const std::string& name)
         if (fileManagerExists(name))
         {
             out = name;
+            takeDx12File(out);
             return;
         }
         std::string stripped;
@@ -590,6 +600,7 @@ void TextureManager::findTexturePath(std::string& out, const std::string& name)
         if (fileManagerExists(candidate))
         {
             out = candidate;
+            takeDx12File(out);
             return;
         }
     }
@@ -605,13 +616,18 @@ static unsigned int textureBytes(int bitsPerTexel, unsigned int width, unsigned 
 }
 
 
+// [CHOSEN, not recovered] The side of a mip as BC4 to BC7 store it: in steps of 4 texels.
+static unsigned int wholeBlocks(unsigned int format, unsigned int side) { return bf2blocks::isNew(format) ? (side + 3) & ~3u : side; }
+
+
 // Seeks past TGA/DDS headers and skipped top mips, updating info dimensions and mip count.
 // Minimum side and remaining-mip limits stop skipping. Unsupported formats return false
 // without moving the current stream position.
+// headerBytes: 148 for a DDS file with a DX10 header [CHOSEN, not recovered].
 // PE 0x10018380. Retail works out the byte counts in 32 bits; textureBytes takes 64 (docs/retail-fixes.md, "Large textures
 // load whole").
 bool TextureManager::seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& stream,
-                                                  D3DXIMAGE_INFO& info, int mipSkip)
+                                                  D3DXIMAGE_INFO& info, int mipSkip, int headerBytes)
 {
     if (info.ImageFileFormat == D3DXIFF_TGA)
     {
@@ -644,12 +660,12 @@ bool TextureManager::seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& st
     if (info.ImageFileFormat == D3DXIFF_DDS)
     {
         const int bpp = bitsPerPixel(info.Format);
-        int offset = 128;
+        int offset = headerBytes;
 
         if (info.ResourceType == D3DRTYPE_TEXTURE)         // 2D only
         {
             const unsigned int fmt = info.Format;
-            if (fmt == 827611204 || fmt == 861165636 || fmt == 894720068)   // DXT1 / DXT3 / DXT5
+            if (fmt == 827611204 || fmt == 861165636 || fmt == 894720068 || bf2blocks::isNew(fmt))   // DXT1 / DXT3 / DXT5, BC4 to BC7
             {
                 const unsigned int mips = info.MipLevels;
                 int w = static_cast<int>(info.Width);
@@ -693,7 +709,7 @@ bool TextureManager::seekPastHeaderAndSkippedMips(::renddx9abi::EngineStream& st
                         break;
                     if ((h >> 1) < smallest)
                         break;
-                    offset += static_cast<int>(textureBytes(bpp, w, h, 1));
+                    offset += static_cast<int>(textureBytes(bpp, wholeBlocks(info.Format, w), wholeBlocks(info.Format, h), 1));
                     info.Width  = w >> 1;
                     info.Height = h >> 1;
                     --info.MipLevels;
@@ -914,9 +930,25 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
 
     D3DXIMAGE_INFO info;
     ::memset(&info, 0, sizeof(info));
+    int headerBytes = 128;
     {
-        void* probe = ::renddx9abi::engineAlloc(0x7C);
+        void* probe = ::renddx9abi::engineAlloc(bf2blocks::LongHeader);     // retail: 0x7C
         stream.read(probe, 0x7C);
+        // [CHOSEN, not recovered] The longer DDS header, for BC4 to BC7 (ModernTextures.h).
+        if (stream.getSize() > static_cast<int>(bf2blocks::LongHeader) && bf2blocks::hasLongHeader(static_cast<const unsigned char*>(probe), 0x7C))
+        {
+            stream.read(static_cast<unsigned char*>(probe) + 0x7C, bf2blocks::LongHeader - 0x7C);
+            headerBytes = bf2blocks::LongHeader;
+            if (const char* const why = moderntextures::refusal(static_cast<const unsigned char*>(probe)))
+            {
+                ::renddx9abi::logf("Texture %s: %s.", path.c_str(), why);
+                std::fprintf(stderr, "[dx12Textures] %s: %s.\n", path.c_str(), why);
+                path = "common/textures/wantu.dds";
+                stream.open(path, 2, 0, 0);
+                stream.read(probe, 0x7C);
+                headerBytes = 128;
+            }
+        }
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
         // [CHOSEN, not recovered] Native codecs need the actual JPEG bytes, whose
         // variable-length headers do not fit the retail DDS streaming probe.
@@ -947,7 +979,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             mipSkip = m_mipClasses[cls].value;
     }
     mipSkip += textureFitSkip(stream, path, tex, mipSkip);
-    seekPastHeaderAndSkippedMips(stream, info, mipSkip);   // return value ignored, as shipped
+    seekPastHeaderAndSkippedMips(stream, info, mipSkip, headerBytes);   // return value ignored, as shipped
 
     int savedManaged = 0;
     if (tex)
@@ -970,7 +1002,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             if (w >= m_smallestMipSide && h >= m_smallestMipSide)
             {
                 TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);
-                stream.read(rec->pBits, textureBytes(bpp, w, h, 1));
+                stream.read(rec->pBits, textureBytes(bpp, wholeBlocks(fmt, w), wholeBlocks(fmt, h), 1));
                 textureUnlock(result, rec);
             }
         }
@@ -987,7 +1019,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             int h = static_cast<int>(info.Height >> mip); if (h < 1) h = 1;
             int d = static_cast<int>(info.Depth >> mip);  if (d < 1) d = 1;
             TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);
-            stream.read(rec->pBits, textureBytes(bpp, w, h, d));
+            stream.read(rec->pBits, textureBytes(bpp, wholeBlocks(fmt, w), wholeBlocks(fmt, h), d));
             textureUnlock(result, rec);
         }
     }
