@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Tank wheel speed (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. On a client, the wheels and tank tracks of a vehicle can spin faster than the vehicle moves. The client replays old ticks after a server correction, and every replay turned the wheels again. At 30 Hz this is about 1.5 times too fast, and more with a high ping. On this branch the wheels turn only on the real tick. Only the drawn wheel changes, so nothing is sent over the network. The fix is listed in [docs/retail-fixes.md](docs/retail-fixes.md).
