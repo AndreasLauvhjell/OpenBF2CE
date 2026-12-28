@@ -1,4 +1,4 @@
-// OpenBF2: which vehicles, soldiers and clouds of smoke can change something in each square of 16 x 16 pixels. Compute shader, cs_5_0, entry main, one group for each square. Own code.
+// OpenBF2: which vehicles, soldiers and clouds of smoke can change something in each square of 16 x 16 pixels. Compute shader, cs_5_0 or cs_6_0, entry main, one group for each square. Own code.
 //
 // The last draw of openbf2_bounce.fx asks every vehicle and soldier near the camera (up to 32) and every cloud (up to 64) in every pixel, and nearly all of them are too far away to matter there. This
 // shader asks them once for each square, and the draw then goes only through those that are left. The answers of the draw stay the same to the last bit: what is left out here gives exactly nothing there.
@@ -33,6 +33,17 @@ RWTexture2D<float4> Distances : register(u1);
 // The distances in a square fall into two parts, near and far, so that a wall before open ground does not count as one body from here to the horizon.
 groupshared uint least, most, nearMost, farLeast;      // of all, of the near part, of the far part. The bits of a positive float have the order of the float
 groupshared uint maskX, maskY, maskZ, maskW, grass;
+
+// What all 64 threads of a group found together. Shader model 6: the threads that run side by side (32 or 64) join their numbers first, and only one of them writes. The result is the same.
+#ifdef OBF2_SM6
+#define JOIN_MIN(all, mine) { const uint side = WaveActiveMin(mine); if (WaveIsFirstLane()) InterlockedMin(all, side); }
+#define JOIN_MAX(all, mine) { const uint side = WaveActiveMax(mine); if (WaveIsFirstLane()) InterlockedMax(all, side); }
+#define JOIN_OR(all, mine)  { const uint side = WaveActiveBitOr(mine); if (WaveIsFirstLane() && side) InterlockedOr(all, side); }
+#else
+#define JOIN_MIN(all, mine) InterlockedMin(all, mine);
+#define JOIN_MAX(all, mine) InterlockedMax(all, mine);
+#define JOIN_OR(all, mine)  if (mine) InterlockedOr(all, mine);
+#endif
 
 float distanceOf(float depth) { return clamp(Up.w / (depth - Right.w), 0.0, 1.0e6); }
 float3 rayAt(float2 pixel)
@@ -92,35 +103,40 @@ void main(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : SV
 	}
 	uint low = far[0], high = far[0];
 	for (k = 1; k < 8; ++k) { low = min(low, far[k]); high = max(high, far[k]); }
-	InterlockedMin(least, low);
-	InterlockedMax(most, high);
-	if (blade) InterlockedOr(grass, 1u);
+	JOIN_MIN(least, low)
+	JOIN_MAX(most, high)
+	JOIN_OR(grass, blade)
 	GroupMemoryBarrierWithGroupSync();
 	const uint middle = asuint(sqrt(max(asfloat(least), 0.01) * max(asfloat(most), 0.01)));
 	low = 0x7f7fffff;
 	high = 0;
 	for (k = 0; k < 8; ++k) { if (far[k] <= middle) high = max(high, far[k]); else low = min(low, far[k]); }
-	InterlockedMax(nearMost, high);
-	InterlockedMin(farLeast, low);
+	JOIN_MAX(nearMost, high)
+	JOIN_MIN(farLeast, low)
 	GroupMemoryBarrierWithGroupSync();
 
 	const float2 from = float2(first), to = min(from + TILE, Size.zw);
 	const float4x3 corner = float4x3(rayAt(from), rayAt(float2(to.x, from.y)), rayAt(float2(from.x, to.y)), rayAt(to));
 	const float2 near = float2(asfloat(least), asfloat(nearMost)), away = float2(asfloat(farLeast), asfloat(most));
 	const bool hasNear = nearMost >= least, hasAway = farLeast <= most;                    // one of them can be empty
+	uint4 mine = 0;
 	if (index < uint(Count.x))
 	{
 		// Vehicles: nothing from Count.z on
 		bool counts = hasNear && near.x < Count.z && vehicleCounts(index, corner, float2(near.x, min(near.y, Count.z)));
 		if (!counts) counts = hasAway && away.x < Count.z && vehicleCounts(index, corner, float2(away.x, min(away.y, Count.z)));
-		if (counts) { if (index < 24) InterlockedOr(maskX, 1u << index); else InterlockedOr(maskY, 1u << (index - 24)); }
+		if (counts) { if (index < 24) mine.x = 1u << index; else mine.y = 1u << (index - 24); }
 	}
 	if (index < uint(Count.y) && ((hasNear && cloudCounts(index, corner, near)) || (hasAway && cloudCounts(index, corner, away))))
 	{
-		if (index < 16) InterlockedOr(maskY, 256u << index);
-		else if (index < 40) InterlockedOr(maskZ, 1u << (index - 16));
-		else InterlockedOr(maskW, 1u << (index - 40));
+		if (index < 16) mine.y |= 256u << index;
+		else if (index < 40) mine.z = 1u << (index - 16);
+		else mine.w = 1u << (index - 40);
 	}
+	JOIN_OR(maskX, mine.x)
+	JOIN_OR(maskY, mine.y)
+	JOIN_OR(maskZ, mine.z)
+	JOIN_OR(maskW, mine.w)
 	GroupMemoryBarrierWithGroupSync();
 	if (index != 0) return;
 	Masks[group.xy] = float4(maskX, maskY, maskZ, maskW);
