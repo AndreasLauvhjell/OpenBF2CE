@@ -11,6 +11,7 @@
 #include "Texture.h"
 #include "../Core/EnhancedFxEvents.h"                 // sightTick
 #include "../Geom/XpLightManager.h"
+#include "../Geom/Terrain.h"                         // terrain(): the texture with the light of the ground
 #include "../Geom/BarrelSmoke.h"
 #include "../Geom/HeatHazeSources.h"
 #include "../Geom/BulletWakes.h"
@@ -153,11 +154,20 @@ EngineTexture*     g_oldScene = 0;
 unsigned int       g_oldSceneWait = 0;
 unsigned int       g_failedSceneFormat = 0;    // there was no memory for a target of this format
 
+// Every change of the target that holds the light of the ground goes through here. The terrain gives that texture to its effect only when it is told that something changed (Terrain::applyFrameConstants).
+// Without this it went on reading the old target: the shadows of one old frame stayed on the screen, with a bright hole where the weapon had been. The texture first, then the flag.
+void selectGround(EngineTexture* ground)
+{
+    rendererSetHemiScratchTexture(ground);
+    if (geom::Terrain* const terrain = geom::terrain())
+        terrain->m_lightingDirty = 1;
+}
+
 void worldGiveGroundBack()
 {
     if (!g_world.ownGround)
         return;
-    rendererSetHemiScratchTexture(g_world.ownGround);
+    selectGround(g_world.ownGround);
     g_world.ownGround = 0;
 }
 
@@ -884,7 +894,7 @@ void enhancedSmallSceneEnd()
     if (world.step == WorldSize::Entering)
     {
         world.ownGround = rendererGetHemiScratchTexture();
-        rendererSetHemiScratchTexture(world.ground);
+        selectGround(world.ground);
         world.step = WorldSize::On;
     }
     else if (world.step == WorldSize::Leaving)
