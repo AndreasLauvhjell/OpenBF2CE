@@ -183,8 +183,10 @@ private:
                         made->facts = normal->facts;
                         made->facts.gated = false;                 // it is only used where nothing is dropped
                         made->depthOnly = normal->depthOnly;
+                        work.device->shareSix(*normal, *made);     // shader model 6: the bit in the byte code is not known there, so the normal shader draws
                         normal->early = made;
-                        normal->earlyReady.store(true, std::memory_order_release);
+                        normal->earlyReady.store(true);
+                        work.device->shareSix(*normal, *made);     // its second state may have come in between
                         counts.ready.fetch_add(1, std::memory_order_release);
                     } else counts.failed.fetch_add(1);
                 } catch (...) { counts.failed.fetch_add(1); }

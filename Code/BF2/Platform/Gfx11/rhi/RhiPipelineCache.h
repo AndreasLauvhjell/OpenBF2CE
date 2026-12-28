@@ -3,6 +3,7 @@
 #include "Rhi.h"
 #include "RhiEarlyDepth.h"
 #include "RhiInstanced.h"
+#include "RhiSixTwin.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -28,7 +29,7 @@ public:
     struct DrawCost { unsigned count, ms, longestMs; };
     DrawCost takeDrawCost() { return { drawCount_.exchange(0), drawUs_.exchange(0) / 1000, drawLongestUs_.exchange(0) / 1000 }; }
     // BF2_DX_INSTANCE: the pipeline for a group of draws whose vertex constants stand `rows` apart. Null until it is ready.
-    const PipelineRef* instanced(Device& device, const PipelineRef& pipeline, uint32_t rows) { return instances_.twin(device, pipeline, rows); }
+    const PipelineRef* instanced(Device& device, const PipelineRef& pipeline, uint32_t rows) { return sixWanted() ? nullptr : instances_.twin(device, pipeline, rows); }   // the change of the byte code does not work for shader model 6
 
     // The bytes that identify a description: every field, objects by id.
     static std::string key(const PipelineDesc& desc);
@@ -52,6 +53,7 @@ private:
     std::unordered_map<std::string, Entry> pipelines_;
     EarlyDepthMaker early_;                       // BF2_DX_EARLYDEPTH
     InstanceMaker instances_{ early_ };           // BF2_DX_INSTANCE; ends before early_
+    SixMaker six_;                                // shader model 6; ends first
 };
 
 } // namespace bf2rhi

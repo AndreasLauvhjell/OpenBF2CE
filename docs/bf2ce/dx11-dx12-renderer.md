@@ -301,6 +301,18 @@ Do not sample the texture when the value says that there is none: it can hold th
 - It does not run on a thread that records a drawing context.
 - A shader with a fault, or a wrong call, gives one line in the renderer log: `[DRAW] compute shader <name> ...`.
 
+### Shader model 6 beside shader model 5
+
+`Platform/Gfx11/rhi/RhiSixTwin.h`, DX12 only. Off until a shader set asks for it: the compiler and the set `realistic_sm6` are not in this branch. Written on 28 December 2026, test bench only.
+
+- The shaders of model 5 stay the ones that the renderer knows. Their pipeline is made first and draws.
+- Threads of low priority ask for the same pair of shaders in model 6 and give the pipeline a second state. The registers and the places of the constants must be the same.
+- A frame uses one kind only, because the last bit of a depth can differ. It is model 6 when no pipeline that tests depth waits for its second state, and none has for 60 frames. A new pipeline sends the whole picture back to model 5 until it is ready. Until that change counts, up to five frames can hold both kinds.
+- A pipeline with a depth test that cannot be made keeps the picture on model 5 as long as its shaders are loaded. Smoke, water and things without a depth test do not.
+- The log says `bf2rhi: shader model 6: the card and Windows give 6.6` once, and after that how many pipelines are ready, how many failed, and which kind the picture uses.
+- `BF2_DX_INSTANCE` is off with model 6, and `BF2_DX_EARLYDEPTH` draws with the normal shader. Both change the byte code of model 5.
+- `BF2_DX12_SHADERMODEL=66` is for the test bench. It says that the card can do it when Windows says no. Never use it in the game.
+
 ### Why objects are not culled on the graphics card
 
 Looked at on 28 December 2026, and left out for now. All numbers are calculated.
