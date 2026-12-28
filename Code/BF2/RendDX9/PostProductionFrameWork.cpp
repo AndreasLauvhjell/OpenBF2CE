@@ -2363,14 +2363,17 @@ void drawTV(PostProductionOwner* o)
     stateManagerPop();
 }
 
+#include "EnhancedNightVision.inl"        // dx12-enhanced
+
 // sub_100511E0 - the passes of the composite, in order; true while the scene still has to be
 // copied to the back buffer.
 bool drawPostProduction(PostProductionOwner* o)
 {
     bool copyScene = true;
-    if (Bt<0xD4>(o))
+    Effect* const tube = nightTubeEffect(o);                            // dx12-enhanced: real night vision takes the place of the glow, the bloom and the TV pass
+    if (Bt<0xD4>(o) && !tube)
         drawDistortion(o);                                            // sub_1004ED60
-    else if (Bt<0x25>(o))
+    else if (Bt<0x25>(o) && !tube)
         drawGlowComposite(o);                                         // sub_1004F510
     if (Bt<0xFA>(o))
         drawFlashbang(o);                                             // sub_10050AE0
@@ -2393,7 +2396,7 @@ bool drawPostProduction(PostProductionOwner* o)
         const EnhancedTimed timed(PassExposure);
         drawExposure(o, eye, glare);
     }
-    if (::bf2gfx11::active() && !glare && ::bf2gfx11::enhanced::get().bloom.load(std::memory_order_relaxed))        // dx12-enhanced (before the polish pass)
+    if (::bf2gfx11::active() && !glare && !tube && ::bf2gfx11::enhanced::get().bloom.load(std::memory_order_relaxed))        // dx12-enhanced (before the polish pass)
     {
         const EnhancedTimed timed(PassBloom);
         drawBloom(o);
@@ -2403,7 +2406,8 @@ bool drawPostProduction(PostProductionOwner* o)
         const EnhancedTimed timed(PassPolish);
         drawPolish(o);
     }
-    if (o->tinnitus.state == 1 || Bt<0x27>(o) || o->noiseTexture)
+    const bool tubeDrawn = tube && drawNightTube(tube);                 // dx12-enhanced
+    if (o->tinnitus.state == 1 || (Bt<0x27>(o) && !tubeDrawn) || o->noiseTexture)
         postProductionPictureSettle();                                // dx12-enhanced: the passes below read or draw the scene target
     if (o->tinnitus.state == 1)
     {
@@ -2414,7 +2418,7 @@ bool drawPostProduction(PostProductionOwner* o)
         }
         drawTinnitus(o);
     }
-    if (Bt<0x27>(o))
+    if (Bt<0x27>(o) && !tubeDrawn)
     {
         copyScene = false;
         drawTV(o);

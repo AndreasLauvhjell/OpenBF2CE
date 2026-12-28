@@ -95,6 +95,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.nightSky` | 0.02 to 1 | 1 | 2026 realistic, `nightShaders 1` | Night levels: what is left of the even light of the sky, on ground, walls, soldiers, vehicles, plants, grass, smoke and dust, and since 2026-12-28 of the picture of the sky, the fog and the sky in the water (not built yet). 1 = as in the original. 1 is about a night with a full moon already, 0.4 with `moonLight 0.1` a dark night with a weak moon. Lamps keep their strength. With night vision it does nothing. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.lampSeen` | 0, 1 to 2 | 0 | 2026 realistic, `nightShaders 1`, `lampFog 1` | Night levels: each lamp shows as a small bright point, and that point and its glow are seen this many times farther than the fog. 0 = no point, and the glow ends with the fog. Lamps are known up to 200 m away with lighting on High, 100 m on Medium. [How it works](#night-levels) |
 | `openbf2.gfx.enhanced.lampSilhouettes` | 0, 1 | 0 | 2026 realistic, `nightShaders 1`, `lampFog 1` | Night levels: a soldier or a vehicle that the fog hides is a dark shape when a lamp shines behind it. 0 = it stays hidden. [How it works](#night-levels) |
+| `openbf2.gfx.enhanced.nightVision` | 0, 1, 2 | 0 | both zips of 2026 | Not built yet. Night vision goggles as real ones are: one colour, round halos of a fixed size round lamps, grain that grows in the dark, a gain that turns itself down when a lamp comes into view, blue nearly black and leaves bright. 1 = green phosphor (P43), 2 = white phosphor, 0 = the picture of the original game. Live. The light and the fog of the level with night vision stay, so nobody sees farther. The camera of a missile does not change. [How it works](#night-vision) |
 | `openbf2.gfx.enhanced.vanillaLightGlow` | 0, 1 | 1 | - | The bright card that the original game (vanilla) hangs at each lamp of the map (`glow2`, `glow3`, `glow4` and so on). 0 = it is not drawn; the light on the walls stays. 0 has not run in the game yet. Until 26 December 2026 this was `lampGlow 0` |
 | `openbf2.gfx.enhanced.vanillaLightGlowReach` | 1 to 8 | 1 | `vanillaLightGlow 1` | That bright spot stays in the picture this many times farther away. In the original it goes out at 80 to 190 m. 6 = 380 to 1140 m (calculated for High). Until 26 December 2026 this was `lampGlow 1` to `lampGlow 8` |
 | `openbf2.gfx.enhanced.flameLight` | 0 to 4 | 0 | both zips of 2026, `manyLights 1` | The flames of a map (fires, burning cars and barrels, wrecks) light the ground, walls, things, soldiers and smoke round them. The light is made from the pictures of the flame that live at that moment, so its strength and place follow the animation. Its colour is that of real burning wood and candles (1880 K, orange with some yellow). Big fires breathe slowly, small ones flicker fast. The light moves by about 25 %, as that of real fires, so one sees it by day too. 1 = the usual strength. It takes the place of the fires of `effectLights`. No shadows. A soldier beside a fire on a dark map is easier to see |
@@ -275,6 +276,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `nightBounce` | 0 | 0.5 | - |
 | `nightShaders` | 0 | 1 | 1 |
 | `nightSky` | 1 | 1 | - |
+| `nightVision` | 0 | 1 | 0 |
 | `objectLight` | 0 | 1 | - |
 | `ownHandShadow` | 0 | 0 | 0 |
 | `parallax` | 0 | 1 | 1 |
@@ -733,3 +735,24 @@ Two things are new light, only in 2026 realistic, each with its own switch:
   The brightness of the pixels was not used, for the pictures are painted. A full moon gives 0.265 lux above the air (magnitude -12.74). A half moon gives a tenth of that, for its hills throw shadows (`0.026 * angle + 4e-9 * angle^4` magnitudes, Allen, Astrophysical Quantities). Clean air takes 0.2 magnitudes from a light overhead, more from a low one. Then it is set against a street of 10 lux, red 0.5 in a light map, with the 2.2th root, because the game multiplies its light in the numbers of a picture. That last step is our choice. The light follows `singlePointColor`, so it goes up and down with the lamps between dark and light places.
 - The colour is that of the lit part of the drawn moon: nearly white, a little blue on Devils Perch. Before 27 December it was that of `terrain.GIColor`, much bluer. Real moonlight is sunlight from a grey stone, slightly redder than daylight; it looks blue because the eye sees blue better in the dark.
 - A set of a mod named `night` in `ShaderSets_client.zip` is not used while the switch works. Put 0 for such a mod.
+
+## Night vision
+
+Switch `nightVision`, `openbf2_nightvision.fx`, `RendDX9/EnhancedNightVision.inl`. Written on 28 December 2026. Tried in the cloud on pictures of the game; not built, not seen in the game.
+
+The original game changes the light of the level when the goggles go on (`nightvision.con`: even light 0.65 in place of 0.1, stronger lamps, more fog distance), lets everything glow, and puts the grey picture through a colour table with the noise of a TV. The switch takes the place of the glow and of the colour table. The light, the fog and the rim of the goggles stay.
+
+A real tube, and what the shader does with it:
+
+| Real | Here |
+| --- | --- |
+| Light falls on a cathode of gallium arsenide. It sees green, red and most of all near infrared, nearly no blue. Leaves throw back infrared, so they are bright | Red counts 0.6, green 0.35, blue 0.05. The game has no infrared, so a green surface gets more |
+| The picture comes from a phosphor of one colour | P43: yellow-green (CIE x 0.333, y 0.556). White phosphor: pale blue-white |
+| The gain (40 000 and more) turns itself down when much light comes in, for the whole picture | One pixel measures the picture. Down in 0.1 s, up in 0.7 s. The most is 2.6 times, for the level is lit for night vision already |
+| A lamp cannot be brighter than the phosphor. Electrons that bounce inside the tube make a halo of always the same size round it | A disc of 1.1 degrees radius with a soft rim round what is brighter than the tube can show. In a scope it is larger in the picture, as it should be |
+| In the dark few photons come in, and each one is a spark. The noise of counting is the root of the number | Grain with that spread, a spark is 1.1 thousandths of the distance wide or 1.5 pixels. Single bright sparks in the dark |
+| Less light, less sharp | 0.4 to 1.2 thousandths of the distance |
+
+Left out on purpose: the narrow field of real goggles (40 degrees) and the missing sense of depth, because they change the game. `bloom`, `glare` and `exposure` do not run while the tube is drawn.
+
+Sources: L3Harris, Guide to Gen III image intensifier tubes; Oak Ridge National Laboratory, report Pub57090 on night vision (halo, grain, sharpness with light).

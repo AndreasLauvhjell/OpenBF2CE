@@ -27,6 +27,7 @@ Project Reality (253 files) and with 1399 other shader files (Forgotten Hope 2, 
 | `openbf2_heathaze.fx`, `openbf2_shockwave.fx` | own code, common technique |
 | `openbf2_bloom.fx` | own code; uses formula F1 |
 | `openbf2_polish.fx` | own code; uses formula F2 |
+| `openbf2_nightvision.fx` | own code; what a tube does after public texts on image intensifiers (halo, gain, noise of counting, colour of P43) |
 | `openbf2_gtao.fx` | own code after a published method (F3); uses F1 |
 | `openbf2_exposure.fx` | own code; mean of the logarithm of the brightness, common method. Glare: own code after the published glare formula of Stiles and Holladay (also in CIE 146) |
 | `openbf2_taa.fx` | own code; shift per frame, reprojection, variance clipping, Catmull-Rom fetch and upscaling over time are common methods |

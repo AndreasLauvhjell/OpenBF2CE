@@ -15,6 +15,7 @@ There is ONE set of sources for all tiers. Each zip gets a small generated file,
 | `openbf2_bloom.fx`, `openbf2_polish.fx`, `openbf2_heathaze.fx`, `openbf2_shockwave.fx`, `openbf2_dof.fx` | passes over the finished scene |
 | `openbf2_gtao.fx`, `openbf2_sunhaze.fx`, `openbf2_fogvolume.fx` | contact shadow, warm haze and volumetric fog: passes over the scene before smoke and water |
 | `openbf2_exposure.fx` | 2026 realistic: the eye gets used to dark and bright places, each part of the picture for itself (`localExposure`), and the glare of very bright light |
+| `openbf2_nightvision.fx` | 2026: night vision goggles as real ones are (`nightVision`), in place of the colour table of the original |
 | `openbf2_taa.fx` | 2026: smooth edges over time (leaves, wires, roofs), then the lost sharpness back. Also makes a full-size picture from a smaller world picture (`temporalScale`) |
 | `openbf2_fsrinput.fx` | 2026, DX12: motion and depth of each pixel for FSR (`fsr`) |
 | `OpenBF2_Temporal.hlsli` | where each pixel was one frame ago; shared by `openbf2_taa.fx` and `openbf2_fsrinput.fx` |

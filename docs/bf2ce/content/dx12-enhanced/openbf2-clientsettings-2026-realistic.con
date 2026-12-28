@@ -116,6 +116,8 @@ rem Lamps of the map light forward in a wide cone and not the wall behind them. 
 openbf2.gfx.enhanced.lampDirection 1
 rem Night levels get the shaders of the day, which know the light of a night. 0 = the original shaders of the night. 0 or 1. Default 0. Read when a level loads.
 openbf2.gfx.enhanced.nightShaders 1
+rem Night vision goggles: 1 = as real ones, green (halos round lamps, grain in the dark). 2 = the same with white phosphor. 0 = the picture of the original game. Default 0.
+openbf2.gfx.enhanced.nightVision 1
 rem Night levels: light of the lamps that ground and walls throw back (needs the .bounce2 file of the level). At most this many times the light that a place has already. 0 to 1000. Default 0. 0.5 = dark places stay dark.
 openbf2.gfx.enhanced.nightBounce 0.5
 rem Night levels: very weak light of the moon with shadows. Each level has its own strength and colour, from the moon in its sky; this is how much of it is shown. 0 to 1. Default 0 = none, as in the original game. Needs sunMap.
