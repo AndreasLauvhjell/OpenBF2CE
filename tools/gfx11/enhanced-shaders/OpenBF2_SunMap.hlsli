@@ -283,7 +283,8 @@ float obf2SunMapSurface(float baked, float3 world, float3 n, float3 span, int m)
 // A surface of the still world. baked = share of the sun in the light map, n = its flat direction, span = OBF2_SunMapSpan.
 float OBF2_SunMapOver(float baked, float3 world, float3 n, float3 span)
 {
-	if (!OBF2_SunMapOn() || baked <= 0.04) return baked;
+	// Only a place that is all dark needs no search. With a limit of 0.04 the last light of a soft light map stayed as a thin light line inside a shadow that the picture knows (hangar on Fushe Pass).
+	if (!OBF2_SunMapOn() || baked <= 0.002) return baked;
 	const float2 coarse = OBF2_SUNMAP_COARSE;
 	float sharp = obf2SunMapKnown(world, 0), wide = obf2SunMapKnown(world, OBF2_SUNMAP_WIDE), sun = baked;
 	sharp *= 1.0 - wide * smoothstep(coarse.x, coarse.y, length(span));
