@@ -26,6 +26,7 @@
 #include "D3dxCompile.h"   // openbf2.dx9.* switches [CHOSEN, not recovered]
 #include "ShaderSet.h"      // openbf2.gfx.useModShaders [CHOSEN, not recovered]
 #include "../Platform/Gfx11/d9/D9CoarseShading.h"      // openbf2.gfx.coarseShading [CHOSEN, not recovered]
+#include "../Platform/Gfx11/d9/D9HdrOutput.h"          // openbf2.gfx.hdr [CHOSEN, not recovered]
 #include "../Platform/Gfx11/rhi/RhiDepthFirstSwitch.h"  // openbf2.gfx.depthFirst [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
@@ -1320,6 +1321,12 @@ int getCoarseSmoke() { return ::bf2d9::coarseSmoke().load(); }
 void setCoarseSmoke(int v) { ::bf2d9::coarseSmoke().store(v < 0 ? 0 : v > 3 ? 3 : v); }
 int getCoarseWater() { return ::bf2d9::coarseWater().load(); }
 void setCoarseWater(int v) { ::bf2d9::coarseWater().store(v < 0 ? 0 : v > 3 ? 3 : v); }
+bool getHdr() { return ::bf2d9::hdrWish().on.load(); }
+void setHdr(bool v) { ::bf2d9::hdrWish().on.store(v); }
+float getHdrWhite() { return ::bf2d9::hdrWish().white.load(); }
+void setHdrWhite(float v) { ::bf2d9::hdrWish().white.store(v > 0.0f ? v : 0.0f); }
+float getHdrBrightest() { return ::bf2d9::hdrWish().brightest.load(); }
+void setHdrBrightest(float v) { ::bf2d9::hdrWish().brightest.store(v > 0.0f ? v : 0.0f); }
 int getDepthFirst() { return ::bf2rhi::depthFirstMode(); }
 void setDepthFirst(int v) { ::bf2rhi::depthFirstSwitch().store(v < 0 ? 0 : v > 2 ? 2 : v); }
 float getAutoLod() { return ::dice::hfe::geom::meshdetail::allowedPixels().load(); }
@@ -1862,6 +1869,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseShading", int, true, getCoarseShading()
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseSmoke", int, true, getCoarseSmoke(), setCoarseSmoke, kRendererConsoleTag)
 // The same for water. Its level counts only when the two others are off.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.coarseWater", int, true, getCoarseWater(), setCoarseWater, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] DX12: HDR10 on a screen that has it and with HDR on in Windows (Platform/Gfx11/d9/D9HdrOutput.h). 0 = off, 1 = on. Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hdr", bool, true, getHdr(), setHdr, kRendererConsoleTag)
+// In nits: the white of the picture and the HUD (0 = as normal programs in Windows), and the brightest light (0 = what the screen can do). Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hdrWhite", float, true, getHdrWhite(), setHdrWhite, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.hdrBrightest", float, true, getHdrBrightest(), setHdrBrightest, kRendererConsoleTag)
 
 // [CHOSEN, not recovered] For a slow graphics card: the depth of ground, houses and vehicles goes to the card first, so its shaders leave out what is covered
 // (Platform/Gfx11/rhi/RhiDepthFirst.h). DX11 and DX12. 0 = off, 1 = on, 2 = on with more lines in the log. Set it before the map loads; then it can be changed at any time.

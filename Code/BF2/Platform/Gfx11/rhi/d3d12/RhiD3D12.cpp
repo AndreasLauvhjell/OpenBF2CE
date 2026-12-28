@@ -16,6 +16,7 @@
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include "../SlowFrame.h"   // BF2_DX_SLOWFRAME
+#include "HdrScreen.h"      // openbf2.gfx.hdr
 #include "MemoryBlocks.h"   // BF2_DX12_MEMBLOCKS
 #include "../../SelfCheck.h"
 #include "../../../../Core/Mt/CoreWait.h"   // BF2_MT_COREWAIT
@@ -180,6 +181,7 @@ FormatInfo formatInfo(Format f)
     case Format::R32Uint: return { DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R32_UINT, none, 4, false };
     case Format::R8Uint: return { DXGI_FORMAT_R8_UINT, DXGI_FORMAT_R8_UINT, none, 1, false };
     case Format::R16Snorm: return { DXGI_FORMAT_R16_SNORM, DXGI_FORMAT_R16_SNORM, none, 2, false };
+    case Format::RGB10A2: return { DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM, none, 4, false };
     default: return { none, none, none, 0, false };
     }
 }
@@ -716,6 +718,13 @@ public:
     void hideWindow(bool hidden) override { hidden_.store(hidden); }
     bool showing() override { return shows_.load() != 0; }
     void leaveFullScreen() override;
+    bool setHdrOutput(bool on) override { hdrWanted_ = on; return true; }
+    bool screenLight(void* monitor, bool again, ScreenLight& out) override
+    {
+        if (!again && !hdrScreen_.changed()) return false;
+        out = hdrScreen_.look(monitor);
+        return true;
+    }
     bool inFullScreen() override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
@@ -980,6 +989,9 @@ private:
     HWND window_ = nullptr;
     UINT chainFlags_ = 0;
     bool tearing_ = false, fullscreen_ = false;
+    bool hdrWanted_ = false, hdrChain_ = false;   // openbf2.gfx.hdr: asked for / Windows reads the numbers of chain_ as HDR10
+    HdrScreen hdrScreen_;
+    bool nameColours();
     std::atomic<bool> hidden_{ false };      // hideWindow
     std::atomic<int> shows_{ 0 };            // showing: counted up before hidden_ is read
     std::shared_ptr<D3D12Texture> back_;
@@ -4705,6 +4717,7 @@ void D3D12Device::releaseChain()
         back_.reset();
     }
     chain_.Reset();
+    hdrChain_ = false;
     if (latency_) CloseHandle(latency_);
     latency_ = nullptr;
 }
@@ -4768,6 +4781,17 @@ TextureRef D3D12Device::createSwapChain(void* window, uint32_t width, uint32_t h
     return resizeSwapChain(width, height, fullscreen);
 }
 
+// Tells Windows how to read the numbers in the buffers of chain_. False: it does not take HDR10. A chain that never had HDR10 is left alone.
+bool D3D12Device::nameColours()
+{
+    if (!hdrWanted_ && !hdrChain_) return true;
+    const DXGI_COLOR_SPACE_TYPE space = hdrWanted_ ? DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    UINT support = 0;
+    const bool taken = SUCCEEDED(chain_->CheckColorSpaceSupport(space, &support)) && (support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) && SUCCEEDED(chain_->SetColorSpace1(space));
+    hdrChain_ = hdrWanted_ && taken;
+    return taken || !hdrWanted_;      // every screen takes the common colours
+}
+
 TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen)
 {
     if (!chain_) return nullptr;
@@ -4784,12 +4808,18 @@ TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
     if (fullscreen != fullscreen_) {
         if (SUCCEEDED(chain_->SetFullscreenState(fullscreen, nullptr))) fullscreen_ = fullscreen;
     }
-    if (!check(chain_->ResizeBuffers(swapBuffers_, width, height, DXGI_FORMAT_UNKNOWN, chainFlags_),
-               "ResizeBuffers (is an old back buffer still referenced?)")) return nullptr;
+    const auto buffers = [&] { return check(chain_->ResizeBuffers(swapBuffers_, width, height, hdrWanted_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM, chainFlags_),
+                                            "ResizeBuffers (is an old back buffer still referenced?)"); };
+    if (!buffers()) return nullptr;
+    if (!nameColours()) {
+        hdrWanted_ = false;
+        if (!buffers()) return nullptr;
+        nameColours();
+    }
     auto out = std::make_shared<D3D12Texture>();
     out->width = width;
     out->height = height;
-    out->format = Format::BGRA8;
+    out->format = hdrChain_ ? Format::RGB10A2 : Format::BGRA8;
     out->usage = UsageRenderTarget | UsagePresent;
     out->rest = D3D12_RESOURCE_STATE_PRESENT;
     out->swap = true;

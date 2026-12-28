@@ -9,6 +9,7 @@
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../../Gfx/BlockFormats.h"
 #include "../DepthPicture.h"
+#include "../HdrOutput.h"
 #include "../fx/Sm5Compiler.h"   // BF2_DX12_COMPUTE self check
 #include "../fx/ShaderPack.h"
 #include "LinkAhead.h"
@@ -1619,6 +1620,7 @@ bool Device::sealForContext()
 Device::~Device()
 {
     focus_.reset();     // the window gets its own procedure back
+    if (hdr_.white > 0.0f) bf2gfx11::hdrOutput().room.store(0.0f);
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
     if (!owner_) {
         bf2gfx11::shaderLaterStop();
@@ -3007,11 +3009,17 @@ HRESULT resetFailed(const char* what, const std::string& reason, const D3DPRESEN
 }
 } // namespace
 
+void tellRenderer(const char* line)
+{
+    if (void (*const write)(const char*) = g_rendererLog.load()) write(line);
+    else log("%s", line);
+}
+
 // The player left the full screen game, or came back. FullScreenFocus calls it on the thread of the window; the engine's threads have ended their work then.
 bool Device::turnFullScreen(FullScreenFocus::Turn turn)
 {
     const bool enter = turn == FullScreenFocus::Enter;
-    if (parameters_.Windowed || (enter && !hidden_ && gpuRef_->inFullScreen())) return true;
+    if (parameters_.Windowed || (enter && !hidden_ && !newChain_ && gpuRef_->inFullScreen())) return true;
     hidden_ = true;
     gpuRef_->hideWindow(true);
     if (gpuRef_->showing()) return false;
@@ -3032,6 +3040,7 @@ bool Device::turnFullScreen(FullScreenFocus::Turn turn)
     focus_->begin();
     swapTexture_ = gpuRef_->createSwapChain(window_, parameters_.BackBufferWidth, parameters_.BackBufferHeight, true);
     turnFailed_ = !swapTexture_;
+    newChain_ = false;
     if (turnFailed_) resetFailed("swap chain after Alt+Tab", gpuRef_->lastError(), parameters_, window_);
     else log("full screen: the game is in front again%s", gpuRef_->inFullScreen() ? "" : ", but Windows did not give it the screen; it runs in its window");
     focus_->end(window_, true);
@@ -3081,6 +3090,9 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (autoDepth_) autoDepth_->Release();
     backBuffer_ = autoDepth_ = nullptr;
     swapTexture_.reset();
+    newChain_ = false;
+    hdr_.resolved.reset();
+    bf2gfx11::hdrOutput().gainMap = bf2gfx11::hdrOutput().beforeHud = nullptr;
     coarse_.forget();
     depthPictures_.reset();
     bf2gfx11::forgetDepthPictures();
@@ -3348,8 +3360,7 @@ void Device::noteDrawWork()
         char line[256];
         std::snprintf(line, sizeof line, "made in a draw in the last %.0f s: %u pipelines (%u ms together, the longest %u ms), %u shaders (%u ms together, the longest %u ms)",
                       (now - last) / 1000.0, pipelines.count, pipelines.ms, pipelines.longestMs, shaders.count, shaders.ms, shaders.longestMs);
-        if (void (*const write)(const char*) = g_rendererLog.load()) write(line);
-        else log("%s", line);
+        tellRenderer(line);
     }
     last = now;
 }
@@ -3358,16 +3369,14 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
 {
     markDrawThread();   // the thread that presents (BF2_DX_LOCKSTATS classes, BF2_DX_NOSTATELOCK)
     markPresentThread();
+    followHdr();
     joinPending(true);   // BF2_DX_CTXHUDLATE: a carried context stays; its place keeps the order
     D9_DEVICE_LOCK();
     frameCount_.fetch_add(1, std::memory_order_relaxed);   // arena lifetimes (trimLimbo)
     dropCopies();
     memoryLog();
     noteDrawWork();
-    if (swapTexture_) {
-        bf2rhi::Region all;
-        list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
-    }
+    showPicture();
     dumpFrameIfAsked();
     coarse_.look(*gpuRef_, list_, backBuffer_->image->texture);
     if (rates_ != coarse_.rates() || ratesFor_ != coarse_.kinds()) { rates_ = coarse_.rates(); ratesFor_ = coarse_.kinds(); passCacheValid_ = false; }

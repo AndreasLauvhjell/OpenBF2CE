@@ -33,6 +33,8 @@ public:
 
     // Around the making of a swap chain. It can move the focus for a moment, which is not the player who leaves.
     void begin() { busy_ = true; }
+    // Any thread: asks for a new swap chain in full screen (Turn::Enter), as after Alt+Tab. False: this class does not watch a window.
+    bool again() { const HWND window = window_; return window && PostMessageA(window, WM_TIMER, AgainId, 0); }
     void end(HWND window, bool fullscreen)
     {
         busy_ = false;
@@ -53,7 +55,7 @@ public:
     }
 
 private:
-    static const UINT_PTR TimerId = 0xBF2D;
+    static const UINT_PTR TimerId = 0xBF2D, AgainId = 0xBF2E;
     static FullScreenFocus*& watched() { static FullScreenFocus* one = nullptr; return one; }
 
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l)
@@ -68,6 +70,9 @@ private:
             else { self->away_ = false; self->ask(Enter); }
         } else if (message == WM_TIMER && w == TimerId) {
             self->tick();
+            return 0;
+        } else if (message == WM_TIMER && w == AgainId) {
+            if (!self->away_ && !self->closing_) self->ask(Enter);      // away: the way back makes one
             return 0;
         } else if (message == WM_DESTROY) {
             self->closing_ = true;
