@@ -32,7 +32,7 @@ Mean of two places for each map, 2560x1440, Direct3D 12 with the speed set, no b
 
 | Part | Switches (`openbf2.gfx.enhanced.`) | 2026 version |
 | --- | --- | --- |
-| Sun and sky with the strength of the real weather, light that comes back from ground and walls (global illumination) | `realLight`, `skyDirection`, `globalLight`, `bounceFine`, `bounceSky` (off), `bounceDirections` (off), `bounceLight`, `vehicleShade`, `bumpLight`, `crownShade` | Realistic |
+| Sun and sky with the strength of the real weather, light that comes back from ground and walls (global illumination) | `realLight`, `skyDirection`, `globalLight`, `bounceFine`, `bounceSky` (off), `bounceDirections`, `bounceLight`, `vehicleShade`, `bumpLight`, `crownShade` | Realistic |
 | Sun shadows worked out beforehand by ray tracing, for the ground, walls and roofs | `groundShadows`, `objectLight`, `farShade` | ground: both; walls and far shade: Realistic |
 | Sharp sun shadows of houses, vehicles and soldiers near the camera | `sunMap`, `thingShadows`, `ownHandShadow`, `softShadows`, `hillShade`, `shadowOvergrowth`, `cloudShade`, `handShade` (Realistic) | both |
 | Mirrors by material: sky, street, and real pictures of the place in metal and windows | `surface`, `realGloss`, `skyMirror`, `skyShine`, `streetMirror`, `localMirror`, `specularAA` | Realistic; `surface`, `specularAA` both |

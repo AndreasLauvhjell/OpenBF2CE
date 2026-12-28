@@ -19,7 +19,7 @@ openbf2.gfx.enhanced.bounceFine 1
 rem A better rule for the light of a sky that is partly hidden by houses and hills. 0 or 1. Default 0. Needs bounceFine. Not seen in the game yet.
 openbf2.gfx.enhanced.bounceSky 0
 rem More directions for the light of ground and walls, from the file NAME.bounce3 of the level. 0 or 1. Default 0. Needs bounceFine. Without the file nothing changes. Not seen in the game yet.
-openbf2.gfx.enhanced.bounceDirections 0
+openbf2.gfx.enhanced.bounceDirections 1
 rem Light from one surface to the next, and dark corners. 0 or 1. Default 0. Takes the place of ssao.
 openbf2.gfx.enhanced.bounceLight 1
 rem Soft dark shade on the ground under and beside vehicles. 0 to 1. Default 0. Needs bounceLight.
