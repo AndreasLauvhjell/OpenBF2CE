@@ -37,7 +37,9 @@ float2 stepOfStill(float2 pixel, float raw)
 	float z = TaaView.y / (raw - TaaView.x);
 	float2 fogVals = z * TaaFog.xy + TaaFog.zw;
 	float clear = saturate(max(fogVals.y, TaaFogColor.w) - fogVals.x * fogVals.x * fogVals.x);      // calcFog: 1 = no fog
-	float close = saturate(clear * 8.0);                                                   // the sky goes with the camera. It lies behind the fog of the map, so what is hidden by fog turns with the view but does not come nearer
+	// The sky goes with the camera: it turns with the view but does not come nearer. It has the largest depth, or the fog of the map lies before it. With a short view distance in the video menu the depth ends before
+	// the fog does. Then the fog alone took the sky for a wall at that distance, and clouds got soft while the player moved.
+	float close = OBF2_IS_SKY(raw) ? 0.0 : saturate(clear * 8.0);
 	float2 uv = (pixel + 0.5) * TaaSize.xy;
 	float3 s = float3(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0);
 	float3 old = float3(dot(TaaX.xyz, s), dot(TaaY.xyz, s), dot(TaaZ.xyz, s)) * z + float3(TaaX.w, TaaY.w, TaaZ.w) * close;
