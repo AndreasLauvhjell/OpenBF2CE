@@ -86,6 +86,8 @@ rem Sharp sun shadows on the ground from a file of the level. 0 or 1. Default 0.
 openbf2.gfx.enhanced.groundShadows 1
 rem Size of the new light maps and ground shadows. 0 = full, 1 = a quarter of the memory, 2 = a sixteenth. Default 0. Read when a map loads.
 openbf2.gfx.enhanced.lightMapDetail 0
+rem Only for speed: light on vehicles, soldiers and smoke and the smoothing over time are worked out in blocks of pixels. The picture stays the same. 0 or 1. Default 0. Direct3D 12 only, does nothing elsewhere.
+openbf2.gfx.enhanced.compute 1
 rem Light of sky, ground and walls worked out beforehand, from files of the map. 0 or 1. Default 1. 0 is for weak graphics cards.
 openbf2.gfx.enhanced.globalLight 1
 rem Beyond the sun map plants and things without a light map get the shade of hills and houses from NAME.sunshade. 0 = off (standard), 1 = on

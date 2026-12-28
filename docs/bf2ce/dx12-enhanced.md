@@ -130,7 +130,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.sunMapSize` | 2048, 4096, 8192 | 4096 | `sunMap 1` | finer shadows, more memory on the graphics card: 9 cm and 64 MB, 5 cm and 256 MB, 2 cm and 1 GB. Farther away than 60 m the texels are four times as wide |
 | `openbf2.gfx.enhanced.thingShadows` | 0, 1 | 0 | `sunMap 1`, both zips of 2026 | Soldiers and vehicles throw a sharp sun shadow on themselves, on each other, on the ground and on houses: a handle, a hatch or a ladder has its own small shadow. In the shadow map of the game one texel is a decimetre or more, so a low sun drew steps like a comb on the side of a tank. Two more pictures from the sun hold only the things that move, drawn anew in each frame with the same mesh that you see: 26 m wide with 0.6 cm for each texel, and 128 m wide with 3 cm. Farther away, and for your own hands, the shadow map of the game stays. The shadow distance of the game still counts. 260 MB more memory on the graphics card with `sunMapSize 4096`. For the graphics card only; the processor draws the vehicles near you twice more Vehicles up to 400 m away have their shadow too, in a third picture with 20 cm for each texel. |
 | `openbf2.gfx.enhanced.ownHandShadow` | 0, 1 | 0 | `thingShadows 1` | 1 = your own hands and weapon in the first-person view stand in the shadow pictures too. Then floating arms throw a shadow on the ground, and the weapon has a second shadow of itself beside the one of `handShade`. 0 = they stay out, as in the original game. A vehicle that you sit in keeps its shadow. A shadow of the whole soldier for the own player is work for later. Built 2026-12-26, not judged in the game yet. |
-| `openbf2.gfx.enhanced.compute` | 0, 1 | 0 | Direct3D 12, tier 2020+ | Not built, not measured. Only for speed, the picture stays the same: some steps of our passes run as compute shaders (see "Compute shaders" below). `bounceLight 1` and `temporalAA 1` use it. Without it, on Direct3D 11 and while the shaders are made the pixel shaders draw as before. Changes at once |
+| `openbf2.gfx.enhanced.compute` | 0, 1 | 0 | Direct3D 12, tier 2020+ | Built and run with `47283b76` on a Radeon RX 7900 XTX: 4K, 2026 realistic, thick smoke 82 to 94 FPS (lowest 61 to 75), no gain beside vehicles without smoke. On in the settings file of 2026 realistic (Andreas, 2026-12-28). Only for speed, the picture stays the same: some steps of our passes run as compute shaders (see "Compute shaders" below). `bounceLight 1` and `temporalAA 1` use it. Without it, on Direct3D 11 and while the shaders are made the pixel shaders draw as before. Changes at once |
 | `openbf2.gfx.enhanced.sunMapQuick` | 0, 1 | 1 | `sunMap 1` and `thingShadows 1` | Built and measured 2026-12-25 (x64, Direct3D 12, GTX 1060, one place on Fushe Pass, 2026 Realistic): 34.6 ms of the graphics card without it, 30.2 ms with it, two runs each, and the two pictures look the same. Not looked at yet: driving vehicles and the shadow of your own soldier. Only for speed: the picture stays the same. Small pictures say for each 8 x 8 texels how near the light is stopped at all, so a place with nothing near needs one read in place of 17 for each of up to five pictures. Of the pictures with soldiers and vehicles only the part is made new where such a thing is or was. Calculated for 6 million places: no difference. 0 = search everywhere, to compare |
 | `openbf2.gfx.enhanced.bounceLight` | 0, 1 | 0 | `realLight 1`, 2026 realistic, MSAA off | Light goes from one surface to the next: a sunny road lights the shaded wall beside it. Corners get a little darker. Grass, bushes, stones and boxes throw a short sun shadow (up to 2 m). Only things that are in the picture count. Takes the place of `ssao` |
 | `openbf2.gfx.enhanced.bounceLightStrength` | 0 to 1 | 1 | `bounceLight 1` | how strong |
@@ -334,7 +334,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `streetMirror` | 0 | 1 | - |
 | `sunHaze` | 0 | 0 | - |
 | `sunMap` | 0 | 1 | 1 |
-| `compute` | 0 | - | - |
+| `compute` | 0 | 1 | - |
 | `sunMapQuick` | 1 | - | - |
 | `sunMapSize` | 4096 | 4096 | 4096 |
 | `sunShadowDetail` | 2 | 2 | 2 |
@@ -799,7 +799,9 @@ Needs `floatScene 1` and `exposure 1` or `glare 1`, which 2026 realistic has. Wi
 
 ## Compute shaders
 
-`RendDX9/EnhancedCompute.inl`, contract `Platform/Gfx11/EnhancedCompute.h`, switch `openbf2.gfx.enhanced.compute` (off). Written on 28 December 2026, Direct3D 12 only, shader model 5.0. Tried in the cloud on made-up scenes; not built, not measured on a card.
+`RendDX9/EnhancedCompute.inl`, contract `Platform/Gfx11/EnhancedCompute.h`, switch `openbf2.gfx.enhanced.compute` (off). Written on 28 December 2026, Direct3D 12 only, shader model 5.0. On in the settings file of 2026 realistic. Measured with `47283b76`: about 15 percent more FPS in thick smoke at 4K.
+
+It does not work against `openbf2.gfx.coarseSmoke`: that switch makes the drawing of the clouds themselves cheaper, this one the passes over the finished picture (light and shade of clouds and vehicles, `temporalAA`). By the single runs both save a part of their own, about 1.6 and 1.3 ms in thick smoke at 4K. Both together: not measured.
 
 A full-screen draw answers every question again in every pixel. A compute shader can ask once for a group of pixels and share the answer. The picture stays the same, so the switch is about speed only. These steps use it:
 
