@@ -224,15 +224,15 @@ void OBF2_ThingMirrors(float4 clip, float3 normal, float3 toSun, float3 toHalf, 
 			if (i == 0) street0 = one; else if (i == 1) street1 = one; else street2 = one;
 		}
 	}
-	float4 glossStreet = obf2HalfOpen(street1), glossHere = obf2HalfOpen(here1);
+	float4 glossStreet = obf2StreetMean(clip, obf2HalfOpen(street1), rough), glossHere = obf2HalfOpen(here1);
+	float4 shineStreet = obf2StreetMean(clip, obf2HalfOpen(street0), rough);      // not in the branch
 	[branch] if (older)
 	{
-		float4 street = obf2HalfOpen(street0);
-		obf2StreetSeen = street.a;
-		obf2Shine = obf2SkyShineOf(ray.y + 2.0 * saturate(facing) * ny, ny, shine, rough, roof * relief, street, shineSeen > 0.0 ? obf2HalfOpen(here0) : float4(0.0, 0.0, 0.0, 0.0)) * ((1.0 - 0.6 * surf.metal) * (1.0 - obf2GlossOn));
+		obf2StreetSeen = shineStreet.a;
+		obf2Shine = obf2SkyShineOf(ray.y + 2.0 * saturate(facing) * ny, ny, shine, rough, roof * relief, shineStreet, shineSeen > 0.0 ? obf2HalfOpen(here0) : float4(0.0, 0.0, 0.0, 0.0)) * ((1.0 - 0.6 * surf.metal) * (1.0 - obf2GlossOn));
 	}
 #if _HASENVMAP_
-	obf2GlassStreet = obf2HalfOpen(street2);
+	obf2GlassStreet = obf2StreetMean(clip, obf2HalfOpen(street2), glassRough);
 	obf2GlassHere = obf2GlassStreet.a < 0.99 ? obf2HalfOpen(here2) : float4(0.0, 0.0, 0.0, 0.0);
 #endif
 	if (older) obf2ShineOn = shown;
@@ -291,7 +291,9 @@ void OBF2_WallMirrors(float4 clip, float bumped, float slope, float3 n, OBF2Surf
 	}
 	// The way through the picture takes one direction for each pixel, and on a rough surface that is grain like in a dark photo. The pictures of the level are blurred for the roughness already, so there they count alone.
 	glossSeen *= 1.0 - here.a * smoothstep(OBF2_STREET_CLEAN, OBF2_STREET_CLEAN + 0.15, wide);
-	[branch] if (OBF2StreetMirror[3].x > 0.0 && max(shineSeen, glossSeen) > 0.0) street = OBF2_Street(place, ray, n, wide, obf2StreetNoise(clip), 1.0);
+	float2 noise = obf2StreetNoise(clip);                      // not in the branch
+	[branch] if (OBF2StreetMirror[3].x > 0.0 && max(shineSeen, glossSeen) > 0.0) street = OBF2_Street(place, ray, n, wide, noise, 1.0);
+	street = obf2StreetMean(clip, street, wide);
 
 	[branch] if (older)
 	{
@@ -310,6 +312,9 @@ float3 OBF2_GlassSees(float4 clip, float3 way, float3 even, float3 old, float3 l
 {
 	way = normalize(way);
 	float least = OBF2_SkyLeast(way);                          // not in the branch
+#if !(_HASPERPIXELLIGHTING_ && _HASENVMAP_)
+	float2 noise = obf2StreetNoise(clip);                      // a pane is so clean that it needs no mean of the block
+#endif
 	float rough = OBF2_GLASS_ROUGH(way);
 	[branch] if (OBF2RealLight[0].w > 0.0 && obf2GlossOn < 0.99)      // 1 = this mirror is not used here
 	{
@@ -329,7 +334,7 @@ float3 OBF2_GlassSees(float4 clip, float3 way, float3 even, float3 old, float3 l
 		float3 place = view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w);
 		float4 street = float4(0.0, 0.0, 0.0, 0.0), here = street;
 		[branch] if (OBF2StreetMirror[3].x > 0.0 && OBF2_SkyIsThere())
-			street = OBF2_Street(place, normalize(view), normalize(way - normalize(view)), rough, obf2StreetNoise(clip), 1.0);
+			street = OBF2_Street(place, normalize(view), normalize(way - normalize(view)), rough, noise, 1.0);
 		[branch] if (OBF2LocalMirror[0].w > 0.5 && street.a < 0.99)
 			here = OBF2_LocalMirror(place + even * 0.4, way, rough);
 	#endif

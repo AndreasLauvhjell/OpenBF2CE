@@ -19,7 +19,7 @@ static float obf2StreetSeen = 0.0;          // part of the mirrored light that c
 float3 obf2ShineRay(float4 clip) { return normalize(float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw))); }
 
 // up = height of the mirrored direction and ny = height of the normal, both in the world, -1..1. facing = normal . direction to the eye, with the bumps. open = part of the sky that is seen, 0..1.
-// n = the normal in the world, for the things of the street that show in it (switch streetMirror).
+// n = the normal in the world, for the things of the street that show in it (switch streetMirror). noise = obf2StreetNoise. The caller takes the mean of the block (obf2BlockMean).
 float obf2ShinePart(float facing, float rough) { return exp(0.628 + rough * (0.253 * rough - 4.296) - clamp(facing, 0.03, 1.0) * (6.346 - 2.385 * rough)); }
 float obf2ShineSeen(float part) { return saturate((part - 0.012) * 80.0); }                              // where a surface mirrors less than one percent, nobody sees what
 
@@ -34,14 +34,14 @@ float3 obf2SkyShineOf(float up, float ny, float part, float rough, float open, f
 	return lerp(around, street.rgb, street.a) * (part * OBF2RealLight[4].w);
 }
 
-float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, float4 clip, float3 n)
+float3 obf2SkyShine(float up, float ny, float facing, float rough, float open, float4 clip, float3 n, float2 noise)
 {
 	float part = obf2ShinePart(facing, rough), seen = obf2ShineSeen(part);
 	float4 street = float4(0.0, 0.0, 0.0, 0.0), here = street;
 	[branch] if (OBF2StreetMirror[3].x > 0.0 && seen > 0.0)
 	{
 		float3 view = float3(dot(OBF2ClipToWorld[0].xyz, clip.xyw), dot(OBF2ClipToWorld[1].xyz, clip.xyw), dot(OBF2ClipToWorld[2].xyz, clip.xyw));
-		street = OBF2_Street(view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), normalize(view), n, rough, obf2StreetNoise(clip), 1.0);
+		street = OBF2_Street(view + float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w), normalize(view), n, rough, noise, 1.0);
 		street.a *= seen;
 		obf2StreetSeen = street.a;
 	}
@@ -59,14 +59,16 @@ void OBF2_WallShine(float4 clip, float bumped, OBF2Surface surf, float blue, flo
 {
 	float3 n = OBF2_FlatNormal(clip);
 	float older = 1.0 - obf2GlossOn;              // switch realGloss: its mirror holds this light already (OpenBF2_RealGloss.hlsli)
+	float2 noise = obf2StreetNoise(clip);         // not in the branch
 	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0 && older > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
 		float rough = surf.a2 > 0.0 ? sqrt(sqrt(surf.a2)) : OBF2_SpecRough(OBF2_SHINE_ROUGH, surf.turn * OBF2_SpecAA());
 		float open = obf2BakedOpenWall(blue);
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open, clip, n) * (1.0 - 0.6 * surf.metal) * older;       // metal is strong from the front already, and that is in its texture
+		obf2Shine = obf2SkyShine(ray.y - 2.0 * dot(ray, n) * n.y, n.y, bumped >= 0.0 ? bumped : -dot(n, ray), rough, open, clip, n, noise) * (1.0 - 0.6 * surf.metal) * older;       // metal is strong from the front already, and that is in its texture
 	}
+	obf2Shine = max(obf2BlockMean(float4(obf2Shine, 0.0), obf2BlockSide(clip)).rgb, 0.0);
 }
 #endif
 
@@ -82,13 +84,15 @@ float3 obf2ThingNormal(float3 normal, float3 toSun, float3 toEye, float3 ray, fl
 // Roads lie on the ground: the normal is up, or the triangles of the ground would show. Asphalt is grey and smooth, a dirt road has a colour and is rough.
 void OBF2_RoadShine(float4 clip, float3 accum, float3 skyColour, float3 shown)
 {
+	float2 noise = obf2StreetNoise(clip);         // not in the branch
 	[branch] if (OBF2RealLight[4].w > 0.0 && OBF2RealLight[0].w > 0.0)
 	{
 		float3 ray = obf2ShineRay(clip);
 		float most = max(shown.r, max(shown.g, shown.b)), least = min(shown.r, min(shown.g, shown.b));
 		float rough = lerp(OBF2_SHINE_ASPHALT, 1.0, smoothstep(0.12, 0.35, (most - least) / max(most, 0.01)));
 		obf2ShineOn = shown;
-		obf2Shine = obf2SkyShine(-ray.y, 1.0, -ray.y, rough, obf2BakedOpen(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), OBF2RealLight[5].y, OBF2RealLight[5].z), clip, float3(0.0, 1.0, 0.0));
+		obf2Shine = obf2SkyShine(-ray.y, 1.0, -ray.y, rough, obf2BakedOpen(obf2Lum(accum) / max(obf2Lum(skyColour), 0.004), OBF2RealLight[5].y, OBF2RealLight[5].z), clip, float3(0.0, 1.0, 0.0), noise);
 	}
+	obf2Shine = max(obf2BlockMean(float4(obf2Shine, 0.0), obf2BlockSide(clip)).rgb, 0.0);
 }
 #endif

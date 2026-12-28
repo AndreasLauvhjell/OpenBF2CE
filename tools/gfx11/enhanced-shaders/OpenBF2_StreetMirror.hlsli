@@ -4,7 +4,7 @@
 // skyShine takes the light of the open sky for everything that a surface mirrors. A road before a house then shines as if the house were not there. Here the mirrored ray is followed through the picture
 // of the frame before (openbf2_watersource.fx: the world without water, smoke and the weapon, with the distance of each pixel). Where it meets a wall, a tree or a car, that takes the place of the sky.
 // Everything else keeps the sky. So only things that are in the picture show, and nobody sees round a corner.
-// A rough surface mirrors a wide part of the street: each pixel and each frame takes another direction and a small spot round the hit, and temporalAA puts them together. Without it there is a fine grain.
+// A rough surface mirrors a wide part of the street: each pixel and each frame takes another direction and a small spot round the hit. Each block of 2 x 2 pixels takes the mean of its four, and temporalAA puts the frames together.
 //
 // The way of the ray is cut in steps of the PICTURE, not of metres: the first one is a texel and a half, each one a quarter longer, up to a fortieth of the picture. So a thing that touches a floor is mirrored right from its foot, and a
 // lamp post far away is not stepped over. (Before: the first step was 18 cm, and at 20 m a step was 7 m.)
@@ -109,10 +109,38 @@ float4 OBF2_Street(float3 place, float3 view, float3 n, float rough, float2 nois
 	return float4(obf2StreetLight(found.rgb, white), sure * OBF2StreetMirror[3].x);
 }
 
+// One direction for each pixel is grain on a rough surface: temporalAA shifts the picture to eight places only, so eight directions are all that a pixel in a still view ever gets, and the paint of a dark nose or the rim of a
+// canopy looked like sand. So the four pixels that a graphics card always draws together (2 x 2) share their work: obf2StreetNoise gives them four directions that are spread evenly, and obf2StreetMean
+// gives each of them the mean. That is four times as many directions for the price of one. Both ask the neighbours, so they may not stand in a branch.
+
+// Where the pixel stands in its block of 2 x 2: -0.5 or 0.5 for x and y, the way to the middle in steps of ddx_fine and ddy_fine. For any number r the middle between two neighbours a and b is
+// (b * b - a * a) / 2 = middle * (b - a). frac keeps enough digits; that it jumps does no harm.
+float2 obf2BlockSide(float4 clip)
+{
+	float2 r = frac(clip.xy / clip.w * 64.0);
+	return float2(r.x * ddx_fine(r.x) < 0.5 * ddx_fine(r.x * r.x) ? 0.5 : -0.5, r.y * ddy_fine(r.y) < 0.5 * ddy_fine(r.y * r.y) ? 0.5 : -0.5);
+}
+
 // Two numbers 0..1, others for each pixel. The small shift of the picture that temporalAA uses gives new ones in each frame.
 float2 obf2StreetNoise(float4 clip)
 {
-	float2 pixel = floor(clip.xy / clip.w * 4096.0);
-	return frac(52.9829189 * frac(float2(dot(pixel, float2(0.06711056, 0.00583715)), dot(pixel, float2(0.00583715, 0.06711056)) + 0.37)));
+	float2 at = clip.xy / clip.w, side = obf2BlockSide(clip), second = 0.5 - side;       // second = 0 or 1
+	float2 block = floor((at + side * float2(ddx_fine(at.x), ddy_fine(at.y))) * 4096.0);
+	float2 noise = frac(52.9829189 * frac(float2(dot(block, float2(0.06711056, 0.00583715)), dot(block, float2(0.00583715, 0.06711056)) + 0.37)));
+	return float2(frac(noise.x + 0.5 * abs(second.x - second.y) + 0.25 * second.y), 0.25 * (noise.y + second.x + 2.0 * second.y));
+}
+
+// The mean of the block. side = obf2BlockSide
+float4 obf2BlockMean(float4 v, float2 side)
+{
+	v += side.x * ddx_fine(v);
+	return v + side.y * ddy_fine(v);
+}
+
+// street = what OBF2_Street found, a = its share. A clean mirror keeps its own pixel.
+float4 obf2StreetMean(float4 clip, float4 street, float rough)
+{
+	float4 mean = max(obf2BlockMean(float4(street.rgb * street.a, street.a), obf2BlockSide(clip)), 0.0);
+	return lerp(street, float4(mean.rgb / max(mean.a, 1e-4), mean.a), smoothstep(0.15, OBF2_STREET_CLEAN, rough));
 }
 #endif
