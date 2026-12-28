@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Bot run-over team-kill prevention (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). In 240 logged vanilla rounds with 64 bots, about 6 soldiers per round were killed by their own team's jeeps, tanks and APCs. Vanilla drivers only honk at soldiers in their path. With this branch a driving bot limits its speed for friendly soldiers it would hit, can steer around them, and stops while a friendly soldier stands inside its hull box. Soldiers can also sidestep a honking or approaching friendly vehicle. Everything is server-only AI and changes no network protocol, so retail clients are unaffected, but it is a behaviour change and every switch is off by default. The values are [CHOSEN, not recovered]. The branch is untested in game on this base and was not compiled.
