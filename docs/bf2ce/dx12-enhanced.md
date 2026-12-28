@@ -766,7 +766,7 @@ Sources: L3Harris, Guide to Gen III image intensifier tubes; Oak Ridge National 
 
 ## HDR10
 
-`Platform/Gfx11/HdrOutput.h`, `RendDX9/EnhancedHdr.inl`, technique `OpenBF2ExposureApplyHdr` in `openbf2_exposure.fx`. Written on 28 December 2026. The curves were tried in the cloud on numbers; not built, not seen on an HDR screen. The switch and the output to the screen belong to the renderer and are not there yet, so for now nothing of this runs.
+`Platform/Gfx11/HdrOutput.h`, `RendDX9/EnhancedHdr.inl`, technique `OpenBF2ExposureApplyHdr` in `openbf2_exposure.fx`. Written on 28 December 2026. Tried in the cloud on numbers; not built, not seen on an HDR screen. How to turn it on (`openbf2.gfx.hdr`, `hdrWhite`, `hdrBrightest`) stands in [the guide of the renderer](dx11-dx12-renderer.md#hdr10); this part is about the picture.
 
 The game draws the same picture as on a common screen, into the same back buffer of 8 bits. HUD, menus, films, picture in picture and screenshots do not change. The exposure pass also writes a gain map: how much brighter each pixel is on a screen that can show more than white. After the HUD the renderer puts the two together and writes HDR10 (10 bits, SMPTE ST 2084, BT.2020). HDR photos work the same way (ISO 21496-1).
 
