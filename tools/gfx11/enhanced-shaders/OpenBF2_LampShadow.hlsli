@@ -45,6 +45,9 @@ static float4 obf2LampLive = float4(0, 0, 0, 0);   // ... and the pictures of th
 #if OBF2_TIER >= 2026
 static bool obf2LampOnlyMoving = false;            // true = only things that move, and only where no wall stops the light already (lamps of night levels, whose light is in the light map)
 #endif
+#ifdef OBF2_LAMP_CLOTH
+static bool obf2LampOnlyStill = false;             // true = things that move throw no shadow here: a flag. It is one of them itself, and when the wind turns it to the lamp all of it lies in its own shadow
+#endif
 static float obf2LampSide = 0.0;                   // the side that the pixel lies in, 0..5
 
 // First texel of a side of this lamp in the picture of the still world.
@@ -132,6 +135,9 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 	obf2LampColumns = floor(1.0 / (OBF2LampShadowParams.x * 3.0 * size) + 0.01);                 // columnsOf in EnhancedLampShadow.cpp
 	obf2LampBlock = floor(lamp.w);
 	obf2LampLive = float4(0, 0, 0, 0);
+#ifdef OBF2_LAMP_CLOTH
+	if (obf2LampOnlyStill) lamp.w = obf2LampBlock;
+#endif
 	[branch] if (lamp.w - obf2LampBlock > 0.25) obf2LampLive = OBF2_FetchLampShadow(light + 1024.0);      // w = the first block for things that move
 	float2 low = obf2LampCorner(obf2LampSide);
 	[branch] if (OBF2LampShadowParams.w > 1.5 && obf2LampSize > 0.0)

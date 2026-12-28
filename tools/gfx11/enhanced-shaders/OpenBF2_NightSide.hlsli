@@ -31,6 +31,9 @@ void OBF2_NightRound(float4 clip, float3 normal, bool cloth)
 	float3 side = obf2NightFlat(obf2NightRay(clip));
 	[branch] if (OBF2_IsNight())
 	{
+#ifdef OBF2_LAMP_CLOTH
+		obf2LampOnlyStill = cloth;
+#endif
 		normal *= rsqrt(max(dot(normal, normal), 1e-6));
 		float facing = dot(normal, side);
 		if (cloth) { obf2ThingRound = facing < 0.0 ? -normal : normal; obf2LampThrough = OBF2_CLOTH_THROUGH; }
