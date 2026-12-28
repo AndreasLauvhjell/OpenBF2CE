@@ -787,7 +787,7 @@ struct BounceMap
     std::string name;                   // level that was looked for, also when it has no file
     float place[kBouncePlaceFloats] = {};
     float lamps[3] = {};                // night: SinglePointColor that the file was made with, by day 0
-    bool fine = false;                  // looked for NAME.bounce2 first
+    int fine = 0;                       // 1 = looked for NAME.bounce2 first, 2 = for NAME.bounce3 and then NAME.bounce2
     unsigned int number = 0;            // g_levelNumber when the files were looked for
 } g_bounceMap;                          // draw thread only
 
@@ -936,8 +936,8 @@ struct FineHead                         // NAME.bounce2: the head of a bounce fi
 };
 static_assert(sizeof(FineHead) == 48, "file format");
 
-// The same as readBounceMap for NAME.bounce2 (OpenBF2_BounceFine.hlsli).
-const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& found)
+// The same as readBounceMap for NAME.bounce2, or for NAME.bounce3 with directions = true: the same file with two more rows of pictures in each block (OpenBF2_BounceFine.hlsli).
+const char* readBounceFine(const std::string& path, bool directions, const Vec3& toGround, bool& found)
 {
     ::renddx9abi::EngineStream stream;
     found = stream.open(path, 2, 0, 0);
@@ -945,9 +945,9 @@ const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& 
     BounceHead head;
     FineHead more;
     const int size = stream.getSize();
-    if (size < static_cast<int>(sizeof(head) + sizeof(more)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, "BOUNCE02", 8) != 0 || stream.read(&more, sizeof(more)) != sizeof(more))
+    if (size < static_cast<int>(sizeof(head) + sizeof(more)) || stream.read(&head, sizeof(head)) != sizeof(head) || std::memcmp(head.magic, directions ? "BOUNCE03" : "BOUNCE02", 8) != 0 || stream.read(&more, sizeof(more)) != sizeof(more))
         return "not a fine bounce light file";
-    if (more.width < 64 || more.height < 64 || more.width > 8192 || more.height > 8192 || head.nx < 8 || head.nz < 8 || head.layers < 2 || head.layers > 32) return "bad size";
+    if (more.width < 64 || more.height < 64 || more.width > 16384 || more.height > 16384 || head.nx < 8 || head.nz < 8 || head.layers < 2 || head.layers > 32) return "bad size";
     const int rows = more.ground == 1 ? 8 : 4;
     if (head.nx > more.width / head.layers || head.nz > more.height / rows) return "bad size";
     if (more.many[0] < 1 || more.many[1] < 1 || more.many[2] < 1 || more.across < 1 || more.many[0] > more.width / more.across || more.many[1] > 1024 || more.many[2] > 8192 ||
@@ -980,7 +980,7 @@ const char* readBounceFine(const std::string& path, const Vec3& toGround, bool& 
     const float place[kBouncePlaceFloats] = {
         head.lowX, head.lowZ, 1.0f / head.step, more.ground == 1 ? 3.0f : 1.0f, static_cast<float>(head.nx), static_cast<float>(head.nz), static_cast<float>(head.layers), head.first,
         head.most[0], head.most[1], head.most[2], head.stretch, head.ground, head.groundStep * 65535.0f, head.growth, 0.0f,
-        1.0f / static_cast<float>(more.width), 1.0f / static_cast<float>(more.height), 1.0f, static_cast<float>(more.blocksAt), more.low[0], more.low[1], more.low[2], 1.0f / more.block,
+        1.0f / static_cast<float>(more.width), 1.0f / static_cast<float>(more.height), directions ? 9.0f : 1.0f, static_cast<float>(more.blocksAt), more.low[0], more.low[1], more.low[2], 1.0f / more.block,
         static_cast<float>(more.many[0]), static_cast<float>(more.many[1]), static_cast<float>(more.many[2]), static_cast<float>(more.across) };
     std::memcpy(g_bounceMap.place, place, sizeof(place));
     keepLamps(head);
@@ -1001,7 +1001,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
         toGround.x = toGround.y = toGround.z = 0.0f;
     }
     else if (!day) return 0;
-    const bool wantFine = ::bf2gfx11::enhanced::get().bounceFine.load(std::memory_order_relaxed) != 0;
+    const int wantFine = ::bf2gfx11::enhanced::get().bounceFine.load(std::memory_order_relaxed) == 0 ? 0 : ::bf2gfx11::enhanced::get().bounceDirections.load(std::memory_order_relaxed) ? 2 : 1;
     // A frame drawn while the level loads can ask before client_dx12.zip of the level is there: look again when the level is loaded.
     const bool again = !g_bounceMap.texture && g_bounceMap.number != g_level.number;
     if (g_bounceMap.name != g_level.name || g_bounceMap.fine != wantFine || again)
@@ -1013,17 +1013,17 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
         const char* fault = 0;
         const char* groundFault = 0;
         bool fineRead = false;
-        if (wantFine)
+        for (int kind = wantFine; kind > 0 && !fineRead; --kind)
         {
             for (const std::string where : { "objects/bounce/", "common/bounce/" })
             {
                 bool found = false;
-                fault = readBounceFine(where + g_level.name + ".bounce2", toGround, found);
+                fault = readBounceFine(where + g_level.name + (kind == 2 ? ".bounce3" : ".bounce2"), kind == 2, toGround, found);
                 if (!fault || found) break;
             }
             if (fault && g_bounceMap.texture) dx9rend::textureReleaseRef(g_bounceMap.texture);
             fineRead = !fault;
-            ::renddx9abi::logf("[enhanced light] fine bounce light of %s: %s", g_level.name.c_str(), fault ? fault : "read");
+            ::renddx9abi::logf("[enhanced light] fine bounce light of %s%s: %s", g_level.name.c_str(), kind == 2 ? " with more directions" : "", fault ? fault : "read");
         }
         if (!fineRead) for (const std::string where : { "objects/bounce/", "common/bounce/" })
         {
@@ -1043,7 +1043,7 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
         return g_bounceMap.texture;
     }
     if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] += 1.0f;
-    if (place[18] > 0.5f && ::bf2gfx11::enhanced::get().bounceSky.load(std::memory_order_relaxed)) place[18] += 2.775f;       // fitted on five maps against traced light; only for the fine points
+    if (place[18] > 6.0f || (place[18] > 0.5f && ::bf2gfx11::enhanced::get().bounceSky.load(std::memory_order_relaxed))) place[18] += 2.775f;     // fitted on five maps against traced light; only for the fine points. NAME.bounce3 is made for this rule
     float gain[3];
     whiteBalance(g_level.light->v, (std::max)(-toGround.y, 0.05f), gain);
     const Vec3 raw = { place[8], place[9], place[10] };

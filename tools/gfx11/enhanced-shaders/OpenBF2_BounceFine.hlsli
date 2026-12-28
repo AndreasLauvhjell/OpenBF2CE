@@ -9,10 +9,21 @@
 //   (x-) + 6 (x+) + 36 (z-) + 216 (z+) + 1296 (down) + 7776 (up). Each is 0 = no such wall, 1 to 4 = it stands (value - 1) / 8 of the way to the next point, 5 = it is nearer to that point.
 //   Files from before 2026-12-26 have 0 everywhere, and look as they did. tools: light-simulation/v2/tools/walls.py
 //   Picture of the blocks: b, g = x of the corner of the block in the atlas (low and high byte), r = low byte of y, a = high byte of y + 64 (points every 1 m) or 128 (every 0.5 m), 0 = no block
-//   OBF2BouncePlace[4] z = the file has blocks (1, more with switch bounceSky), w = row where the picture of the blocks starts     5: lowest corner of the blocks (world), 1 / metres on a side     6: blocks in x, y (up) and z, layers of blocks side by side in their picture
+//   NAME.bounce3 (switch bounceDirections): the same, but a block is 5 rows of pictures. Row 3 rgb and row 4 rg: five numbers more for the direction of the light that comes back (second order spherical harmonics,
+//   brightness only), (byte - 128) / 127 * OBF2_REST_MOST. 128 = nothing, also at points beside a place without a block. Points every 2 m have none. tools: light-simulation/v5
+//   OBF2BouncePlace[4] z = the file has blocks (1, more with switch bounceSky, 8 more = NAME.bounce3), w = row where the picture of the blocks starts     5: lowest corner of the blocks (world), 1 / metres on a side     6: blocks in x, y (up) and z, layers of blocks side by side in their picture
 #define OBF2_FINE_FRONT 0.5                                  // read this far in front of a surface (metres): the distance between two points, so that none of the points read lies behind a thin roof
 static float obf2FineSize = 0.0;                             // points on a side of the block, 0 = no block here
 static float2 obf2FineCorner = float2(0.0, 0.0);             // its corner in the atlas
+#define OBF2_REST_MOST 1.25
+static float3 obf2RestSides = float3(0.0, 0.0, 0.0);         // the five numbers here (obf2BounceRest), times what stands before them in the formula: x y, y z, x z
+static float2 obf2RestAxes = float2(0.0, 0.0);               // x x - z z, y y
+
+// Light that comes back to a surface that looks to n, as part of the light from all round. from = its direction
+float obf2BounceTo(float3 from, float3 n)
+{
+	return 1.0 + 2.0 * dot(from, n) + dot(obf2RestSides, n.xyx * n.yzz) + obf2RestAxes.x * (n.x * n.x - n.z * n.z) + obf2RestAxes.y * (n.y * n.y - 1.0 / 3.0);
+}
 
 // Looks for the block of a place. Returns the place between its points (x, z, up); nothing useful when obf2FineSize is 0.
 float3 obf2BounceFine(float3 place)

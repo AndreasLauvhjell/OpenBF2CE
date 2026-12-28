@@ -62,7 +62,7 @@ int enhancedGroundShadowSkip();
 
 // The light of sky, ground and walls of the level, worked out beforehand: objects/bounce/<level>.bounce or common/bounce/<level>.bounce (format: docs/bf2ce/dx12-enhanced.md). Read once per level and
 // packed into one A8R8G8B8 picture as OpenBF2_BounceMap.hlsli wants it. place = OBF2BouncePlace there, all zero without a file. Used together with enhancedRealSurfaces. Draw thread.
-// With bounceFine 1 and a file NAME.bounce2 the picture has the finer points of OpenBF2_BounceFine.hlsli too.
+// With bounceFine 1 and a file NAME.bounce2 the picture has the finer points of OpenBF2_BounceFine.hlsli too, with bounceDirections 1 and NAME.bounce3 more numbers for the direction as well.
 const int kBouncePlaceFloats = 28;
 dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats]);
 
