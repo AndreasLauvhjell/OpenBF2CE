@@ -22,7 +22,7 @@ extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(voi
 
 namespace dice { namespace hfe { namespace enhancedfx {
 
-struct Event { char name[40]; float pos[3]; unsigned long long key; int kind; };   // kind 0 = bundle started, 1 = fire bundle stopped or destroyed (positions of fires use the separate Move table); key = the bundle's address (identity only, never dereferenced)
+struct Event { char name[40]; float pos[3]; unsigned long long key; int kind; float radius, damage; };   // kind 0 = bundle started, 1 = fire bundle stopped or destroyed (positions of fires use the separate Move table), 2 = a weapon exploded, 3 = a vehicle or other thing with armour exploded (radius, damage: pushBlast); key = the bundle's address (identity only, never dereferenced)
 
 struct Ring
 {
@@ -70,7 +70,7 @@ inline Ring& ring()
     if (!shared)
     {
         char value[48] = { 0 };
-        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING7", value, sizeof(value));
+        const unsigned long n = GetEnvironmentVariableA("BF2_ENHANCED_FXRING8", value, sizeof(value));
         void* p = 0;
         unsigned long owner = 0;
         if (n > 0 && n < sizeof(value) && std::sscanf(value, "%lu %p", &owner, &p) == 2 && owner == GetCurrentProcessId() && p)
@@ -79,7 +79,7 @@ inline Ring& ring()
         {
             static Ring own;
             std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
-            SetEnvironmentVariableA("BF2_ENHANCED_FXRING7", value);
+            SetEnvironmentVariableA("BF2_ENHANCED_FXRING8", value);
             shared = &own;
         }
     }
@@ -93,7 +93,7 @@ inline Ring& ring()
 // True while the renderer asks for events. The hooks test it first, so a hook reads no name and no position while every switch is off.
 inline bool wanted() { return ring().wanted.load(std::memory_order_relaxed) != 0; }
 
-inline void push(const char* name, float x, float y, float z, unsigned long long key = 0, int kind = 0)
+inline void push(const char* name, float x, float y, float z, unsigned long long key = 0, int kind = 0, float radius = 0.0f, float damage = 0.0f)
 {
     Ring& r = ring();
     if (!r.wanted.load(std::memory_order_relaxed)) return;
@@ -102,10 +102,16 @@ inline void push(const char* name, float x, float y, float z, unsigned long long
     std::strncpy(e.name, name, sizeof(e.name) - 1);
     e.name[sizeof(e.name) - 1] = 0;
     e.pos[0] = x; e.pos[1] = y; e.pos[2] = z;
-    e.key = key; e.kind = kind;
+    e.key = key; e.kind = kind; e.radius = radius; e.damage = damage;
     ++r.head;
     if (r.head - r.tail > Ring::kEvents) { r.tail = r.head - Ring::kEvents; r.dropped.fetch_add(1, std::memory_order_relaxed); }
     r.lock.clear(std::memory_order_release);
+}
+
+// An explosion with the radius (metres) and the damage that the weapon or the vehicle has in its .con files (GameLogicExplosion::handleExplosion). Only read: openbf2.gfx.enhanced.shockwave.
+inline void pushBlast(float x, float y, float z, float radius, float damage, bool armour)
+{
+    if (radius > 0.0f && damage > 0.0f) push("", x, y, z, 0, armour ? 3 : 2, radius, damage);
 }
 
 // Fire bundles (names e_samb_*fire*, e_dstate_*fire*, any case): the only ones that send position updates. Plain character loop, no allocation.

@@ -2,7 +2,7 @@
 // Switch: openbf2.gfx.enhanced.heatHaze (default 0). Design: docs/bf2ce/dx12-enhanced.md
 //
 // CPU half of the haze: a list of places with hot air in the world. Each one is a piece of a cone from `from` to `to`. There are two kinds:
-//   heatHazeAddSource: lives for some seconds and rises (explosions, EffectFlashLights.cpp);
+//   heatHazeAddSource: lives for some seconds and rises (vehicles and fuel that explode, EffectFlashLights.cpp);
 //   heatHazeSetSource: has a key and is set again in every frame (fires, hot barrels, exhaust). A new value replaces the old one. It fades out softly when nobody sets it any more.
 // `heatHazeConstants` projects them and gives the shader (openbf2_heathaze.fx) the 8 that are the largest in the picture. No source = no pass.
 //
@@ -35,13 +35,16 @@ int heatHazeConstants(HazeGpu& out, const float* handView, float handScale);
 
 // ---- Shock waves of explosions (openbf2.gfx.enhanced.shockwave, tier 2020 and up). Same file as the haze: one list, one lock. ----
 // A ball of dense air that grows as fast as that of a real charge: far above the speed of sound close to it, 340 m/s farther out. kilograms = explosive (TNT).
-void shockwaveAddSource(float x, float y, float z, float kilograms);
+// Used only where the game gives no radius and damage for the explosion (shockwaveAddBlast). vehicle: the effect of a vehicle that explodes.
+void shockwaveAddSource(float x, float y, float z, float kilograms, bool vehicle);
+// The same from the radius (metres) and the damage of the explosion in the game: more of either makes the wave larger, stronger, clearer and longer. armour: a vehicle or other thing that explodes, not a weapon.
+void shockwaveAddBlast(float x, float y, float z, float radius, float damage, bool armour);
 bool shockwaveActive();   // switch on, DX layer active, at least one wave or its dust still to be seen
 const int kShockBalls = 4;
 struct ShockGpu
 {
     float ball[kShockBalls][4];    // centre as the camera sees it (right, up, forward, metres), radius
-    float wave[kShockBalls][4];    // strength (radians, 0 = not used), thickness of the wave, width of its front, dust (cube root of the charge, 0 = none)
+    float wave[kShockBalls][4];    // strength (radians, 0 = not used), thickness of the wave, width of its front, cube root of the charge (below 0: without dust)
     float right[4], up[4];         // the axes x and y of the world as the camera sees them
 };
 // Fills `out` with the waves that the main view can see, the strongest first. Returns the count.

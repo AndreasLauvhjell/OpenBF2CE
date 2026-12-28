@@ -144,7 +144,7 @@ void effectFlashLightsStart(const std::string& effectName, float x, float y, flo
         }
         if (k.hazeRadius > 0.0f)
             heatHazeAddSource(x, y + 1.0f, z, k.hazeRadius, k.hazeStrength, k.hazeSeconds);   // no-op while openbf2.gfx.enhanced.heatHaze is off
-        shockwaveAddSource(x, y + 0.5f, z, enhancedRealFlashCharge(name.c_str()));       // no-op while openbf2.gfx.enhanced.shockwave is off, and for shots
+        shockwaveAddSource(x, y + 0.5f, z, enhancedRealFlashCharge(name.c_str()), name.compare(0, 7, "e_vexp_") == 0);       // no-op while openbf2.gfx.enhanced.shockwave is off, and for shots
         return;
     }
 }
@@ -220,6 +220,7 @@ void effectFlashLightsPumpEvents()
     while (P::pop(e))
     {
         if (e.kind == 1) effectFlashLightsStop(e.key);
+        else if (e.kind == 2 || e.kind == 3) shockwaveAddBlast(e.pos[0], e.pos[1] + 0.5f, e.pos[2], e.radius, e.damage, e.kind == 3);
         else effectFlashLightsStartKeyed(e.name, e.key, e.pos[0], e.pos[1], e.pos[2]);
     }
     // Starts first, then the positions of the fires (one slot per fire, so at most one position per fire per frame).

@@ -40,6 +40,7 @@
 #include "../../Sound/BfSound.h"
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
+#include "../../Core/EnhancedFxEvents.h"      // dx12-enhanced
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
 #include "../GameServer/NetTuning.h"   // [CHOSEN, not recovered] openbf2.sv.explosionLatencyCompSoldiers
 
@@ -256,11 +257,17 @@ bool isObjectWithinCone(IObject* object, IObject* sourceProjectile)
 // local human, but this remains the same source body in both shipped dedicated ports.
 void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int /*material*/,
                                          float damage, IPlayer* /*player*/,
-                                         IArmorGLComp* /*ignoredArmor*/, int /*team*/,
+                                         IArmorGLComp* ignoredArmor, int /*team*/,
                                          IObject* weapon, IObject* /*vehicle*/, float force,
                                          IObject* sourceProjectile, IObject* affectedObject,
                                          float /*yMod*/, bool /*canTK*/, bool /*unused*/)
 {
+#if !DEDICATED
+    // dx12-enhanced: the renderer makes the shock wave from this radius and damage. Plain data; nothing happens while no switch wants it. Only an exploding vehicle or thing gives its own armour.
+    ::dice::hfe::enhancedfx::pushBlast(position.x, position.y, position.z, radius, damage, ignoredArmor != 0);
+#else
+    (void)ignoredArmor;
+#endif
     if (triggerManager)
         // ELF80E4092..40B7 / PE56CCB9..cccb: type 8, source projectile, wildcard id.
         triggerManager->handleEvent(TriggerType_Object, sourceProjectile, -1);

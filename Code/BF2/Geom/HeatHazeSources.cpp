@@ -10,8 +10,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace dice { namespace hfe { namespace geom {
@@ -207,7 +209,7 @@ int heatHazeConstants(HazeGpu& out, const float* handView, float handScale)
 
 // ---- Shock waves of explosions ----
 namespace {
-struct Blast { float p[3]; float size; double start; };                         // size = cube root of the charge: the wave of a charge 8 times as large is the same at twice the distance and time
+struct Blast { float p[3]; float size; double start; float radius, damage; bool armour; };      // radius 0 = only the name of the effect is known, armour is that of a vehicle then. size = cube root of the charge: the wave of a charge 8 times as large is the same at twice the distance and time
 std::vector<Blast> g_blasts;
 const size_t kMostBlasts = 32;
 const float kSound = 340.0f;
@@ -215,6 +217,13 @@ const float kGroundGain = 1.8f;                                                 
 const float kAirBends = 0.00027f;                                               // refraction of air of the usual density (index less 1)
 const float kShown = 24.0f;                                                     // [CHOSEN] times the real bend: a real one moves the picture by a pixel or less. The switch shockwaveStrength comes on top
 const float kFaint = 0.02f;                                                     // the wave ends where its pressure is this part of that of the air
+// [CHOSEN] Charge from the numbers of the game: that of a hand grenade (9 m; one kills a soldier 1.4 times over) stands for 0.5 kg (a real one has 0.18: too little to be seen), and the charge grows with the square of radius * damage.
+// The radii in the game are much closer to each other than real charges, so a straight ratio would make all waves alike.
+const float kGrenade = 9.0f * 143.0f, kGrenadeCharge = 0.5f, kLeastCharge = 0.01f, kMostCharge = 100.0f;     // less than kLeastCharge: rounds of automatic cannons, no wave
+const double kTogether = 0.5;                                                   // seconds and metres in which an effect belongs to an explosion of the game
+const float kBeside = 8.0f;
+// [CHOSEN] Larger waves also bend more, and the shader lets them move the picture farther (openbf2_shockwave.fx, shockClear: keep both alike). 1 for a hand grenade.
+float clearness(float size) { return (std::min)(2.0f, (std::max)(0.75f, std::pow(size, 0.6f))); }
 const float kDustSeconds = 1.4f, kDustPressure = 0.08f;
 
 // Pressure of the front above that of the air (1 = that of the air). z = metres / cube root of the charge. Fit of Kinney and Graham to measured charges of TNT.
@@ -251,32 +260,76 @@ float travelled(float seconds)                                                  
 }
 const float kEndZ = []() { float z = 1.0f; while (frontPressure(z) > kFaint) z += 0.25f; return z; }();
 const float kDustZ = []() { float z = 1.0f; while (frontPressure(z) > kDustPressure) z += 0.25f; return z; }();
+bool tooSmall(const Blast& b) { return b.size * b.size * b.size < kGroundGain * kLeastCharge; }
 double blastLife(const Blast& b)
 {
+    if (tooSmall(b)) return kTogether;
     const float wave = g_travel.seconds[(std::min)(kSteps - 1, static_cast<int>(kEndZ / kStepZ))], dust = g_travel.seconds[(std::min)(kSteps - 1, static_cast<int>(kDustZ / kStepZ))];
-    return (std::max)(wave * b.size, dust * b.size + kDustSeconds);
+    return (std::max)(static_cast<double>((std::max)(wave * b.size, dust * b.size + kDustSeconds)), kTogether);
 }
 }
 
-void shockwaveAddSource(float x, float y, float z, float kilograms)
+namespace {
+bool shockWanted() { return ::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) && ::bf2gfx11::active(); }
+bool beside(const Blast& b, float x, float y, float z, double t, double seconds, float metres)
 {
-    if (!::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active() || !(kilograms > 0.0f))
-        return;
-    std::lock_guard<std::mutex> guard(g_lock);
+    const float dx = b.p[0] - x, dy = b.p[1] - y, dz = b.p[2] - z;
+    return t - b.start < seconds && dx * dx + dy * dy + dz * dz < metres * metres;
+}
+void addBlast(const Blast& b)                                                   // under the lock
+{
     if (g_blasts.size() >= kMostBlasts)
         g_blasts.erase(g_blasts.begin());
-    const Blast b = { { x, y, z }, std::pow(kGroundGain * kilograms, 1.0f / 3.0f), now() };
     g_blasts.push_back(b);
+}
+}
+
+void shockwaveAddSource(float x, float y, float z, float kilograms, bool vehicle)
+{
+    if (!shockWanted() || !(kilograms > 0.0f))
+        return;
+    std::lock_guard<std::mutex> guard(g_lock);
+    const double t = now();
+    for (const Blast& b : g_blasts)                                             // the game gave its numbers already. The shell that destroys a vehicle does not stand for the vehicle
+        if (b.radius > 0.0f && (b.armour || !vehicle) && beside(b, x, y, z, t, kTogether, kBeside)) return;
+    const Blast b = { { x, y, z }, std::pow(kGroundGain * kilograms, 1.0f / 3.0f), t, 0.0f, 0.0f, vehicle };
+    addBlast(b);
+}
+
+void shockwaveAddBlast(float x, float y, float z, float radius, float damage, bool armour)
+{
+    if (!shockWanted() || !(radius > 0.0f) || !(damage > 0.0f))
+        return;
+    const float part = radius * damage / kGrenade, kilograms = (std::min)(kMostCharge, kGrenadeCharge * part * part);
+    std::lock_guard<std::mutex> guard(g_lock);
+    static std::vector<std::pair<float, float> > told;                          // each pair of numbers once in the log
+    if (told.size() < 64 && std::find(told.begin(), told.end(), std::make_pair(radius, damage)) == told.end())
+    {
+        told.push_back(std::make_pair(radius, damage));
+        std::fprintf(stderr, "[enhanced fx] shock wave: %s, radius %.1f m, damage %.0f -> like %.2f kg%s\n", armour ? "vehicle or thing" : "weapon", radius, damage, kilograms, kilograms < kLeastCharge ? ", no wave" : "");
+    }
+    const double t = now();
+    const float size = std::pow(kGroundGain * (std::max)(kilograms, 0.0001f), 1.0f / 3.0f);
+    const Blast fresh = { { x, y, z }, size, t, radius, damage, armour };
+    for (Blast& b : g_blasts)
+        if (b.radius == radius && b.damage == damage && b.armour == armour && beside(b, x, y, z, t, 0.1, 0.5f)) return;      // the same one again
+    for (Blast& b : g_blasts)                                                   // its effect came first: that wave gets the right size
+        if (b.radius <= 0.0f && (armour || !b.armour) && beside(b, x, y, z, t, kTogether, kBeside))
+        {
+            b.size = size; b.radius = radius; b.damage = damage; b.armour = armour;
+            return;
+        }
+    addBlast(fresh);                                                            // also a very small one: the effect of the same explosion finds it and makes no wave of its own
 }
 
 bool shockwaveActive()
 {
-    if (!::bf2gfx11::enhanced::get().shockwave.load(std::memory_order_relaxed) || !::bf2gfx11::active())
+    if (!shockWanted())
         return false;
     std::lock_guard<std::mutex> guard(g_lock);
     const double t = now();
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [t](const Blast& b) { return t - b.start > blastLife(b) + 0.1; }), g_blasts.end());   // same 0.1 s grace as the haze
-    return !g_blasts.empty();
+    return std::any_of(g_blasts.begin(), g_blasts.end(), [](const Blast& b) { return !tooSmall(b); });
 }
 
 int shockwaveConstants(ShockGpu& out)
@@ -299,7 +352,7 @@ int shockwaveConstants(ShockGpu& out)
         for (const Blast& b : g_blasts)
         {
             const float age = static_cast<float>(t - b.start);
-            if (age < 0.0f || age > blastLife(b)) continue;
+            if (age < 0.0f || age > blastLife(b) || tooSmall(b)) continue;
             Seen s;
             float clip[3];
             toClip(m, b.p, clip);
@@ -307,13 +360,13 @@ int shockwaveConstants(ShockGpu& out)
             const float z = (std::max)(travelled(age / b.size), 0.25f), radius = z * b.size;
             s.ball[3] = radius;
             const float over = frontPressure(z), ratio = (1.0f + 6.0f * (1.0f + over)) / (7.0f + over);           // density behind the front against that of the air
-            s.wave[0] = kAirBends * kShown * ::bf2gfx11::enhanced::get().shockwaveStrength.load(std::memory_order_relaxed) * (ratio - 1.0f) * (std::min)(1.0f, (std::max)(0.0f, (over - kFaint) / kFaint));
+            s.wave[0] = kAirBends * kShown * clearness(b.size) * ::bf2gfx11::enhanced::get().shockwaveStrength.load(std::memory_order_relaxed) * (ratio - 1.0f) * (std::min)(1.0f, (std::max)(0.0f, (over - kFaint) / kFaint));
             s.wave[1] = (std::min)(0.6f * radius, 0.51f * std::sqrt(b.size * radius));                            // Sadovsky: the pressure lasts 1.5 ms * sqrt(size * radius)
             s.wave[2] = 0.06f + 0.01f * radius;
             const float away = std::sqrt(s.ball[0] * s.ball[0] + s.ball[1] * s.ball[1] + s.ball[2] * s.ball[2]);
             const float reach = (std::min)(radius, kDustZ * b.size);
             const float dusty = age < g_travel.seconds[static_cast<int>(kDustZ / kStepZ)] * b.size + kDustSeconds ? reach / (std::max)(away, reach) : 0.0f;
-            s.wave[3] = dusty > 0.02f ? b.size : 0.0f;
+            s.wave[3] = dusty > 0.02f ? b.size : -b.size;
             // A ball wholly behind the camera, or too small and weak to move a pixel.
             const bool ahead = s.ball[2] + radius > 0.3f;
             const float bend = s.wave[0] * std::sqrt(2.0f * radius / s.wave[2]);                                  // at the edge, radians. A pixel is about 0.0008

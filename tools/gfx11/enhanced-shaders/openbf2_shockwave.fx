@@ -9,11 +9,11 @@
 // OpenBF2ShockwaveDepth: before the first person weapon, with the depth of the scene. OpenBF2Shockwave: after everything, without depth (MSAA) and without dust.
 // Constants by SEMANTIC (enhancedShockValues in RendDX9/EnhancedDepthEffects.cpp): TEXLAYER0 = the picture, TEXLAYER1 = depth of the scene (INTZ)
 #define OBF2_SHOCK_COUNT 4
-#define OBF2_SHOCK_MOST 0.0065         // heights of the picture: 7 pixels at 1080 lines, 9 at 1440, times shockwaveStrength
+#define OBF2_SHOCK_MOST 0.0065         // heights of the picture: 7 pixels at 1080 lines, 9 at 1440, times shockwaveStrength and shockClear
 #define OBF2_SHOCK_DUST 0.6            // most that the dust covers
 
 float4 ShockBall[OBF2_SHOCK_COUNT] : SHOCKBALL;   // centre as the camera sees it (metres), radius
-float4 ShockWave[OBF2_SHOCK_COUNT] : SHOCKWAVE;   // strength (0 = not used), thickness, width of the front, cube root of the charge (0 = no dust)
+float4 ShockWave[OBF2_SHOCK_COUNT] : SHOCKWAVE;   // strength (0 = not used), thickness, width of the front, cube root of the charge (0 or less = no dust)
 float4 ShockRight : SHOCKRIGHT;                   // x axis of the world as the camera sees it
 float4 ShockUp : SHOCKUP;                         // y axis of the world
 float4 ShockView : SHOCKVIEW;                     // projection m22, m32 (view z = m32 / (depth - m22)), tangents of half the field of view (right, up)
@@ -30,6 +30,9 @@ float shockDistance(float2 uv) { return ShockView.y / (tex2Dlod(DepthSampler, fl
 float3 shockRay(float2 uv) { return float3((uv.x * 2.0 - 1.0) * ShockView.z, (1.0 - uv.y * 2.0) * ShockView.w, 1.0); }
 float shockAcosh(float x) { x = max(x, 1.0); return log(x + sqrt(x * x - 1.0)); }
 
+// A large explosion may move the picture farther: hand grenade 1, large bomb 2. The program makes it stronger by the same (clearness in Geom/HeatHazeSources.cpp). 0 = an older program: 1
+float shockClear(float size) { return size == 0.0 ? 1.0 : clamp(pow(abs(size), 0.6), 0.75, 2.0); }
+
 // How far the picture moves here (texture coordinates). behind = metres to what the pixel shows, nearest = view z of the nearest front that moves it.
 float2 shockMove(float2 uv, float behind, out float nearest)
 {
@@ -37,6 +40,7 @@ float2 shockMove(float2 uv, float behind, out float nearest)
 	float stretch = length(ray);
 	float3 way = ray / stretch;
 	float2 move = 0.0;
+	float clear_ = 0.75;
 	nearest = 1e9;
 	for (int k = 0; k < OBF2_SHOCK_COUNT; ++k)
 	{
@@ -54,10 +58,11 @@ float2 shockMove(float2 uv, float behind, out float nearest)
 		float much = 0.5 * ((into > 0.3 ? saturate(1.0 - into / behind) : 0.0) + (out_ > 0.3 ? saturate(1.0 - out_ / behind) : 0.0));
 		if (much <= 0.0) continue;
 		move += off.xy / b * (bend * much);                                             // the turn of the ray, radians: as good as tangents for so little
+		clear_ = max(clear_, shockClear(ShockWave[k].w));
 		nearest = min(nearest, max(into > 0.3 ? into : out_, 0.0) / stretch);
 	}
 	float2 heights = move * float2(0.5, -0.5) / ShockView.w * stretch;                      // to heights of the picture
-	float most = OBF2_SHOCK_MOST * (ShockSize.z > 0.0 ? ShockSize.z : 1.0);
+	float most = OBF2_SHOCK_MOST * clear_ * (ShockSize.z > 0.0 ? ShockSize.z : 1.0);
 	heights *= most / (most + length(heights));
 	return heights * float2(ShockView.w / ShockView.z, 1.0);
 }
