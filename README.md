@@ -1,3 +1,7 @@
+You may pick and choose, copy wholesale, build upon, tear down, reorganize and do whatever you want with the feature/fix branches I provided here. If you do something cool, let me know, I'd love to see it, and my ego would love a small 'credits' mention in the fine print if anything I do turns into some small part of your project.
+
+I share this for the love of the game, quite literally and the BF2 modding community as a whole
+
 ## Bot jet take-off phase (BF2CE branch)
 
 This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2 (commit `f8cd6928e`). Vanilla bot pilots push the stick fully forward on the runway below about 14.5 m/s, because the speed-based climb limit is negative there, and steer with a minimum rudder kick that makes them drift. With this branch a bot jet follows a take-off phase while it is not airborne: it holds a straight roll, rotates at a set fraction of its top speed, climbs at a set nose angle and can use the afterburner for a few seconds. Above a set height the normal AI takes over. It is server-only AI and changes no network protocol. Every switch defaults to vanilla, and the values are [CHOSEN, not recovered]. The branch was not compiled and is untested in game on this base.
