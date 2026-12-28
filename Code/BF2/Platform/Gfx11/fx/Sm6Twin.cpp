@@ -8,12 +8,14 @@
 #include "Sm5Compiler.h"
 #include "Sm6Compiler.h"
 #include "../EnhancedSwitches.h"
+#include "../rhi/RhiTextureNumbers.h"
 #include <d3d11shader.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -61,16 +63,35 @@ std::string nameOf(const ShaderFacts::Value& v) { return v.semantic + std::to_st
 // Direct3D 12 matches the stages by name and place. COLOR and SV_Target of a pixel shader are the same thing here.
 bool same(const ShaderFacts::Value& a, const ShaderFacts::Value& b) { return a.system || b.system ? a.system == b.system && a.index == b.index : a.semantic == b.semantic && a.index == b.index; }
 
+const char* const kNumbers = "bf2_TextureNumbers";       // the constants of rhi/RhiTextureNumbers.h
+
+// The table that holds textures of this kind, and its register space. Null: none does.
+const char* tableOf(int dimension, uint32_t& space)
+{
+    if (dimension == D3D_SRV_DIMENSION_TEXTURE2D) { space = 1; return "bf2_table2D"; }
+    if (dimension == D3D_SRV_DIMENSION_TEXTURECUBE) { space = 2; return "bf2_tableCube"; }
+    if (dimension == D3D_SRV_DIMENSION_TEXTURE3D) { space = 3; return "bf2_table3D"; }
+    return nullptr;
+}
+
 // Everything that the twin reads must be what the renderer gives to the form of shader model 5. The twin may read less.
-bool fits(const ShaderFacts& five, const ShaderFacts& six, uint32_t stage, std::string& why)
+bool fits(const ShaderFacts& five, const ShaderFacts& six, uint32_t stage, bool byNumber, std::string& why)
 {
     for (const ShaderFacts::Resource& r : six.resources) {
+        if (byNumber && r.kind == D3D_SIT_CBUFFER && r.space == 1 && r.slot == 0 && r.name == kNumbers) continue;
+        if (byNumber && r.kind == D3D_SIT_TEXTURE) {          // which number it reads was checked in the text
+            uint32_t space = 0;
+            const char* const table = tableOf(r.dimension, space);
+            if (table && r.name == table && r.space == space && r.slot == 0) continue;
+            why = "register of " + r.name;
+            return false;
+        }
         const ShaderFacts::Resource* const other = r.space ? nullptr : five.at(r.kind, r.slot);
         if (!other) { why = "register of " + r.name; return false; }
         if (r.kind == D3D_SIT_TEXTURE && r.dimension != other->dimension) { why = "kind of texture of " + r.name; return false; }
     }
     for (const ShaderFacts::Constant& c : six.constants) {
-        if (!c.used) continue;
+        if (!c.used || (byNumber && c.buffer == kNumbers)) continue;
         const auto other = std::find_if(five.constants.begin(), five.constants.end(), [&c](const ShaderFacts::Constant& o) { return o.name == c.name && o.buffer == c.buffer; });
         if (other == five.constants.end()) { why = "constant " + c.name; return false; }
         if (other->offset != c.offset || other->size != c.size) { why = "place of constant " + c.name; return false; }
@@ -129,8 +150,48 @@ void orderInputs(std::string& text, const std::string& entry, const ShaderFacts&
     text.replace(begin, end - begin, list);
 }
 
-// The text for DXC. `vertex`: the twin that a pixel shader is drawn with. False with the reason.
-bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex, std::string& out, std::string& why)
+// Text of the translator (Ps1Translate.h): "Texture2D bf2_t3 : register(t3);" and reads of bf2_t3.
+void numberModern(std::string& text, const ShaderFacts& five)
+{
+    for (const ShaderFacts::Resource& r : five.resources) {
+        uint32_t space = 0;
+        const char* const table = r.kind == D3D_SIT_TEXTURE ? tableOf(r.dimension, space) : nullptr;
+        if (!table) continue;
+        const std::string with = std::string(table) + "[" + bf2rhi::textureNumber(r.slot) + "]";
+        for (size_t at = 0; (at = text.find(r.name, at)) != std::string::npos;) {
+            const char before = at ? text[at - 1] : ' ', after = at + r.name.size() < text.size() ? text[at + r.name.size()] : ' ';
+            const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+            if (letter(before) || letter(after)) { at += r.name.size(); continue; }
+            const std::string type = r.dimension == D3D_SRV_DIMENSION_TEXTURE2D ? "Texture2D " : r.dimension == D3D_SRV_DIMENSION_TEXTURE3D ? "Texture3D " : "TextureCube ";
+            const size_t end = text.find(';', at);
+            if (at >= type.size() && text.compare(at - type.size(), type.size(), type) == 0 && end != std::string::npos) {      // the declaration goes away
+                at -= type.size();
+                text.erase(at, end + 1 - at);
+                continue;
+            }
+            text.replace(at, r.name.size(), with);
+            at += with.size();
+        }
+    }
+    text.insert(0, bf2rhi::textureNumberText());
+}
+
+// The rewriter finds the kind of a texture in the text, the renderer in the reflection. Each texture may only be read from the table that has its kind.
+bool numbersFit(const std::string& text, const ShaderFacts& five, std::string& why)
+{
+    for (const ShaderFacts::Resource& r : five.resources) {
+        if (r.kind != D3D_SIT_TEXTURE) continue;
+        uint32_t space = 0;
+        const char* const right = tableOf(r.dimension, space);
+        if (!right || r.slot >= bf2rhi::TextureNumberSlots) { why = "no table for texture " + r.name; return false; }
+        for (const char* const table : { "bf2_table2D", "bf2_tableCube", "bf2_table3D" })
+            if (std::strcmp(table, right) != 0 && text.find(std::string(table) + "[" + bf2rhi::textureNumber(r.slot) + "]") != std::string::npos) { why = "kind of texture " + r.name; return false; }
+    }
+    return true;
+}
+
+// The text for DXC. `vertex`: the twin that a pixel shader is drawn with. `byNumber`: textures as in rhi/RhiTextureNumbers.h. False with the reason.
+bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex, bool byNumber, std::string& out, std::string& why)
 {
     std::string whole = *note.text + note.tail;
     if (vertex) orderInputs(whole, note.entry, *vertex);
@@ -141,17 +202,22 @@ bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex
             const size_t after = out.find_first_not_of(" \n", at + 7);
             if (after != std::string::npos && out[after] == '{') out.replace(at, 7, ": SV_Target");          // of a function, not of a parameter
         }
-        return true;
+        if (byNumber) numberModern(out, five);
+        return !byNumber || numbersFit(out, five, why);
     }
     Sm51Options options;
     options.vertex = note.stage == bf2fx::VertexShader;
     for (const ShaderFacts::Resource& r : five.resources) {
         if (r.kind == D3D_SIT_SAMPLER) options.registers[r.name] = r.slot;
-        else if (r.kind == D3D_SIT_TEXTURE) options.textures[r.name] = r.slot;
+        else if (r.kind == D3D_SIT_TEXTURE) {
+            options.textures[r.name] = r.slot;
+            if (byNumber && r.slot < bf2rhi::TextureNumberSlots) options.tableIndex[r.name] = bf2rhi::textureNumber(r.slot);
+        }
     }
+    if (byNumber) options.declarations = bf2rhi::textureNumberText();
     // What d3dcompiler found to have no influence is not set by the renderer. DXC keeps some of it, for example a constant times 0.
     for (const ShaderFacts::Constant& c : five.constants) if (!c.used) options.zero.insert(c.name);
-    return sm51PixelText(part, options, out, why);
+    return sm51PixelText(part, options, out, why) && (!byNumber || numbersFit(out, five, why));
 }
 
 // Through the store. False with the messages of the compiler.
@@ -168,7 +234,7 @@ bool compileKept(const std::string& text, const std::string& entry, Sm6Stage kin
 
 struct Twin { std::vector<uint8_t> dxil; ShaderFacts facts; };
 
-bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, Twin& twin, std::string& who, std::string& why)
+bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, bool byNumber, Twin& twin, std::string& who, std::string& why)
 {
     Id id;
     std::shared_ptr<const Note> note;
@@ -184,14 +250,14 @@ bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const Sha
     ShaderFacts five;
     if (!facts5(dxbc, five)) { why = "no reflection"; return false; }
     std::string text;
-    if (!textOf(*note, five, vertex, text, why)) return false;
+    if (!textOf(*note, five, vertex, byNumber, text, why)) return false;
     const Sm6Stage kind = stage == bf2fx::VertexShader ? Sm6Stage::Vertex : Sm6Stage::Pixel;
     if (!compileKept(text, note->entry, kind, minor, shaderIsStrict(stage), twin.dxil, why)) return false;
     if (!sm6Facts(twin.dxil, twin.facts)) { why = "no reflection of the twin"; return false; }
-    return fits(five, twin.facts, stage, why);
+    return fits(five, twin.facts, stage, byNumber, why);
 }
 
-void say(const std::string& who, const std::string& why)
+void say(const std::string& who, const std::string& why, const char* what = "stays on shader model 5")
 {
     // of the messages of a compiler the first error
     const size_t error = why.find("error"), from = error == std::string::npos ? 0 : why.rfind('\n', error) + 1;
@@ -201,7 +267,7 @@ void say(const std::string& who, const std::string& why)
         std::lock_guard<std::mutex> guard(n.lock);
         if (!n.said.insert(line).second) return;
     }
-    std::fprintf(stderr, "bf2sm6: stays on shader model 5: %s\n", line.c_str());
+    std::fprintf(stderr, "bf2sm6: %s: %s\n", what, line.c_str());
     std::fflush(stderr);
 }
 
@@ -262,16 +328,22 @@ void sm6Note(const bf2fx::Bytes& dxbc, uint32_t stage, const std::shared_ptr<con
     ++g_noted;
 }
 
-bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil)
+bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, bool wantNumbers, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil, bool& byNumber)
 {
+    byNumber = false;
     const int minor = std::min(6, model - 60);
     Twin vertex, pixel;
     std::string who, why;
     bool ok = minor >= 0 && sm6Compiler();
     if (!ok) { who = "all"; why = "no shader model 6"; }
-    ok = ok && make(vsDxbc, bf2fx::VertexShader, minor, nullptr, vertex, who, why);
+    ok = ok && make(vsDxbc, bf2fx::VertexShader, minor, nullptr, false, vertex, who, why);
     if (ok && !psDxbc.empty()) {
-        ok = make(psDxbc, bf2fx::PixelShader, minor, &vertex.facts, pixel, who, why) && joins(vertex.facts, pixel.facts, why);
+        const auto pixelTwin = [&](bool numbers) { return make(psDxbc, bf2fx::PixelShader, minor, &vertex.facts, numbers, pixel, who, why) && joins(vertex.facts, pixel.facts, why); };
+        if (wantNumbers) {
+            byNumber = pixelTwin(true);
+            if (!byNumber) say(who, why, "textures keep their registers");
+        }
+        ok = byNumber || pixelTwin(false);
     }
     if (!ok) { ++g_failed; say(who, why); return false; }
     vsDxil.swap(vertex.dxil);

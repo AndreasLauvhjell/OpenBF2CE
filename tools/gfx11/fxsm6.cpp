@@ -98,6 +98,7 @@ int main(int argc, char** argv)
     bf2gfx11::sm6SetZip(true);
     if (!bf2gfx11::sm6Wanted()) return fail("no shader model 6 compiler");
     const int model = std::getenv("SM6_MODEL") ? std::atoi(std::getenv("SM6_MODEL")) : 66;
+    const bool numbers = std::getenv("SM6_NUMBERS") != nullptr;    // textures by number (rhi/RhiTextureNumbers.h); a pixel shader that cannot is a FAIL
     bf2gfx11::Sm5Backend backend;
     bf2fx::Description description;
     bf2fx::BuildReport report;
@@ -137,7 +138,8 @@ int main(int argc, char** argv)
                 if (!bf2gfx11::linkPixelShader(*pixel, varyings, post, linked, error)) { std::printf("skip %s: shader model 5 does not link either\n", where.c_str()); continue; }
                 if (!seen.insert({ code[1], linked }).second) continue;
                 ++done;
-                if (!bf2gfx11::sm6Pair(code[1], linked, model, six[0], six[1])) { ++failed; fail(where); continue; }
+                bool byNumber = false;
+                if (!bf2gfx11::sm6Pair(code[1], linked, model, numbers, six[0], six[1], byNumber) || byNumber != numbers) { ++failed; fail(where); continue; }
                 std::printf("ok %s: %u+%u / %u+%u\n", where.c_str(), static_cast<unsigned>(code[1].size()), static_cast<unsigned>(linked.size()), static_cast<unsigned>(six[0].size()), static_cast<unsigned>(six[1].size()));
                 if (folder.empty()) continue;
                 const std::string base = folder + "/" + technique.name + "_" + std::to_string(p) + (look ? "_fog" : "");

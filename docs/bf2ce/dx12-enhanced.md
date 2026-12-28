@@ -204,8 +204,9 @@ With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and t
 - Every pair of shaders is compiled for shader model 5 first, as before. That code gives the registers and the places of the constants. `Platform/Gfx11/fx/Sm6Twin.cpp` then makes the same pair for shader model 6 on a thread of low priority and refuses it when a register, a constant or a link between the two shaders differs. The result goes into the shader store.
 - When the renderer changes over: [the renderer guide](dx11-dx12-renderer.md#shader-model-6-beside-shader-model-5).
 - With `openbf2.gfx.enhanced.compute 1` the three compute shaders run with shader model 6 too. The one that sorts vehicles, soldiers and clouds into squares lets neighbouring threads join their numbers (wave operations). If the card takes no pipeline of that kind, the same shader runs with shader model 5. The log says `bf2sm6: compute shader ... runs with shader model 6`.
-- This gives no new effect. The gain in speed is not measured yet and is probably small. It is the base for bindless textures in shader model 6.
-- Test without the game: `tools/gfx11/fxsm6.cpp` makes all pairs of an effect file and reports each fault.
+- This gives no new effect. The gain in speed is not measured yet and is probably small. It is the base for textures by number ("bindless").
+- `openbf2.gfx.bindless 1` or `2` (0): the pixel shaders of the sm6 zip read their textures by number. All 792 pairs that the test compiles can do it. One that cannot keeps its registers and the log says `bf2sm6: textures keep their registers: ...`; the picture is the same. The renderer's part: [Textures by number and joined draws](dx11-dx12-renderer.md#textures-by-number-and-joined-draws-bindless). It saves work for the processor, not for the card. Not built, not seen in the game.
+- Test without the game: `tools/gfx11/fxsm6.cpp` makes all pairs of an effect file and reports each fault. With `SM6_NUMBERS=1` in the environment the textures go by number.
 
 Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md). Ready files with all effects of 2026 realistic and of 2026 faithful are in [content/dx12-enhanced](content/dx12-enhanced/requirements.md).
 

@@ -448,9 +448,8 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     desc.queueThreadStart = [] { ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleRecord); };   // BF2_DX12_QUEUETHREAD
     std::unique_ptr<bf2rhi::Device> gpu;
     bf2rhi::sixSource().wanted = bf2gfx11::sm6Wanted;       // the shaders of the zip realistic_sm6
-    bf2rhi::sixSource().pair = [](const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, bool, bf2rhi::SixPair& out) {
-        out.byNumber = false;           // rhi/RhiTextureNumbers.h: sm6Pair does not know it yet
-        return bf2gfx11::sm6Pair(vertex, pixel, model, out.vertex, out.pixel);
+    bf2rhi::sixSource().pair = [](const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, bool byNumber, bf2rhi::SixPair& out) {
+        return bf2gfx11::sm6Pair(vertex, pixel, model, byNumber, out.vertex, out.pixel, out.byNumber);
     };
     bf2rhi::sixSource().compute = bf2gfx11::sm6Compute;
     if (d3d12) {

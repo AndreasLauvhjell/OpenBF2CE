@@ -26,7 +26,8 @@ bool sm6Wanted();
 
 // The twins of two shaders. `psDxbc` may be empty (a pipeline that only writes depth). `model`: the highest shader model of the card, for example 66; 6.6 and not more is used. A worker thread, several
 // at once: a large shader takes seconds. False: this pair stays on shader model 5. The reason stands in the log, once for each shader.
-bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil);
+// wantNumbers: the pixel shader should read its textures by number (rhi/RhiTextureNumbers.h). byNumber says whether it does; one that cannot keeps its registers. False for a pair without a pixel shader.
+bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, bool wantNumbers, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil, bool& byNumber);
 
 // For Sm5Compiler.cpp: the text behind a byte code. False from sm6Notes: nobody will ask, so nothing is kept. `tail` stands behind the text of the effect. modern: the text needs no rewriting but the
 // name of its colour output (Ps1Translate.h). Any thread.

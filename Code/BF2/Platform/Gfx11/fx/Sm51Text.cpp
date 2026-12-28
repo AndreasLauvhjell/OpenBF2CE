@@ -92,6 +92,7 @@ bool textureType(const std::string& word)
 }
 
 const char* textureName(Kind kind) { return kind == Kind::Cube ? "TextureCube" : kind == Kind::Volume ? "Texture3D" : "Texture2D"; }
+std::string tableName(Kind kind) { return kind == Kind::Cube ? "bf2_tableCube" : kind == Kind::Volume ? "bf2_table3D" : "bf2_table2D"; }
 
 // half, half3, half4x4 ... become float. ps_5_1 takes no global variable of the type half (error X3650); from shader model 4 on both have 32 bits, so nothing changes.
 std::string withoutHalf(const std::string& text)
@@ -179,7 +180,6 @@ public:
         outputs();
         if (!declareSamplers()) return false;
         out = kHelpers;
-        if (!options_.tableIndex.empty()) out += "Texture2D bf2_table[8192] : register(t0, space1);\n";
         out += options_.declarations;
         size_t at = 0;
         for (const Word& w : words_) {
@@ -421,7 +421,7 @@ private:
                 if (!s) continue;
                 const std::string& name = words_[k].text;
                 const auto table = f.samplers.count(name) ? options_.tableIndex.end() : options_.tableIndex.find(name);
-                const std::string texture = table == options_.tableIndex.end() ? "bf2_t" + name : "bf2_table[NonUniformResourceIndex(" + table->second + ")]";
+                const std::string texture = table == options_.tableIndex.end() ? "bf2_t" + name : tableName(s->kind) + "[" + table->second + "]";
                 change(k, texture + ", bf2_s" + name);
                 if (inBrackets(k)) { change(k - 1, ""); change(k + 1, ""); }                 // f(a, (s)): the brackets would make one value of the two
             }
@@ -517,7 +517,6 @@ private:
         for (const auto& table : options_.tableIndex) {
             const auto s = samplers_.find(table.first);
             if (s == samplers_.end()) return fail("no sampler " + table.first);
-            if (s->second.kind == Kind::Cube || s->second.kind == Kind::Volume) return fail(table.first + " is no 2D texture");
         }
         for (const auto& s : samplers_) {
             const auto at = options_.registers.find(s.first);

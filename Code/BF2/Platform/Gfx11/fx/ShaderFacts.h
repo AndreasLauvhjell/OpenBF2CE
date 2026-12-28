@@ -7,6 +7,10 @@
 
 namespace bf2gfx11 {
 
+// Shader model 5 knows no register spaces.
+template<class BindDesc> auto spaceOf(const BindDesc& bind, int) -> decltype(bind.Space) { return bind.Space; }
+template<class BindDesc> uint32_t spaceOf(const BindDesc&, long) { return 0; }
+
 struct ShaderFacts {
     struct Resource { std::string name; int kind = 0; uint32_t slot = 0, space = 0; int dimension = 0; };          // kind: D3D_SHADER_INPUT_TYPE; dimension: D3D_SRV_DIMENSION, 0 for a sampler or a buffer
     struct Constant { std::string buffer, name; uint32_t offset = 0, size = 0; bool used = false; };
@@ -41,6 +45,7 @@ bool readShaderFacts(Reflection& reflection, ShaderFacts& out)
         r.name = bind.Name ? bind.Name : "";
         r.kind = static_cast<int>(bind.Type);
         r.slot = bind.BindPoint;
+        r.space = spaceOf(bind, 0);
         r.dimension = static_cast<int>(bind.Dimension);
         out.resources.push_back(r);
     }
