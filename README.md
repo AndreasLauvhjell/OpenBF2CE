@@ -18,7 +18,8 @@ This branch adds changed shaders and new passes to the DX11/DX12 renderer of the
 | --- | --- | --- | --- |
 | none or `openbf2_shaders_2005_vanilla_client.zip` | 2005: the original game | 1132 | 1671 to 1981 |
 | `openbf2_shaders_2026_faithful_client.zip` | 2026 Faithful: modern shadows, water, grass and smoke; light and colours stay close to the original | 323 | 276 to 328 |
-| `openbf2_shaders_2026_realistic_client.zip` | 2026 Realistic, the main version: light, shade, fog and mirrors as in the real place, so the picture may differ from the original | 273 | 243 to 305 |
+| `openbf2_shaders_2026_realistic_sm5_client.zip` | 2026 Realistic, the main version: light, shade, fog and mirrors as in the real place, so the picture may differ from the original | 273 | 243 to 305 |
+| `openbf2_shaders_2026_realistic_sm6_client.zip` | the same picture as Realistic, drawn with shader model 6 (Direct3D 12). New, not run in the game yet | not measured | not measured |
 
 Mean of two places for each map, 2560x1440, Direct3D 12 with the speed set, no bots, Radeon RX 7900 XTX, Ryzen 9 7900X, commit `5b44b178`, 2026-12-26. The other maps are Operation Clean Sweep, Songhua Stalemate, Daqing Oilfields, FuShe Pass, Strike at Karkand and Sharqi Peninsula. In an older round on twelve maps (`2aadb600`, before the cheaper settings) Realistic had 165 and Faithful 310. Thick smoke in front of the camera costs much more. A GTX 1060 gives 20 to 40 with Realistic at 1920x1080.
 

@@ -4,13 +4,14 @@ Shaders are the small programs that work out light, shade, water, smoke and fog 
 
 What each effect does: [feature page](dx12-enhanced.md). The renderer itself has its own [tutorial](tutorial-dx11-dx12-renderer.md). You need your own Battlefield 2 1.50 and a mod folder of your own. A clean one is best for a first test: a copy of `mods/bf2ce-base`, or a mod that points to the original `bf2`, with only the files of this page in it.
 
-There are three looks. You choose one with one zip:
+There are three looks. You choose one with one zip. Realistic has two zips with the same picture:
 
 | Look | Zip | Choose it when |
 | --- | --- | --- |
 | 2005 | `openbf2_shaders_2005_vanilla_client.zip` | you want the picture of the original game |
 | 2026 Faithful | `openbf2_shaders_2026_faithful_client.zip` | you want modern shadows, water and grass, but the light and colours of the original |
-| 2026 Realistic | `openbf2_shaders_2026_realistic_client.zip` | you want light, shade, fog and mirrors as in the real place. This is the main version |
+| 2026 Realistic | `openbf2_shaders_2026_realistic_sm5_client.zip` | you want light, shade, fog and mirrors as in the real place. This is the main version |
+| 2026 Realistic, shader model 6 | `openbf2_shaders_2026_realistic_sm6_client.zip` | the same look, for tests of shader model 6. Needs Direct3D 12 and two more files, see [below](#realistic-with-shader-model-6) |
 
 ## 1. Build
 
@@ -20,15 +21,29 @@ There are three looks. You choose one with one zip:
 
 ## 2. Install a look
 
-1. Copy the three zips from [content/dx12-enhanced](content/dx12-enhanced/requirements.md) into your mod folder.
+1. Copy the zips from [content/dx12-enhanced](content/dx12-enhanced/requirements.md) into your mod folder.
 2. Open `ClientArchives.con` in that folder.
-3. Write this as the FIRST line. Use the zip of the look that you want: `2026_realistic`, `2026_faithful` or `2005_vanilla`:
+3. Write this as the FIRST line. Use the zip of the look that you want: `2026_realistic_sm5`, `2026_realistic_sm6`, `2026_faithful` or `2005_vanilla`:
 
    ```
-   fileManager.mountArchive openbf2_shaders_2026_realistic_client.zip Shaders
+   fileManager.mountArchive openbf2_shaders_2026_realistic_sm5_client.zip Shaders
    ```
 
 4. Mount only one tier zip. To change the tier, change the name in this line and start the game again.
+
+Before 2026-12-28 the Realistic zip had the name `openbf2_shaders_2026_realistic_client.zip`. It is `..._2026_realistic_sm5_client.zip` now. Change the line in `ClientArchives.con`.
+
+### Realistic with shader model 6
+
+Shader model 6 is the newer language level for shaders in Direct3D 12. The picture is meant to be the same as with `realistic_sm5`.
+
+1. Mount `openbf2_shaders_2026_realistic_sm6_client.zip` in place of the sm5 zip. The settings file is the same.
+2. Put `dxcompiler.dll` and `dxil.dll` (64 bit) in the folder of the game program, beside `BF2.exe`. They are the shader compiler of Microsoft (DirectXShaderCompiler). They are not in this repository.
+3. Start with Direct3D 12. The card and Windows must give shader model 6.6.
+4. The first time, the game draws with shader model 5 while threads of low priority make the new shaders. Then the whole picture changes over. The finished shaders are saved, so the next start is quicker.
+5. Look in the renderer log for lines with `bf2sm6:` and `bf2rhi: shader model 6`. If something is missing, the game stays on shader model 5 and the log says why.
+
+To compare the two, put `openbf2.gfx.sm6 0` in the settings file and start the game again. Then the sm6 zip draws with shader model 5.
 
 ### Light files of a level (only 2026 realistic and faithful)
 

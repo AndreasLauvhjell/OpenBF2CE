@@ -23,7 +23,7 @@ This branch adds changed shaders and some new passes on top of the DX11/DX12 ren
 | 2015 | on hold, no zip | also: sunlight through leaves, and the shaders for more lights (also on smoke, trails and grass), wind in grass and trees, bloom, polish, heat haze and tree shadows |
 | 2020 | on hold, no zip | also: relief on the ground, ground texture from the side on steep slopes, stronger bumps and contact shade on houses and vehicles, smoke and dust with a sun side and a shadow side, grass with sun through the blades, a sky without bands, local contrast, and the shaders for shock wave, reflections, contact shadow, soft smoke, depth of field, cloud shadows and warm haze |
 | 2026 faithful | `openbf2_shaders_2026_faithful_client.zip` | the effects of 2020, stronger; no frame rate goal. On average as bright as Direct3D 9 |
-| 2026 realistic | `openbf2_shaders_2026_realistic_client.zip` | the main version: the same effects, and light, shade and fog that may differ from the original picture (`realLight`, `volumetricFog`, `parallaxShadow`) |
+| 2026 realistic | `openbf2_shaders_2026_realistic_sm5_client.zip`; `openbf2_shaders_2026_realistic_sm6_client.zip` is the same for [shader model 6](#shader-model-6) | the main version: the same effects, and light, shade and fog that may differ from the original picture (`realLight`, `volumetricFog`, `parallaxShadow`) |
 
 All strengths stand in one table: `tools/gfx11/enhanced-shaders/OpenBF2_Strength.fxh`. Rule for every value: the average brightness and colour of the scene stay close to the original.
 This rule does not hold for 2026 realistic with `realLight` or `volumetricFog`: there the light follows the real weather of the map. The amount of fog is always that of the map.
@@ -190,10 +190,21 @@ The wind, wave and current commands (`openbf2.wind.*`, `openbf2.water.*`, `openb
 `openbf2.gfx.enhanced.windTime` is written by the game itself. Do not set it.
 
 These commands exist, but nothing uses them yet. They have no effect:
-`openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen`, `.effectLightGlow`, and `openbf2.gfx.sm6`.
+`openbf2.gfx.enhanced.shadowTerrain`, `.shadowUndergrowth`, `.hdr`, `.heatHazeScreen` and `.effectLightGlow`.
 
 Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`). On eight levels with a dusty or smoky sky (Highway Tampa, Kubra Dam, Smoke Screen, Sharqi, Karkand, Taraba Quarry, Mass Destruction, Warlord) the light in the shade has the colour of the sky that the level draws, not of a clear blue sky.
 With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map (`smokeLight 0` turns the ball light off). Smoke hides as much as before.
+
+### Shader model 6
+
+`openbf2_shaders_2026_realistic_sm6_client.zip` holds the same shader files as the sm5 zip. One line in `OpenBF2_Tier.fxh`, `// shader model 6`, asks the game for shader model 6. Written on 28 December 2026. Not built with the game and not seen in the game. In a test program 936 pairs of shaders drew the same pictures as with shader model 5, with made-up textures and values. That test ran the text through the Vulkan output of the compiler, so it does not test the Direct3D 12 code of a real driver.
+
+- `openbf2.gfx.sm6` (1): 0 = the sm6 zip draws with shader model 5 too. It counts for pipelines that are made after the change, so start the game again to compare.
+- Needs Direct3D 12, shader model 6.6 from the card and Windows, and `dxcompiler.dll` and `dxil.dll` beside `BF2.exe`. Without them the game stays on shader model 5 and the log says why (`bf2sm6: stays on shader model 5: ...`). Direct3D 11, Faithful and 2005 always use shader model 5.
+- Every pair of shaders is compiled for shader model 5 first, as before. That code gives the registers and the places of the constants. `Platform/Gfx11/fx/Sm6Twin.cpp` then makes the same pair for shader model 6 on a thread of low priority and refuses it when a register, a constant or a link between the two shaders differs. The result goes into the shader store.
+- When the renderer changes over: [the renderer guide](dx11-dx12-renderer.md#shader-model-6-beside-shader-model-5).
+- This first step gives no new effect and no speed. It is the base for compute shaders and bindless textures in shader model 6.
+- Test without the game: `tools/gfx11/fxsm6.cpp` makes all pairs of an effect file and reports each fault.
 
 Values typed in the console are not saved. Put them in the [client settings file](tutorial-client-settings-file.md). Ready files with all effects of 2026 realistic and of 2026 faithful are in [content/dx12-enhanced](content/dx12-enhanced/requirements.md).
 

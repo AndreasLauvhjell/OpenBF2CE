@@ -303,7 +303,7 @@ Do not sample the texture when the value says that there is none: it can hold th
 
 ### Shader model 6 beside shader model 5
 
-`Platform/Gfx11/rhi/RhiSixTwin.h`, DX12 only. Off until a shader set asks for it: the compiler and the set `realistic_sm6` are not in this branch. Written on 28 December 2026, test bench only.
+`Platform/Gfx11/rhi/RhiSixTwin.h`, DX12 only. Off until a shader set asks for it. In the branch with the enhanced shaders the set `realistic_sm6` does ([shader model 6](dx12-enhanced.md#shader-model-6)). Written on 28 December 2026, test bench only.
 
 - The shaders of model 5 stay the ones that the renderer knows. Their pipeline is made first and draws.
 - Threads of low priority ask for the same pair of shaders in model 6 and give the pipeline a second state. The registers and the places of the constants must be the same.

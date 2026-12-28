@@ -200,7 +200,7 @@ switches makes many shaders), and start the game once before you measure or film
 
 ## Real DX12 functions
 
-Compute shaders (`.hlsl`, `cs_5_0`) exist in the renderer, but only the C++ code can start them. A mod zip alone cannot add one. Ray tracing and shader model 6 are not in this renderer.
+Compute shaders (`.hlsl`, `cs_5_0`) exist in the renderer, but only the C++ code can start them. A mod zip alone cannot add one. Ray tracing is not in this renderer. Shader model 6 is a second form that the game makes itself from the same effect files, when the zip asks for it: [shader model 6](dx12-enhanced.md#shader-model-6).
 
 ## Check list before you share
 

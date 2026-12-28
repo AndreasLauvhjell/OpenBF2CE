@@ -1,4 +1,4 @@
-rem All effects for the zip openbf2_shaders_2026_realistic_client.zip (DX11/DX12, MSAA off).
+rem All effects for the zips openbf2_shaders_2026_realistic_sm5_client.zip and openbf2_shaders_2026_realistic_sm6_client.zip (DX11/DX12, MSAA off).
 rem Copy the lines into mods/<your mod>/settings/openbf2-clientsettings.con.
 rem Ran on twelve maps on 2026-12-25 and on Mashtuur City after that; single lines are newer. A line with "rem " in front does nothing.
 rem What each line does: docs/bf2ce/dx12-enhanced.md.
@@ -322,4 +322,5 @@ rem openbf2.gfx.enhanced.shadowUndergrowth 0
 rem openbf2.gfx.enhanced.hdr 0
 rem openbf2.gfx.enhanced.heatHazeScreen 0
 rem openbf2.gfx.enhanced.effectLightGlow 0
+rem Only for the sm6 zip: 0 = draw it with shader model 5 too, to compare. Start the game again after a change.
 rem openbf2.gfx.sm6 0
