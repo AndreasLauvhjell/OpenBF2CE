@@ -763,3 +763,18 @@ A real tube, and what the shader does with it:
 Left out on purpose: the narrow field of real goggles (40 degrees) and the missing sense of depth, because they change the game. `bloom`, `glare`, `exposure` and `postPolish` do not run while the tube is drawn. `postPolish` cuts off all light above white; with it before the tube a floor under a lamp was one flat green (Leviathan, 2026-12-28).
 
 Sources: L3Harris, Guide to Gen III image intensifier tubes; Oak Ridge National Laboratory, report Pub57090 on night vision (halo, grain, sharpness with light).
+
+## HDR10
+
+`Platform/Gfx11/HdrOutput.h`, `RendDX9/EnhancedHdr.inl`, technique `OpenBF2ExposureApplyHdr` in `openbf2_exposure.fx`. Written on 28 December 2026. The curves were tried in the cloud on numbers; not built, not seen on an HDR screen. The switch and the output to the screen belong to the renderer and are not there yet, so for now nothing of this runs.
+
+The game draws the same picture as on a common screen, into the same back buffer of 8 bits. HUD, menus, films, picture in picture and screenshots do not change. The exposure pass also writes a gain map: how much brighter each pixel is on a screen that can show more than white. After the HUD the renderer puts the two together and writes HDR10 (10 bits, SMPTE ST 2084, BT.2020). HDR photos work the same way (ISO 21496-1).
+
+| Rule | How |
+| --- | --- |
+| Up to 0.8 (gamma) the picture is the same as without HDR | The gain is exactly 1 there |
+| Brighter light goes up to the brightest nits of the screen, and never gets darker than without HDR in its brightest channel | The same soft bend as on a common screen, with a higher end |
+| A bright colour keeps its colour longer | It turns white at the end of the range of the screen, not at white. The gain has three colours |
+| The HUD keeps its brightness | The pixel shader compares the back buffer with the picture before the HUD, and leaves out the gain where they differ |
+
+Needs `floatScene 1` and `exposure 1` or `glare 1`, which 2026 realistic has. Without them (2005, 2026 faithful) the picture is the common one at the brightness of white. There is no gain map with night vision, through a camera screen, with MSAA, and while the ears ring after an explosion. The gain map takes 8 bytes for each pixel: 28 MB at 2560 x 1440, 63 MB at 3840 x 2160. Without HDR nothing is made or drawn.

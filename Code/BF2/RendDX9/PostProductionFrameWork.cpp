@@ -52,6 +52,7 @@
 #include "../Geom/HeatHazeSources.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"          // dx12-enhanced
+#include "../Platform/Gfx11/HdrOutput.h"                 // dx12-enhanced
 #include "EnhancedTiming.h"                                // dx12-enhanced
 #include "EnhancedDepthEffects.h"                          // dx12-enhanced: enhancedFogOwnsGlow, enhancedContactOwnsCorners
 #include "../RendMisc/IRenderView.h"
@@ -1876,7 +1877,10 @@ struct GlareLevels
     }
 };
 
-void drawExposure(PostProductionOwner* o, bool eye, bool glare)
+#include "EnhancedHdr.inl"                // dx12-enhanced
+
+// hdr: the picture that is drawn here goes to the screen, so an HDR screen may get its gain map
+void drawExposure(PostProductionOwner* o, bool eye, bool glare, bool hdr)
 {
     static Effect* effect = 0;
     static GlareLevels levels;
@@ -2015,7 +2019,14 @@ void drawExposure(PostProductionOwner* o, bool eye, bool glare)
     }
     glareParams->setValue(spread, 0);
     postProductionPassSelect();
-    draw(0, "OpenBF2ExposureApply");
+    if (hdr && g_hdrGain.prepare(effect, *picture))
+    {
+        g_hdrGain.drawn = g_hdrGain.select();
+        draw(0, g_hdrGain.drawn ? "OpenBF2ExposureApplyHdr" : "OpenBF2ExposureApply");
+        g_hdrGain.unselect();
+    }
+    else
+        draw(0, "OpenBF2ExposureApply");
     value->setValue(0, 0);
     gridValue->setValue(0, 0);
     if (glare)
@@ -2394,7 +2405,7 @@ bool drawPostProduction(PostProductionOwner* o)
     if (eye || glare)                                                 // dx12-enhanced (before the bloom)
     {
         const EnhancedTimed timed(PassExposure);
-        drawExposure(o, eye, glare);
+        drawExposure(o, eye, glare, !tube);
     }
     if (::bf2gfx11::active() && !glare && !tube && ::bf2gfx11::enhanced::get().bloom.load(std::memory_order_relaxed))        // dx12-enhanced (before the polish pass)
     {
@@ -2500,8 +2511,12 @@ void postProductionFinish()
         stateManagerSetRenderStatePersistent(D3DRS_MULTISAMPLEANTIALIAS, 0);
         rendererPostResolveScene();
     }
+    g_hdrGain.drawn = false;                                          // dx12-enhanced
     if (drawPostProduction(o))
+    {
         geom::fsQuadDrawerBlitToBackBuffer(g_pictureElsewhere ? g_pictureElsewhere : rendererPostSceneTexture());      // dx12-enhanced: where the last pass has drawn
+        g_hdrGain.give(*o, g_pictureElsewhere ? g_pictureElsewhere : rendererPostSceneTexture());                      // dx12-enhanced
+    }
     g_pictureElsewhere = 0;
     if (rendererPostMultisampleActive())
         stateManagerSetRenderStatePersistent(D3DRS_MULTISAMPLEANTIALIAS, 1);

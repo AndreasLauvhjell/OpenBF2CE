@@ -5,6 +5,7 @@
 //      It sorts the places by brightness and takes the mean of the logarithm from the 40th to the 95th percent, as film cameras weigh the bright parts. With the mean of everything, sandbags or
 //      a shady wall close to the eye opened the eye, and the sunny ground behind them turned white (Fushe Pass, 23.12).
 //   2. OpenBF2ExposureApply    full size: scene * exposure, then a soft shoulder in place of a hard white
+//      OpenBF2ExposureApplyHdr the same, and in a second target how much brighter each pixel is on an HDR screen (openbf2.gfx.hdr)
 // Drawn after the whole scene with the first person weapon, before bloom, polish and the HUD. Not through a scope, night vision or a camera screen (the value of before stays, see drawExposure in
 // PostProductionFrameWork.cpp).
 //
@@ -282,26 +283,33 @@ float localExposure(float2 uv, float3 colour, float exposure)
 	return exp2((more - less) * LocalParams.x / 2.2);
 }
 
-float4 applyPS(VS_OUT i) : COLOR
+// The picture of this pixel after the exposure and the glare, a gamma value. Bright light is still above 1.
+float3 exposedAt(float2 tex, out float exposure)
 {
-	float3 c = max(tex2D(PixelSampler, i.Tex).rgb, 0.0);
-	float exposure = exposureNow();
+	float3 c = max(tex2D(PixelSampler, tex).rgb, 0.0);
+	exposure = exposureNow();
 	[branch] if (LocalParams.x > 0.0)
-		exposure *= localExposure(i.Tex, c, exposure);
+		exposure *= localExposure(tex, c, exposure);
 	c *= exposure;
 	[branch] if (GlareParams.w > 0.0)
 	{
-		float3 far = glareAll(i.Tex, GlareParams.z > 0.5);
+		float3 far = glareAll(tex, GlareParams.z > 0.5);
 		[branch] if (max(far.r, max(far.g, far.b)) > 0.0)
 			c = pow(pow(c, 2.2) + far * (OBF2_GLARE_SHARE * GlareParams.w), 1.0 / 2.2);
 	}
-	// Up to the knee nothing changes. Above it the brightest channel bends softly towards 1 and the two others go along, so a bright colour keeps its hue; very bright light turns white, as on film.
-	// When the eye opens in a dark room the bend starts earlier, so the street outside the door gets bright but keeps its houses.
+	return c;
+}
+
+// Up to the knee nothing changes. Above it the brightest channel bends softly towards top and the two others go along, so a bright colour keeps its hue; very bright light turns white, as on film.
+// When the eye opens in a dark room the bend starts earlier, so the street outside the door gets bright but keeps its houses.
+// top = the brightest gamma value that the screen shows: 1 = white of a common screen; more with HDR.
+float3 bendTo(float3 c, float exposure, float top)
+{
 	float peak = max(c.r, max(c.g, c.b));
 	float knee = OBF2_EXPOSURE_KNEE / clamp(exposure, 1.0, 1.75);
 	if (peak > knee)
 	{
-		float room = 1.0 - knee, least = min(c.r, min(c.g, c.b));
+		float room = top - knee, least = min(c.r, min(c.g, c.b));
 		float bent = knee + room * (1.0 - exp((knee - peak) / room));
 		// The colour of a fire: red is full first, and with an even bend it pulled green and blue down with it, so the whole flame was one flat salmon pink. There each channel bends for itself, as in the original
 		// game and on film: the hot middle goes to yellow. Only for a strong orange or red that is much brighter than the picture can show. The evening sky and sand in the low sun have too little colour for it.
@@ -310,11 +318,39 @@ float4 applyPS(VS_OUT i) : COLOR
 		c *= bent / peak;
 		// A strong colour turns white later: a flame is several pictures one on the other, and its middle was a flat white area (Sharqi Peninsula, 2026-12-24).
 		float plain = 1.0 - 0.6 * (peak - least) / peak;
-		c = lerp(c, float3(bent, bent, bent), saturate((peak - 1.0) * 0.35 * plain));
+		c = lerp(c, float3(bent, bent, bent), saturate((peak / top - 1.0) * 0.35 * plain));
 		c = lerp(c, each, fire);
 	}
-	return float4(saturate(c), 1.0);
+	return c;
 }
+
+float4 applyPS(VS_OUT i) : COLOR
+{
+	float exposure;
+	float3 c = exposedAt(i.Tex, exposure);
+	return float4(saturate(bendTo(c, exposure, 1.0)), 1.0);
+}
+
+#if OBF2_SM5
+// HDR10 (openbf2.gfx.hdr). The picture itself stays the one of a common screen, so the passes after this one, the HUD and screenshots do not change. The second target says how much brighter each
+// pixel is on a screen that can show more than white: a factor on the gamma value, 1 = the same. The renderer puts the two together after the HUD (Platform/Gfx11/HdrOutput.h).
+//   HDRTOP  x = the brightest gamma value of the screen, in parts of white: (brightest / white of the picture, both in nits) ^ (1 / 2.2)
+float4 HdrTop : HDRTOP;
+struct HDR_OUT { float4 Picture : COLOR0; float4 Brighter : COLOR1; };
+HDR_OUT applyHdrPS(VS_OUT i)
+{
+	HDR_OUT o;
+	float exposure;
+	float3 c = exposedAt(i.Tex, exposure);
+	float3 shown = saturate(bendTo(c, exposure, 1.0));
+	float top = max(HdrTop.x, 1.0);
+	float3 bright = min(bendTo(c, exposure, top), top);
+	o.Picture = float4(shown, 1.0);
+	o.Brighter = float4(bright / max(shown, 1e-3), 1.0);
+	o.Brighter.rgb = shown < 1e-3 ? 1.0 : o.Brighter.rgb;
+	return o;
+}
+#endif
 
 technique OpenBF2ExposureMeasure
 {
@@ -392,3 +428,16 @@ technique OpenBF2ExposureApply
 		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
 	}
 }
+
+#if OBF2_SM5
+technique OpenBF2ExposureApplyHdr
+{
+	pass P0
+	{
+		VertexShader = compile vs_2_0 exposureVS();
+		PixelShader  = compile ps_3_0 applyHdrPS();
+		ZEnable = FALSE; ZWriteEnable = FALSE; AlphaBlendEnable = FALSE; AlphaTestEnable = FALSE; CullMode = NONE; FogEnable = FALSE; StencilEnable = FALSE;
+		ColorWriteEnable = RED|GREEN|BLUE|ALPHA;
+	}
+}
+#endif
