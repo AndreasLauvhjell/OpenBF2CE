@@ -108,6 +108,7 @@ int main(int argc, char** argv)
 
     const uint32_t pixelState = bf2fx::passState("PixelShader")->id, vertexState = bf2fx::passState("VertexShader")->id;
     int failed = 0, done = 0;
+    for (const std::string& why : report.shaderFailures) { ++failed; fail(why); }      // else such a pass was left out without a word
     std::set<std::pair<bf2fx::Bytes, bf2fx::Bytes>> seen;        // a pass with the same two shaders is not compiled again
     for (const bf2fx::Technique& technique : description.techniques) {
         if (!only.empty() && technique.name != only) continue;
