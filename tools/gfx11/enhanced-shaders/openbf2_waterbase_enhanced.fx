@@ -60,6 +60,7 @@
 #include "shaders/OpenBF2_Night.hlsli"
 #endif
 #if OBF2_REALISM
+#include "shaders/OpenBF2_BounceMap.hlsli"
 #include "shaders/OpenBF2_LocalMirror.hlsli"
 #include "shaders/OpenBF2_SkyMirror.hlsli"
 #endif
@@ -82,6 +83,7 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 #define OBF2_WATER_NIGHT OBF2_IsNight()
 #if OBF2_REALISM
 float obf2WaterSky() { return OBF2_IsNight() ? OBF2Night[4].z : 1.0; }      // switch nightSky: the sky in the water is as dark as the sky over it. By day 1
+static float obf2Roof = 1.0;       // OBF2_WaterRoof
 #define OBF2_WATER_OWN (_WaterColor.rgb * obf2WaterSky())      // the colour of the water itself is light of the sky that comes back out of it
 #endif
 #else
@@ -233,6 +235,11 @@ in OPENBF2_VS_OUT VsData
 		float rippled = 0.25 * OBF2_SpecTurn(way) * OBF2_SpecAA();      // switch specularAA: ripples smaller than a pixel. The mirrored direction turns twice as far as the water
 		[branch] if (OBF2_SkyIsThere()) envcol = pow(OBF2_SkySeen(way, OBF2_SpecRough(lerp(0.1, 0.35, saturate(length(lookup) / 150.0)), rippled), least), 1.0 / 2.2);
 		envcol = OBF2_WaterFarColour(envcol, way);           // the same sky with the fog that stands before it, 0 change while waterMirror is off
+	#if OBF2_TIER >= 2026
+		// Switch backgroundLight: in the closed dock of the carrier of Wake Island the water was bright blue, because neither the sky in it nor its own colour knew of the roof. Beside a wall nothing changes here.
+		obf2Roof = OBF2_WaterRoof(VsData.Position);
+		envcol *= smoothstep(0.0, 0.15, obf2Roof);
+	#endif
 		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
 		// stays the one of the sky map: it has the clouds.
 		// Where the picture on the screen shows the sky for the whole way of the ray, the sky is there. The pictures of the level are made for places many metres away and took the trees of the bank for it: a dark wedge
@@ -299,6 +306,9 @@ in OPENBF2_VS_OUT VsData
 		scalar inSun = saturate(inLight / max(saturate(-Lights[0].dir.y), 0.05));                        // the light map holds sun x slope
 		obf2BodyKnown = obf2Lum(white) > 0.0;
 		if (obf2BodyKnown) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
+	#if OBF2_TIER >= 2026
+		if (obf2BodyKnown) obf2BodyLeft *= lerp(obf2Roof, 1.0, OBF2_IsNight() ? 0.0 : inSun);
+	#endif
 	}
 #endif
 
