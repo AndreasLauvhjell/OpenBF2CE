@@ -321,6 +321,8 @@ Do not sample the texture when the value says that there is none: it can hold th
 - It can be switched while the game runs, also when no new pipeline is made: off after about five frames, on after 60. The first time on takes as long as the second states need. No frame holds both kinds because of the switch. The log says `shader model 6: switched on` or `switched off`.
 - Compute shaders ask for model 6 first and fall back to model 5. Each keeps the kind that it started with, because the results are the same.
 - `BF2_DX_INSTANCE` is off with model 6, and `BF2_DX_EARLYDEPTH` draws with the normal shader. Both change the byte code of model 5.
+- When a pipeline gets no second state the log says why and what it is for: `bf2rhi: shader model 6: no second state: ...`. `holds the picture back` at the end means that model 6 waits because of this one (without `BF2_DX12_SIXALLOW`). The first 24 are named; the formats are the numbers of `bf2rhi::Format`.
+- `BF2_DX12_SIXALLOW=<n>` is for test rounds. The picture uses model 6 although up to n pipelines that test depth stay on model 5. A surface that is drawn by both kinds can flicker then. Without it the number is 0.
 - `BF2_DX12_SHADERMODEL=66` is for the test bench. It says that the card can do it when Windows says no. Never use it in the game.
 
 ### Why objects are not culled on the graphics card

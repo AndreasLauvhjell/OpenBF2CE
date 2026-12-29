@@ -38,6 +38,14 @@ inline bool sixWanted() { const SixSource& s = sixSource(); return s.wanted && s
 struct SixCounts { std::atomic<unsigned> ready{ 0 }, failed{ 0 }; };
 inline SixCounts& sixCounts() { static SixCounts& c = *new SixCounts; return c; }
 
+// For tests: BF2_DX12_SIXALLOW=<n> (0 without it). The picture uses model 6 although up to n pipelines that test depth have no second state; they go on with model 5. Where two passes draw the same
+// surface with different models its depth can differ in the last bit, so look for flicker there before you blame a shader.
+inline unsigned sixAllowed()
+{
+    static const unsigned n = [] { const char* const e = std::getenv("BF2_DX12_SIXALLOW"); const int v = e ? std::atoi(e) : 0; return v > 0 ? static_cast<unsigned>(v) : 0u; }();
+    return n;
+}
+
 // Makes the second states. One per PipelineCache; the device must live longer.
 class SixMaker {
 public:
@@ -144,17 +152,37 @@ private:
         drop(open_);
         unsigned waits = 0, stuck = 0;
         for (const auto& i : open_) if (i->holds) ++(i->failed ? stuck : waits);
-        device.useSix(on_ && sixCounts().ready.load() && !waits && !stuck);
+        const bool held = stuck > sixAllowed();
+        device.useSix(on_ && sixCounts().ready.load() && !waits && !held);
         if (!on_ || waits || !waiting_.empty()) return;
         const unsigned ready = sixCounts().ready.load(), failed = sixCounts().failed.load();
         if (ready + failed < told_ + (told_ ? 25 : 1) && stuck == stuck_) return;
         told_ = ready + failed;
         stuck_ = stuck;
-        std::fprintf(stderr, "bf2rhi: shader model 6: %u pipelines ready, %u failed; %s\n", ready, failed,
-                     stuck ? "the picture stays on model 5, because some that failed test depth" : "the picture uses them");
+        std::fprintf(stderr, "bf2rhi: shader model 6: %u pipelines ready, %u failed (%u of them test depth); %s\n", ready, failed, stuck,
+                     held ? "the picture stays on model 5, because some that failed test depth" : stuck ? "the picture uses them, those that test depth stay on model 5 (BF2_DX12_SIXALLOW)" : "the picture uses them");
     }
 
-    bool make(Item& item, const Pipeline& normal)
+    // Which pipeline has no second state, and what it is for. The compiler says apart from this what is wrong with a shader. Formats are the numbers of bf2rhi::Format.
+    static void sayFailed(const Item& item, const char* why)
+    {
+        static std::atomic<unsigned> said{ 0 };
+        if (said.fetch_add(1) >= 24) return;
+        static const char* const compares[] = { "never", "less", "equal", "less or equal", "greater", "not equal", "greater or equal", "always" };
+        const PipelineDesc& d = item.desc;
+        std::fprintf(stderr, "bf2rhi: shader model 6: no second state: %s. Vertex shader %u bytes, pixel shader %u bytes, %u vertex elements, colour formats %u %u %u %u, depth format %u, %u samples, depth test %s (%s), depth write %s, blend %s%s\n",
+                     why, codeBytes(item.vertex), codeBytes(item.pixel), static_cast<unsigned>(d.elements.size()), static_cast<unsigned>(d.colorFormats[0]), static_cast<unsigned>(d.colorFormats[1]),
+                     static_cast<unsigned>(d.colorFormats[2]), static_cast<unsigned>(d.colorFormats[3]), static_cast<unsigned>(d.depthFormat), d.samples, d.depth.test ? "on" : "off",
+                     compares[static_cast<unsigned>(d.depth.compare) & 7], d.depth.write ? "on" : "off", d.blend.enable ? "on" : "off", item.holds ? "; it tests depth, so it holds the picture back" : "");
+    }
+    static unsigned codeBytes(const std::weak_ptr<Shader>& shader)
+    {
+        const ShaderRef s = shader.lock();
+        const std::vector<uint8_t>* const code = s ? s->byteCode() : nullptr;
+        return code ? static_cast<unsigned>(code->size()) : 0;
+    }
+
+    bool make(Item& item, const Pipeline& normal, const char*& why)
     {
         PipelineDesc desc = item.desc;
         desc.vertex = item.vertex.lock();
@@ -165,9 +193,12 @@ private:
         if (!vertex || (desc.pixel && !pixel)) return false;
         static const std::vector<uint8_t> none;
         SixPair six;
+        why = "the compiler has no pair of model 6";
         if (!sixSource().pair(*vertex, pixel ? *pixel : none, item.device->shaderModel(), pixel && bindlessMode() > 0 && item.device->takesNumbers(), six) || six.vertex.empty() || (pixel && six.pixel.empty())) return false;
         const PipelineRef keep = item.pipeline.lock();
+        why = nullptr;                   // nothing draws with it any more
         if (!keep) return false;
+        why = "the card or Windows refuses the pipeline";
         if (normal.depthOnly) {          // first: once the pipeline has its second state a frame may use both
             const PipelineDesc front = depthTwinOf(desc);
             if (!item.device->addSix(*normal.depthOnly, front, six.vertex, front.pixel ? six.pixel : none, front.pixel && six.byNumber)) return false;
@@ -193,9 +224,11 @@ private:
             waiting_.pop_front();
             const PipelineRef normal = item->pipeline.lock();
             bool good = false;
+            const char* why = nullptr;
             if (normal && !item->gone()) {
                 lock.unlock();
-                try { good = make(*item, *normal); } catch (...) {}
+                try { good = make(*item, *normal, why); } catch (...) { why = "an exception"; }
+                if (!good && why) sayFailed(*item, why);
                 lock.lock();
                 (good ? sixCounts().ready : sixCounts().failed).fetch_add(1);
             } else good = true;          // nothing draws with it any more
