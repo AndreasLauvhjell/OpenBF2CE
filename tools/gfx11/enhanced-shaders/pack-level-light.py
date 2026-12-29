@@ -24,6 +24,7 @@ KINDS = {
     ".sunshade": ("sunshade", b"SUNSHD01"),
     ".bounce": ("bounce", b"BOUNCE01"),
     ".bounce2": ("bounce", b"BOUNCE02"),
+    ".bounce3": ("bounce", b"BOUNCE03"),
     ".groundlight": ("bounce", b"GROUND01"),
     ".mirrors": ("mirrors", b"MIRROR01"),
     ".objmaps.csv": ("lightmaps-new", None),
@@ -31,7 +32,7 @@ KINDS = {
     ".heat.txt": ("heat", None),            # text: temperature, materials
     ".moon.txt": ("moon", None),            # text: how the moon of a night level is
 }
-SUN_AT = {".sunground": 28, ".sunshade": 36, ".bounce": 64, ".bounce2": 64, ".mirrors": 64}         # byte of the direction to the sun, three floats
+SUN_AT = {".sunground": 28, ".sunshade": 36, ".bounce": 64, ".bounce2": 64, ".bounce3": 64, ".mirrors": 64}         # byte of the direction to the sun, three floats
 STEP = 1 << 20          # bytes read at a time: a ground map of 0.125 m has 268 MB
 
 
@@ -41,7 +42,7 @@ def place(level, name):
     if not name.startswith(level):
         return None
     ending = name[len(level):]
-    if re.fullmatch(r"_objlight-\d+\.dds", ending):
+    if re.fullmatch(r"_objlight(old)?-\d+\.dds", ending):
         return "lightmaps-new/" + name
     return f"{KINDS[ending][0]}/{name}" if ending in KINDS else None
 
@@ -127,6 +128,9 @@ def main():
         for page in sorted({int(line[column]) for line in lines[1:]}):
             if f"lightmaps-new/{level}_objlight-{page}.dds" not in pages:
                 sys.exit(f"page {page} of the wall light is missing: the game would keep all original light maps of the level")
+        old = {name for name in pages if "_objlightold-" in name}
+        if old and len(old) * 2 != len(pages):
+            print(f"note: {len(old)} pages with the original lamps for {len(pages) - len(old)} new ones: the game leaves them out, tracedLamps works only when the level loads")
     elif pages:
         sys.exit(f"there are pages of the wall light, but no {level}.objmaps.csv")
 
