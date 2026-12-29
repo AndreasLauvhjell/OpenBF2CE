@@ -78,7 +78,7 @@ inline Ring& ring()
         else
         {
             static Ring own;
-            std::snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
+            snprintf(value, sizeof(value), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));      // no std:: because Python.h of the engine turns the name into _snprintf
             SetEnvironmentVariableA("BF2_ENHANCED_FXRING8", value);
             shared = &own;
         }
