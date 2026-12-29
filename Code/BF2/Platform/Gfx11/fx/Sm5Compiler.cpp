@@ -657,6 +657,13 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
     return true;
 }
 
+bool compileOwnSm5(const std::string& source, const std::string& entry, uint32_t stage, bf2fx::Bytes& bytecode, std::string& error)
+{
+    if (!compileSm5(source, entry, stage, bytecode, error)) return false;
+    if (sm6Notes() && !sm6Noted(bytecode)) sm6Note(bytecode, stage, std::make_shared<std::string>(source), std::string(), entry, false);
+    return true;
+}
+
 std::shared_ptr<const PixelSource> Sm5Backend::source(const bf2fx::Bytes& pixel) const
 {
     const auto found = pixels_.find(pixel);

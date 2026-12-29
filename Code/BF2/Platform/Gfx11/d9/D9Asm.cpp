@@ -210,7 +210,7 @@ bool assembleShader(const std::string& source, bf2fx::Bytes& code, std::string& 
     bool vertex = false;
     std::string hlsl;
     if (!asmToHlsl(source, vertex, hlsl, error)) return false;
-    if (!bf2gfx11::compileSm5(hlsl, "main", vertex ? bf2fx::VertexShader : bf2fx::PixelShader, code, error)) return false;
+    if (!bf2gfx11::compileOwnSm5(hlsl, "main", vertex ? bf2fx::VertexShader : bf2fx::PixelShader, code, error)) return false;
     std::shared_ptr<bf2gfx11::PixelSource> source_;
     if (!vertex) {
         source_ = std::make_shared<bf2gfx11::PixelSource>();

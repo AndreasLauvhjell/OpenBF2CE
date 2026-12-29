@@ -234,6 +234,22 @@ bool compileKept(const std::string& text, const std::string& entry, Sm6Stage kin
 
 struct Twin { std::vector<uint8_t> dxil; ShaderFacts facts; };
 
+// For the log: which shader it is, when nobody noted its text.
+std::string looks(const std::vector<uint8_t>& dxbc)
+{
+    std::string line = " (" + std::to_string(dxbc.size()) + " bytes";
+    ShaderFacts five;
+    if (facts5(dxbc, five)) {
+        line += "; in";
+        for (const ShaderFacts::Value& v : five.inputs) line += " " + nameOf(v);
+        line += "; out";
+        for (const ShaderFacts::Value& v : five.outputs) line += " " + nameOf(v);
+        line += "; constants";
+        for (size_t i = 0; i < five.constants.size() && i < 4; ++i) line += " " + five.constants[i].name;
+    }
+    return line + ")";
+}
+
 bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, bool byNumber, Twin& twin, std::string& who, std::string& why)
 {
     Id id;
@@ -245,7 +261,7 @@ bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const Sha
         if (found != n.all.end()) note = found->second;
     }
     who = stage == bf2fx::VertexShader ? "vertex shader" : "pixel shader";
-    if (!note || note->stage != stage) { why = "its text is not known"; return false; }
+    if (!note || note->stage != stage) { why = "its text is not known" + looks(dxbc); return false; }
     who += " " + note->entry;
     ShaderFacts five;
     if (!facts5(dxbc, five)) { why = "no reflection"; return false; }

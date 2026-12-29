@@ -49,7 +49,10 @@ enum CompileHow : unsigned {
     CompileOrLeave = 4,     // CompileQuick: without it or not at all
 };
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error, unsigned how = CompileFull, size_t shared = 0);   // shared: ShaderKey.h
+                bf2fx::Bytes& bytecode, std::string& error, unsigned how = CompileFull, size_t shared = 0);
+// The same for a text that the renderer writes itself (fixed function, assembly shaders) in the language of Direct3D 9: Sm6Twin.h can then make its twin too. One pipeline without a twin that tests
+// depth holds the whole picture on shader model 5.
+bool compileOwnSm5(const std::string& source, const std::string& entry, uint32_t stage, bf2fx::Bytes& bytecode, std::string& error);   // shared: ShaderKey.h
 
 // BF2_DX12_COMPUTE: a cs_5_0 compute shader (no compatibility mode, no cache). Returns false with the compiler log.
 bool compileComputeSm5(const std::string& source, const std::string& entry, bf2fx::Bytes& bytecode, std::string& error);

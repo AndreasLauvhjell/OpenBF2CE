@@ -178,7 +178,7 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
         hlsl += body + "    return o;\n}\n";
         bf2fx::Bytes code;
         std::string error;
-        if (!bf2gfx11::compileSm5(hlsl, "main", bf2fx::VertexShader, code, error)) {
+        if (!bf2gfx11::compileOwnSm5(hlsl, "main", bf2fx::VertexShader, code, error)) {
             log("fixed function vertex shader: %s", error.c_str());
             return nullptr;
         }
