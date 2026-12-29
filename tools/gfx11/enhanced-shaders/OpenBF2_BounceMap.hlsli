@@ -286,8 +286,16 @@ float obf2NightShown(float seen) { return pow(max(seen - 0.006, 0.0) / 0.994, 1.
 float3 obf2NightPlace(float4 clip) { return float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0))); }
 bool obf2NightNoBackground() { return OBF2Night[0].x > 0.5 && OBF2Night[5].x > 0.0 && OBF2BouncePlace[0].w > 0.5; }
 // Walls: blue = that of the light map, n = the flat wall. A side that looks down gets a fifth of the light back from the ground. Never more than the light map has: it knows closed rooms without a leak.
+static float obf2NightPage = -1.0;                           // a new light map of a night level (OBF2_ObjectLight): root of the lamp light that comes back there. Below 0 = the original light map
+static float obf2NightMoonSeen = 1.0;                        // ... and the part of the moon that is seen
 float OBF2_NightSkyWall(float4 clip, float3 n, float blue)
 {
+	[branch] if (obf2NightPage >= 0.0)                           // blue = the sky that is seen, traced, with the angle
+	{
+		float under = 0.1 * (1.0 - n.y);
+		[branch] if (under > 0.01 && OBF2BouncePlace[0].w > 0.5) blue += under * obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0));
+		return pow(saturate(blue), 1.0 / 2.2);
+	}
 	[branch] if (!obf2NightNoBackground()) return blue;
 	float down = 0.1 * (1.0 - n.y);
 	return lerp(blue, min(blue, obf2NightShown(saturate(obf2NightSeen(obf2NightPlace(clip), n) + down * obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0))))), OBF2Night[5].x);
@@ -329,7 +337,13 @@ float3 OBF2_NightBounce(float4 clip, float3 n, float3 have, float part)
 {
 	[branch] if (OBF2Night[2].w <= 0.0 || OBF2BouncePlace[0].w < 0.5) return float3(0.0, 0.0, 0.0);
 	float3 place = float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0)));
-	return obf2NightHeld(obf2NightBack(place, n) * part, have, clip.w);
+	float3 light = obf2NightBack(place, n);
+	[branch] if (obf2NightPage >= 0.0 && OBF2BouncePlace[3].w > 0.0)      // the page has the brightness, the points only the colour
+	{
+		light += 0.002 * OBF2BouncePlace[2].rgb;
+		light *= obf2NightPage * obf2NightPage * OBF2BouncePlace[3].w / max(obf2Lum(light), 1e-6);
+	}
+	return obf2NightHeld(light * part, have, clip.w);
 }
 // Ground and roads: red 1 is only 2 times SinglePointColor there, so half of it. The file of the ground knows the brightness better than the points above (OBF2_UseGroundLight).
 float3 OBF2_NightGroundBounce(float4 clip, float3 n, float3 have, float part)

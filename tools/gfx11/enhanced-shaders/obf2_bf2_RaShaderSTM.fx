@@ -974,7 +974,7 @@ obf2WallColour(VS_OUT indata)
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 	#if OBF2_REALISM
-		diffuse += 0.5 * OBF2Night[3].rgb * OBF2_MoonShare(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), OBF2_MoonFacing(OBF2_FlatNormal(indata.OBF2Clip)) * lightmap.g);      // switch moonLight
+		diffuse += 0.5 * OBF2Night[3].rgb * OBF2_MoonShare(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), OBF2_MoonFacing(OBF2_FlatNormal(indata.OBF2Clip)) * lightmap.g * obf2NightMoonSeen);      // switch moonLight
 		diffuse += OBF2_NightBounce(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), diffuse, 0.5);      // night: light of the lamps from ground and walls
 	#endif
 #endif
@@ -1086,7 +1086,7 @@ obf2WallColour(VS_OUT indata)
 		diffuse = max(diffuse - obf2LampsTaken * (1.0 - obf2LampsHere * smoothstep(0.5, 0.8, lightmap.r)) * lightmap.r * SinglePointColor.rgb, 0.0);      // switch lampDirection: the lamp lights the wall itself. Its glass, and the bright spot on the wall beside it, keep their baked light
 	#endif
 	#if OBF2_REALISM
-		diffuse += 0.5 * OBF2Night[3].rgb * OBF2_MoonShare(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), OBF2_MoonFacing(OBF2_FlatNormal(indata.OBF2Clip)) * lightmap.g);      // switch moonLight
+		diffuse += 0.5 * OBF2Night[3].rgb * OBF2_MoonShare(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), OBF2_MoonFacing(OBF2_FlatNormal(indata.OBF2Clip)) * lightmap.g * obf2NightMoonSeen);      // switch moonLight
 		diffuse += OBF2_NightBounce(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), diffuse, 0.5);      // night: light of the lamps from ground and walls
 	#endif
 #endif

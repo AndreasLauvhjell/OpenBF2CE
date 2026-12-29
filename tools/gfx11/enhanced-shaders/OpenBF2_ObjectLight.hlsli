@@ -21,8 +21,16 @@ float2 OBF2_ObjectLightEven(sampler2D map, float2 uv, float2 light)
 // The original blue does not know the angle: a wall that sees all of its half of the sky has the same blue as the open ground. It is also lifted, and obf2BakedOpen takes that away again. So here comes
 // the blue that obf2BakedOpenWall turns into the right number, and everything that reads blue goes on as before. obf2SkyKnown and obf2BackKnown hold the exact light for OBF2_RealWall
 // and the bounce map.
+// Night level: alpha = part of the moon, blue = root of the light of the lamps that comes back, on the scale of the .bounce file of the level. The sky comes out as it is, for OBF2_NightSkyWall, and green 0.5
+// says that the shadow of the moon takes nothing more from it.
 float3 OBF2_ObjectLight(float4 texel, float3 side)
 {
+	if (OBF2_IsNight())
+	{
+		obf2NightPage = texel.b;
+		obf2NightMoonSeen = texel.a;
+		return float3(texel.r, 0.5, texel.g);
+	}
 	obf2SkyKnown = texel.g;
 	if (OBF2BouncePlace[3].w > 0.0) obf2BackKnown = texel.b * texel.b * OBF2BouncePlace[3].w;
 	float open = saturate(texel.g / max(0.5 + 0.5 * side.y, 0.1));

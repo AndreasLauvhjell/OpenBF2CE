@@ -1049,7 +1049,10 @@ dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
     std::memcpy(place, g_bounceMap.place, sizeof(g_bounceMap.place));
     if (night)                                                  // OBF2_NightBounce
     {
+        const Vec3 before = { place[8], place[9], place[10] };
         followLamps(place);
+        const Vec3 now = { place[8], place[9], place[10] };
+        place[15] = enhancedObjectBounce() * brightness(now) / (std::max)(brightness(before), 1e-4f);        // light of the lamps in new light maps
         return g_bounceMap.texture;
     }
     if (::bf2gfx11::enhanced::get().bumpLight.load(std::memory_order_relaxed)) place[3] += 1.0f;

@@ -27,7 +27,7 @@ KINDS = {
     ".groundlight": ("bounce", b"GROUND01"),
     ".mirrors": ("mirrors", b"MIRROR01"),
     ".objmaps.csv": ("lightmaps-new", None),
-    ".objbreak": ("lightmaps-new", b"OBJBRK02"),
+    ".objbreak": ("lightmaps-new", (b"OBJBRK02", b"OBJBRK03")),
     ".heat.txt": ("heat", None),            # text: temperature, materials
     ".moon.txt": ("moon", None),            # text: how the moon of a night level is
 }

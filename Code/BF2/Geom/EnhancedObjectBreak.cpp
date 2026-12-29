@@ -4,6 +4,8 @@
 #include "EnhancedRealLight.h"
 #include "../Platform/Gfx11/Switch.h"
 #include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx/BlockDecode.h"
+#include "../Platform/Gfx/BlockFormats.h"
 #include "../RendDX9/Texture.h"
 #include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/Frontier.h"          // logf
@@ -23,7 +25,7 @@ namespace {
 
 const int kSide = 64;                   // texels of a tile
 const int kMips = 5;                    // of a tile of a page, as many as the page has in its file
-const int kPageBytes = 5456;            // BC3: (256 + 64 + 16 + 4 + 1) blocks of 16 bytes
+const int kPageBytes = 5456;            // BC3 or BC7: (256 + 64 + 16 + 4 + 1) blocks of 16 bytes
 const int kGroundBytes = kSide * kSide;
 const int kPageWidth = 8192;            // of every page in its file; texture quality Medium and Low leave out the largest mip levels
 const unsigned int kTilesPerView = 48;
@@ -55,6 +57,7 @@ struct Breaks
     EnhancedBreakNames names;
     std::vector<dx9rend::EngineTexture*> pages;     // borrowed
     std::vector<unsigned char> data;
+    bool newBlocks = false;             // the tiles of pages are BC7 (OBJBRK03). Else BC3, as in every file before 2026-12-29
     std::vector<Tile> tiles;
     std::unordered_map<int, std::vector<int>> tilesOf;
     // What the textures show, or will show when `waiting` is empty
@@ -88,7 +91,8 @@ const char* readBreaks(const std::string& file)
     std::vector<unsigned char>& data = g_breaks.data;
     data.resize(static_cast<std::size_t>(size));
     if (stream.read(data.data(), static_cast<unsigned int>(size)) != static_cast<unsigned int>(size)) return "cut off";
-    if (std::memcmp(data.data(), "OBJBRK02", 8) != 0) return "not a list of changes";
+    g_breaks.newBlocks = std::memcmp(data.data(), "OBJBRK03", 8) == 0;
+    if (!g_breaks.newBlocks && std::memcmp(data.data(), "OBJBRK02", 8) != 0) return "not a list of changes";
 
     std::size_t at = 8;
     const auto number = [&](int& out)
@@ -157,6 +161,16 @@ int skyLight(const unsigned char* block)
     return sum;
 }
 
+// Sun and sky of a BC7 block. Its channels share their bits, so the block goes as a whole.
+int allLight(const unsigned char* block)
+{
+    unsigned char texel[16][4];
+    bf2blocks::decodeBC7(block, texel);
+    int sum = 0;
+    for (const auto& t : texel) sum += t[3] + t[1];
+    return sum;
+}
+
 // The light of the tile now. Two broken things at one tile: each file part knows only one of them, so the brighter one counts, per texel on the ground and per block in a page.
 std::vector<unsigned char> lightOf(const Tile& tile)
 {
@@ -172,6 +186,11 @@ std::vector<unsigned char> lightOf(const Tile& tile)
         else
             for (int i = 0; i < bytes; i += 16)
             {
+                if (g_breaks.newBlocks)
+                {
+                    if (allLight(light + i) > allLight(&out[i])) std::memcpy(&out[i], light + i, 16);
+                    continue;
+                }
                 if (brightness(light + i) > brightness(&out[i])) std::memcpy(&out[i], light + i, 8);
                 if (skyLight(light + i + 8) > skyLight(&out[i + 8])) std::memcpy(&out[i + 8], light + i + 8, 8);
             }
@@ -202,7 +221,8 @@ bool writePage(Tile& tile)
     if (!texture || FAILED(texture->GetLevelDesc(0, &top))) return false;
     int left = 0;                       // mip levels that the texture quality left out
     while (left < kMips && (static_cast<int>(top.Width) << left) < kPageWidth) ++left;
-    if (top.Format != D3DFMT_DXT5 || left == kMips || (static_cast<int>(top.Width) << left) != kPageWidth || tile.x + kSide > kPageWidth || tile.y + kSide > (static_cast<int>(top.Height) << left)) return true;     // can never fit
+    const D3DFORMAT blocks = g_breaks.newBlocks ? static_cast<D3DFORMAT>(bf2blocks::BC7) : D3DFMT_DXT5;      // tiles in the other format do not fit into the page
+    if (top.Format != blocks || left == kMips || (static_cast<int>(top.Width) << left) != kPageWidth || tile.x + kSide > kPageWidth || tile.y + kSide > (static_cast<int>(top.Height) << left)) return true;     // can never fit
 
     const bool first = tile.whole.empty();
     std::vector<unsigned char> whole(first ? kPageBytes : 0), light;
