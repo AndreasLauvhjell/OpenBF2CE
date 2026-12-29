@@ -198,7 +198,7 @@ float4 basicPixelShader(VS_OUTPUT VsOut) : COLOR
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #if OBF2_TIER >= 2026
-	obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+	obf2NightRed = OBF2_NIGHT_ON;              // the light map of a night level has the lamps
 #endif
 	float3 obf2Many = 2.0 * OBF2_ManyLights(VsOut.OBF2Clip);   // as obf2_bf2_RoadCompiled.fx
 #if OBF2_TIER >= 2026

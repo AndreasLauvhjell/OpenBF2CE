@@ -44,6 +44,7 @@ float skyLeft()
 }
 
 std::atomic<bool> g_on{false};
+bool g_shadersOfNight = false;                  // game thread: what the shaders that are loaded were compiled for
 
 // The light of a night level goes slowly between a low and a high setting (LightManager::updateExpansionLighting). One line when it has moved, at most 40 in a level, so that a picture can be compared.
 int g_linesLeft = 0;                            // draw thread
@@ -79,6 +80,15 @@ bool enhancedNightLoad(bool nightLevel)
 }
 
 bool enhancedNightOn() { return g_on.load(std::memory_order_acquire); }
+
+bool enhancedNightTakeChange()
+{
+    const bool now = enhancedNightOn();
+    if (now == g_shadersOfNight) return false;
+    g_shadersOfNight = now;
+    ::renddx9abi::logf("[enhanced shaders] the shaders are loaded again, %s", now ? "with the code of the night" : "without the code of the night");
+    return true;
+}
 
 bool enhancedNightMoonOn() { return enhancedNightOn() && enhancedTierRealism() != 0 && ::bf2gfx11::enhanced::get().moonLight.load(std::memory_order_relaxed) > 0.0f; }
 

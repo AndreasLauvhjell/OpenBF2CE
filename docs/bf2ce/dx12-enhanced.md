@@ -710,6 +710,13 @@ The original game has a second set of shaders for a level with `<isnightmap> 1`.
 | Distance | nothing | what no lamp lights gets darker with the distance (`renderer.ambientIlluminationRange`; night vision changes it). The ground loses it after about half of the range, as `1 - power * w - w^3`; walls, vehicles, soldiers and plants as `1 - w^3` (w = distance / range), because the original game gives the last number of the setting to the terrain alone |
 | Sun | the colour of the sun | black |
 
+The shaders of a day are compiled without the code of the night (`OBF2_DAY_LEVEL`, since 2026-12-29, not built yet). The text is the same; only the number that says "night" is a fixed 0. The picture of a day stays the same, and a night level gets the same shaders as before.
+
+- The largest wall shader has 13 % fewer instructions by day and needs 63 temporary registers in place of 70 (counted in the shader model 5 form). What that gives in FPS is not measured.
+- When the next level is of the other kind (day after night, or night after day), all shaders are loaded again at the start of that level, as the original game does for its night shaders. The log says `[enhanced shaders] the shaders are loaded again, with the code of the night` or `without`.
+- The first night level after a new shader zip compiles its own shaders, also when a day level was played before. A shader pack needs one day map and one night map for that reason.
+- In a shader, ask `OBF2_IsNight()`, `OBF2_NIGHT_ON` or `OBF2_NIGHT_NUMBER(i)`, never `OBF2Night[0].x`: only then the code of the night drops out.
+
 - Soldiers and vehicles get their light from all lamps near them, not from the nearest three only. Walls stop this light, for each pixel, from the pictures of `lampShadow`. The original casts one ray from each lamp to the middle of the object and drops the lamp for the whole object when a wall is in the way (`LightManager::gatherLights`), so a soldier blinks when a corner crosses that ray. A lamp without its picture yet lights through walls. Many lamps hang there twice; both copies use one picture (`firstOfPair` in `Geom/ManyLightsFeed.cpp`).
 - Soldiers and vehicles take the light of a lamp away from the ground and the walls behind them (`lampShadow`, `lampShadowMoving`). The light map keeps the lamp itself.
 - Round things have a round shade under a lamp, with the bumps of their normal map (`OpenBF2_NightSide.hlsli`). By day the light list has flashes for the most part, and there the flat side of each triangle is enough. A flag shows 40 % of the light on its other side. Only things that stand still throw a shadow on a flag: it moves too, and when the wind turned it to the lamp it lay in its own shadow and was black.

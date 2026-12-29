@@ -503,8 +503,8 @@ APPLY_OUT applyVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
 float lampEnd(float2 uv, float z, float back, float hidden)
 {
 	float end = lerp(z, back, hidden);
-	if (OBF2Night[0].x < 0.5) return end;
-	if (OBF2Night[4].y > 0.5) end = z;
+	if (OBF2_NIGHT_ON < 0.5) return end;
+	if (OBF2_NIGHT_NUMBER(4).y > 0.5) end = z;
 	else [branch] if (hidden > 0.0)
 	{
 		float metre = 0.5 / (z * sqrt(dot(HazeRight.xyz, HazeRight.xyz)));
@@ -516,7 +516,7 @@ float lampEnd(float2 uv, float z, float back, float hidden)
 		}
 	}
 	// The level is drawn only a few metres farther than its fog, so before the sky there is no end to that way (switch lampSeen).
-	return OBF2Night[4].x >= 1.0 && end > 0.97 * HazeUp.w / (1.0 - HazeRight.w) ? OBF2_FOGV_RANGE : end;
+	return OBF2_NIGHT_NUMBER(4).x >= 1.0 && end > 0.97 * HazeUp.w / (1.0 - HazeRight.w) ? OBF2_FOGV_RANGE : end;
 }
 
 float4 applyPS(APPLY_OUT i) : COLOR

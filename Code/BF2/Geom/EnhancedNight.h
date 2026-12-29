@@ -16,6 +16,10 @@ bool enhancedNightLoad(bool nightLevel);
 /// Any thread: the level that is loaded is such a level.
 bool enhancedNightOn();
 
+/// Game thread, once after enhancedNightLoad. True = the level before was of the other kind, so every shader has to be loaded again: the shaders of a day are compiled without the code of the night
+/// (OBF2_DAY_LEVEL, EnhancedWaterDefines.cpp and OpenBF2_Night.hlsli). Before the first level the shaders are those of a day.
+bool enhancedNightTakeChange();
+
 /// Game thread, once per frame, after the light inside and outside was blended. The ground, the roads and the grass read the lamps of the light map where a day has its sun, so the ground gets their
 /// colour as the colour of its sun.
 void enhancedNightFrame();

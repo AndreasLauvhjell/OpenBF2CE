@@ -20,23 +20,33 @@
 
 float4 OBF2Night[6];
 
-bool OBF2_IsNight() { return OBF2Night[0].x > 0.5; }
+// 1 at night. The game defines OBF2_DAY_LEVEL for a level of the day (Geom/EnhancedWaterDefines.cpp): the number is 0 there in any case, and as a constant it takes the whole code of the night out of the
+// compiled shader. Ask only this name or OBF2_IsNight(), never the number itself, and OBF2_NIGHT_NUMBER(2 to 4) where a switch of the night is asked without them. [5].x is there by day too.
+#if OBF2_DAY_LEVEL
+#define OBF2_NIGHT_ON 0.0
+#define OBF2_NIGHT_NUMBER(i) float4(0.0, 0.0, 0.0, 0.0)
+#else
+#define OBF2_NIGHT_ON OBF2Night[0].x
+#define OBF2_NIGHT_NUMBER(i) OBF2Night[i]
+#endif
+
+bool OBF2_IsNight() { return OBF2_NIGHT_ON > 0.5; }
 
 // Part of sky, moon and glint that is left at this distance. w = that of the clip position. calcAmbientIllumination of the original.
 float OBF2_NightAmbient(float w)
 {
-	if (OBF2Night[0].x < 0.5) return 1.0;
+	if (OBF2_NIGHT_ON < 0.5) return 1.0;
 	float2 f = w * OBF2Night[1].xy + OBF2Night[1].zw;
 	return saturate(max(f.y, OBF2Night[0].z) - f.x * f.x * f.x);
 }
 
 // Part of the sky light that the shadow of the moon leaves on a vehicle. shadow = 0 in the shadow.
-float OBF2_NightMoon(float shadow) { return OBF2Night[0].x < 0.5 ? 1.0 : saturate(shadow + OBF2Night[0].w); }
+float OBF2_NightMoon(float shadow) { return OBF2_NIGHT_ON < 0.5 ? 1.0 : saturate(shadow + OBF2Night[0].w); }
 
 // Light maps. Before the shadows: gives back how much the moon counts here, and sets green to 1 ("in the light"), so that all shadows work on it as by day.
 float OBF2_NightBefore(inout float3 lightmap)
 {
-	if (OBF2Night[0].x < 0.5) return 0.0;
+	if (OBF2_NIGHT_ON < 0.5) return 0.0;
 	float counts = abs(2.0 * lightmap.g - 1.0);
 	lightmap.g = 1.0;
 	return counts;
@@ -44,14 +54,14 @@ float OBF2_NightBefore(inout float3 lightmap)
 // After the shadows: the sky loses what the moon does not reach, and gets darker with the distance. Green stays as the part of the glint.
 void OBF2_NightAfterFar(inout float3 lightmap, float counts, float left)
 {
-	if (OBF2Night[0].x < 0.5) return;
+	if (OBF2_NIGHT_ON < 0.5) return;
 	lightmap.b *= lerp(1.0, saturate(lightmap.g + OBF2Night[0].w), counts) * left;
 	lightmap.g *= left;
 }
 void OBF2_NightAfter(inout float3 lightmap, float counts, float w) { OBF2_NightAfterFar(lightmap, counts, OBF2_NightAmbient(w)); }
 
 // Lamps on walls
-float OBF2_NightLamps() { return OBF2Night[0].x < 0.5 ? 1.0 : OBF2Night[0].y; }
+float OBF2_NightLamps() { return OBF2_NIGHT_ON < 0.5 ? 1.0 : OBF2Night[0].y; }
 
 // Part of the red of the light map that soldiers and vehicles take away (OpenBF2_ManyLightsTex.hlsli adds it up). lamp = what the picture gets for red 1.
 static float obf2NightLost = 0.0;
@@ -73,7 +83,7 @@ static float obf2NightCone = 0.0;
 static bool obf2NightConed = false;          // the red comes from a new light map whose lamps were traced with their housings (OBF2_ObjectLight): all of it stays
 float3 OBF2_NightMoving(float3 light, float red, float3 lamp)
 {
-	if (OBF2Night[0].x < 0.5) return light;
+	if (OBF2_NIGHT_ON < 0.5) return light;
 	float left = red * lerp(1.0, saturate(obf2NightCone / max(obf2NightAll, 1e-5)), obf2NightConed ? 0.0 : saturate(obf2NightAll * 50.0));
 #if OBF2_REALISM
 	if (obf2NightBumps != 0u) left *= lerp(1.0, clamp(obf2NightBumped / max(obf2NightCone, 1e-5), 0.1, 2.0), saturate(obf2NightCone * 50.0));
@@ -85,11 +95,11 @@ float3 OBF2_NightMoving(float3 light, float red, float3 lamp)
 // 4 * green * sun and 2 * blue * GIColor. So at night the sun is the lamps, 0.75 times as strong. sun = vSunColor.
 void OBF2_NightGrass(inout float3 lightmap, inout float4 sun, float w)
 {
-	if (OBF2Night[0].x < 0.5) return;
+	if (OBF2_NIGHT_ON < 0.5) return;
 	lightmap = float3(0.0, lightmap.x, 0.75 * lightmap.z * OBF2_NightAmbient(w));
 	sun.rgb = 0.75 * OBF2Night[2].rgb;
 }
 
 // The way of the light for small shapes in the ground. At night the lamps give it, from many sides, so it comes from above.
-float3 OBF2_NightWay(float3 sun) { return OBF2Night[0].x < 0.5 ? sun : float3(0.0, -1.0, 0.0); }
+float3 OBF2_NightWay(float3 sun) { return OBF2_NIGHT_ON < 0.5 ? sun : float3(0.0, -1.0, 0.0); }
 #endif

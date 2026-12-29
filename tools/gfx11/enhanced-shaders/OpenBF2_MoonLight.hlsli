@@ -7,7 +7,7 @@
 #define OBF2_MOONLIGHT_HLSLI
 #include "shaders/OpenBF2_Night.hlsli"
 
-bool OBF2_MoonOn() { return OBF2Night[3].w * OBF2SunMap[3].w < 0.0; }
+bool OBF2_MoonOn() { return OBF2_NIGHT_NUMBER(3).w * OBF2SunMap[3].w < 0.0; }
 
 // How much a flat surface looks at the moon
 float OBF2_MoonFacing(float3 n) { return saturate(-dot(n, OBF2SunMap[2].xyz)); }

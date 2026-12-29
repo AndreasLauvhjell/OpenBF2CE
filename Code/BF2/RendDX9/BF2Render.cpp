@@ -9242,6 +9242,9 @@ bool selectShaderArchive(const char* levelName)
         // [CHOSEN, not recovered] ShaderSet.h: the set of the mod for this map, over the archive that is mounted now. Off by default.
         if (shaderset::select(modDirectory, levelName, nightShaders, remount))
             changed = true;
+        // [CHOSEN, not recovered] dx12-enhanced: from day to night and back, with nightShaders. The shaders of the day have no code of the night.
+        if (geom::enhancedNightTakeChange())
+            changed = true;
     }
 
     return changed;

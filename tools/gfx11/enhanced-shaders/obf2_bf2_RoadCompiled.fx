@@ -256,7 +256,7 @@ vec4 RoadCompiledPS(VS2PS indata) : COLOR0
 	
 #if OBF2_TIER >= 2015 && OBF2_SM5
 #if OBF2_TIER >= 2026
-	obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+	obf2NightRed = OBF2_NIGHT_ON;              // the light map of a night level has the lamps
 #endif
 	float3 obf2Many = 2.0 * OBF2_ManyLights(indata.OBF2Clip);   // [CHOSEN] x2 so the lit road matches the terrain's contribution (terrain adds 0.5 before its x4)
 #if OBF2_TIER >= 2026

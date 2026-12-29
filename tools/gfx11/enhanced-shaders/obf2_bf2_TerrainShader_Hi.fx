@@ -363,7 +363,7 @@ vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 	if (OBF2RealLight[0].w > 0.0) return obf2RealLowDetail(indata.Stock, indata.OBF2Clip, normalize(indata.OBF2Nrm), indata.OBF2WPos);
 #endif
 #if OBF2_REALISM
-	[branch] if (OBF2Night[2].w > 0.0)
+	[branch] if (OBF2_NIGHT_NUMBER(2).w > 0.0)
 	{
 		vec4 known = tex2Dlod(sampler1ClampPoint, float4(indata.Stock.Tex1.xy / indata.Stock.Tex1.w, 0, 0));
 		obf2FarAdded = OBF2_NightGroundBounce(indata.OBF2Clip, normalize(indata.OBF2Nrm), 2 * known.w * vSunColor.rgb + known.rgb, 0.5);      // night: light of the lamps from ground and walls
@@ -610,7 +610,7 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	// the units of the lit result. The old point-light passes return 0 while this is on (see Hi_PS_PointLightGuard). [CHOSEN units, unverified]
 	{
 	#if OBF2_TIER >= 2026
-		obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+		obf2NightRed = OBF2_NIGHT_ON;              // the light map of a night level has the lamps
 	#endif
 		float3 obf2Many = 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
 	#if OBF2_TIER >= 2026
@@ -885,7 +885,7 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 	#endif
 	{
 	#if OBF2_TIER >= 2026
-		obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+		obf2NightRed = OBF2_NIGHT_ON;              // the light map of a night level has the lamps
 	#endif
 		float3 obf2Many = 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
 	#if OBF2_TIER >= 2026
@@ -1125,7 +1125,7 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 	#endif
 	{
 	#if OBF2_TIER >= 2026
-		obf2NightRed = OBF2Night[0].x;              // the light map of a night level has the lamps
+		obf2NightRed = OBF2_NIGHT_ON;              // the light map of a night level has the lamps
 	#endif
 		float3 obf2Many = 0.5 * OBF2_ManyLightsAtWorld(indata.OBF2WPos, indata.Nrm, indata.OBF2Clip);
 	#if OBF2_TIER >= 2026

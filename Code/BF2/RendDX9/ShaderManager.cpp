@@ -18,6 +18,7 @@
 #include "RendDX9Base.h"
 #include "ShaderLoading.h"
 #include "ShaderSource.h"
+#include "../Geom/EnhancedNight.h" // [CHOSEN, not recovered] dx12-enhanced: shaders of a day without the code of the night
 #include "ShaderSet.h"          // [CHOSEN, not recovered] shader sets of a mod
 #include "ShaderIncludeHandler.h"
 #include "D3dxCompile.h"          // openbf2.dx9.gec flag bit [CHOSEN, not recovered]
@@ -492,6 +493,11 @@ void updateShaderDefines(void* shaderManager, void* base)
     {
         pushDefine(sm, "OBF2_SM5");
         pushDefine(sm, "1");
+        if (!geom::enhancedNightOn())             // the same as in EnhancedWaterDefines.cpp, for the effects that are not of the Ra system
+        {
+            pushDefine(sm, "OBF2_DAY_LEVEL");
+            pushDefine(sm, "1");
+        }
     }
 
     const unsigned int count = static_cast<unsigned int>(sm->defines.size());
