@@ -5,6 +5,7 @@
 //   objects/lightmaps-new/<level>.objmaps.csv       one line for each light map of the original level: mesh, key, place in the world, new page, place in the new page
 //   objects/lightmaps-new/<level>_objlight-K.dds    page K, BC3: alpha = part of the sun, green = part of the sky, red = lamps,
 //                                                  blue = root of the light that comes back from ground and walls (brightness)
+//   objects/lightmaps-new/<level>_objlightold-K.dds    not needed: page K once more with the red of the original light maps, for the live switch tracedLamps (night levels, column `lamps_traced`)
 //   objects/lightmaps-new/<level>.objbreak          the light round a thing that is destroyed, see EnhancedObjectBreak.h
 // Read when a level loads. A mesh that the table does not name keeps its light map of the original game.
 #pragma once
@@ -19,5 +20,9 @@ bool enhancedObjectLight(const std::string& objectName, float offset[4], dx9rend
 
 // The light that a full blue stands for on this level, column `bounce_scale` of the table; 1 = sun and sky on open level ground. 0 = the pages have no such light. Any thread.
 float enhancedObjectBounce();
+
+// openbf2.gfx.enhanced.tracedLamps, for pages whose red was traced with the cones of the lamps (column `lamps_traced` of the table is 1). Changes the pages when the switch has changed and the level has both sets.
+// True = the red that is drawn now is the traced one, so the shader must not take the cones into account again. Draw thread, before the draws of a frame.
+bool enhancedObjectLampsTraced();
 
 } } }

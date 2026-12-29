@@ -29,6 +29,7 @@ float3 OBF2_ObjectLight(float4 texel, float3 side)
 	{
 		obf2NightPage = texel.b;
 		obf2NightMoonSeen = texel.a;
+		obf2NightConed = OBF2Night[5].y > 0.5;
 		return float3(texel.r, 0.5, texel.g);
 	}
 	obf2SkyKnown = texel.g;

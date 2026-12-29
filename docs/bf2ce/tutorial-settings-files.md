@@ -93,6 +93,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.compute 0\|1` | 0 | Only for speed, the picture stays the same. Direct3D 12 only. Realistic sets 1: about 15 percent more FPS in thick smoke at 4K. |
 | `openbf2.gfx.enhanced.sunMapQuick 0\|1` | 1 | Only for speed, the picture stays the same. 0 = to compare. |
 | `openbf2.gfx.enhanced.objectLight 0\|1` | 0 | New, finer light maps for walls, roofs and bridges. Tier 2026 realistic, needs the zip with the files. Read when a level loads. About 350 MB more memory on the graphics card. |
+| `openbf2.gfx.enhanced.tracedLamps 0\|1` | 0 | Night levels: 1 = walls get the direct light of lamps from ray traced light maps, where the level has such files. 0 = as in the original light maps. Needs `objectLight 1`. |
 | `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, where pieces of a fence overlap, and where the ground comes through a runway. Set it before the level loads. Tier 2020+. |
 | `openbf2.gfx.enhanced.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
 | `openbf2.gfx.enhanced.heatHaze 0\|1` | 0 | Hot air over fires, burning wrecks and exploding vehicles, not over grenades and bombs. Tier 2015+. |

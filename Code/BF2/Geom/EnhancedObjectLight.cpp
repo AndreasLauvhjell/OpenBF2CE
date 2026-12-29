@@ -16,7 +16,9 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -50,6 +52,21 @@ struct ObjectLight
 
 std::atomic<float> g_bounce{0.0f};      // enhancedObjectBounce
 
+// Pages with traced lamps, and the same pages with the lamps of the original. A mesh keeps the address of its page (EngineTexture), so the two change places by changing the texture inside.
+struct LampPages
+{
+    std::mutex mutex;                   // a level can load on another thread than the one that draws
+    bool traced = false;                // the table says so
+    bool shown = false;                 // the traced ones are in the pages that the meshes have
+    std::vector<std::pair<dx9rend::EngineTexture*, dx9rend::EngineTexture*>> pairs;      // what the meshes have, and the other one (one reference). Empty = one set only
+} g_lamps;
+
+void changeLampPages()                  // under the mutex
+{
+    for (std::pair<dx9rend::EngineTexture*, dx9rend::EngineTexture*>& pair : g_lamps.pairs) std::swap(pair.first->baseTexture, pair.second->baseTexture);
+    g_lamps.shown = !g_lamps.shown;
+}
+
 std::vector<std::string> splitLine(const std::string& text, std::size_t& from)
 {
     std::size_t to = text.find('\n', from);
@@ -68,6 +85,13 @@ std::vector<std::string> splitLine(const std::string& text, std::size_t& from)
 void clearLevel()
 {
     enhancedBreakClear();               // borrows the pages
+    {
+        std::lock_guard<std::mutex> lock(g_lamps.mutex);
+        if (!g_lamps.pairs.empty() && !g_lamps.shown) changeLampPages();        // the texture manager knows them by their names
+        for (std::pair<dx9rend::EngineTexture*, dx9rend::EngineTexture*>& pair : g_lamps.pairs) enhancedDropReference(pair.second);
+        g_lamps.pairs.clear();
+        g_lamps.traced = g_lamps.shown = false;
+    }
     for (dx9rend::EngineTexture*& page : g_objects.pages)
     {
         enhancedDropReference(page);
@@ -94,14 +118,16 @@ const char* readLevel(const std::string& base)
         for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == names[n]) column[n] = c;
         if (column[n] == heading.size()) return "a column is missing in the table";
     }
-    std::size_t bounceColumn = heading.size(), breaksColumn = heading.size(), objectColumn = heading.size();            // may be missing
+    std::size_t bounceColumn = heading.size(), breaksColumn = heading.size(), objectColumn = heading.size(), lampsColumn = heading.size();            // may be missing
     for (std::size_t c = 0; c < heading.size(); ++c)
     {
         if (heading[c] == "bounce_scale") bounceColumn = c;
         if (heading[c] == "breaks") breaksColumn = c;
         if (heading[c] == "object") objectColumn = c;
+        if (heading[c] == "lamps_traced") lampsColumn = c;
     }
     float bounce = 0.0f;
+    bool traced = false;
 
     bool used[kPages] = {};
     while (from < text.size())
@@ -127,8 +153,12 @@ const char* readLevel(const std::string& base)
             if (std::find(numbers.begin(), numbers.end(), number) == numbers.end()) numbers.push_back(number);
         }
         if (bounceColumn < heading.size()) bounce = static_cast<float>(std::atof(line[bounceColumn].c_str()));       // the same in every line
+        if (lampsColumn < heading.size()) traced = std::atoi(line[lampsColumn].c_str()) != 0;                                                    // this one too
     }
     if (g_objects.places.empty()) return "the table is empty";
+    bool both = traced;
+    for (int k = 0; k < kPages && both; ++k) both = !used[k] || enhancedFileExists(base + "_objlightold-" + std::to_string(k) + ".dds");
+    if (traced && !both && ::bf2gfx11::enhanced::get().tracedLamps.load(std::memory_order_relaxed) == 0) return "left out, the lamps in them are traced and openbf2.gfx.enhanced.tracedLamps is 0";
 
     for (int k = 0; k < kPages; ++k)
     {
@@ -140,12 +170,44 @@ const char* readLevel(const std::string& base)
         if (!g_objects.pages[k]) return "a page can not be read";       // while a level loads there is no picture in it yet: TextureManager::sweepPass2 reads the file
     }
     if (bounce > 0.0f && bounce <= 16.0f) g_bounce.store(bounce);
+    if (traced)
+    {
+        std::lock_guard<std::mutex> lock(g_lamps.mutex);
+        g_lamps.traced = g_lamps.shown = true;
+        for (int k = 0; k < kPages && both; ++k)
+        {
+            if (!used[k]) continue;
+            dx9rend::EngineTexture* const other = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(base + "_objlightold-" + std::to_string(k) + ".dds"));
+            if (other) g_lamps.pairs.push_back(std::make_pair(g_objects.pages[k], other));
+            else both = false;
+        }
+        if (!both)                      // all of them or none
+        {
+            for (std::pair<dx9rend::EngineTexture*, dx9rend::EngineTexture*>& pair : g_lamps.pairs) enhancedDropReference(pair.second);
+            g_lamps.pairs.clear();
+        }
+        ::renddx9abi::logf("[enhanced light] the lamps in the new light maps are traced; openbf2.gfx.enhanced.tracedLamps works %s", both ? "live" : "when a level loads");
+    }
     return 0;
 }
 
 } // namespace
 
 float enhancedObjectBounce() { return g_bounce.load(std::memory_order_relaxed); }
+
+bool enhancedObjectLampsTraced()
+{
+    std::lock_guard<std::mutex> lock(g_lamps.mutex);
+    if (!g_lamps.traced) return false;
+    const bool wanted = ::bf2gfx11::enhanced::get().tracedLamps.load(std::memory_order_relaxed) != 0;
+    if (wanted != g_lamps.shown && !g_lamps.pairs.empty())
+    {
+        bool there = true;              // while a level loads the pictures are not read yet
+        for (const std::pair<dx9rend::EngineTexture*, dx9rend::EngineTexture*>& pair : g_lamps.pairs) there = there && pair.first->baseTexture && pair.second->baseTexture;
+        if (there) changeLampPages();
+    }
+    return g_lamps.shown;
+}
 
 bool enhancedObjectLight(const std::string& objectName, float offset[4], dx9rend::EngineTexture*& texture)
 {

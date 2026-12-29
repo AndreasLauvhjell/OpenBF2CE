@@ -14,6 +14,7 @@
 //     [4]  x = how far lamps are seen, in parts of the distance of the fog (switch lampSeen, OpenBF2_LampAir.hlsli), 0 = off; y = 1: what stands before a lamp in the fog is a dark shape (switch lampSilhouettes, openbf2_fogvolume.fx); z = part of the light of the sky that is left (switch nightSky), for what is drawn with the colour of the sky itself: water
 //          w = 1: the picture goes through the night vision tube (switch nightVision), so lamps are written far above white (OBF2_LampAirOnScreen)
 //     [5]  x = 1 - backgroundLight: how much of the even light that comes from nowhere is gone (OBF2_NightSkyWall and the others in OpenBF2_BounceMap.hlsli), 0 when the level has no file of its light. By day too, for the water (OBF2_WaterRoof)
+//          y = 1: the red of new light maps was traced with the housings of the lamps (switch tracedLamps)
 #ifndef OBF2_NIGHT_HLSLI
 #define OBF2_NIGHT_HLSLI
 
@@ -60,10 +61,11 @@ static float obf2NightRed = 0.0;
 // here would give all round, obf2NightCone = what they give. The same share of the red stays, so its strength and its shadows are those of the light map. Where the sum knows no lamp, the red stays.
 static float obf2NightAll = 0.0;
 static float obf2NightCone = 0.0;
+static bool obf2NightConed = false;          // the red comes from a new light map whose lamps were traced with their housings (OBF2_ObjectLight): all of it stays
 float3 OBF2_NightMoving(float3 light, float red, float3 lamp)
 {
 	if (OBF2Night[0].x < 0.5) return light;
-	float left = red * lerp(1.0, saturate(obf2NightCone / max(obf2NightAll, 1e-5)), saturate(obf2NightAll * 50.0));
+	float left = red * lerp(1.0, saturate(obf2NightCone / max(obf2NightAll, 1e-5)), obf2NightConed ? 0.0 : saturate(obf2NightAll * 50.0));
 	return max(light - (red - left + min(obf2NightLost, left)) * lamp, 0.0);
 }
 

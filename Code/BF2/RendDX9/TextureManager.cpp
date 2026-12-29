@@ -60,7 +60,7 @@ namespace dx9rend {
 static int lightMapSkip(const std::string& path)
 {
 #if BF2_GFX_DX11
-    if (path.find("_objlight-") != std::string::npos)
+    if (path.find("_objlight-") != std::string::npos || path.find("_objlightold-") != std::string::npos)
         return ::bf2gfx11::enhanced::get().lightMapDetail.load(std::memory_order_relaxed);
 #endif
     return 0;

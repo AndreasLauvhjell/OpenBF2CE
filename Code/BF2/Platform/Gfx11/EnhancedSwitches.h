@@ -85,6 +85,7 @@ struct Switches {
     std::atomic<int> groundShadows{0};     // sharp sun shadows of houses and trees on the ground and on what stands there, from a file of the level (only with the zips of 2026)
     std::atomic<int> farShade{0};          // beyond the sun map, plants and things without a light map read NAME.sunshade of the level ("2026 realistic")
     std::atomic<int> objectLight{0};       // new light maps for walls, roofs and bridges, from files of the level (only with the zip "2026 realistic"). Read when a level loads
+    std::atomic<int> tracedLamps{0};       // night levels, 2026 realistic: the lamps in those light maps are the traced ones, with their housings. 0 = those of the original light maps
     std::atomic<int> lightMapDetail{0};    // ... and groundShadows: 0 = as in the files, 1 = half and 2 = a quarter of the texels in each direction, so 1/4 and 1/16 of the memory. Walls: read when a level loads
     std::atomic<int> sunMap{0};            // one picture of the still world seen from the sun: sharp sun shadows on walls, floors, ground and things near the camera (only with the zips of 2026)
     std::atomic<int> hillShade{0};         // hills and mountains keep the sun off soldiers, vehicles, aircraft, trees, smoke and fog (only with the zips of 2026)
@@ -272,6 +273,7 @@ inline Switches::Switches() {
     groundShadows = envFlag("BF2_GFX_ENHANCED_GROUNDSHADOWS");
     farShade = envFlag("BF2_GFX_ENHANCED_FARSHADE");
     objectLight = envFlag("BF2_GFX_ENHANCED_OBJECTLIGHT");
+    tracedLamps = envFlag("BF2_GFX_ENHANCED_TRACEDLAMPS");
     lightMapDetail = envInt("BF2_GFX_ENHANCED_LIGHTMAPDETAIL", 0);
     realLightStrength = envFloat("BF2_GFX_ENHANCED_REALLIGHTSTRENGTH", 1.0f);
     realLightContrast = envFloat("BF2_GFX_ENHANCED_REALLIGHTCONTRAST", 1.5f);

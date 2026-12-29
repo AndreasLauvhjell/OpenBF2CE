@@ -94,6 +94,8 @@ rem Beyond the sun map plants and things without a light map get the shade of hi
 openbf2.gfx.enhanced.farShade 1
 rem New, finer light maps on walls, roofs and bridges from files of the level. 0 or 1. Default 0. Needs the zip with the lightmaps-new files. Read when a level loads.
 openbf2.gfx.enhanced.objectLight 1
+rem Night levels: direct light of the lamps on walls from ray traced light maps, where the level has them. 0 or 1. Default 0 = as in the original light maps.
+openbf2.gfx.enhanced.tracedLamps 0
 rem The edge of a moving shadow gets wider with the distance. 0 or 1. Default 0.
 openbf2.gfx.enhanced.softShadows 1
 rem Trees get the moving sun shadow. 0 or 1. Default 0.
