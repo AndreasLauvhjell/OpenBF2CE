@@ -747,6 +747,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 		#endif
 	#endif
 	#if OBF2_TIER >= 2026 && OBF2_SM5
+		#if OBF2_REALISM
+		if (OBF2_IsNight()) outColor.rgb *= OBF2_NightSkyThing(input.OBF2Clip);      // switch backgroundLight
+		#endif
 		if (OBF2_IsNight()) outColor.rgb = outColor.rgb * obf2NightPart + obf2Many;
 		#if OBF2_REALISM
 			#if _HASPERPIXELLIGHTING_

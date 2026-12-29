@@ -362,6 +362,9 @@ float4 PShader(
 	terrainColor.rgb = lerp(terrainColor.rgb, 1, indata.LightAndScale.w);
 	float3 terrainLightMap = tex2D(terrainLightmap, indata.Tex2);
 #if OBF2_TIER >= 2026 && OBF2_SM5
+	#if OBF2_REALISM
+	terrainLightMap.z = OBF2_NightSkyGround(indata.OBF2Clip, terrainLightMap.z);      // switch backgroundLight
+	#endif
 	OBF2_NightGrass(terrainLightMap, vSunColor, indata.OBF2Clip.w);
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5

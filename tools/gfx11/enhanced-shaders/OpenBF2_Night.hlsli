@@ -13,10 +13,11 @@
 //     [3]  rgb = light of the moon on a surface that looks at it, on the same scale as the rest (switch moonLight), w = 1 when there is any (OpenBF2_MoonLight.hlsli)
 //     [4]  x = how far lamps are seen, in parts of the distance of the fog (switch lampSeen, OpenBF2_LampAir.hlsli), 0 = off; y = 1: what stands before a lamp in the fog is a dark shape (switch lampSilhouettes, openbf2_fogvolume.fx); z = part of the light of the sky that is left (switch nightSky), for what is drawn with the colour of the sky itself: water
 //          w = 1: the picture goes through the night vision tube (switch nightVision), so lamps are written far above white (OBF2_LampAirOnScreen)
+//     [5]  x = 1 - backgroundLight: how much of the even light that comes from nowhere is gone (OBF2_NightSkyWall and the others in OpenBF2_BounceMap.hlsli), 0 when the level has no file of its light. By day too, for the water (OBF2_WaterRoof)
 #ifndef OBF2_NIGHT_HLSLI
 #define OBF2_NIGHT_HLSLI
 
-float4 OBF2Night[5];
+float4 OBF2Night[6];
 
 bool OBF2_IsNight() { return OBF2Night[0].x > 0.5; }
 

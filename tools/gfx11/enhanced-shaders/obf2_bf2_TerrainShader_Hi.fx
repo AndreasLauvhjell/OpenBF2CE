@@ -1381,6 +1381,9 @@ vec4 obf2NightGround(vec4 lightmap, float open, float4 clip, float3 normal)
 {
 	float3 light = lightmap.xyz;
 	float counts = OBF2_NightBefore(light);
+#if OBF2_REALISM
+	light.b = OBF2_NightSkyGround(clip, light.b);      // switch backgroundLight. Roads read it from here too
+#endif
 	light.g = open;
 	OBF2_NightAfter(light, counts, clip.w);
 	vec3 sky = light.b * vGIColor.rgb * 2;

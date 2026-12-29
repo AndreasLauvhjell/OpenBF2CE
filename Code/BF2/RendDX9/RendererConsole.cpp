@@ -1464,6 +1464,8 @@ bool getGfx_lampSilhouettes() { return ::bf2gfx11::enhanced::settings().lampSilh
 void setGfx_lampSilhouettes(bool v) { ::bf2gfx11::enhanced::settings().lampSilhouettes.store(v ? 1 : 0); }
 float getGfx_nightSky() { return ::bf2gfx11::enhanced::settings().nightSky.load(); }
 void setGfx_nightSky(float v) { ::bf2gfx11::enhanced::settings().nightSky.store(v > 0.02f ? (v < 1.0f ? v : 1.0f) : 0.02f); }
+float getGfx_backgroundLight() { return ::bf2gfx11::enhanced::settings().backgroundLight.load(); }
+void setGfx_backgroundLight(float v) { ::bf2gfx11::enhanced::settings().backgroundLight.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 int getGfx_nightVision() { return ::bf2gfx11::enhanced::settings().nightVision.load(); }
 void setGfx_nightVision(int v) { ::bf2gfx11::enhanced::settings().nightVision.store(v > 0 ? (v < 2 ? v : 2) : 0); }
 bool getGfx_lampDirection() { return ::bf2gfx11::enhanced::settings().lampDirection.load() != 0; }
@@ -1733,6 +1735,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.moonLight", float, true, getGfx_moon
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampSeen", float, true, getGfx_lampSeen(), setGfx_lampSeen, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampSilhouettes", bool, true, getGfx_lampSilhouettes(), setGfx_lampSilhouettes, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.nightSky", float, true, getGfx_nightSky(), setGfx_nightSky, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.backgroundLight", float, true, getGfx_backgroundLight(), setGfx_backgroundLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.nightVision", int, true, getGfx_nightVision(), setGfx_nightVision, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lampDirection", bool, true, getGfx_lampDirection(), setGfx_lampDirection, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wind", bool, true, getGfx_wind(), setGfx_wind, kRendererConsoleTag)

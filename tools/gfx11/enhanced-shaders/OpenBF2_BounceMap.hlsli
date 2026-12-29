@@ -254,10 +254,64 @@ void OBF2_UseGroundLight(float4 clip, float3 n)
 // SinglePointColor, before the paint. Lamps and sky stay as the light maps have them; only this comes on top. part = what this shader needs of that scale, have = the light that the place has already.
 // The original game is nearly black in places where the calculated light is not, and players hide there. So it never adds more than OBF2Night[2].w times the light that is there: black stays black, and what the
 // distance makes dark stays dark.
-float3 obf2NightHeld(float3 light, float3 have)
+// Switch backgroundLight 0: a dark room has no other light then, so what lamps send back into it stays, dimmed by nightBounce. Far away it ends with the light of the sky, as everything else at night.
+float3 obf2NightHeld(float3 light, float3 have, float w)
 {
 	float most = OBF2Night[2].w * max(obf2Lum(have), 0.0);
-	return light * (most / max(most + obf2Lum(light), 1e-6));
+	float held = most / max(most + obf2Lum(light), 1e-6);
+	return light * max(held, OBF2Night[5].x * min(OBF2Night[2].w, 1.0) * OBF2_NightAmbient(w));
+}
+// Switch backgroundLight: the light maps of the original game give rooms an even light of the sky, and things without a light map get all of it, also in a hall. Here it is what the calculated file says that the
+// place sees of the sky, as light in the picture: 0 = none, 1 = open ground. up = part of the sky over a surface that looks up, side = the same for a wall there.
+// [CHOSEN] The power is that of the screen, as by day (obf2Film). 0.006: what leaks through walls in closed rooms (traced: 0.004 on average, a tenth of the places 0.007).
+float obf2NightSeen(float3 place, float3 n)
+{
+	float share = obf2BounceShare(place);
+	[branch] if (share <= 0.0) return 1.0;
+	float3 at;
+	[branch] if (OBF2BouncePlace[4].z > 0.5) at = obf2BounceFind(place + n * OBF2_FINE_FRONT);
+	else at = obf2BounceNoLeak(obf2BouncePoint(place + n * 0.3), place, n);
+	float4 sky = obf2BounceAt(0.0, at);
+	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
+	return lerp(1.0, saturate(seen), share);
+}
+// Water, day and night: 1 = open sky over it, 0 = a closed dock. The points 1 m over the water, and no test for walls: that is enough for a wide, flat thing.
+float OBF2_WaterRoof(float3 place)
+{
+	[branch] if (OBF2Night[5].x <= 0.0 || OBF2BouncePlace[0].w < 0.5) return 1.0;
+	float4 sky = obf2BounceAt(0.0, obf2BouncePoint(place + float3(0.0, 1.0, 0.0)));
+	return lerp(1.0, saturate(0.5 * sky.a * sky.a * max(4.0 * sky.g - 1.0, 0.0)), obf2BounceShare(place) * OBF2Night[5].x);
+}
+float obf2NightShown(float seen) { return pow(max(seen - 0.006, 0.0) / 0.994, 1.0 / 2.2); }
+float3 obf2NightPlace(float4 clip) { return float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0))); }
+bool obf2NightNoBackground() { return OBF2Night[0].x > 0.5 && OBF2Night[5].x > 0.0 && OBF2BouncePlace[0].w > 0.5; }
+// Walls: blue = that of the light map, n = the flat wall. A side that looks down gets a fifth of the light back from the ground. Never more than the light map has: it knows closed rooms without a leak.
+float OBF2_NightSkyWall(float4 clip, float3 n, float blue)
+{
+	[branch] if (!obf2NightNoBackground()) return blue;
+	float down = 0.1 * (1.0 - n.y);
+	return lerp(blue, min(blue, obf2NightShown(saturate(obf2NightSeen(obf2NightPlace(clip), n) + down * obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0))))), OBF2Night[5].x);
+}
+// Soldiers, vehicles: the part of their light from all sides that is left. Their shaders know already which side looks up.
+float OBF2_NightSkyThing(float4 clip)
+{
+	[branch] if (!obf2NightNoBackground()) return 1.0;
+	return lerp(1.0, obf2NightShown(obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0))), OBF2Night[5].x);
+}
+// Ground, roads and grass
+float OBF2_NightSkyGround(float4 clip, float blue)
+{
+	[branch] if (!obf2NightNoBackground()) return blue;
+	float3 place = obf2NightPlace(clip);
+	float seen = -1.0;
+	[branch] if (OBF2BouncePlace[0].w > 2.5)
+	{
+		float2 size = OBF2BouncePlace[1].xy, at = (place.xz - OBF2BouncePlace[0].xy) * OBF2BouncePlace[0].z;
+		[branch] if (all(at > 0.0) && all(at < size - 1.0) && abs(place.y - obf2BounceGround(at)) < 1.5)
+			seen = lerp(1.0, tex2Dlod(OBF2BounceSampler, float4((float2(0.0, 4.0 * size.y) + at * OBF2_GROUND_FINE + 0.5) * OBF2BouncePlace[4].xy, 0, 0)).r, obf2BounceShare(place));
+	}
+	[branch] if (seen < 0.0) seen = obf2NightSeen(place, float3(0.0, 1.0, 0.0));
+	return lerp(blue, min(blue, obf2NightShown(seen)), OBF2Night[5].x);
 }
 float3 obf2NightBack(float3 place, float3 n)
 {
@@ -275,7 +329,7 @@ float3 OBF2_NightBounce(float4 clip, float3 n, float3 have, float part)
 {
 	[branch] if (OBF2Night[2].w <= 0.0 || OBF2BouncePlace[0].w < 0.5) return float3(0.0, 0.0, 0.0);
 	float3 place = float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0)));
-	return obf2NightHeld(obf2NightBack(place, n) * part, have);
+	return obf2NightHeld(obf2NightBack(place, n) * part, have, clip.w);
 }
 // Ground and roads: red 1 is only 2 times SinglePointColor there, so half of it. The file of the ground knows the brightness better than the points above (OBF2_UseGroundLight).
 float3 OBF2_NightGroundBounce(float4 clip, float3 n, float3 have, float part)
@@ -294,6 +348,6 @@ float3 OBF2_NightGroundBounce(float4 clip, float3 n, float3 have, float part)
 			light *= known / max(obf2Lum(light), 1e-6);
 		}
 	}
-	return obf2NightHeld(light * (0.5 * part), have);
+	return obf2NightHeld(light * (0.5 * part), have, clip.w);
 }
 #endif

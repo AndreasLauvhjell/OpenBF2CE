@@ -623,11 +623,13 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.smokeSwitch[0] = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeLight) ? 0.0f : 1.0f;      // OpenBF2_SmokeSwitch.hlsli
     v.smokeSwitch[1] = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeLamps) ? 0.0f : 1.0f;
     v.smokeSwitch[2] = ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeBlown) ? 0.0f : 1.0f;
-    if (enhancedNightValues(v.night) && v.night[11] > 0.0f)    // OpenBF2_Night.hlsli; all 0 by day
+    if (!enhancedNightValues(v.night))                        // OpenBF2_Night.hlsli; by day only the number that the water reads (OBF2_WaterRoof in OpenBF2_BounceMap.hlsli)
+        v.night[20] = v.bounceAtlas && v.realLight[3] > 0.0f ? 1.0f - (std::min)((std::max)(::bf2gfx11::enhanced::get().backgroundLight.load(std::memory_order_relaxed), 0.0f), 1.0f) : 0.0f;
+    else if (v.night[11] > 0.0f || v.night[20] > 0.0f)
     {
         const dx9rend::EngineTexture* const map = viewRows(v) ? enhancedBounceMap(v.bounce) : 0;
         if (map) v.bounceAtlas = map->baseTexture;
-        else v.night[11] = 0.0f;                             // no file, or no place for a pixel
+        else v.night[11] = v.night[20] = 0.0f;               // no file, or no place for a pixel
     }
     fillWake(v);
     // OBF2SoftShadowParams (OpenBF2_SoftShadow.hlsli)

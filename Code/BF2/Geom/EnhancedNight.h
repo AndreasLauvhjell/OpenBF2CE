@@ -23,8 +23,8 @@ void enhancedNightFrame();
 /// Any thread. sun = the colour that a road is about to get as that of its sun (Terrain::getSunColorRaw). At night the lamps light a road twice as much as the ground, as in the original.
 void enhancedNightRoad(Vec3& sun);
 
-/// Draw thread. OBF2Night[5] (OpenBF2_Night.hlsli). False by day. The last number is openbf2.gfx.enhanced.nightBounce, 0 in 2026 faithful: the caller sets it to 0 when the level has no file of its light.
-const int kNightFloats = 20;
+/// Draw thread. OBF2Night[6] (OpenBF2_Night.hlsli). False by day. [11] is openbf2.gfx.enhanced.nightBounce and [20] 1 - backgroundLight, both 0 in 2026 faithful: the caller sets them to 0 when the level has no file of its light.
+const int kNightFloats = 24;
 bool enhancedNightValues(float (&out)[kNightFloats]);
 
 /// Any thread. Changes those numbers for everything but the terrain: walls, vehicles, soldiers and plants keep sky light twice as far away. The original game gives AmbientIlluminationColor only to the

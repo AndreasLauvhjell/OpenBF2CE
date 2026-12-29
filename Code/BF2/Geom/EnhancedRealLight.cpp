@@ -247,6 +247,10 @@ bool enhancedThingShadeOn()                                                     
     return sharp && enhancedTierYear() >= 2026;             // 2026 faithful: OBF2_SHARP_SUN in OpenBF2_Strength.fxh
 }
 
+// [CHOSEN] 0.02 is real, and 0.10 is for a picture without eye adaptation. With it 0.04: after a few seconds a house looks about as bright as in the original game.
+const float kInsideLeast = 0.10f, kInsideLeastEye = 0.04f;
+static bool bounceFileRead();                  // below, with the files
+
 bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
 {
     const ::bf2gfx11::enhanced::Switches& on = ::bf2gfx11::enhanced::get();
@@ -267,8 +271,11 @@ bool enhancedRealSurfaces(float (&out)[kRealSurfaceFloats])
     if (on.skyDirection.load(std::memory_order_relaxed)) { out[27] = skySide(v, gain, out[7], out + 12); out[15] = 1.0f; }
     const float size = (std::max)(std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z), 1e-3f);
     out[24] = -direction.x / size; out[25] = -direction.y / size; out[26] = -direction.z / size;
-    // With `exposure` the eye opens in a dark house, so the dark there can be real.
-    if (on.exposure.load(std::memory_order_relaxed)) out[16] = (std::min)((std::max)(on.exposureStrength.load(std::memory_order_relaxed), 0.0f), 1.0f);
+    // The least part of the sky light in a house. With `exposure` the eye opens there, so the dark can be nearer to the real one. Switch backgroundLight: 0 takes it away where the light files of the level know
+    // the light of each room. Without them the light of a room is only a curve, and it stays.
+    const float eye = on.exposure.load(std::memory_order_relaxed) ? (std::min)((std::max)(on.exposureStrength.load(std::memory_order_relaxed), 0.0f), 1.0f) : 0.0f;
+    out[16] = kInsideLeast + (kInsideLeastEye - kInsideLeast) * eye;
+    if (bounceFileRead()) out[16] *= (std::min)((std::max)(on.backgroundLight.load(std::memory_order_relaxed), 0.0f), 1.0f);
     // Shade inside the crowns of trees (OpenBF2_Crown.hlsli): strength, and 1 = the far trees carry it in their shadow value.
     out[17] = (std::min)((std::max)(on.crownShade.load(std::memory_order_relaxed), 0.0f), 1.0f);
     out[18] = enhancedCrownPacked() ? 1.0f : 0.0f;
@@ -988,6 +995,9 @@ const char* readBounceFine(const std::string& path, bool directions, const Vec3&
 }
 
 } // namespace
+
+// The light files of this level are in use.
+static bool bounceFileRead() { return g_bounceMap.texture && g_bounceMap.name == g_level.name && ::bf2gfx11::enhanced::get().globalLight.load(std::memory_order_relaxed) != 0; }
 
 dx9rend::EngineTexture* enhancedBounceMap(float place[kBouncePlaceFloats])
 {

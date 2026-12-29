@@ -13,7 +13,7 @@
 //       y   = contrast / 2.2 (realLightContrast)      z = part of the sunlight that the ground throws back
 //       w   = green in the light of the original game, for the ground only, see OBF2_RealGround
 //   [3] rgb = sky for a face that looks to the side   w = 1 when skyDirection is on
-//   [4] x   = how much the eye gets used to the dark (exposure, 0 = off)      y, z see OpenBF2_Crown.hlsli      w = strength of skyShine
+//   [4] x   = least part of the sky light in a house (switches exposure, backgroundLight)      y, z see OpenBF2_Crown.hlsli      w = strength of skyShine
 //   [5] x   = blue of the light maps on an open roof      y, z = blue on the ground where no sky is seen, and in the open      w = violet in the paint of the ground, see OBF2_RealGround
 //   [6] xyz = direction to the sun                     w = how clear the sky is (skyDirection, 0 = off or clouds), see obf2SkyThere
 #ifndef OBF2_REALLIGHT_HLSLI
@@ -71,11 +71,8 @@ float3 obf2EveningSun(float3 open)
 
 static float obf2Upright = 0.0;                             // 0 = looks up, 1 = looks to the side or down: which part of the sky it sees (skyDirection)
 
-#ifdef OBF2_GREY
-float obf2Inside() { return OBF2_REAL_INSIDE_EYE; }      // the light of the played version, which has `exposure` on, also when the measuring view has it off
-#else
-float obf2Inside() { return lerp(OBF2_REAL_INSIDE, OBF2_REAL_INSIDE_EYE, OBF2RealLight[4].x); }     // smallest part of the sky light in a house
-#endif
+// Smallest part of the sky light in a house (enhancedRealSurfaces in Geom/EnhancedRealLight.cpp). It comes from nowhere: 0 with the switch backgroundLight 0, where the light files of the level know each room.
+float obf2Inside() { return OBF2RealLight[4].x; }
 
 // Blue of a light map to a number from 0 (the map saw no sky here) to 1 (open). The compressed picture has steps of 0.03 in blue. So about one step at each end counts as the end: else dark floors
 // and open ground get blotches.

@@ -143,6 +143,7 @@ struct Switches {
     std::atomic<float> lampSeen{0.0f};             // night levels, 2026 realistic with lampFog: each lamp has a point of light, and that point and its glow are seen up to this many times the distance of the fog, 1..2. 0 = no point, the glow ends with the fog
     std::atomic<int> lampSilhouettes{0};           // night levels, 2026 realistic with lampFog: a soldier or a vehicle that the fog hides is a dark shape when a lamp shines behind it. 0 = it stays hidden
     std::atomic<float> nightSky{1.0f};             // night levels, 2026 realistic: part of the even light of the sky that is left on all surfaces, and of the sky, the fog and the water, 0.02..1. 1 = as in the original. Not with night vision
+    std::atomic<float> backgroundLight{1.0f};      // 2026 realistic: light that comes from nowhere, 0..1. By day the least light in a house, at night the even light that the light maps have where no sky is seen. 0 = only sun, moon, sky, lamps and what they send back. Needs the light files of the level
     std::atomic<int> nightVision{0};               // night vision goggles as real ones are: one colour, halos round lamps, grain in the dark, gain that turns itself down. 1 = green, 2 = white phosphor, 0 = the original (only with a zip of 2026)
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
@@ -243,6 +244,7 @@ inline Switches::Switches() {
     lampSeen = envFloat("BF2_GFX_ENHANCED_LAMPSEEN", 0.0f);
     lampSilhouettes = envFlag("BF2_GFX_ENHANCED_LAMPSILHOUETTES");
     nightSky = envFloat("BF2_GFX_ENHANCED_NIGHTSKY", 1.0f);
+    backgroundLight = envFloat("BF2_GFX_ENHANCED_BACKGROUNDLIGHT", 1.0f);
     nightVision = envInt("BF2_GFX_ENHANCED_NIGHTVISION", 0);
     wind = envFlag("BF2_GFX_ENHANCED_WIND");
     surface = envFlag("BF2_GFX_ENHANCED_SURFACE");

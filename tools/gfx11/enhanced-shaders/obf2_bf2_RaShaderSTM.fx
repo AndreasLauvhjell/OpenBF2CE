@@ -820,6 +820,9 @@ obf2WallColour(VS_OUT indata)
 		if (OBF2_IsNight()) lightmap = vec3(0, 1, 1);      // no light map: no baked lamp
 	#endif
 		scalar obf2Moon = OBF2_NightBefore(lightmap);      // green is no sun at night
+	#if OBF2_REALISM
+		lightmap.b = OBF2_NightSkyWall(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), lightmap.b);      // switch backgroundLight
+	#endif
 #endif
 #if OBF2_SHARP_SUN
 		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip), OBF2_SunMapSpan(OBF2_SunMapWorld(indata.OBF2Clip)));      // switch sunMap
@@ -1021,6 +1024,9 @@ obf2WallColour(VS_OUT indata)
 		if (OBF2_IsNight()) lightmap = vec3(0, 1, 1);      // no light map: no baked lamp
 	#endif
 		scalar obf2Moon = OBF2_NightBefore(lightmap);      // green is no sun at night
+	#if OBF2_REALISM
+		lightmap.b = OBF2_NightSkyWall(indata.OBF2Clip, OBF2_FlatNormal(indata.OBF2Clip), lightmap.b);      // switch backgroundLight
+	#endif
 #endif
 #if OBF2_SHARP_SUN
 		lightmap.g = OBF2_SunMapOver(lightmap.g, OBF2_SunMapWorld(indata.OBF2Clip), OBF2_SunMapNormal(indata.OBF2Clip), OBF2_SunMapSpan(OBF2_SunMapWorld(indata.OBF2Clip)));      // switch sunMap

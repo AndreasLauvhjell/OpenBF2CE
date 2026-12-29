@@ -585,6 +585,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5
 	outColor.rgb *= OBF2_NightAmbient(input.OBF2Clip.w);
+	#if OBF2_REALISM
+	if (OBF2_IsNight()) outColor.rgb *= OBF2_NightSkyThing(input.OBF2Clip);      // switch backgroundLight
+	#endif
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 #if OBF2_TIER >= 2026
@@ -621,6 +624,9 @@ vec4 ps(SMVariableVSOutput input) : COLOR
 	#endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2026 && OBF2_SM5
 	outColor.rgb *= OBF2_NightAmbient(input.OBF2Clip.w);
+	#if OBF2_REALISM
+	if (OBF2_IsNight()) outColor.rgb *= OBF2_NightSkyThing(input.OBF2Clip);      // switch backgroundLight
+	#endif
 #endif
 #if !_POINTLIGHT_ && OBF2_TIER >= 2015 && OBF2_SM5
 #if OBF2_TIER >= 2026

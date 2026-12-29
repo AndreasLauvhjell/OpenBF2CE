@@ -170,8 +170,6 @@
 #define OBF2_DUST_FORWARD        0.60                                              // ... how much of the light goes straight on: 0 = the same to all sides, 0.8 = a bright glow round the sun only
 #define OBF2_RAYS_INSIDE         3.50                                              // ... switch godRays: how much stronger a beam is in a dark place of a few metres (house, hangar, wood). 1 = no difference
 // Sun and sky (OpenBF2_RealLight.hlsli, switch realLight). The values of each map: realistic-maps.csv.
-#define OBF2_REAL_INSIDE         0.10                                              // smallest part of the sky light in a house. 0.02 is real; this is for a picture without eye adaptation
-#define OBF2_REAL_INSIDE_EYE     0.04                                              // ... with the switch exposure: after a few seconds a house looks about as bright as in the original game
 #define OBF2_REAL_FILE_HOLD      1.6                                               // houses: the bounce light file of the level can be this much brighter or darker than the light map of the house says
 #define OBF2_REAL_RELIEF         0.7                                               // how much the bumps of a wall show in the light of the sky. 1.0 = as in the original game, 0 = flat in the shade
 #define OBF2_REAL_SHADE_SKY      0.13                                              // part of a clear sky's light that ground in the shade loses, since the bright sky round the sun is hidden there too
