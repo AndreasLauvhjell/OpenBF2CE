@@ -203,6 +203,14 @@ float3 obf2RayTo(float4 clip)
 }
 bool OBF2_BumpLightOn() { return (abs(OBF2BouncePlace[0].w - 3.0) == 1.0) && OBF2RealLight[0].w > 0.0; }        // 2 or 4
 
+// The bumps on the flat wall in place of the round normal of the vertices. A new light map has the light of the flat surface, and the bumps only divide it. Some roofs have vertex normals that are bent by 45 degrees
+// (hangars mi_hangar and us_hangar on Fushe Pass): compared with the flat roof that alone took four fifths of the light away from one half and doubled that of the other, up to the two limits in obf2BounceLight.
+float3 obf2OnFlat(float3 fine, float3 toSun, float3 toEye, float3 ray, float3 side)
+{
+	float4 plain = obf2ToWorld(float3(0.0, 0.0, 1.0), float3(0.0, 0.0, 1.0), toSun, toEye, ray, side);
+	return normalize(fine - plain.xyz + side * 1.001);
+}
+
 // Call before OBF2_UseBounceMap. normal, toSun, toEye = length 1, in the space of the texture. side = side of the triangle in the world. Returns the normal without the bumps for OBF2_UseBounceMap: the round
 // one of the vertices when round = true (a wing had a step in its shade at each triangle), else side.
 float3 OBF2_BumpLight(float4 clip, float3 normal, float3 toSun, float3 toEye, float3 side, bool round)
@@ -218,6 +226,7 @@ float3 OBF2_BumpLight(float4 clip, float3 normal, float3 toSun, float3 toEye, fl
 			float4 plain = obf2ToWorld(float3(0.0, 0.0, 1.0), float3(0.0, 0.0, 1.0), toSun, toEye, ray, side);
 			side = normalize(lerp(side, plain.xyz, plain.w));
 		}
+		else if (obf2SkyKnown >= 0.0 || obf2BackKnown >= 0.0) obf2FineNormal = obf2OnFlat(fine.xyz, toSun, toEye, ray, side);
 	}
 	return side;
 }
