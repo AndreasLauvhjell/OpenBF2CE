@@ -24,6 +24,7 @@
 #include "../../../Core/ConsoleObjectMacro.h"
 #include "../../../Core/IBase.h"
 #include "../../../Core/Ids.h"
+#include "../../../Core/Mt/MtSwitches.h"          // waitForDraw
 #include "../../../Core/SmartItf.h"
 #include "../../../Geom/IGeometryTemplate.h"
 #include "../../../Math/Mat4.h"
@@ -81,6 +82,7 @@ struct ShadowProxy
     anim::AnimationSystemTemplate* itemSystemTemplate;
     ProxyGeometry body;
     ProxyGeometry kit;
+    Mat4 kitTransform;            // a copy: the kit can be dropped or destroyed while the stand-in is still offered
     ProxyMotion motion;
     const Soldier* motionOwner;
     int requested;
@@ -95,8 +97,17 @@ std::atomic<bool> g_forced(false);
 
 inline bool standInWanted() { return g_ownShadowEnabled || g_forced.load(std::memory_order_relaxed); }
 
+// Game thread. The draw thread can still hold what collectCasters gave it for the frame before (openbf2.mt.render), so it has to leave
+// that frame first. Only when the body, the kit or the held item changes, and when the soldier goes; no wait when no draw runs.
+void waitBeforeRelease()
+{
+    ::dice::hfe::mt::waitForDraw();
+}
+
 void releaseGeometry(ProxyGeometry& geometry)
 {
+    if (geometry.instance)
+        waitBeforeRelease();
     if (geometry.instance)
         static_cast<IBase*>(geometry.instance)->release();
     geometry.instance = 0;
@@ -130,6 +141,8 @@ void releaseItemSystem()
 void releaseProxy()
 {
     g_proxy.ready = false;
+    if (g_proxy.skeleton || g_proxy.body.instance || g_proxy.kit.instance)
+        waitBeforeRelease();                                  // the geometry reads the bones of the skeleton
     releaseGeometry(g_proxy.body);
     releaseGeometry(g_proxy.kit);
     releaseItemSystem();
@@ -182,6 +195,7 @@ void ensureServiceRegistered()
 {
     if (g_serviceRegistered || !classManager)
         return;
+    waitBeforeRelease();                                      // the draw thread looks names up in the same map
     classManager->registerSimpleSingleton(openbf2::soldierShadowServiceName, &g_service);
     g_serviceRegistered = true;
 }
@@ -193,11 +207,7 @@ bool getOwnSoldierShadow()
 
 void setOwnSoldierShadow(bool enabled)
 {
-    if (!g_serviceRegistered && classManager)
-    {
-        classManager->registerSimpleSingleton(openbf2::soldierShadowServiceName, &g_service);
-        g_serviceRegistered = true;
-    }
+    ensureServiceRegistered();
     g_ownShadowEnabled = enabled;
     if (!enabled)
         releaseProxy();
@@ -389,7 +399,8 @@ void Soldier::updateShadowProxy(float dt)
         const int geom = geometry_part::getSubgeom(liveKit);
         if (geom < geometry_part::getSubgeomCount(kit))
             geometry_part::setSubgeom(kit, geom);
-        geometry_part::setGeometryTransform(kit, geometry_part::getGeometryTransform(liveKit));
+        g_proxy.kitTransform = *geometry_part::getGeometryTransform(liveKit);
+        geometry_part::setGeometryTransform(kit, &g_proxy.kitTransform);
         geometry_part::setBoneTransforms(kit, skeleton.m_transforms, skeleton.m_boneCount);
     }
     g_proxy.ready = true;

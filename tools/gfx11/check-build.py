@@ -23,6 +23,8 @@ def export(files, read, to):
         if not re.search(r'\.(cpp|c|h|hpp|inl|inc)$', f) or '/External/python' in f.lower(): continue
         data = read(f)
         if data is None: continue
+        if f.endswith('/GeometryPartAccess.h'):                      # a part of it is only for MSVC, but MinGW can read it
+            data = data.replace(b'#if defined(_MSC_VER) || defined(BF2_STATIC_PLUGINS)', b'#if 1')
         path = os.path.join(to, f[len('Code/'):]); os.makedirs(os.path.dirname(path), exist_ok=True)
         if '/External/' not in f: data = re.sub(rb'(?m)^([ \t]*)#[ \t]*error.*$', rb'\1', data)
         with open(path, 'wb') as out: out.write(data)
@@ -115,11 +117,17 @@ def main():
         for r in exe:
             unit, h, n, errors = r.result()
             if errors and unit not in new and not fresh(errors, said[unit]): print('not read', unit, errors[0][:200]); continue
-            if errors: report('BF2.exe, %s does not compile:\n   %s' % (unit, '\n   '.join(fresh(errors, said[unit])))); continue
+            if errors: report('BF2.exe, %s does not compile:\n   %s' % (unit, '\n   '.join(fresh(errors, said.get(unit, []))))); continue
             home |= h; after[unit] = n
         known = set().union(*before.values()) if before else set()
+        written = set()                                          # a new file has nothing to compare with: its names must stand in some file of the game
+        if any(u in new for u in after):
+            for f in files:
+                if not f.startswith('Code/BF2/') or not f.endswith('.cpp') or f.startswith(('Code/BF2/RendDX9/', 'Code/BF2/AI/AIDLL/')): continue
+                text = open(os.path.join(now, f[len('Code/'):]), errors='replace').read()
+                if '#ifdef BF2_IMAGE_RENDDX9' not in text[:3000]: written |= defines(text)
         for unit, n in sorted(after.items()):
-            for name in sorted(x for x in n if ours(x) and x not in home and x not in known and x not in before.get(unit, ())):
+            for name in sorted(x for x in n if ours(x) and x not in home and x not in known and x not in before.get(unit, ()) and not (unit in new and last(x) in written)):
                 report('BF2.exe: %s newly needs %s: is it defined in the game?' % (unit, name))
         print('BF2.exe: %d changed units' % len(game))
     for unit in new:
