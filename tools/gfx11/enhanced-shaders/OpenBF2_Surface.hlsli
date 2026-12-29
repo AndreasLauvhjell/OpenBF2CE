@@ -79,8 +79,10 @@ void OBF2_SurfaceRust(inout OBF2Surface s, float3 albedo)
 	{
 #if OBF2_REALISM
 		// Paint and stone in such a map get the limit too that they have without a map (OBF2_GlossRough): a painted door is no steel for the map, so its smooth spots stayed. Glass and glazed tiles (0.31 and less) keep theirs.
-		float listed = sqrt(sqrt(max(s.a2 - s.turn, 0.0)));
-		float least = lerp(OBF2_GLOSS_WALL * smoothstep(0.31, 0.35, listed) * saturate(OBF2SurfaceParams.w), OBF2_GLOSS_STEEL * smoothstep(0.12, 0.2, listed), s.metal);
+		// The map takes up to 0.23 from the roughness of the paint (0.50) where the gloss picture is light, so spots of a painted door went below 0.31 and kept their mirror while the door round them lost it: pale spots with an
+		// outline. A texture that is paint or sheet steel as a whole (0.4 to 0.65 in the table) has its limit below that.
+		float listed = sqrt(sqrt(max(s.a2 - s.turn, 0.0))), glassy = lerp(0.31, 0.21, smoothstep(0.37, 0.4, OBF2SurfaceRow.x) * (1.0 - smoothstep(0.65, 0.7, OBF2SurfaceRow.x)));
+		float least = lerp(OBF2_GLOSS_WALL * smoothstep(glassy, glassy + 0.04, listed) * saturate(OBF2SurfaceParams.w), OBF2_GLOSS_STEEL * smoothstep(0.12, 0.2, listed), s.metal);
 #else
 		float least = OBF2SurfaceRow.x > 0.0 ? min(OBF2SurfaceRow.x, OBF2_GLOSS_STEEL) : OBF2_GLOSS_STEEL;
 		least *= s.metal * smoothstep(0.12, 0.2, sqrt(sqrt(max(s.a2 - s.turn, 0.0))));      // polished steel and chrome (0.12 and less) stay
