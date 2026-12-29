@@ -32,9 +32,11 @@
 #define OBF2_TUBE_MOST 1.2         // and more would show things that the original hides
 #define OBF2_TUBE_FULL 0.9         // the phosphor shines no brighter
 #define OBF2_TUBE_BEND 0.18        // from this brightness on, light counts less and less (tubeBends)
+#define OBF2_TUBE_SLOPE 0.11       // and this is how much 2.7 times as much light adds there
+#define OBF2_TUBE_DETAIL 1.5       // floors under strong lamps: how much stronger small differences show (applyPS)
 #define OBF2_TUBE_HALO 0.019       // radius of the halo in radians: 1.1 degrees
 #define OBF2_TUBE_BACK 0.2         // part of the electrons that bounces off
-#define OBF2_TUBE_LAMP 16.0        // more light than this comes from a lamp only (OBF2_LampAirOnScreen in OpenBF2_LampAir.hlsli). Ground and walls beside a lamp have up to 10
+#define OBF2_TUBE_LAMP 300.0       // more light than this comes from a lamp only: OBF2_LampAirOnScreen in OpenBF2_LampAir.hlsli writes 40, and that is light 3300. Lit floors have 10 to 100 (pictures of 2026-12-29)
 #define OBF2_TUBE_DISC 0.22        // light of the halo of a lamp
 #define OBF2_TUBE_GRAIN 0.0011     // size of a spark in radians
 #define OBF2_TUBE_NOISE 0.045      // noise of a surface with the signal 1, against that signal
@@ -58,14 +60,14 @@ float2 nightMiddle(float2 tex) { return (floor(tex / NightShape.xy) + 0.5) * Nig
 // What the cathode gets from a colour of the picture, as light. Grey stays as bright as it is.
 float tubeSees(float3 colour)
 {
-	float3 light = pow(clamp(colour, 0.0, 8.0), 2.2);
+	float3 light = pow(clamp(colour, 0.0, 45.0), 2.2);
 	float leaves = max(light.g - 0.5 * (light.r + light.b), 0.0);
 	return dot(light, float3(0.6, 0.35, 0.05)) + 1.5 * leaves;
 }
-// The levels light their lamps 4 to 6 times as strong with night vision, so the ground under a lamp has up to 10 times the light that the phosphor can show. The original pass cuts that off: 10 to 55 % of its
-// picture is one flat green. A modern tube switches itself on and off so fast that places in strong light keep their detail. Here: straight up to OBF2_TUBE_BEND, then the logarithm, with no step in between.
-// Light 1 gives 0.49, light 6 gives 0.81.
-float tubeBends(float light) { return min(light, OBF2_TUBE_BEND) + 0.18 * log(1.0 + max(light - OBF2_TUBE_BEND, 0.0) / 0.18); }
+// The levels light their lamps 3 to 4 times as strong with night vision, on the scale of the picture; that is 10 to 20 times the light. So the ground under a lamp has up to 100 times the light that the
+// phosphor can show. The original pass cuts that off: 10 to 55 % of its picture is one flat green. A modern tube switches itself on and off so fast that places in strong light keep their detail. Here: straight
+// up to OBF2_TUBE_BEND, then the logarithm, with no step in between. Light 1 gives 0.41, light 6 gives 0.62, light 70 gives 0.89.
+float tubeBends(float light) { return min(light, OBF2_TUBE_BEND) + OBF2_TUBE_SLOPE * log(1.0 + max(light - OBF2_TUBE_BEND, 0.0) / OBF2_TUBE_SLOPE); }
 float3 sceneAt(float2 uv) { return tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb; }
 
 float4 measurePS(VS_OUT i) : COLOR
@@ -94,7 +96,7 @@ float4 brightPS(VS_OUT i) : COLOR
 	{
 		float2 place = (float2(k % 4, k / 4) - 1.5) * 0.5;                                       // over 2 texels: the 64 places of haloPS lie 1.5 texels apart and must not miss a far lamp
 		float light = tubeSees(sceneAt(middle + place * NightShape.xy));
-		sum += float2(tubeBends(min(light, OBF2_TUBE_LAMP) * gain), saturate((light - OBF2_TUBE_LAMP) / 64.0));
+		sum += float2(tubeBends(min(light, OBF2_TUBE_LAMP) * gain), saturate((light - OBF2_TUBE_LAMP) / 1000.0));
 	}
 	return float4(sum / 16.0, 0.0, 1.0);
 }
@@ -158,6 +160,8 @@ float4 applyPS(VS_OUT i) : COLOR
 	float2 disc = tex2Dlod(HaloSampler, float4(i.Tex, 0, 0)).xy;
 	float halo = OBF2_TUBE_BACK * (disc.x - seen) + OBF2_TUBE_DISC * (1.0 - exp(-500.0 * disc.y)), veil = 0.02 * min(tube.y * gain, 1.0) + 0.003;
 	float signal = seen + halo + veil;
+	// The switching of the tube works place by place: where all around is bright, small differences stay visible. Only there, so nothing dark gets clearer, and only small ones, so no edge gets a rim.
+	signal += OBF2_TUBE_DETAIL * smoothstep(0.35, 0.6, min(disc.x, seen)) * clamp(seen - disc.x, -0.05, 0.05);
 
 	// Noise of counting: spread = root of the light, and the gain makes both stronger. The eye adds up a few pictures of the tube, so one goes softly into the next.
 	float2 at = i.Tex * float2(NightShape.z, 1.0) * high / OBF2_TUBE_GRAIN;
@@ -171,7 +175,7 @@ float4 applyPS(VS_OUT i) : COLOR
 	signal += smoothstep(0.93, 1.0, spark) * 0.25 * saturate(1.0 - 5.0 * seen);                      // single sparks, only where it is dark
 
 	// The phosphor: straight, then a soft end. Very bright parts look paler, for the eye and every camera.
-	float shine = signal / pow(1.0 + pow(signal / OBF2_TUBE_FULL, 3.0), 1.0 / 3.0);
+	float shine = signal / pow(1.0 + pow(signal / OBF2_TUBE_FULL, 6.0), 1.0 / 6.0);
 	float3 light = lerp(NightColour.rgb, float3(1.0, 1.0, 1.0), 0.35 * pow(shine, 3.0)) * shine;
 	return float4(pow(light, 1.0 / 2.2), 1.0);
 }

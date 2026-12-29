@@ -134,7 +134,7 @@ float3 OBF2_LampsInAir(float3 camera, float3 direction, float metres, float2 pix
 float3 OBF2_LampAirOnScreen(float3 picture, float3 light)
 {
 	picture = max(picture, picture + (1.0 - picture) * saturate(OBF2_LAMP_POINT_LIGHT * obf2LampPoint));      // the point covers what lies behind it
-	if (OBF2Night[4].w > 0.5) picture += 12.0 * obf2LampPoint;      // goggles on: the tube has to know a lamp from a wall in its light (openbf2_nightvision.fx), and it cuts the light off itself
+	if (OBF2Night[4].w > 0.5) picture += 40.0 * obf2LampPoint;      // goggles on: the tube has to know a lamp from a wall in its light (openbf2_nightvision.fx), and it cuts the light off itself
 	if (max(light.r, max(light.g, light.b)) < 1e-5) return picture;
 	float3 before = obf2FogCurveBack(picture);
 	float3 more = max(obf2FogCurve(before + light) - clamp(picture, 1e-3, 0.99), 0.0);
