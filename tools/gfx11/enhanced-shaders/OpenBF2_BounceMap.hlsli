@@ -284,12 +284,16 @@ float obf2NightSeen(float3 place, float3 n)
 	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
 	return lerp(1.0, saturate(seen), share);
 }
-// Water, day and night: 1 = open sky over it, 0 = a closed dock. The points 1 m over the water, and no test for walls: that is enough for a wide, flat thing.
-float OBF2_WaterRoof(float3 place)
+// Water, day and night. x: 1 = open sky over it, 0 = a closed dock. y: light on it, 1 = open water in the shade; by day with what ground and walls send back. The points 1 m over the water, and no test for walls:
+// that is enough for a wide, flat thing.
+float2 OBF2_WaterRoof(float3 place)
 {
-	[branch] if (OBF2Night[5].x <= 0.0 || OBF2BouncePlace[0].w < 0.5) return 1.0;
-	float4 sky = obf2BounceAt(0.0, obf2BouncePoint(place + float3(0.0, 1.0, 0.0)));
-	return lerp(1.0, saturate(0.5 * sky.a * sky.a * max(4.0 * sky.g - 1.0, 0.0)), obf2BounceShare(place) * OBF2Night[5].x);
+	[branch] if (OBF2Night[5].x <= 0.0 || OBF2BouncePlace[0].w < 0.5) return float2(1.0, 1.0);
+	float3 at = obf2BouncePoint(place + float3(0.0, 1.0, 0.0));
+	float4 sky = obf2BounceAt(0.0, at), back = obf2BounceAt(1.0, at);
+	float seen = saturate(0.5 * sky.a * sky.a * max(4.0 * sky.g - 1.0, 0.0)), lit = seen, open = obf2Lum(OBF2RealLight[1].rgb);
+	if (!OBF2_IsNight() && open > 0.0) lit = saturate(seen + obf2Lum(back.rgb * back.rgb * OBF2BouncePlace[2].rgb) * max(1.0 + 2.0 * (2.0 * back.a - 1.0), 0.0) / open);
+	return lerp(float2(1.0, 1.0), float2(seen, lit), obf2BounceShare(place) * OBF2Night[5].x);
 }
 float obf2NightShown(float seen) { return pow(max(seen - 0.006, 0.0) / 0.994, 1.0 / 2.2); }
 float3 obf2NightPlace(float4 clip) { return float3(dot(OBF2ClipToWorld[0], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[1], float4(clip.xyw, 1.0)), dot(OBF2ClipToWorld[2], float4(clip.xyw, 1.0))); }

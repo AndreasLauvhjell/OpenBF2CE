@@ -83,7 +83,7 @@ vec4 OpenBF2FoamColor;   // rgb foam colour
 #define OBF2_WATER_NIGHT OBF2_IsNight()
 #if OBF2_REALISM
 float obf2WaterSky() { return OBF2_IsNight() ? OBF2Night[4].z : 1.0; }      // switch nightSky: the sky in the water is as dark as the sky over it. By day 1
-static float obf2Roof = 1.0;       // OBF2_WaterRoof
+static float2 obf2Roof = float2(1.0, 1.0);       // OBF2_WaterRoof
 #define OBF2_WATER_OWN (_WaterColor.rgb * obf2WaterSky())      // the colour of the water itself is light of the sky that comes back out of it
 #endif
 #else
@@ -246,7 +246,7 @@ in OPENBF2_VS_OUT VsData
 	#if OBF2_TIER >= 2026
 		// Switch backgroundLight: in the closed dock of the carrier of Wake Island the water was bright blue, because neither the sky in it nor its own colour knew of the roof. Beside a wall nothing changes here.
 		obf2Roof = OBF2_WaterRoof(VsData.Position);
-		envcol *= smoothstep(0.0, 0.15, obf2Roof);
+		envcol *= smoothstep(0.0, 0.15, obf2Roof.x);
 	#endif
 		// Switch localMirror: the picture on the screen does not hold the underside of a bridge, and the sky lay in the water there with a hard edge. The pictures of the level know walls and bridges. The sky itself
 		// stays the one of the sky map: it has the clouds.
@@ -315,7 +315,7 @@ in OPENBF2_VS_OUT VsData
 		obf2BodyKnown = obf2Lum(white) > 0.0;
 		if (obf2BodyKnown) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
 	#if OBF2_TIER >= 2026
-		if (obf2BodyKnown) obf2BodyLeft *= lerp(obf2Roof, 1.0, OBF2_IsNight() ? 0.0 : inSun);
+		if (obf2BodyKnown) obf2BodyLeft *= lerp(obf2Roof.y, 1.0, OBF2_IsNight() ? 0.0 : inSun);
 	#endif
 	}
 #endif
