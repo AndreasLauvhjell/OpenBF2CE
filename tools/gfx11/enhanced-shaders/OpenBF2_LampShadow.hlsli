@@ -104,6 +104,24 @@ float2 obf2LampDisc(float2 at, float radius, float2 sideCorner, float reach, flo
 	return float2(1.0 - hits / count, hits > 0.0 ? way / hits : 0.0);
 }
 
+// Four texels from `corner` on (x and y, one step to the right, one step down, both): 1 = the light gets past
+float4 obf2LampFour(float2 corner, float2 low, float reach)
+{
+	float size = OBF2LampShadowParams.z;
+	float4 x = clamp(corner.x + float4(0, 1, 0, 1), 0.0, size - 1.0), y = clamp(corner.y + float4(0, 0, 1, 1), 0.0, size - 1.0);      // never into the next side
+	float4 there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
+	float4 limit = obf2LampLimit(x, y, reach, obf2LampPlane), open = there < limit ? 0.0 : 1.0;
+#if OBF2_TIER >= 2026
+	[branch] if (obf2LampOnlyMoving)
+	{
+		low = obf2LampStillCorner(obf2LampSide);
+		there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
+		open = there < limit ? 1.0 : open;
+	}
+#endif
+	return open;
+}
+
 // 1 = the light reaches the pixel, 0 = something stands between, soft over one texel or more. light = its number in the list.
 // List: xyz the place of the picture, w its number (-1 = the light has none, -1.25 = a short light that should have one and has none), + 0.5 when things that move stand in the light: then some sides have a picture of this frame.
 // normal = away from the surface, zero for smoke and air.
@@ -140,6 +158,7 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 #endif
 	[branch] if (lamp.w - obf2LampBlock > 0.25) obf2LampLive = OBF2_FetchLampShadow(light + 1024.0);      // w = the first block for things that move
 	float2 low = obf2LampCorner(obf2LampSide);
+	bool edge = false;                                             // the end of a shadow lies near, and it is sharp
 	[branch] if (OBF2LampShadowParams.w > 1.5 && obf2LampSize > 0.0)
 	{
 		// The half shade is as wide as the light looks from the wall that stops it. texels = those for a slope of 1 in the picture
@@ -154,24 +173,29 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 				float2 found = obf2LampDisc(at, wide, low, reach, turn, (turnNo ? 24 : 12) / (OBF2_LAMPS_CHEAP ? 2 : 1));
 				if (turnNo) { soft = found.x; break; }
 				wide = found.y > 0.0 ? min(obf2LampSize * texels * (1.0 / max(found.y, 0.1) - 1.0 / reach), widest) : 0.0;
-				if (wide <= 1.0) break;
+				if (wide <= 1.0) { edge = found.x > 0.0 && found.x < 1.0; break; }
 				if (found.x <= 0.0 && wide <= search) { soft = 0.0; break; }                      // all are dark, and the next ones would lie between them: the middle of a shadow
 			}
 			if (soft >= 0.0) return front * soft;
 		}
 	}
 	float2 corner = floor(at), part = at - corner;
-	float4 x = clamp(corner.x + float4(0, 1, 0, 1), 0.0, size - 1.0), y = clamp(corner.y + float4(0, 0, 1, 1), 0.0, size - 1.0);      // never into the next side
-	float4 there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
-	float4 limit = obf2LampLimit(x, y, reach, obf2LampPlane), open = there < limit ? 0.0 : 1.0;
-#if OBF2_TIER >= 2026
-	[branch] if (obf2LampOnlyMoving)
+	[branch] if (edge)
 	{
-		low = obf2LampStillCorner(obf2LampSide);
-		there = float4(obf2LampAt(float2(x.x, y.x), low), obf2LampAt(float2(x.y, y.y), low), obf2LampAt(float2(x.z, y.z), low), obf2LampAt(float2(x.w, y.w), low));
-		open = there < limit ? 1.0 : open;
+		// A thing close before the surface: its shadow is too sharp for the disc above, and with four texels its slanting ends had teeth as large as a texel (a boat in a shed on Leviathan, 2026-12-29). The
+		// mean over 3 x 3 texels has none. Four times four texels with these weights, only where the search has found an end.
+		float sum = 0.0;
+		const float2 one = 1.0 - part;
+		[loop] for (int k = 0; k < 4; ++k)
+		{
+			const float2 quad = float2(k & 1, k >> 1);
+			const float4 four = obf2LampFour(corner - 1.0 + 2.0 * quad, low, reach);
+			const float2 first = lerp(one, 1.0, quad), second = lerp(1.0, part, quad);
+			sum += dot(four, float4(first.x * first.y, second.x * first.y, first.x * second.y, second.x * second.y));
+		}
+		return front * sum / 9.0;
 	}
-#endif
+	float4 open = obf2LampFour(corner, low, reach);
 	open.xy = lerp(open.xz, open.yw, part.x);
 	return front * lerp(open.x, open.y, part.y);
 }
