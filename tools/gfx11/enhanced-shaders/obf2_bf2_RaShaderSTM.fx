@@ -968,6 +968,9 @@ obf2WallColour(VS_OUT indata)
 	#if _LIGHTMAP_
 		obf2LampsBaked = 1.0;
 	#endif
+	#if OBF2_REALISM
+		OBF2_NightWallBumps(indata.OBF2Clip, normalize(obf2Bump), normalize(normLightVec), normalize(normEyeVec), OBF2SunDirection.xyz, OBF2_FlatNormal(indata.OBF2Clip));      // switch bumpLight at night
+	#endif
 		diffuse += 0.5 * OBF2_ManyLights(indata.OBF2Clip);   // many dynamic lights, 0 when off (units guess: final = 2*albedo*diffuse)
 	#if OBF2_TIER >= 2026 && _LIGHTMAP_
 		diffuse = OBF2_NightMoving(diffuse, lightmap.r, OBF2_NightLamps() * SinglePointColor.rgb);

@@ -57,6 +57,15 @@ float OBF2_NightLamps() { return OBF2Night[0].x < 0.5 ? 1.0 : OBF2Night[0].y; }
 static float obf2NightLost = 0.0;
 // OBF2Night[0].x on a surface with a light map or on the ground: the red has the lamps already. A name of its own, so that ground and roads do not get the code that walls have for the lamps of a day.
 static float obf2NightRed = 0.0;
+#if OBF2_REALISM
+// Switch bumpLight on walls at night (OBF2_NightWallBumps). The original game shows the ribs of corrugated iron in its even light of the sky only: the light of the lamps in the light maps is flat. In a hall without that
+// even light (switch backgroundLight 0) the walls had no ribs. obf2NightBumps = normal with the bumps, in the world, 0 = none. Three times ten bits: it has to wait in the loop of the lamps,
+// and what waits there takes room for other pixels away, by day too. obf2NightBumped = obf2NightCone on that normal.
+static uint obf2NightBumps = 0u;
+static float obf2NightBumped = 0.0;
+void obf2NightBumpsAre(float3 n) { uint3 v = uint3(saturate(n * 0.5 + 0.5) * 1022.0 + 1.5); obf2NightBumps = v.x | (v.y << 10) | (v.z << 20); }
+float3 obf2NightBump() { return float3(float(obf2NightBumps & 1023u), float((obf2NightBumps >> 10) & 1023u), float(obf2NightBumps >> 20)) * (2.0 / 1022.0) - (1024.0 / 1022.0); }
+#endif
 // The lamps of the light maps shine all round. Their housings do not let them (OBF2_NightCone in OpenBF2_ManyLightsTex.hlsli), so the wall over a street lamp loses its red: obf2NightAll = what the lamps
 // here would give all round, obf2NightCone = what they give. The same share of the red stays, so its strength and its shadows are those of the light map. Where the sum knows no lamp, the red stays.
 static float obf2NightAll = 0.0;
@@ -66,6 +75,9 @@ float3 OBF2_NightMoving(float3 light, float red, float3 lamp)
 {
 	if (OBF2Night[0].x < 0.5) return light;
 	float left = red * lerp(1.0, saturate(obf2NightCone / max(obf2NightAll, 1e-5)), obf2NightConed ? 0.0 : saturate(obf2NightAll * 50.0));
+#if OBF2_REALISM
+	if (obf2NightBumps != 0u) left *= lerp(1.0, clamp(obf2NightBumped / max(obf2NightCone, 1e-5), 0.1, 2.0), saturate(obf2NightCone * 50.0));
+#endif
 	return max(light - (red - left + min(obf2NightLost, left)) * lamp, 0.0);
 }
 

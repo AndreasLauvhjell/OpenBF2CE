@@ -256,6 +256,9 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						// A little for a side that looks away: a light map is coarse and has light there too
 						obf2NightAll += night * max(straightOn, 0.02);
 						obf2NightCone += night * max(straightOn, 0.02) * cone;
+#if OBF2_REALISM
+						obf2NightBumped += night * max(dot(obf2NightBump(), dir), 0.0) * cone;
+#endif
 						night *= saturate(straightOn) * cone;
 						float number = OBF2_FetchLampShadow(id).w;
 						if (number < 0.0 || frac(number) < 0.25 || night < 0.004) continue;

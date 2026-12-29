@@ -334,6 +334,17 @@ float OBF2_NightSkyGround(float4 clip, float blue)
 	[branch] if (seen < 0.0) seen = obf2NightSeen(place, float3(0.0, 1.0, 0.0));
 	return lerp(blue, min(blue, obf2NightShown(seen)), OBF2Night[5].x);
 }
+static float obf2NightRelief = 1.0;                          // light from ground and walls on the bumps, 1 = as on the flat wall
+// Call before OBF2_ManyLights and OBF2_NightBounce, with what OBF2_BumpLight gets by day. sunWay = OBF2SunDirection: the sky light of the level, also at night, when it is black.
+void OBF2_NightWallBumps(float4 clip, float3 normal, float3 toSun, float3 toEye, float3 sunWay, float3 side)
+{
+	[branch] if (OBF2_IsNight() && abs(OBF2BouncePlace[0].w - 3.0) == 1.0)
+	{
+		float3 up = float3(0.0, 0.0, 1.0), ray = obf2RayTo(clip);
+		float4 fine = obf2CarryNormal(normal, up, toSun, toEye, -sunWay, ray, side), plain = obf2CarryNormal(up, up, toSun, toEye, -sunWay, ray, side);
+		obf2NightBumpsAre(normalize(side + (fine.xyz - plain.xyz + side * 1e-3) * fine.w));      // as obf2OnFlat
+	}
+}
 float3 obf2NightBack(float3 place, float3 n)
 {
 	float share = obf2BounceShare(place);
@@ -344,7 +355,10 @@ float3 obf2NightBack(float3 place, float3 n)
 	float4 back = obf2BounceAt(1.0, at);
 	float2 turn = obf2BounceAt(2.0, at).xy;
 	obf2BounceRest(at);
-	return back.rgb * back.rgb * OBF2BouncePlace[2].rgb * (share * max(obf2BounceTo(float3(turn.x, back.a, turn.y) * 2.0 - 1.0, n), 0.0));
+	float3 from = float3(turn.x, back.a, turn.y) * 2.0 - 1.0;
+	float plain = max(obf2BounceTo(from, n), 0.0);
+	if (obf2NightBumps != 0u) obf2NightRelief = clamp(obf2BounceTo(from, obf2NightBump()) / max(plain, 0.3), 0.2, 2.0);
+	return back.rgb * back.rgb * OBF2BouncePlace[2].rgb * (share * plain);
 }
 float3 OBF2_NightBounce(float4 clip, float3 n, float3 have, float part)
 {
@@ -356,7 +370,7 @@ float3 OBF2_NightBounce(float4 clip, float3 n, float3 have, float part)
 		light += 0.002 * OBF2BouncePlace[2].rgb;
 		light *= obf2NightPage * obf2NightPage * OBF2BouncePlace[3].w / max(obf2Lum(light), 1e-6);
 	}
-	return obf2NightHeld(light * part, have, clip.w);
+	return obf2NightHeld(light * (part * obf2NightRelief), have, clip.w);
 }
 // Ground and roads: red 1 is only 2 times SinglePointColor there, so half of it. The file of the ground knows the brightness better than the points above (OBF2_UseGroundLight).
 float3 OBF2_NightGroundBounce(float4 clip, float3 n, float3 have, float part)
