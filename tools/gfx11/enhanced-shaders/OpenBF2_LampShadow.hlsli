@@ -180,23 +180,18 @@ float OBF2_LampShadow(float light, float3 worldPos, float3 normal)
 		}
 	}
 	float2 corner = floor(at), part = at - corner;
-	[branch] if (edge)
+	// A thing close before the surface: its shadow is too sharp for the disc above, and with four texels its slanting ends had teeth as large as a texel (a boat in a shed on Leviathan, 2026-12-29). The
+	// mean over 3 x 3 texels has none. Four times four texels with these weights, only where the search has found an end. Else four texels once. One loop for both: the shaders are long enough.
+	float sum = 0.0;
+	const float2 one = 1.0 - part;
+	const int quads = edge ? 4 : 1;
+	[loop] for (int k = 0; k < quads; ++k)
 	{
-		// A thing close before the surface: its shadow is too sharp for the disc above, and with four texels its slanting ends had teeth as large as a texel (a boat in a shed on Leviathan, 2026-12-29). The
-		// mean over 3 x 3 texels has none. Four times four texels with these weights, only where the search has found an end.
-		float sum = 0.0;
-		const float2 one = 1.0 - part;
-		[loop] for (int k = 0; k < 4; ++k)
-		{
-			const float2 quad = float2(k & 1, k >> 1);
-			const float4 four = obf2LampFour(corner - 1.0 + 2.0 * quad, low, reach);
-			const float2 first = lerp(one, 1.0, quad), second = lerp(1.0, part, quad);
-			sum += dot(four, float4(first.x * first.y, second.x * first.y, first.x * second.y, second.x * second.y));
-		}
-		return front * sum / 9.0;
+		const float2 quad = float2(k & 1, k >> 1);
+		const float4 four = obf2LampFour(edge ? corner - 1.0 + 2.0 * quad : corner, low, reach);
+		const float2 first = edge ? lerp(one, 1.0, quad) : one, second = edge ? lerp(1.0, part, quad) : part;
+		sum += dot(four, float4(first.x * first.y, second.x * first.y, first.x * second.y, second.x * second.y));
 	}
-	float4 open = obf2LampFour(corner, low, reach);
-	open.xy = lerp(open.xz, open.yw, part.x);
-	return front * lerp(open.x, open.y, part.y);
+	return front * sum * (edge ? 1.0 / 9.0 : 1.0);
 }
 #endif

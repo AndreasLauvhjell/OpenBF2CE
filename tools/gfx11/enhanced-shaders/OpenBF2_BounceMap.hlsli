@@ -273,16 +273,17 @@ float3 obf2NightHeld(float3 light, float3 have, float w)
 // Switch backgroundLight: the light maps of the original game give rooms an even light of the sky, and things without a light map get all of it, also in a hall. Here it is what the calculated file says that the
 // place sees of the sky, as light in the picture: 0 = none, 1 = open ground. up = part of the sky over a surface that looks up, side = the same for a wall there.
 // [CHOSEN] The power is that of the screen, as by day (obf2Film). 0.006: what leaks through walls in closed rooms (traced: 0.004 on average, a tenth of the places 0.007).
-float obf2NightSeen(float3 place, float3 n)
+// y = the same for a surface that looks up, from the points before this one. One search for both: every copy of it makes all shaders larger, by day too.
+float2 obf2NightSeen(float3 place, float3 n)
 {
 	float share = obf2BounceShare(place);
-	[branch] if (share <= 0.0) return 1.0;
+	[branch] if (share <= 0.0) return float2(1.0, 1.0);
 	float3 at;
 	[branch] if (OBF2BouncePlace[4].z > 0.5) at = obf2BounceFind(place + n * OBF2_FINE_FRONT);
 	else at = obf2BounceNoLeak(obf2BouncePoint(place + n * 0.3), place, n);
 	float4 sky = obf2BounceAt(0.0, at);
-	float seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * dot(sky.rgb * 2.0 - 1.0, n), 0.0);
-	return lerp(1.0, saturate(seen), share);
+	float2 seen = 0.5 * sky.a * sky.a * max(1.0 + 2.0 * float2(dot(sky.rgb * 2.0 - 1.0, n), sky.g * 2.0 - 1.0), 0.0);
+	return lerp(float2(1.0, 1.0), saturate(seen), share);
 }
 // Water, day and night. x: 1 = open sky over it, 0 = a closed dock. y: light on it, 1 = open water in the shade; by day with what ground and walls send back. The points 1 m over the water, and no test for walls:
 // that is enough for a wide, flat thing.
@@ -303,21 +304,19 @@ static float obf2NightPage = -1.0;                           // a new light map 
 static float obf2NightMoonSeen = 1.0;                        // ... and the part of the moon that is seen
 float OBF2_NightSkyWall(float4 clip, float3 n, float blue)
 {
-	[branch] if (obf2NightPage >= 0.0)                           // blue = the sky that is seen, traced, with the angle
-	{
-		float under = 0.1 * (1.0 - n.y);
-		[branch] if (under > 0.01 && OBF2BouncePlace[0].w > 0.5) blue += under * obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0));
-		return pow(saturate(blue), 1.0 / 2.2);
-	}
-	[branch] if (!obf2NightNoBackground()) return blue;
-	float down = 0.1 * (1.0 - n.y);
-	return lerp(blue, min(blue, obf2NightShown(saturate(obf2NightSeen(obf2NightPlace(clip), n) + down * obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0))))), OBF2Night[5].x);
+	const bool page = obf2NightPage >= 0.0;                      // blue = the sky that is seen, traced, with the angle
+	const float down = 0.1 * (1.0 - n.y);
+	float2 seen = float2(0.0, 0.0);
+	[branch] if (OBF2_IsNight() && OBF2BouncePlace[0].w > 0.5 && (page ? down > 0.01 : OBF2Night[5].x > 0.0)) seen = obf2NightSeen(obf2NightPlace(clip), n);
+	else if (!page) return blue;
+	[flatten] if (page) return pow(saturate(blue + down * seen.y), 1.0 / 2.2);
+	return lerp(blue, min(blue, obf2NightShown(saturate(seen.x + down * seen.y))), OBF2Night[5].x);
 }
 // Soldiers, vehicles: the part of their light from all sides that is left. Their shaders know already which side looks up.
 float OBF2_NightSkyThing(float4 clip)
 {
 	[branch] if (!obf2NightNoBackground()) return 1.0;
-	return lerp(1.0, obf2NightShown(obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0))), OBF2Night[5].x);
+	return lerp(1.0, obf2NightShown(obf2NightSeen(obf2NightPlace(clip), float3(0.0, 1.0, 0.0)).x), OBF2Night[5].x);
 }
 // Ground, roads and grass
 float OBF2_NightSkyGround(float4 clip, float blue)
@@ -331,7 +330,7 @@ float OBF2_NightSkyGround(float4 clip, float blue)
 		[branch] if (all(at > 0.0) && all(at < size - 1.0) && abs(place.y - obf2BounceGround(at)) < 1.5)
 			seen = lerp(1.0, tex2Dlod(OBF2BounceSampler, float4((float2(0.0, 4.0 * size.y) + at * OBF2_GROUND_FINE + 0.5) * OBF2BouncePlace[4].xy, 0, 0)).r, obf2BounceShare(place));
 	}
-	[branch] if (seen < 0.0) seen = obf2NightSeen(place, float3(0.0, 1.0, 0.0));
+	[branch] if (seen < 0.0) seen = obf2NightSeen(place, float3(0.0, 1.0, 0.0)).x;
 	return lerp(blue, min(blue, obf2NightShown(seen)), OBF2Night[5].x);
 }
 static float obf2NightRelief = 1.0;                          // light from ground and walls on the bumps, 1 = as on the flat wall
