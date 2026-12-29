@@ -19,6 +19,9 @@ struct SoldierShadowService
     // (a world::IObject*) in this frame's directional shadow pass, and returns the count.
     // Zero when the object is not the local first-person soldier or the pose is not ready yet.
     unsigned int (*collect)(const void* soldierObject, void** out, unsigned int capacity);
+    // The same for the picture of soldiers and vehicles of dx12-enhanced (openbf2.gfx.enhanced.ownBodyShadow). It works without the console property and keeps
+    // the stand-in alive while it is called. The service exists from the first soldier tick of the client on.
+    unsigned int (*collectForced)(const void* soldierObject, void** out, unsigned int capacity);
 };
 
 } // namespace openbf2

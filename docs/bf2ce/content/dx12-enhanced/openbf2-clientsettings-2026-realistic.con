@@ -66,6 +66,7 @@ rem Small sharp shadows of soldiers and vehicles on themselves and on the ground
 openbf2.gfx.enhanced.thingShadows 1
 rem Your own first-person hands and weapon throw a shadow on the world. 0 or 1. Default 0 = off, as in the original game. Needs thingShadows 1.
 openbf2.gfx.enhanced.ownHandShadow 0
+openbf2.gfx.enhanced.ownBodyShadow 0
 rem Walls stop the light of lamps and fires. -1 = all lights, 0 = off, a number = at most so many. Default 0. Needs manyLights.
 openbf2.gfx.enhanced.lampShadow -1
 rem The edges of these shadows are as soft as the light is wide. 0 = off, 1 = on, 2 = cheaper, looks nearly the same. Default 0. Needs lampShadow.

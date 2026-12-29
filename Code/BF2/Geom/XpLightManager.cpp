@@ -21,6 +21,7 @@
 #include "XpLightManager.h"
 #include "EnhancedLampShadow.h"
 #include "EnhancedSunMap.h"                   // [CHOSEN, not recovered] enhancedSunMapAnswers
+#include "EnhancedOwnBodyShadow.h"             // [CHOSEN, not recovered] ownBodyShadow
 #include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
@@ -5465,6 +5466,8 @@ void directionalCasterViewProjection(const Frustum& casterFrustum, Mat4& output)
 // The service is absent until the console property is first set.
 void appendOwnSoldierShadowCasters(void* manager, LightShadowRecord& record, world::IObject* object)
 {
+    if (enhancedOwnBodyInThings())              // openbf2.gfx.enhanced.ownBodyShadow: the picture of things draws the stand-in, not a second time here
+        return;
     const openbf2::SoldierShadowService* const service =
         static_cast<const openbf2::SoldierShadowService*>(
             classManager->getSimpleSingleton(
@@ -9461,12 +9464,17 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
     // openbf2.gfx.enhanced.ownHandShadow 0: the first-person arms and weapon stay out, as in the directional pass of the game. They would throw floating arms on the
     // ground, and a second shadow on the weapon beside that of handShade. A vehicle that the player sits in stays: its hull belongs on the ground.
     world::IObject* hands = 0;
-    if (own && !::bf2gfx11::enhanced::get().ownHandShadow.load(std::memory_order_relaxed))
+    world::IObject* body = 0;                                              // your own soldier in the first-person view, on foot
+    if (own)
     {
         void* const player = localHumanPlayerRaw();
         world::IObject* const self = player && playerHasFirstPersonViewRaw(player) ? playerVehicleRaw(player) : 0;
         if (self && enhancedIsSoldier(*self))
-            hands = self;
+        {
+            body = self;
+            if (!::bf2gfx11::enhanced::get().ownHandShadow.load(std::memory_order_relaxed))
+                hands = self;
+        }
     }
     for (std::vector<world::IObject*>::const_iterator root = roots.begin(); root != roots.end(); ++root)
     {
@@ -9487,6 +9495,24 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
                 continue;
             const Vec3& middle = objectAbsolutePosition(*part);
             const MovingCaster caster = { geometry, effect->second, { middle.x, middle.y, middle.z }, objectVisualRadius(*part), *root };
+            out.push_back(caster);
+        }
+    }
+    // openbf2.gfx.enhanced.ownBodyShadow 1: the whole body of your own soldier in place of the arms that stay out above (EnhancedOwnBodyShadow.h). The game gives the geometry of a stand-in.
+    if (body && enhancedOwnBodyShadowOn())
+    {
+        void* standIn[4];
+        const unsigned int count = enhancedOwnBodyGeometry(body, standIn, 4);
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            const unsigned int type = geometryReflectionType(standIn[i]);
+            if (type != kSkinnedMeshReflectionType && type != kBundledMeshReflectionType)
+                continue;
+            const ShadowEffectMap::const_iterator effect = data.shadowEffects.find(type);
+            if (effect == data.shadowEffects.end() || !effect->second)
+                continue;
+            const Vec3& middle = objectAbsolutePosition(body);
+            const MovingCaster caster = { standIn[i], effect->second, { middle.x, middle.y, middle.z }, objectVisualRadius(body), body };
             out.push_back(caster);
         }
     }

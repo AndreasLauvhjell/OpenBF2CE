@@ -36,6 +36,7 @@
 #include "../IPlayer.h"
 #include "../ObjectLayoutAccess.h"
 
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -88,6 +89,11 @@ struct ShadowProxy
 
 ShadowProxy g_proxy;              // one local soldier; zero-initialised
 bool g_ownShadowEnabled = false;
+// openbf2.gfx.enhanced.ownBodyShadow: the renderer asks for the stand-in on its own (collectForced), without the console property above. Set by the draw thread, cleared
+// by the game thread when the renderer has not asked for kRequestLifetime visual updates. Read each tick for every soldier, so keep the test cheap.
+std::atomic<bool> g_forced(false);
+
+inline bool standInWanted() { return g_ownShadowEnabled || g_forced.load(std::memory_order_relaxed); }
 
 void releaseGeometry(ProxyGeometry& geometry)
 {
@@ -151,8 +157,34 @@ unsigned int collectCasters(const void* soldierObject, void** out, unsigned int 
     return count;
 }
 
-openbf2::SoldierShadowService g_service = { &collectCasters };
+// Same stand-in for the picture of things of dx12-enhanced (EnhancedOwnBodyShadow.cpp). Works with the console property off.
+unsigned int collectCastersForced(const void* soldierObject, void** out, unsigned int capacity)
+{
+    g_forced.store(true, std::memory_order_relaxed);
+    g_proxy.requested = kRequestLifetime;
+    if (!g_proxy.ready || !g_proxy.owner
+        || static_cast<const IObject*>(g_proxy.owner) != soldierObject)
+        return 0;
+
+    unsigned int count = 0;
+    if (g_proxy.body.instance && count < capacity)
+        out[count++] = g_proxy.body.instance;
+    if (g_proxy.kit.instance && count < capacity)
+        out[count++] = g_proxy.kit.instance;
+    return count;
+}
+
+openbf2::SoldierShadowService g_service = { &collectCasters, &collectCastersForced };
 bool g_serviceRegistered = false;
+
+// The renderer finds the service by name, so it must exist before anybody sets the console property. Called from the first soldier tick of the client.
+void ensureServiceRegistered()
+{
+    if (g_serviceRegistered || !classManager)
+        return;
+    classManager->registerSimpleSingleton(openbf2::soldierShadowServiceName, &g_service);
+    g_serviceRegistered = true;
+}
 
 bool getOwnSoldierShadow()
 {
@@ -216,7 +248,8 @@ void applyLookPitch(anim::Skeleton& skeleton, const Mat4& soldier, const Mat4& c
 void Soldier::captureShadowProxyMotion(const Vec3& movement, float speed, const Vec3& rotation,
                                        bool syncItemMovement)
 {
-    if (!g_ownShadowEnabled || !playerManager)
+    ensureServiceRegistered();
+    if (!standInWanted() || !playerManager)
         return;
     IPlayer* const local = playerManager->getLocalHumanPlayer();
     if (!local || getOccupingPlayer() != local)
@@ -238,7 +271,7 @@ void Soldier::releaseShadowProxy()
 
 void Soldier::updateShadowProxy(float dt)
 {
-    if (!g_ownShadowEnabled || !playerManager)
+    if (!standInWanted() || !playerManager)
         return;
     IPlayer* const local = playerManager->getLocalHumanPlayer();
     if (!local || getOccupingPlayer() != local)
@@ -248,6 +281,7 @@ void Soldier::updateShadowProxy(float dt)
     if (g_proxy.requested <= 0)
     {
         g_proxy.ready = false;
+        g_forced.store(false, std::memory_order_relaxed);     // the renderer stopped asking
         return;
     }
     --g_proxy.requested;

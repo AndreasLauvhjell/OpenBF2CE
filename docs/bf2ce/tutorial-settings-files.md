@@ -90,6 +90,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.sunMapSize 2048\|4096\|8192` | 4096 | Finer shadows, more memory on the graphics card. |
 | `openbf2.gfx.enhanced.thingShadows 0\|1` | 0 | Small sharp shadows of soldiers and vehicles on themselves and on the ground within about 100 m. Needs `sunMap 1`. Tier 2026 realistic. |
 | `openbf2.gfx.enhanced.ownHandShadow 0\|1` | 0 | Your own first-person hands and weapon throw a shadow on the world. 0 = off, as in the original game. Needs `thingShadows`. |
+| `openbf2.gfx.enhanced.ownBodyShadow 0\|1` | 0 | In first person the whole body of your own soldier throws a shadow on the world. Hands and weapon stay out. 0 = off, as in the original game. Needs `thingShadows`. |
 | `openbf2.gfx.enhanced.compute 0\|1` | 0 | Only for speed, the picture stays the same. Direct3D 12 only. Realistic sets 1: about 15 percent more FPS in thick smoke at 4K. |
 | `openbf2.gfx.enhanced.sunMapQuick 0\|1` | 1 | Only for speed, the picture stays the same. 0 = to compare. |
 | `openbf2.gfx.enhanced.objectLight 0\|1` | 0 | New, finer light maps for walls, roofs and bridges. Tier 2026 realistic, needs the zip with the files. Read when a level loads. About 350 MB more memory on the graphics card. |
