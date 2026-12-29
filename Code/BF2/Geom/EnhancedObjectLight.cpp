@@ -38,7 +38,7 @@ const int kPages = 16;
 struct Place
 {
     int page;
-    float offset[4];                    // width, height, u, v
+    float offset[4];                    // width, height, u, v. Height below 0: green is the root of the light of the sky (column `sky_root`)
 };
 
 struct ObjectLight
@@ -118,13 +118,14 @@ const char* readLevel(const std::string& base)
         for (std::size_t c = 0; c < heading.size(); ++c) if (heading[c] == names[n]) column[n] = c;
         if (column[n] == heading.size()) return "a column is missing in the table";
     }
-    std::size_t bounceColumn = heading.size(), breaksColumn = heading.size(), objectColumn = heading.size(), lampsColumn = heading.size();            // may be missing
+    std::size_t bounceColumn = heading.size(), breaksColumn = heading.size(), objectColumn = heading.size(), lampsColumn = heading.size(), rootColumn = heading.size();            // may be missing
     for (std::size_t c = 0; c < heading.size(); ++c)
     {
         if (heading[c] == "bounce_scale") bounceColumn = c;
         if (heading[c] == "breaks") breaksColumn = c;
         if (heading[c] == "object") objectColumn = c;
         if (heading[c] == "lamps_traced") lampsColumn = c;
+        if (heading[c] == "sky_root") rootColumn = c;
     }
     float bounce = 0.0f;
     bool traced = false;
@@ -143,6 +144,7 @@ const char* readLevel(const std::string& base)
         char where[64];
         std::snprintf(where, sizeof(where), "=%02d=%d=%d=%d", std::atoi(line[column[1]].c_str()), static_cast<int>(std::atof(line[column[2]].c_str())),
                       static_cast<int>(std::atof(line[column[3]].c_str())), static_cast<int>(std::atof(line[column[4]].c_str())));
+        if (rootColumn < heading.size() && std::atoi(line[rootColumn].c_str()) != 0) place.offset[1] = -place.offset[1];
         g_objects.places[line[column[0]] + where] = place;
         used[place.page] = true;
         if (breaksColumn < heading.size() && objectColumn < heading.size() && std::atoi(line[breaksColumn].c_str()) != 0)

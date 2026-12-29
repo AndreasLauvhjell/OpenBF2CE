@@ -7,14 +7,16 @@
 
 // The pages are compressed: green has steps of 1/63 and blue of 1/31, and each block of 4 x 4 texels (20 cm) chooses its own. In the sun a smooth white door showed them as a pattern of small squares. The light of
 // the sky and of the walls is soft, so where the third mip level (one texel for each such block, made from the light before it was compressed) says nearly the same, that one counts.
-float2 OBF2_ObjectLightEven(sampler2D map, float2 uv, float2 light)
+// root = pages with column `sky_root` (negative HEIGHT in LightMapOffset.y): green is the root of the light, so that a dock with 1 % of the sky has steps too, and the pages are BC7 with much finer steps.
+float2 OBF2_ObjectLightEven(sampler2D map, float2 uv, float2 light, bool root)
 {
 	float2 size = 8192.0 / 4.0;                                        // texels of that level. A page may be less high: then the level is chosen a little early
 	float2 dx = ddx(uv) * size, dy = ddy(uv) * size;
 	float level = 2.0 + max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-12)), 0.0);
 	float2 even = tex2Dlod(map, float4(uv, 0, level)).gb;
-	const float2 steps = float2(0.020, 0.040);
-	return lerp(even, light, smoothstep(1.0, 2.5, abs(even - light) / steps));
+	const float2 steps = root ? float2(0.008, 0.010) : float2(0.020, 0.040);
+	float2 known = lerp(even, light, smoothstep(1.0, 2.5, abs(even - light) / steps));
+	return root ? float2(known.x * known.x, known.y) : known;
 }
 
 // texel to the meaning of the original light map: r = lamps, g = sun, b = sky. side = the side of the flat wall (OBF2_FlatNormal).

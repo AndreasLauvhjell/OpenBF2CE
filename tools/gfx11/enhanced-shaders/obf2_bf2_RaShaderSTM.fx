@@ -277,7 +277,7 @@ vsStaticMesh(VS_IN indata)
 	#endif
 	
 	#if	_LIGHTMAP_
-		 Out.Interpolated[__TEXLMAP_INTER].xy =  indata.TexSets[TexLightMapInd].xy * TexUnpack * float2(abs(LightMapOffset.x), LightMapOffset.y) + LightMapOffset.zw;      // negative = a page of the switch objectLight
+		 Out.Interpolated[__TEXLMAP_INTER].xy =  indata.TexSets[TexLightMapInd].xy * TexUnpack * abs(LightMapOffset.xy) + LightMapOffset.zw;      // negative = a page of the switch objectLight
 	#endif
 	
 	#if	_BASE_
@@ -549,7 +549,7 @@ getLightmap(VS_OUT indata)
 	#if OBF2_REALISM
 		float4 obf2Texel = tex2D(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy);
 		vec3 obf2Lm = obf2Texel.rgb;
-		if (LightMapOffset.x < 0.0) obf2Texel.gb = OBF2_ObjectLightEven(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy, obf2Texel.gb);
+		if (LightMapOffset.x < 0.0) obf2Texel.gb = OBF2_ObjectLightEven(LightMapSampler, indata.Interpolated[__TEXLMAP_INTER].xy, obf2Texel.gb, LightMapOffset.y < 0.0);
 		if (LightMapOffset.x < 0.0) obf2Lm = OBF2_ObjectLight(obf2Texel, OBF2_FlatNormal(indata.OBF2Clip));      // switch objectLight
 		if (OBF2RealLight[0].w <= 0.0 && OBF2SwitchState.x < 0.5 && !OBF2_IsNight())      // OBF2_RealWall reads the light map as it is, and the contact shadow draws the corners itself
 	#else
