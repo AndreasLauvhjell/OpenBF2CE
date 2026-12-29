@@ -9,6 +9,7 @@ int OBF2_Active_bf2_TerrainShader_Shared = OBF2_TIER;   // proof marker, read by
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_FarRelief.hlsli"   // switch farRelief
 #include "shaders/OpenBF2_GroundFilter.hlsli"   // the ground at a flat angle
+#include "shaders/OpenBF2_SteepColour.hlsli"   // switch steepColour
 #include "shaders/OpenBF2_CloudShade.hlsli"
 #if OBF2_REALISM
 #include "shaders/OpenBF2_RealLight.hlsli"
@@ -192,7 +193,11 @@ vec4 Shared_PS_LowDetail(Shared_VS2PS_LowDetail indata) : COLOR
 #endif
 
 #if HIGHTERRAIN
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	vec4 colormap = OBF2_GroundColour(sampler0Clamp, indata.Tex0a, obf2ColourNormal);      // switch steepColour
+#else
 	vec4 colormap = tex2D(sampler0Clamp, indata.Tex0a);
+#endif
 	vec4 lowComponent = tex2D(sampler5Clamp, indata.Tex3);
 
 	vec4 yplaneLowDetailmap = tex2D(sampler4Wrap, indata.Tex0b);

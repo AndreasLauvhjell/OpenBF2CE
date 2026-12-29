@@ -335,7 +335,7 @@ vec4 obf2RealLowDetail(Shared_VS2PS_LowDetail indata, float4 clip, float3 normal
 		light = OBF2_RealGround(2 * accum.w * vSunColor.rgb + accum.rgb, accum.w, accum.rgb, vSunColor.rgb, vGIColor.rgb);
 	}
 #if HIGHTERRAIN
-	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0a).rgb;
+	vec3 colormap = OBF2_GroundColour(sampler0Clamp, indata.Tex0a, normal).rgb;
 	vec3 outColor = colormap * light * 8;
 	[branch] if (obf2GroundLookOn()) outColor *= look.dirt * look.rock * look.patches;
 	else
@@ -373,7 +373,8 @@ vec4 Hi_PS_LowDetail(Hi_VS2PS_LowDetail indata) : COLOR
 #if HIGHTERRAIN
 	OBF2FarUv farUv = obf2FarUv(indata.Stock.Tex2a, indata.Stock.Tex0b, indata.Stock.Tex2b);
 	vec4 accum = tex2Dproj(sampler1ClampPoint, indata.Stock.Tex1), lowComponent = tex2D(sampler5Clamp, indata.Stock.Tex3);
-	vec3 colormap = tex2D(sampler0Clamp, indata.Stock.Tex0a).rgb;
+	obf2ColourNormal = indata.OBF2Nrm;
+	vec3 colormap = OBF2_GroundColour(sampler0Clamp, indata.Stock.Tex0a, indata.OBF2Nrm).rgb;
 	[branch] if (obf2GroundLookOn())
 	{
 		// Shared_PS_LowDetail with other reads of the map of the level
@@ -428,7 +429,11 @@ vec4 Hi_PS_FullDetail(Hi_VS2PS_FullDetail indata) : COLOR
 	// at once, before all other texture reads. Same picture.
 	clip(chartcontrib > 0.0 ? 1.0 : -1.0);
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	vec3 colormap = OBF2_GroundColour(sampler0Clamp, indata.Tex0.xy, indata.Nrm).rgb;      // switch steepColour
+#else
 	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0.xy);
+#endif
 	
 	vec4 accumlights = tex2Dproj(sampler1Clamp, indata.Tex1);
 	
@@ -770,7 +775,11 @@ vec4 Hi_PS_FullDetailMounten(Hi_VS2PS_FullDetailMounten indata) : COLOR
 #if DEBUGTERRAIN
           return vec4(1,0,0,1);
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	vec3 colormap = OBF2_GroundColour(sampler0Clamp, indata.Tex0.xy, indata.Nrm).rgb;      // switch steepColour
+#else
           vec3 colormap = tex2D(sampler0Clamp, indata.Tex0.xy);
+#endif
  
           vec4 accumlights = tex2Dproj(sampler1Clamp, indata.Tex1);
  
@@ -1037,7 +1046,11 @@ vec4 Hi_PS_FullDetailWithEnvMap(Hi_VS2PS_FullDetailWithEnvMap indata) : COLOR
 #if DEBUGTERRAIN
 	return vec4(0,1,0,1);
 #endif
+#if OBF2_TIER >= 2020 && OBF2_SM5
+	vec3 colormap = OBF2_GroundColour(sampler0Clamp, indata.Tex0.xy, indata.Nrm).rgb;      // switch steepColour
+#else
 	vec3 colormap = tex2D(sampler0Clamp, indata.Tex0.xy);
+#endif
 	
 	vec4 accumlights = tex2Dproj(sampler1Clamp, indata.Tex1);
 	

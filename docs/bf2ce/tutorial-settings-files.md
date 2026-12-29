@@ -165,6 +165,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.wetGround 0..1` | 0 | Puddles mirror the sky and the houses, the mud round them is wet. 2020 and 2026. Only on ground that has puddles in the original game. |
 | `openbf2.gfx.enhanced.rockRelief 0..2` | 0 | Light and shade on the stones of rock. 2020 and 2026. Only light: the ground keeps its shape. |
 | `openbf2.gfx.enhanced.farRelief 0..1` | 0 | Gullies in light and shade on slopes and mountains far away. 2020 and 2026. Only light: the ground keeps its shape. |
+| `openbf2.gfx.enhanced.steepColour 0..1` | 0 | The colour of steep mountains without streaks from top to bottom. 2020 and 2026. |
 | `openbf2.gfx.enhanced.grassShape 0\|1` | 0 | Grass without visible triangles, stars and rows. As much grass and as high as before. |
 | `openbf2.gfx.enhanced.grassTufts 0\|1` | 0 | Free-standing tufts of grass, no wide cards that show as lines. As much grass and as high as before. 2020 and 2026. Set it before the map is loaded. |
 | `openbf2.gfx.enhanced.grassBlend 0..1` | 0 | The foot of the grass takes the colour of the ground. 2020 and 2026. Not with MSAA. |

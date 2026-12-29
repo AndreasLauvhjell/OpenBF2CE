@@ -1616,6 +1616,8 @@ float getGfx_farRelief() { return ::bf2gfx11::enhanced::settings().farRelief.loa
 void setGfx_farRelief(float v) { ::bf2gfx11::enhanced::settings().farRelief.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_rockRelief() { return ::bf2gfx11::enhanced::settings().rockRelief.load(); }
 void setGfx_rockRelief(float v) { ::bf2gfx11::enhanced::settings().rockRelief.store(v > 0.0f ? (v < 2.0f ? v : 2.0f) : 0.0f); }
+float getGfx_steepColour() { return ::bf2gfx11::enhanced::settings().steepColour.load(); }
+void setGfx_steepColour(float v) { ::bf2gfx11::enhanced::settings().steepColour.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_wetGround() { return ::bf2gfx11::enhanced::settings().wetGround.load(); }
 void setGfx_wetGround(float v) { ::bf2gfx11::enhanced::settings().wetGround.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_exposure() { return ::bf2gfx11::enhanced::settings().exposure.load() != 0; }
@@ -1842,6 +1844,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.grassBlend", float, true, getGfx_gra
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.groundTiling", bool, true, getGfx_groundTiling(), setGfx_groundTiling, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.farRelief", float, true, getGfx_farRelief(), setGfx_farRelief, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.rockRelief", float, true, getGfx_rockRelief(), setGfx_rockRelief, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.steepColour", float, true, getGfx_steepColour(), setGfx_steepColour, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.wetGround", float, true, getGfx_wetGround(), setGfx_wetGround, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.exposure", bool, true, getGfx_exposure(), setGfx_exposure, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.exposureStrength", float, true, getGfx_exposureStrength(), setGfx_exposureStrength, kRendererConsoleTag)

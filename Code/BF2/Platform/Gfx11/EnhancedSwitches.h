@@ -147,6 +147,7 @@ struct Switches {
     std::atomic<float> backgroundLight{1.0f};      // 2026 realistic: light that comes from nowhere, 0..1. By day the least light in a house, at night the even light that the light maps have where no sky is seen. 0 = only sun, moon, sky, lamps and what they send back. Needs the light files of the level
     std::atomic<int> nightVision{0};               // night vision goggles as real ones are: one colour, halos round lamps, grain in the dark, gain that turns itself down. 1 = green, 2 = white phosphor, 0 = the original (only with a zip of 2026)
     std::atomic<int> lampDirection{0};     // the lamps of the map light forward in a wide cone, farther than in the original, and not the wall behind them (only with a zip of 2026, needs manyLights)
+    std::atomic<float> steepColour{0.0f};          // 0..1: the colour map is pulled out on steep ground; there it is read wider along the slope, and the textures draw the rock (tier 2020 and up)
     std::atomic<float> wetGround{0.0f};            // 0..1: puddles mirror the sky and the houses, the mud round them is dark and wet. Ground layers that have an environment map (tier 2020 and up)
     std::atomic<int> exposure{0};          // the eye gets used to dark and bright places (only with the zip "2026 realistic" and realLight 1)
     std::atomic<float> exposureStrength{1.0f};     // ... 0..1
@@ -322,6 +323,7 @@ inline Switches::Switches() {
     groundTiling = envFlag("BF2_GFX_ENHANCED_GROUNDTILING");
     farRelief = envFloat("BF2_GFX_ENHANCED_FARRELIEF", 0.0f);
     rockRelief = envFloat("BF2_GFX_ENHANCED_ROCKRELIEF", 0.0f);
+    steepColour = envFloat("BF2_GFX_ENHANCED_STEEPCOLOUR", 0.0f);
     wetGround = envFloat("BF2_GFX_ENHANCED_WETGROUND", 0.0f);
     exposure = envFlag("BF2_GFX_ENHANCED_EXPOSURE");
     exposureStrength = envFloat("BF2_GFX_ENHANCED_EXPOSURESTRENGTH", 1.0f);

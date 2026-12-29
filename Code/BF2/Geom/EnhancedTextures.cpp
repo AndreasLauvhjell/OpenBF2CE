@@ -57,12 +57,12 @@ extern LightManager* g_LightManager;   // ModuleGeom.cpp (same declaration as Te
 
 namespace {
 
-enum Slot { SlotLights = 0, SlotLampShadowMap = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotWaterFoamMap = 34, SlotWaterFoam = 35, SlotGrass = 36, SlotGrassGround = 37, SlotGroundLook = 38, SlotHillMap = 39, SlotHill = 40, SlotLampShadow = 41, SlotMirrorAtlas = 42, SlotLocalMirror = 43, SlotAirMachines = 44, SlotWake = 45, SlotFarShadeMap = 46, SlotFarShade = 47, SlotSkyPicture = 48, SlotSkyPictureParams = 49, SlotCloudNumbers = 50, SlotSmokeSwitch = 51, SlotNight = 52, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29, 31, 34, 37, 39, 42, 46, 48 and 50 are textures, the rest constants
+enum Slot { SlotLights = 0, SlotLampShadowMap = 1, SlotSun = 2, SlotParams = 3, SlotClipToWorld = 4, SlotMirrorParams = 5, SlotMirrorCube = 6, SlotSoftParams = 7, SlotSceneDepth = 8, SlotCloud = 9, SlotWind = 10, SlotSurface = 11, SlotWindPush = 12, SlotWindPushState = 13, SlotParallax = 14, SlotSoftShadow = 15, SlotWaterSource = 16, SlotWaterMirror = 17, SlotRealLight = 18, SlotFogLight = 19, SlotSwitchState = 20, SlotBounceAtlas = 21, SlotBouncePlace = 22, SlotGroundSky = 23, SlotGroundShadowMap = 24, SlotGroundShadow = 25, SlotSunMapTexture = 26, SlotSunMap = 27, SlotDepthLift = 28, SlotHandDepth = 29, SlotHandShade = 30, SlotStreetSource = 31, SlotStreetMirror = 32, SlotCloseDetail = 33, SlotWaterFoamMap = 34, SlotWaterFoam = 35, SlotGrass = 36, SlotGrassGround = 37, SlotGroundLook = 38, SlotHillMap = 39, SlotHill = 40, SlotLampShadow = 41, SlotMirrorAtlas = 42, SlotLocalMirror = 43, SlotAirMachines = 44, SlotWake = 45, SlotFarShadeMap = 46, SlotFarShade = 47, SlotSkyPicture = 48, SlotSkyPictureParams = 49, SlotCloudNumbers = 50, SlotSmokeSwitch = 51, SlotNight = 52, SlotSteepColour = 53, SlotCount };   // 0, 1, 6, 8, 16, 21, 24, 26, 29, 31, 34, 37, 39, 42, 46, 48 and 50 are textures, the rest constants
 // SlotSoftParams = float4, SlotSceneDepth = the scene depth (OpenBF2_SoftSmoke.hlsli)
 // SlotCloud = float4 (OpenBF2_CloudShade.hlsli), SlotWind = float4 (OpenBF2_Wind.hlsli), SlotSurface = float4 (OpenBF2_Surface.hlsli), SlotWindPush = float4[4], SlotWindPushState = float4
 // SlotMirrorParams = float4 (x on flag), SlotMirrorCube = a cube texture (OpenBF2_Mirror.hlsli)
 // SlotParams = float4 (x on flag, y/z view size); SlotClipToWorld = float4[3], see clipToWorldRows; both stay zero when many lights are off (the rows are also set for the cloud shadows)
-const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2LampShadowMap", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail", "OBF2WaterFoamMap", "OBF2WaterFoam", "OBF2GrassParams", "OBF2GrassGround", "OBF2GroundLook", "OBF2HillShadeMap", "OBF2HillShade", "OBF2LampShadowParams", "OBF2MirrorAtlas", "OBF2LocalMirror", "OBF2AirMachines", "OBF2Wake", "OBF2FarShadeMap", "OBF2FarShade", "OBF2SkyPicture", "OBF2SkyPictureParams", "OBF2CloudNumbers", "OBF2SmokeSwitch", "OBF2Night" };
+const char* const kNames[SlotCount] = { "OBF2LightsTexture", "OBF2LampShadowMap", "OBF2SunDirection", "OBF2ManyLightsParams", "OBF2ClipToWorld", "OBF2MirrorParams", "OBF2MirrorCube", "OBF2SoftParams", "OBF2SceneDepth", "OBF2CloudParams", "OBF2WindParams", "OBF2SurfaceParams", "OBF2WindPush", "OBF2WindPushState", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2WaterSource", "OBF2WaterMirror", "OBF2RealLight", "OBF2FogLight", "OBF2SwitchState", "OBF2BounceAtlas", "OBF2BouncePlace", "OBF2GroundSky", "OBF2GroundShadowMap", "OBF2GroundShadow", "OBF2SunMapTexture", "OBF2SunMap", "OBF2DepthLift", "OBF2HandDepth", "OBF2HandShade", "OBF2StreetSource", "OBF2StreetMirror", "OBF2CloseDetail", "OBF2WaterFoamMap", "OBF2WaterFoam", "OBF2GrassParams", "OBF2GrassGround", "OBF2GroundLook", "OBF2HillShadeMap", "OBF2HillShade", "OBF2LampShadowParams", "OBF2MirrorAtlas", "OBF2LocalMirror", "OBF2AirMachines", "OBF2Wake", "OBF2FarShadeMap", "OBF2FarShade", "OBF2SkyPicture", "OBF2SkyPictureParams", "OBF2CloudNumbers", "OBF2SmokeSwitch", "OBF2Night", "OBF2SteepColour" };
 constexpr int kViews = 4;   // same as the producer store (D9LightList keeps up to 4 view sizes)
 
 // What the enhanced shaders read in the current view. `serial` changes only when a value changes, so an effect that already holds these values is left alone.
@@ -120,6 +120,7 @@ struct Values
     IDirect3DBaseTexture9* skyPicture = 0;      // borrowed from EnhancedSkyPicture.cpp, which makes it before the world is drawn
     IDirect3DBaseTexture9* cloudNumbers = 0;    // 0 = smoke and dust without billows (OpenBF2_WheelDust.hlsli)
     float night[kNightFloats] = {};                       // all zero = day (OpenBF2_Night.hlsli)
+    float steepColour[4] = { 0, 0, 0, 0 };      // all zero = the colour map of steep ground is read as on flat ground (OpenBF2_SteepColour.hlsli)
     float smokeSwitch[4] = { 0, 0, 0, 0 };      // all zero = nothing of the smoke is turned off (OpenBF2_SmokeSwitch.hlsli)
     unsigned serial = 1;
     unsigned changed[SlotCount] = {};           // the serial at which this slot got its present value (publish)
@@ -141,7 +142,7 @@ const Field kFields[] = {
     OBF2_MAP(SlotWaterFoamMap, waterFoamMap), OBF2_FLOATS(SlotWaterFoam, waterFoam), OBF2_FLOATS(SlotGrass, grass), OBF2_MAP(SlotGrassGround, grassGround),
     OBF2_FLOATS(SlotGroundLook, groundLook), OBF2_MAP(SlotHillMap, hillMap), OBF2_FLOATS(SlotHill, hill), OBF2_MAP(SlotMirrorAtlas, mirrorAtlas), OBF2_FLOATS(SlotLocalMirror, localMirror), OBF2_FLOATS(SlotAirMachines, air), OBF2_FLOATS(SlotWake, wake),
     OBF2_MAP(SlotFarShadeMap, farShadeMap), OBF2_FLOATS(SlotFarShade, farShade), OBF2_MAP(SlotSkyPicture, skyPicture), OBF2_FLOATS(SlotSkyPictureParams, skyPictureOn),
-    OBF2_MAP(SlotCloudNumbers, cloudNumbers), OBF2_FLOATS(SlotSmokeSwitch, smokeSwitch), OBF2_FLOATS(SlotNight, night) };
+    OBF2_MAP(SlotCloudNumbers, cloudNumbers), OBF2_FLOATS(SlotSmokeSwitch, smokeSwitch), OBF2_FLOATS(SlotNight, night), OBF2_FLOATS(SlotSteepColour, steepColour) };
 #undef OBF2_FLOATS
 #undef OBF2_MAP
 static_assert(sizeof(kFields) / sizeof(kFields[0]) == SlotCount, "each slot has one value");
@@ -613,7 +614,10 @@ void fillValues(Values& v, unsigned width, unsigned height)
     v.groundLook[2] = v.groundLook[0] > 0.0f && enhancedFarMapMoves() ? 1.0f : 0.0f;
     // OpenBF2_FarRelief.hlsli shares this number: 2 * the whole number of 1/64 of its strength. The ground shader of the expansion hands no normal over for rock.
     if (dx9rend::g_Renderer && !static_cast<dx9rend::IRenderer*>(dx9rend::g_Renderer)->isExpansionPack())
+    {
         v.groundLook[2] += 2.0f * std::floor(::bf2gfx11::enhanced::get().farRelief.load(std::memory_order_relaxed) * 64.0f + 0.5f);
+        v.steepColour[0] = ::bf2gfx11::enhanced::get().steepColour.load(std::memory_order_relaxed);                                // OpenBF2_SteepColour.hlsli
+    }
     enhancedDepthLift(v.depthLift);                            // OpenBF2_DepthLift.hlsli
     if (v.depthLift[0] != 0.0f) viewRows(v);                   // the place of the eye, for marks (OBF2_FlatLift)
     v.waterSource = dx9rend::enhancedWaterSource(v.water);     // OpenBF2_WaterMirror.hlsli, OpenBF2_WaterDepth.hlsli; 0 while both are off
