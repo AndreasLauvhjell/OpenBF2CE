@@ -89,6 +89,14 @@ static float obf2Roof = 1.0;       // OBF2_WaterRoof
 #else
 #define OBF2_WATER_NIGHT false
 #endif
+// The sun, from it to the scene, in the world. A lake behind a dam can be an object with water on it (Fushe Pass), and an object gets Lights[0].dir turned as the object is turned: its fog had not the glow
+// that the sky beside it has (a dark blue field with sharp edges in the haze, 2026-12-29), and the sun glittered in the wrong place, as in the original game.
+#if OBF2_REALISM && OBF2_TIER >= 2020 && OBF2_SM5
+float4 OBF2SunDirection;       // from the sun to the scene, world space (Geom/EnhancedTextures.cpp)
+#define OBF2_WATER_SUN OBF2SunDirection.xyz
+#else
+#define OBF2_WATER_SUN Lights[0].dir
+#endif
 #ifndef OBF2_WATER_OWN
 #define OBF2_WATER_OWN _WaterColor.rgb
 #endif
@@ -263,7 +271,7 @@ in OPENBF2_VS_OUT VsData
 #endif
 
 #ifdef USE_SPECULAR
-	scalar specular = saturate(dot(-Lights[0].dir, normalize(reflection)));
+	scalar specular = saturate(dot(-OBF2_WATER_SUN, normalize(reflection)));
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	specular = OBF2_SpecPow(specular, SpecularPower, OBF2_SpecTurn(normalize(reflection)) * OBF2_SpecAA()) * SpecularColor.a;      // switch specularAA
 #else
@@ -276,7 +284,7 @@ in OPENBF2_VS_OUT VsData
 	{
 		// The light map holds sun x slope, so flat water in the sun has the height of the sun there (Clean Sweep 0.30, Daqing 0.87). The picture must not lift the smear of a shadow above that: it lifted it to 1,
 		// and a bright, flat rim with steps lay round each shadow on the sea of Clean Sweep.
-		scalar open = max(saturate(-Lights[0].dir.y), 0.05);
+		scalar open = max(saturate(-OBF2_WATER_SUN.y), 0.05);
 		shadFac = OBF2_SunMapThing(shadFac, VsData.Position, VsData.Position, open * smoothstep(0.04, 0.35, lightmap.g / open));       // switch sunMap: no sun glints under a bridge, and a clear edge of its shadow
 	}
 #endif
@@ -303,7 +311,7 @@ in OPENBF2_VS_OUT VsData
 		// The colour of the water itself is light that comes back out of it, so it gets darker where the sun does not reach the water, see obf2BodyInShade. In the sun nothing changes: the makers of the maps chose
 		// the colour for that.
 		vec3 white = OBF2WaterFoam[1].rgb + OBF2WaterFoam[2].rgb;
-		scalar inSun = saturate(inLight / max(saturate(-Lights[0].dir.y), 0.05));                        // the light map holds sun x slope
+		scalar inSun = saturate(inLight / max(saturate(-OBF2_WATER_SUN.y), 0.05));                        // the light map holds sun x slope
 		obf2BodyKnown = obf2Lum(white) > 0.0;
 		if (obf2BodyKnown) obf2BodyLeft = lerp(1.0, pow(saturate(OBF2WaterFoam[2].rgb / max(white, 1e-3)), obf2BodyCurve()), OBF2_WATER_BODY_SHADE * (1.0 - inSun));
 	#if OBF2_TIER >= 2026
@@ -319,9 +327,9 @@ in OPENBF2_VS_OUT VsData
 	vec3 TN2 = vec3(0,0,0);
 #endif
 #ifdef USE_SPECULAR
-	finalColor = OBF2_WaterLook(envcol, OBF2_WATER_OWN, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
+	finalColor = OBF2_WaterLook(envcol, OBF2_WATER_OWN, SpecularColor, specular, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, OBF2_WATER_SUN, shadFac, clearSky);
 #else
-	finalColor = OBF2_WaterLook(envcol, OBF2_WATER_OWN, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, Lights[0].dir, shadFac, clearSky);
+	finalColor = OBF2_WaterLook(envcol, OBF2_WATER_OWN, vec3(0,0,0), 0, lerpMod, lightmap.r, _WaterColor.w, TN, TN2, lookup, OBF2_WATER_SUN, shadFac, clearSky);
 #endif
 #ifdef OBF2_WATER_DEPTHCOLOR
 	[branch] if (OBF2_WaterDepthOn(lookup))
@@ -372,14 +380,14 @@ vec4 obf2WaterPS(OBF2_WATER_OUT In) : COLOR
 	if (OBF2FogLight[2].w > 0.5)
 	{
 		vec3 view = normalize(toWater);
-		fog = OBF2_FogGlow(OBF2FogLight, OBF2_FogOnScreen(OBF2FogLight, dot(view, -Lights[0].dir), view.y, 1.0), FogColor.rgb, view.y);
+		fog = OBF2_FogGlow(OBF2FogLight, OBF2_FogOnScreen(OBF2FogLight, dot(view, -OBF2_WATER_SUN), view.y, 1.0), FogColor.rgb, view.y);
 	}
 #if OBF2_TIER >= 2020
 	OBF2WaterFogAway = vec4(fog, f);                     // read by OBF2_WaterMirrorFind
 #endif
 	vec4 water = openbf2Water(In.Base);
 	water.rgb = lerp(fog, water.rgb, f);
-	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -Lights[0].dir), OBF2_DustAlong(length(toWater), f) * obf2OpenAir(OBF2FogLight[2].w), 1.0 - f, OBF2_DustBright(OBF2FogLight));       // the same dust in the air as over the land
+	water.rgb = OBF2_DustOnScreen(OBF2FogLight, water.rgb, dot(normalize(toWater), -OBF2_WATER_SUN), OBF2_DustAlong(length(toWater), f) * obf2OpenAir(OBF2FogLight[2].w), 1.0 - f, OBF2_DustBright(OBF2FogLight));       // the same dust in the air as over the land
 	[branch] if (OBF2_LampAirOn())                         // and the same lamps
 	{
 		scalar metres = length(toWater);
