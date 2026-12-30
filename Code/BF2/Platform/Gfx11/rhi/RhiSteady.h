@@ -28,7 +28,7 @@ inline std::atomic<unsigned>& steadyAsked() { static std::atomic<unsigned> n{ 0 
 // One for each pipeline with such constants.
 class SteadyWatch {
 public:
-    enum : int { MostStates = 8 };       // for the life of the pipeline: levels, settings, screen sizes
+    enum : int { MostStates = 32 };      // for the life of the pipeline: levels (a server plays many without a new start), settings, screen sizes
     explicit SteadyWatch(const std::vector<SteadyPart>& parts)
     {
         for (const SteadyPart& p : parts)
