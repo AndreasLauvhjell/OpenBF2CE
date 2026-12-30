@@ -16,11 +16,13 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <set>
+#include <unordered_map>
 
 namespace bf2gfx11 {
 namespace {
@@ -190,8 +192,40 @@ bool numbersFit(const std::string& text, const ShaderFacts& five, std::string& w
     return true;
 }
 
-// The text for DXC. `vertex`: the twin that a pixel shader is drawn with. `byNumber`: textures as in rhi/RhiTextureNumbers.h. False with the reason.
-bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex, bool byNumber, std::string& out, std::string& why)
+// The constants that EnhancedTextures.cpp sets once for a view and that hold only settings, the size of the picture and what the files of the level say. Not in the list: what follows the camera, the
+// clock or a single thing (its values change all the time, so a shader with them written in would fit no draw).
+const char* const kSteady[] = {
+    "OBF2SwitchState", "OBF2ManyLightsParams", "OBF2LampShadowParams", "OBF2SurfaceParams", "OBF2ParallaxParams", "OBF2SoftShadowParams", "OBF2CloseDetail", "OBF2SkyPictureParams", "OBF2MirrorParams",
+    "OBF2GroundLook", "OBF2SteepColour", "OBF2SmokeSwitch", "OBF2SunDirection", "OBF2RealLight", "OBF2FogLight", "OBF2BouncePlace", "OBF2LocalMirror", "OBF2GroundSky", "OBF2GroundShadow",
+    "OBF2FarShade", "OBF2HillShade", "OBF2Night",
+};
+bool steadyName(const std::string& name) { return std::any_of(std::begin(kSteady), std::end(kSteady), [&name](const char* n) { return name == n; }); }
+
+using Values = std::unordered_map<uint32_t, uint32_t>;       // offset in b0 -> bits of the float
+
+// In the first constant block, and made of whole float4.
+bool canBeSteady(const ShaderFacts& five, const ShaderFacts::Constant& c)
+{
+    const ShaderFacts::Resource* const block = five.at(D3D_SIT_CBUFFER, 0);
+    return c.used && block && c.buffer == block->name && c.size >= 16 && c.size % 16 == 0 && c.offset % 16 == 0 && steadyName(c.name);
+}
+
+// A float as HLSL reads it back bit for bit. Empty: it has no such form.
+std::string literal(uint32_t bits)
+{
+    float value;
+    std::memcpy(&value, &bits, sizeof value);
+    if (!std::isfinite(value) || (value != 0.0f && std::fabs(value) < 1.2e-38f)) return std::string();
+    char text[40];
+    std::snprintf(text, sizeof text, "%.9g", value);
+    std::string out = text;
+    for (char& c : out) if (c == ',') c = '.';               // the C library may write numbers as the country does
+    if (out.find_first_of(".e") == std::string::npos) out += ".0";
+    return out + "f";
+}
+
+// The text for DXC. `values`: written into it (steady shaders), or null. `vertex`: the twin that a pixel shader is drawn with. `byNumber`: textures as in rhi/RhiTextureNumbers.h. False with the reason.
+bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex, bool byNumber, const Values* values, std::string& out, std::string& why)
 {
     std::string whole = *note.text + note.tail;
     if (vertex) orderInputs(whole, note.entry, *vertex);
@@ -217,6 +251,18 @@ bool textOf(const Note& note, const ShaderFacts& five, const ShaderFacts* vertex
     if (byNumber) options.declarations = bf2rhi::textureNumberText();
     // What d3dcompiler found to have no influence is not set by the renderer. DXC keeps some of it, for example a constant times 0.
     for (const ShaderFacts::Constant& c : five.constants) if (!c.used) options.zero.insert(c.name);
+    if (values)
+        for (const ShaderFacts::Constant& c : five.constants) {
+            if (!canBeSteady(five, c)) continue;
+            std::vector<std::string> floats(c.size / 4);
+            bool any = false;
+            for (uint32_t i = 0; i < c.size / 4; ++i) {
+                const auto v = values->find(c.offset + i * 4);
+                if (v != values->end()) floats[i] = literal(v->second);
+                any = any || !floats[i].empty();
+            }
+            if (any) options.steady[c.name] = std::move(floats);
+        }
     return sm51PixelText(part, options, out, why) && (!byNumber || numbersFit(out, five, why));
 }
 
@@ -263,7 +309,7 @@ bool strictTwin(uint32_t stage)
     return strict;
 }
 
-bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, bool byNumber, Twin& twin, std::string& who, std::string& why)
+bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, bool byNumber, const Values* values, Twin& twin, std::string& who, std::string& why)
 {
     Id id;
     std::shared_ptr<const Note> note;
@@ -279,7 +325,7 @@ bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const Sha
     ShaderFacts five;
     if (!facts5(dxbc, five)) { why = "no reflection"; return false; }
     std::string text;
-    if (!textOf(*note, five, vertex, byNumber, text, why)) return false;
+    if (!textOf(*note, five, vertex, byNumber, values, text, why)) return false;
     const Sm6Stage kind = stage == bf2fx::VertexShader ? Sm6Stage::Vertex : Sm6Stage::Pixel;
     if (!compileKept(text, note->entry, kind, minor, strictTwin(stage), twin.dxil, why)) return false;
     if (!sm6Facts(twin.dxil, twin.facts)) { why = "no reflection of the twin"; return false; }
@@ -365,9 +411,9 @@ bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psD
     std::string who, why;
     bool ok = minor >= 0 && sm6Compiler();
     if (!ok) { who = "all"; why = "no shader model 6"; }
-    ok = ok && make(vsDxbc, bf2fx::VertexShader, minor, nullptr, false, vertex, who, why);
+    ok = ok && make(vsDxbc, bf2fx::VertexShader, minor, nullptr, false, nullptr, vertex, who, why);
     if (ok && !psDxbc.empty()) {
-        const auto pixelTwin = [&](bool numbers) { return make(psDxbc, bf2fx::PixelShader, minor, &vertex.facts, numbers, pixel, who, why) && joins(vertex.facts, pixel.facts, why); };
+        const auto pixelTwin = [&](bool numbers) { return make(psDxbc, bf2fx::PixelShader, minor, &vertex.facts, numbers, nullptr, pixel, who, why) && joins(vertex.facts, pixel.facts, why); };
         if (wantNumbers) {
             byNumber = pixelTwin(true);
             if (!byNumber) say(who, why, "textures keep their registers");
@@ -375,6 +421,32 @@ bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psD
         ok = byNumber || pixelTwin(false);
     }
     if (!ok) { ++g_failed; say(who, why); return false; }
+    vsDxil.swap(vertex.dxil);
+    psDxil.swap(pixel.dxil);
+    return true;
+}
+
+std::vector<Sm6Stretch> sm6SteadyParts(const std::vector<uint8_t>& psDxbc)
+{
+    std::vector<Sm6Stretch> out;
+    ShaderFacts five;
+    if (!facts5(psDxbc, five)) return out;
+    for (const ShaderFacts::Constant& c : five.constants) if (canBeSteady(five, c)) out.push_back({ c.offset, c.size });
+    return out;
+}
+
+bool sm6SteadyPair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, bool byNumber, const std::vector<std::pair<uint32_t, uint32_t>>& values, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil)
+{
+    const int minor = std::min(6, model - 60);
+    if (minor < 0 || !sm6Compiler()) return false;
+    const Values known(values.begin(), values.end());
+    Twin vertex, pixel;
+    std::string who, why;
+    if (!make(vsDxbc, bf2fx::VertexShader, minor, nullptr, false, nullptr, vertex, who, why) || !make(psDxbc, bf2fx::PixelShader, minor, &vertex.facts, byNumber, &known, pixel, who, why) ||
+        !joins(vertex.facts, pixel.facts, why)) {
+        say(who, why, "no steady shader, the normal one draws");
+        return false;
+    }
     vsDxil.swap(vertex.dxil);
     psDxil.swap(pixel.dxil);
     return true;

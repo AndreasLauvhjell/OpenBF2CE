@@ -14,6 +14,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace bf2gfx11 {
 
@@ -26,6 +27,9 @@ struct Sm51Options {
     std::map<std::string, uint32_t> textures;
     // Constants that are read as 0. They keep their place in the constant buffer. For those that the other form of the shader does not need, so that nobody sets them.
     std::set<std::string> zero;
+    // Steady shaders (rhi/RhiSteady.h): constant (float4 or an array of float4) -> its floats as HLSL literals, one after the other, "" = read it from the constant buffer as before. The constant keeps
+    // its place. One that a function writes, or that is read with an index that is no plain number, stays as it is: a copy with a variable index would be slower than the constant.
+    std::map<std::string, std::vector<std::string>> steady;
     // Sampler name -> HLSL expression (uint) with the number of its texture. The texture is then read from bf2_table2D, bf2_tableCube or bf2_table3D and has no register of its own. The expression must
     // be valid in every function and have one value for the whole draw. The names are those of rhi/RhiTextureNumbers.h.
     std::map<std::string, std::string> tableIndex;

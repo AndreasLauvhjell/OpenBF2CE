@@ -99,6 +99,7 @@ int main(int argc, char** argv)
     if (!bf2gfx11::sm6Wanted()) return fail("no shader model 6 compiler");
     const int model = std::getenv("SM6_MODEL") ? std::atoi(std::getenv("SM6_MODEL")) : 66;
     const bool numbers = std::getenv("SM6_NUMBERS") != nullptr;    // textures by number (rhi/RhiTextureNumbers.h); a pixel shader that cannot is a FAIL
+    const int steady = std::getenv("SM6_STEADY") ? std::atoi(std::getenv("SM6_STEADY")) : 0;      // 1 = also with made-up values written in, 2 = with zeros: does each still compile and fit?
     bf2gfx11::Sm5Backend backend;
     bf2fx::Description description;
     bf2fx::BuildReport report;
@@ -142,6 +143,21 @@ int main(int argc, char** argv)
                 bool byNumber = false;
                 if (!bf2gfx11::sm6Pair(code[1], linked, model, numbers, six[0], six[1], byNumber) || byNumber != numbers) { ++failed; fail(where); continue; }
                 std::printf("ok %s: %u+%u / %u+%u\n", where.c_str(), static_cast<unsigned>(code[1].size()), static_cast<unsigned>(linked.size()), static_cast<unsigned>(six[0].size()), static_cast<unsigned>(six[1].size()));
+                if (steady) {                                     // the same pair with values written into the pixel shader (rhi/RhiSteady.h)
+                    std::vector<std::pair<uint32_t, uint32_t>> values;
+                    for (const bf2gfx11::Sm6Stretch& s : bf2gfx11::sm6SteadyParts(linked))
+                        for (uint32_t at = 0; at < s.size; at += 4) {
+                            const float value = steady == 2 ? 0.0f : 0.2f + 0.37f * static_cast<float>((s.offset + at) / 4 % 7);
+                            uint32_t bits;
+                            std::memcpy(&bits, &value, 4);
+                            values.emplace_back(s.offset + at, bits);
+                        }
+                    std::vector<uint8_t> vertex, pixelSteady;
+                    if (!values.empty()) {
+                        if (!bf2gfx11::sm6SteadyPair(code[1], linked, model, numbers, values, vertex, pixelSteady) || vertex != six[0]) { ++failed; fail(where + " steady"); continue; }
+                        std::printf("steady %s: %u values, %u / %u\n", where.c_str(), static_cast<unsigned>(values.size()), static_cast<unsigned>(six[1].size()), static_cast<unsigned>(pixelSteady.size()));
+                    }
+                }
                 if (folder.empty()) continue;
                 const std::string base = folder + "/" + technique.name + "_" + std::to_string(p) + (look ? "_fog" : "");
                 write(base + ".vs5", code[1]); write(base + ".ps5", linked); write(base + ".vs6", six[0]); write(base + ".ps6", six[1]);

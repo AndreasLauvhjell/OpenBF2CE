@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bf2gfx11 {
@@ -28,6 +29,12 @@ bool sm6Wanted();
 // at once: a large shader takes seconds. False: this pair stays on shader model 5. The reason stands in the log, once for each shader.
 // wantNumbers: the pixel shader should read its textures by number (rhi/RhiTextureNumbers.h). byNumber says whether it does; one that cannot keeps its registers. False for a pair without a pixel shader.
 bool sm6Pair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, bool wantNumbers, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil, bool& byNumber);
+
+// Steady shaders (rhi/RhiSteady.h). Which constants of block b0 of a pixel shader (model 5) are the same for all draws of a view and usually do not change while a level is played.
+struct Sm6Stretch { uint32_t offset, size; };        // bytes
+std::vector<Sm6Stretch> sm6SteadyParts(const std::vector<uint8_t>& psDxbc);
+// The pair as sm6Pair gives it, with values written into the pixel shader: values[i] = offset in b0 and the bits of the float there. byNumber must be what sm6Pair said for this pair.
+bool sm6SteadyPair(const std::vector<uint8_t>& vsDxbc, const std::vector<uint8_t>& psDxbc, int model, bool byNumber, const std::vector<std::pair<uint32_t, uint32_t>>& values, std::vector<uint8_t>& vsDxil, std::vector<uint8_t>& psDxil);
 
 // For Sm5Compiler.cpp: the text behind a byte code. False from sm6Notes: nobody will ask, so nothing is kept. `tail` stands behind the text of the effect. modern: the text needs no rewriting but the
 // name of its colour output (Ps1Translate.h). Any thread.

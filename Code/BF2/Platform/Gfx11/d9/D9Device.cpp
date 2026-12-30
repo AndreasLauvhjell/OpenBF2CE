@@ -452,6 +452,17 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
         return bf2gfx11::sm6Pair(vertex, pixel, model, byNumber, out.vertex, out.pixel, out.byNumber);
     };
     bf2rhi::sixSource().compute = bf2gfx11::sm6Compute;
+    bf2rhi::sixSource().steadyParts = [](const std::vector<uint8_t>& pixel) {
+        std::vector<bf2rhi::SteadyPart> parts;
+        for (const bf2gfx11::Sm6Stretch& s : bf2gfx11::sm6SteadyParts(pixel)) parts.push_back({ s.offset, s.size });
+        return parts;
+    };
+    bf2rhi::sixSource().steadyPair = [](const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, bool byNumber, const std::vector<bf2rhi::SteadyValue>& values, bf2rhi::SixPair& out) {
+        std::vector<std::pair<uint32_t, uint32_t>> floats;
+        for (const bf2rhi::SteadyValue& v : values) floats.emplace_back(v.offset, v.bits);
+        out.byNumber = byNumber;
+        return bf2gfx11::sm6SteadyPair(vertex, pixel, model, byNumber, floats, out.vertex, out.pixel);
+    };
     if (d3d12) {
         gpu = bf2rhi::createD3D12Device(desc, error);
         if (!gpu) log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());

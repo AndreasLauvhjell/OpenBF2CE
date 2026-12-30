@@ -443,15 +443,48 @@ private:
                 if (!hit && (is(k - 1, "(") || is(k - 1, ",")) && (is(j, ")") || is(j, ","))) hit = outArgument(f, k);
                 if (hit) written.insert(words_[k].text);
             }
+        std::map<std::string, std::string> steady;                                          // name -> start value
+        for (const auto& s : options_.steady) {
+            const auto g = globals_.find(s.first);
+            if (g != globals_.end() && !written.count(s.first) && plainlyRead(s.first)) steady[s.first] = startOf(s.first, g->second, s.second);
+        }
+        for (const auto& s : steady) if (!s.second.empty()) written.insert(s.first);
         for (const std::string& name : written) {
             const Global& g = globals_[name];
             const std::string copy = "bf2_w" + name;
             const std::string before = words_[g.end].changed ? words_[g.end].with : ";";
-            change(g.end, before + " static " + g.type + copy + g.array + " = " + (options_.zero.count(name) ? "(" + g.type + g.array + ")0" : name) + ";");
+            const auto values = steady.find(name);
+            change(g.end, before + " static " + g.type + copy + g.array + " = " + (values != steady.end() ? values->second : options_.zero.count(name) ? "(" + g.type + g.array + ")0" : name) + ";");
             for (const Function& f : functions_)
                 for (size_t k = f.bodyOpen + 1; f.bodyOpen && k < f.bodyClose; ++k)
                     if (words_[k].text == name && !is(k - 1, ".") && !f.locals.count(name)) change(k, copy);
         }
+    }
+    // Every function that reads an array names the element with a number.
+    bool plainlyRead(const std::string& name) const
+    {
+        if (globals_.at(name).array.empty()) return true;
+        for (const Function& f : functions_)
+            for (size_t k = f.bodyOpen + 1; f.bodyOpen && k < f.bodyClose; ++k) {
+                if (words_[k].text != name || is(k - 1, ".") || f.locals.count(name)) continue;
+                const std::string& index = is(k + 1, "[") && is(k + 3, "]") ? words_[k + 2].text : std::string();
+                if (index.empty() || index.find_first_not_of("0123456789") != std::string::npos) return false;
+            }
+        return true;
+    }
+    // { 1.0, X[0].y, ... }. Empty: the declaration has another form than the values.
+    static std::string startOf(const std::string& name, const Global& g, const std::vector<std::string>& values)
+    {
+        std::string type = g.type;
+        while (!type.empty() && std::isspace(static_cast<unsigned char>(type.back()))) type.pop_back();
+        const size_t rows = values.size() / 4;
+        std::string array;
+        for (const char c : g.array) if (!std::isspace(static_cast<unsigned char>(c))) array += c;
+        if (type != "float4" || rows * 4 != values.size() || array != (g.array.empty() ? std::string() : "[" + std::to_string(rows) + "]") || (g.array.empty() && rows != 1)) return std::string();
+        std::string out = "{ ";
+        for (size_t i = 0; i < values.size(); ++i)
+            out += (i ? ", " : "") + (values[i].empty() ? name + (g.array.empty() ? std::string() : "[" + std::to_string(i / 4) + "]") + "." + "xyzw"[i % 4] : values[i]);
+        return out + " }";
     }
     // The global at word k is an argument for an out or inout parameter.
     bool outArgument(const Function& f, size_t k) const
