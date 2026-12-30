@@ -34,7 +34,8 @@ static int psmSmokeClouds(IParticleSystemInstance* instance, IParticleSystemTemp
         const float t = psmRawField<float>(p, 0x24), size = psmFlameGraph(sizes, t) * most + psmRawField<float>(p, 0x28), alpha = (std::min)(psmFlameGraph(clear, t) * psmRawField<float>(p, 0x58), 1.0f);
         if (!(size > kSmokeSize) || !(alpha > 0.0f)) continue;
         const float big = (std::min)((size - kSmokeSize) / kSmokeSize, 1.0f);                       // no jump when a picture grows past the limit
-        const float mass = 4.0f * size * size * kSmokeCover * alpha * (1.0f + 0.5f * alpha) * big;  // -log(1 - alpha), for the soft picture
+        const float a2 = alpha * alpha;                                                             // below: -log(1 - alpha) over the whole soft picture, also for a picture that hides all in its middle
+        const float mass = 4.0f * size * size * kSmokeCover * alpha * (1.0f + alpha / 3.0f + a2 / 6.0f + 0.5f * a2 * a2 * a2) * big;
         const float square = place.x * place.x + place.y * place.y + place.z * place.z + 0.6f * size * size;
         // Each picture counts for the two nearest parts. So it goes from one part to the next without a step.
         const float at = (std::min)((std::max)(t, 0.0f), 1.0f) * kSmokeParts - 0.5f;

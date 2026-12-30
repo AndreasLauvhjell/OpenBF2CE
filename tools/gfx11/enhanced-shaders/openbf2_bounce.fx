@@ -490,7 +490,9 @@ float throughSmoke(float3 p, uint2 clouds)
 		float size = sqrt(ball.w);
 		thick += obf2SmokeCover((HazeSun.xyz * along - to) * size, power) * smoothstep(-1.6, 1.6, along * size) * SmokeThick[k >> 2][k & 3];
 	}
-	return lerp(1.0, exp(-thick), OBF2_SMOKE_SHADE * SmokeCount.y);
+	// smokeShade 2: what reaches the ground through a round cloud of grey smoke, followed light by light (test-smoke-light.py): 0.60 for a thickness of 1.5, 0.38 for 3, 0.24 for 5. Thin smoke throws most
+	// of the light on to the ground, thick smoke stops nearly all. With 0.6 thin smoke is right, and thick smoke leaves half of the sun.
+	return SmokeCount.z > 0.5 ? 1.0 / (1.0 + OBF2_SMOKE_THROUGH * thick) : lerp(1.0, exp(-thick), OBF2_SMOKE_SHADE * SmokeCount.y);
 }
 
 // Brightness that is left in the picture when only `smoke` of the sun comes through. now = light as told from the brightness of the pixel, share = shareOfSun of this place, free = share of the sun that

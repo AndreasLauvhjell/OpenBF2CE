@@ -160,7 +160,7 @@ All lines work while the game runs, so you can compare two values in the same cl
 | `openbf2.gfx.enhanced.smokeLight 0`, `1` | smoke has a side in the sun and a side in the shade; in 2026 realistic also the shade of houses and the light of the sky. 0 = the flat light of the original |
 | `openbf2.gfx.enhanced.smokeLamps 0`, `1` | lamps, fires and explosions light the smoke. Needs `manyLights 1` |
 | `openbf2.gfx.enhanced.smokeBlown 0`, `1` | rotors and jets blow smoke aside. Needs `wind 1` |
-| `openbf2.gfx.enhanced.smokeShade 0` to `1` | soft shadow of smoke and dust on the ground, on walls and on things. Needs `bounceLight 1` |
+| `openbf2.gfx.enhanced.smokeShade 0` to `1`, or `2` | soft shadow of smoke and dust on the ground, on walls and on things. 2 = as dark as calculated. Needs `bounceLight 1` |
 | `openbf2.gfx.enhanced.smokeAir 0` to `1` | dark rays in fog and dust behind the smoke. Needs `volumetricFog 1` |
 | `openbf2.gfx.enhanced.smokeLightFast 0`, `1`, `2` | how exactly smoke is lit. 0 = every pixel (slow), 2 = cheapest |
 | `openbf2.gfx.enhanced.smokeShape 0` to `1` | billows with a light and a dark side in large smoke. 0 = the flat pictures of the original |

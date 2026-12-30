@@ -107,7 +107,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.lodFade 0\|1` | 0 | Houses and vehicles change softly to their simpler shape at a distance, with the same shading. Zip "2026 realistic". |
 | `openbf2.gfx.enhanced.mirror 0\|1` | 0 | Shiny vehicles, windows and metal show the surroundings more clearly. Tier 2020+. |
 | `openbf2.gfx.enhanced.ssao 0\|1` | 0 | Contact shadow where things touch. Tier 2020+, MSAA off. |
-| `openbf2.gfx.enhanced.smokeShade 0..1` | 0 | Smoke and dust throw a soft shadow of the sun. 0.6 = half as dark as the shadow of a vehicle. 2026 realistic. Needs `bounceLight 1`. |
+| `openbf2.gfx.enhanced.smokeShade 0..1` | 0 | Smoke and dust throw a soft shadow of the sun. 0.6 = half as dark as the shadow of a vehicle, 2 = as dark as calculated. 2026 realistic. Needs `bounceLight 1`. |
 | `openbf2.gfx.enhanced.smokeAir 0..1` | 0 | Dark rays in fog and dust behind smoke. 2026 realistic. Needs `volumetricFog 1`. |
 | `openbf2.gfx.enhanced.fogDetail 0\|1\|2\|3` | 2 | How exactly light in fog, dust and sun rays is worked out. 0 cheapest (used by 2026 realistic), 2 exact, 3 finer. |
 | `openbf2.gfx.enhanced.bounceDetail 0\|1\|2\|3` | 2 | How exactly light and shade between things near each other is worked out. 0 cheapest (used by 2026 realistic; no short shade of grass), 2 exact, 3 finer. |

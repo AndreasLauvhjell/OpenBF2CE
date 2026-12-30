@@ -119,7 +119,7 @@ struct Switches {
     std::atomic<float> groundHeat{0.0f};           // 0..4: the air over ground in the sun trembles, by the height of the sun and the clouds of the map. 1 = as calculated: it shows in a scope
     std::atomic<float> heatMirage{0.0f};           // 0..1: hot flat ground far away shows the sky, as water on a road
     std::atomic<float> barrelSmoke{0.0f};          // 0..1: a thin line of smoke from the barrel of an overheated weapon, both zips of 2026 (Geom/BarrelSmoke.h). The original has none
-    std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
+    std::atomic<float> smokeShade{0.0f};           // 0..1: smoke and dust throw a soft shadow of the sun, 2 = as dark as calculated. Part of bounceLight, 2026 realistic (Geom/EnhancedSmokeShade.h)
     std::atomic<float> smokeAir{0.0f};             // 0..1: dark rays in the fog and dust behind smoke, away from the sun. Part of volumetricFog, 2026 realistic (Geom/EnhancedSmokeShade.h)
     // How exactly four costly effects are worked out, only with the zip "2026 realistic" (sunShadowDetail: both of 2026). 0 = cheapest, 1 = cheaper, 2 = as before these switches, 3 = finer, for cards to come.
     std::atomic<int> fogDetail{2};                 // volumetricFog and godRays: steps along the way of the light

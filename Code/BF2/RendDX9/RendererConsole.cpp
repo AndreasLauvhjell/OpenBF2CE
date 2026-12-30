@@ -1593,7 +1593,7 @@ void setGfx_heatMirage(float v) { ::bf2gfx11::enhanced::settings().heatMirage.st
 float getGfx_barrelSmoke() { return ::bf2gfx11::enhanced::settings().barrelSmoke.load(); }
 void setGfx_barrelSmoke(float v) { ::bf2gfx11::enhanced::settings().barrelSmoke.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 float getGfx_smokeShade() { return ::bf2gfx11::enhanced::settings().smokeShade.load(); }
-void setGfx_smokeShade(float v) { ::bf2gfx11::enhanced::settings().smokeShade.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+void setGfx_smokeShade(float v) { ::bf2gfx11::enhanced::settings().smokeShade.store(v > 0.0f ? (v < 1.0f ? v : v < 1.5f ? 1.0f : 2.0f) : 0.0f); }      // 2 = as calculated
 float getGfx_smokeAir() { return ::bf2gfx11::enhanced::settings().smokeAir.load(); }
 void setGfx_smokeAir(float v) { ::bf2gfx11::enhanced::settings().smokeAir.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 int getGfx_fogDetail() { return ::bf2gfx11::enhanced::settings().fogDetail.load(); }

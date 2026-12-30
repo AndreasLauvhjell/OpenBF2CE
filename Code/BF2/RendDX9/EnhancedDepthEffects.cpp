@@ -340,7 +340,7 @@ void setSmoke(Effect* effect, const float* camera, float strength, unsigned int 
 {
     float balls[geom::kSmokeShades * 4], through[geom::kSmokeShades];
     const unsigned int clouds = strength > 0.0f ? geom::enhancedSmokeShades({ camera[0], camera[1], camera[2] }, balls, through, most) : 0;
-    const float smoke[4] = { static_cast<float>(clouds), (std::min)(strength, 1.0f), 0.0f, 0.0f };
+    const float smoke[4] = { static_cast<float>(clouds), (std::min)(strength, 1.0f), strength > 1.5f ? 1.0f : 0.0f, 0.0f };      // z: smokeShade 2
     setValue(effect, "SMOKECOUNT", smoke);
     if (copy)
         copy->count = clouds;

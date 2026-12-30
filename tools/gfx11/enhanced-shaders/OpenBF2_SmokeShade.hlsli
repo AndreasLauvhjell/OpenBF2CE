@@ -4,7 +4,7 @@
 #define OBF2_SMOKESHADE_HLSLI
 float4 SmokeBalls[64] : SMOKEBALLS;                           // middle relative to the camera, 1 / (2 * square of its size)
 float4 SmokeThick[16] : SMOKETHICK;                           // thickness through the middle, four clouds in each
-float4 SmokeCount : SMOKECOUNT = { 0.0, 0.0, 0.0, 0.0 };      // x = how many, y = strength
+float4 SmokeCount : SMOKECOUNT = { 0.0, 0.0, 0.0, 0.0 };      // x = how many, y = strength, z = 1: as calculated (smokeShade 2), only for the shadow on things
 #define OBF2_SMOKE_REACH 5.3          // `power` from which on no lump reaches
 
 // Thickness of a cloud beside its middle, as a part of the thickness through the middle. A cloud is thickest in its middle and ends at a lumpy edge, so its shadow has the shape of smoke. The lumps belong
