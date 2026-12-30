@@ -39,6 +39,7 @@
 int OBF2_Active_bf2_RaShaderSTM = OBF2_TIER;   // proof marker, read by the renderer (add-active-markers.py)
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
+#define OBF2_LAMPBESIDE 1       // houses: which of their surfaces keep the baked light round a lamp (OpenBF2_ManyLightsTex.hlsli)
 #define OBF2_LAMPCONTACT 1      // solid surfaces: short shadows of lamps (OpenBF2_LampContact.hlsli)
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif

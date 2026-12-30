@@ -283,7 +283,17 @@ float3 OBF2_ManyLightsDiffuseEx(float3 worldPos, float3 normal, float2 pixelXY, 
 						float ahead = dot(worldPos - a.xyz, d.xyz);                // the glass itself, 0.22 to 0.25 m behind the light, keeps its baked light
 						if (d.w > -0.255 && ahead > -0.32 && ahead < -0.14 && distSq < 0.9 && dot(normal, d.xyz) > 0.9) taken = 0.0;
 #if OBF2_TIER >= 2026
+#ifdef OBF2_LAMPBESIDE
+						if (d.w < -0.255)
+						{
+							// The wall that the lamp hangs on keeps its spot. Another surface beside it, the post of the door under the lamp, has red 1 a metre away too, and its light ended there in a line (Sharqi
+							// Peninsula, tv_house). There it fades out softly from the lamp on.
+							float near1 = saturate(1.25 - 1.25 * distSq);
+							obf2LampsHere = max(obf2LampsHere, near1 * lerp(near1 * near1, 1.0, smoothstep(0.3, 0.7, dot(normal, d.xyz))));
+						}
+#else
 						if (d.w < -0.255) obf2LampsHere = max(obf2LampsHere, saturate(1.25 - 1.25 * distSq));
+#endif
 #endif
 						obf2LampsTaken = max(obf2LampsTaken, taken * whole);
 					}
