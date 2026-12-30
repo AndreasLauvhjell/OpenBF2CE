@@ -25,7 +25,7 @@ openbf2.gfx.enhanced.bounceLight 1
 rem Soft dark shade on the ground under and beside vehicles. 0 to 1. Default 0. Needs bounceLight.
 openbf2.gfx.enhanced.vehicleShade 1
 rem Smoke and dust throw a soft shadow of the sun. 0 to 1. 0.6 = half as dark as the shadow of a vehicle, 2 = as dark as calculated. Default 0. Needs bounceLight.
-openbf2.gfx.enhanced.smokeShade 0.6
+openbf2.gfx.enhanced.smokeShade 2
 rem Dark rays in fog and dust behind smoke, away from the sun. 0 to 1. Default 0. Needs volumetricFog.
 openbf2.gfx.enhanced.smokeAir 0
 rem Soft dark shade where things touch, on maps where bounceLight does not run (night maps, expansion maps). 0 or 1. Default 0.
