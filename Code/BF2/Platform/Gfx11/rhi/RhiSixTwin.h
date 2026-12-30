@@ -10,6 +10,7 @@
 #include "RhiDepthFirst.h"
 #include "RhiBindlessSwitch.h"
 #include "RhiEarlyDepth.h"
+#include "RhiSteady.h"
 #include <functional>
 #include <memory>
 #include <string>
@@ -31,6 +32,10 @@ struct SixSource {
     std::function<bool(const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, bool byNumber, SixPair& out)> pair;
     // A compute shader of the engine as DXIL (d9/D9Compute.cpp). Empty or false: it runs with shader model 5.
     std::function<bool(const std::string& text, const std::string& entry, bool strict, std::vector<uint8_t>& code, std::string& error)> compute;
+    // Steady shaders (RhiSteady.h). Which constants of block b0 of this pixel shader (model 5) are the same for all draws and usually do not change while a level is played. Empty: it gets no such state.
+    std::function<std::vector<SteadyPart>(const std::vector<uint8_t>& pixel)> steadyParts;
+    // The same as `pair`, with these values written into the pixel shader. The vertex shader must be the one that `pair` gives, byte for byte. False also when it cannot have the wanted `byNumber`.
+    std::function<bool(const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, int model, bool byNumber, const std::vector<SteadyValue>& values, SixPair& out)> steadyPair;
 };
 inline SixSource& sixSource() { static SixSource& s = *new SixSource; return s; }
 inline bool sixWanted() { const SixSource& s = sixSource(); return s.wanted && s.pair && s.wanted(); }
@@ -85,6 +90,7 @@ public:
     void step(Device& device)
     {
         if (!sixSource().pair || device.shaderModel() == 0) return;
+        if (steadyAsked().load(std::memory_order_acquire) != asked_) takeAsks();
         const bool on = sixWanted();
         if (on == on_.load(std::memory_order_relaxed) || !able(device, on)) return;
         std::lock_guard<std::mutex> lock(mutex_);
@@ -97,6 +103,7 @@ public:
             std::lock_guard<std::mutex> lock(mutex_);
             stop_ = true;
             waiting_.clear();
+            asks_.clear();
         }
         signal_.notify_all();
         for (std::thread& t : threads_) t.join();
@@ -110,6 +117,8 @@ private:
         std::weak_ptr<Shader> vertex, pixel;
         std::weak_ptr<Pipeline> pipeline;
         bool hasPixel = false, holds = false, failed = false;
+        bool byNumber = false;                       // its second state reads the textures by number
+        std::shared_ptr<SteadyWatch> watch;          // of the pipeline, null = it has no such constants
         bool gone() const { return vertex.expired() || (hasPixel && pixel.expired()); }
     };
 
@@ -138,11 +147,27 @@ private:
         if (on) wake();
     }
 
+    // The wishes of the pipelines (RhiSteady.h) become work for the threads. It waits until no second state does.
+    void takeAsks()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        asked_ = steadyAsked().load(std::memory_order_acquire);
+        if (stop_) return;
+        drop(steady_);
+        for (const auto& i : steady_) {
+            Ask ask;
+            if (!i->watch->take(ask.values)) continue;
+            ask.item = i;
+            asks_.push_back(std::move(ask));
+        }
+        if (!asks_.empty()) wake();
+    }
+
     // mutex_ held.
     void wake()
     {
         const unsigned most = (std::max)(1u, (std::min)(4u, std::thread::hardware_concurrency() / 4));
-        while (threads_.size() < most && waiting_.size() > idle_ + started_) { ++started_; threads_.emplace_back([this] { run(); }); }
+        while (threads_.size() < most && waiting_.size() + asks_.size() > idle_ + started_) { ++started_; threads_.emplace_back([this] { run(); }); }
         signal_.notify_all();
     }
 
@@ -198,6 +223,11 @@ private:
         const PipelineRef keep = item.pipeline.lock();
         why = nullptr;                   // nothing draws with it any more
         if (!keep) return false;
+        if (pixel && sixSource().steadyParts && sixSource().steadyPair) {
+            const std::vector<SteadyPart> parts = sixSource().steadyParts(*pixel);
+            if (!parts.empty()) item.watch = item.device->watchSteady(*keep, parts);      // first: shareSix hands it on
+            item.byNumber = six.byNumber;
+        }
         why = "the card or Windows refuses the pipeline";
         if (normal.depthOnly) {          // first: once the pipeline has its second state a frame may use both
             const PipelineDesc front = depthTwinOf(desc);
@@ -206,6 +236,20 @@ private:
         if (!item.device->addSix(*keep, desc, six.vertex, six.pixel, six.byNumber)) return false;
         if (keep->earlyReady.load(std::memory_order_acquire)) item.device->shareSix(*keep, *keep->early);
         return true;
+    }
+
+    // One more state for the values that a pipeline had for a while.
+    static bool makeSteady(Item& item, const std::vector<SteadyValue>& values)
+    {
+        PipelineDesc desc = item.desc;
+        desc.vertex = item.vertex.lock();
+        desc.pixel = item.pixel.lock();
+        const std::vector<uint8_t>* const vertex = desc.vertex ? desc.vertex->byteCode() : nullptr;
+        const std::vector<uint8_t>* const pixel = desc.pixel ? desc.pixel->byteCode() : nullptr;
+        SixPair six;
+        if (!vertex || !pixel || !sixSource().steadyPair(*vertex, *pixel, item.device->shaderModel(), item.byNumber, values, six) || six.vertex.empty() || six.pixel.empty() || six.byNumber != item.byNumber) return false;
+        const PipelineRef keep = item.pipeline.lock();
+        return keep && item.device->addSteady(*keep, desc, six.vertex, six.pixel);
     }
 
     void run()
@@ -217,9 +261,23 @@ private:
         --started_;
         for (;;) {
             ++idle_;
-            signal_.wait(lock, [this] { return stop_ || !waiting_.empty(); });
+            signal_.wait(lock, [this] { return stop_ || !waiting_.empty() || !asks_.empty(); });
             --idle_;
             if (stop_) return;
+            if (waiting_.empty()) {
+                const Ask ask = std::move(asks_.front());
+                asks_.pop_front();
+                ++making_;
+                lock.unlock();
+                bool good = false;
+                try { good = makeSteady(*ask.item, ask.values); } catch (...) {}
+                if (good) ask.item->watch->accept(); else ask.item->watch->refuse();
+                lock.lock();
+                --making_;
+                ++(good ? steadyReady_ : steadyFailed_);
+                if (asks_.empty() && !making_) std::fprintf(stderr, "bf2rhi: steady shaders: %u states made, %u failed\n", steadyReady_, steadyFailed_);
+                continue;
+            }
             const std::shared_ptr<Item> item = waiting_.front();
             waiting_.pop_front();
             const PipelineRef normal = item->pipeline.lock();
@@ -232,6 +290,7 @@ private:
                 lock.lock();
                 (good ? sixCounts().ready : sixCounts().failed).fetch_add(1);
             } else good = true;          // nothing draws with it any more
+            if (good && item->watch) steady_.push_back(item);
             if (good) open_.erase(std::remove(open_.begin(), open_.end(), item), open_.end());
             else item->failed = true;
             if (!stop_) decide(*item->device);
@@ -244,6 +303,11 @@ private:
     Items open_;                         // waiting, being made, or failed
     Items later_;                        // made while model 6 was not asked for
     size_t sweep_ = 512;
+    struct Ask { std::shared_ptr<Item> item; std::vector<SteadyValue> values; };
+    Items steady_;                       // have a second state and a watch
+    std::deque<Ask> asks_;               // done when nothing waits for a second state
+    unsigned asked_ = 0;                 // steadyAsked() of the last takeAsks(): the thread of step() only
+    unsigned making_ = 0, steadyReady_ = 0, steadyFailed_ = 0;
     std::vector<std::thread> threads_;
     size_t idle_ = 0, started_ = 0;      // threads that wait for work, and threads that do not run yet
     std::atomic<bool> on_{ false };      // written with mutex_ held

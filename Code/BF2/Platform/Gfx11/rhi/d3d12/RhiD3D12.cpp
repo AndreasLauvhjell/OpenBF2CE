@@ -565,6 +565,17 @@ struct JoinedDraw {
 #pragma pack(pop)
 static_assert(sizeof(JoinedDraw) == 100, "the card reads it without gaps");
 
+// The states of a pipeline for the values of a level and its settings (RhiSteady.h).
+struct D3D12Steady : SteadyWatch {
+    using SteadyWatch::SteadyWatch;
+    ComPtr<ID3D12PipelineState> states[MostStates];     // number n is written before accept() and stays
+    GraveyardRef graveyard;
+    ~D3D12Steady() override
+    {
+        if (!graveyard) return;
+        for (auto& s : states) if (s) graveyard->bury(s.Get());
+    }
+};
 struct D3D12Pipeline : Pipeline {
     ComPtr<ID3D12PipelineState> state;
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -573,6 +584,7 @@ struct D3D12Pipeline : Pipeline {
     // Shader model 6 (RhiSixTwin.h): the same with DXIL. `six` is set once, before `sixReady`
     ComPtr<ID3D12PipelineState> six;
     bool sixByNumber = false;   // RhiTextureNumbers.h
+    std::shared_ptr<D3D12Steady> steady;   // set before `sixReady`, may be null
     std::atomic<bool> sixReady{ false };
     ~D3D12Pipeline() override
     {
@@ -666,6 +678,8 @@ public:
     int shaderModel() const override { return shaderModel_; }
     bool addSix(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel, bool byNumber) override;
     void shareSix(Pipeline& from, Pipeline& to) override;
+    std::shared_ptr<SteadyWatch> watchSteady(Pipeline& pipeline, const std::vector<SteadyPart>& parts) override;
+    bool addSteady(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel) override;
     void useSix(bool on) override { sixAsked_.store(on, std::memory_order_relaxed); }
     std::shared_ptr<HostMemory> createHostMemory(uint32_t size) override;
     BufferRef createHostBuffer(BufferKind kind, uint32_t size, uint8_t*& cpu) override;
@@ -1022,6 +1036,7 @@ private:
     std::shared_ptr<TextureTable> numbers_;
     ComPtr<ID3D12CommandSignature> joinedSig_;       // struct JoinedDraw
     std::atomic<uint64_t> joinedDraws_{ 0 }, joinedCalls_{ 0 }, numberedDraws_{ 0 };
+    std::atomic<uint64_t> steadyDraws_{ 0 }, watchedDraws_{ 0 };    // RhiSteady.h: draws with the values written in, and draws that could have them
     uint64_t joinedTold_ = 0, joinedFrames_ = 0;
     void tellJoined();
     std::shared_ptr<D3D12Health> health_;
@@ -2275,7 +2290,7 @@ void D3D12Device::stepSix()
     sixFrom_.store((now + MaxFrameSlots) << 1 | (asked ? 1 : 0), std::memory_order_release);
 }
 
-// Submit thread, each frame. Every 20 s a line: how many draws were joined, as a mean of the frames.
+// Submit thread, each frame. Every 20 s a line: how many draws were joined, and how many had a steady shader (RhiSteady.h), as a mean of the frames.
 void D3D12Device::tellJoined()
 {
     const uint64_t now = GetTickCount64();
@@ -2284,6 +2299,9 @@ void D3D12Device::tellJoined()
     const double frames = static_cast<double>(joinedFrames_), numbered = static_cast<double>(numberedDraws_.exchange(0)), joined = static_cast<double>(joinedDraws_.exchange(0)), calls = static_cast<double>(joinedCalls_.exchange(0));
     if (joinedTold_ && (numbered > 0 || joined > 0))
         std::fprintf(stderr, "bf2rhi: bindless: %.1f draws a frame have texture numbers; %.1f draws went to the card in %.1f commands\n", numbered / frames, joined / frames, calls / frames);
+    const double steady = static_cast<double>(steadyDraws_.exchange(0)), watched = static_cast<double>(watchedDraws_.exchange(0));
+    if (joinedTold_ && watched > 0)
+        std::fprintf(stderr, "bf2rhi: steady shaders: %.1f of %.1f draws a frame used one\n", steady / frames, watched / frames);
     joinedTold_ = now;
     joinedFrames_ = 0;
 }
@@ -2311,7 +2329,26 @@ void D3D12Device::shareSix(Pipeline& from, Pipeline& to)
     if (!a.sixReady.load() || b.sixReady.load()) return;
     b.six = a.six;
     b.sixByNumber = a.sixByNumber;
+    b.steady = a.steady;
     b.sixReady.store(true);
+}
+
+std::shared_ptr<SteadyWatch> D3D12Device::watchSteady(Pipeline& pipeline, const std::vector<SteadyPart>& parts)
+{
+    D3D12Pipeline& p = static_cast<D3D12Pipeline&>(pipeline);
+    std::lock_guard<std::mutex> lock(sixLock_);
+    if (p.sixReady.load()) return nullptr;              // threads that record read `steady` without a lock from here on
+    p.steady = std::make_shared<D3D12Steady>(parts);
+    p.steady->graveyard = graveyard_;
+    return p.steady;
+}
+
+bool D3D12Device::addSteady(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel)
+{
+    D3D12Pipeline& p = static_cast<D3D12Pipeline&>(pipeline);
+    if (!p.sixReady.load(std::memory_order_acquire) || !p.steady || p.steady->count() >= SteadyWatch::MostStates) return false;
+    D3D12_PRIMITIVE_TOPOLOGY topology;
+    return makeState(desc, { vertex.data(), vertex.size() }, { pixel.data(), pixel.size() }, p.steady->states[p.steady->count()], topology);
 }
 
 PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
@@ -3113,6 +3150,7 @@ struct Replayer final : CommandSink {
 
     const D3D12Pipeline* bound = nullptr;
     ID3D12PipelineState* boundState = nullptr;   // of `bound`, for the frame of this list
+    const uint64_t steadyFrame = device.workingFrame();
     bool boundSix = false, boundByNumber = false;   // boundState is the one with model 6; and it reads its textures by number
     struct { Buffer* buffer; uint32_t offset, stride; } streams[MaxStreams + 1] = {};
     Buffer* indices = nullptr;
@@ -3416,6 +3454,20 @@ struct Replayer final : CommandSink {
         boundByNumber = boundSix && bound->sixByNumber;
         pipelineDirty = scissorDirty = true;
         if (!(fast & FastPipeline)) { sentState = nullptr; sentScissor = -1; }
+    }
+    // Before each draw: the state with the values written in when the constants of this draw are those (RhiSteady.h), else the normal one.
+    void chooseSteady()
+    {
+        if (!boundSix || !bound->steady) return;
+        ID3D12PipelineState* want = bound->six.Get();
+        if (steadyOn()) {
+            const auto& k = constant[static_cast<int>(Stage::Pixel)][0];
+            const int n = bound->steady->pick(k.data, k.size, steadyFrame);
+            if (n >= 0) want = bound->steady->states[n].Get();
+        }
+        if (want == boundState) return;
+        boundState = want;
+        pipelineDirty = true;
     }
     void stencilReference(uint8_t value) override
     {
@@ -3731,6 +3783,7 @@ struct Replayer final : CommandSink {
             ++numberedDraws;
         }
         ++draws;
+        countSteady();
         if (!plan) ++device.draws_;
         setRate();
         return true;
@@ -3754,6 +3807,7 @@ struct Replayer final : CommandSink {
     const bool joins = device.joinedSig_ && bindlessMode() >= 2;
     std::vector<JoinedDraw> waiting;
     const D3D12Pipeline* waitingFor = nullptr;
+    const ID3D12PipelineState* waitingState = nullptr;    // chooseSteady() can give the draws of one pipeline different ones
 
     // All that `out` needs, from the state now. False: this draw cannot be one of a joined command.
     bool fillJoined(JoinedDraw& out, uint32_t count, uint32_t firstIndex, int32_t baseVertex)
@@ -3774,7 +3828,7 @@ struct Replayer final : CommandSink {
     // Nothing changed since the draw before but what JoinedDraw holds.
     bool followsJoined() const
     {
-        if (bound != waitingFor || waiting.size() >= MostJoined || buffersDirty || (streamsChanged & ~1u) || stencilDirty || factorDirty || viewDirty || (bound->scissor && rectChanged)) return false;
+        if (bound != waitingFor || boundState != waitingState || waiting.size() >= MostJoined || buffersDirty || (streamsChanged & ~1u) || stencilDirty || factorDirty || viewDirty || (bound->scissor && rectChanged)) return false;
         if (!plan && !device.aheadOn_ && device.heapsChanged_) return false;
         const ShaderBindings* const reads[2] = { &bound->vertexBindings, &bound->pixelBindings };
         const uint32_t all = (1u << TableSize) - 1;
@@ -3791,9 +3845,11 @@ struct Replayer final : CommandSink {
     {
         if (!joins || !boundSix || !inPass || pass.shadingRate || skipDraws() || (!plan && cutDraws())) return false;
         JoinedDraw next;
+        chooseSteady();
         if (!waiting.empty() && followsJoined()) {
             if (!fillJoined(next, count, firstIndex, baseVertex)) return false;
             ++draws;
+            countSteady();
             if (!plan) ++device.draws_;
             if (boundByNumber) ++numberedDraws;
         } else {
@@ -3801,6 +3857,7 @@ struct Replayer final : CommandSink {
             if (!prepareFast()) return true;       // nothing to draw with, as without joining
             if (!fillJoined(next, count, firstIndex, baseVertex)) { flushBarriers(); c->DrawIndexedInstanced(count, 1, firstIndex, baseVertex, 0); return true; }
             waitingFor = bound;
+            waitingState = boundState;
         }
         constant[0][0].sent = true;
         if (bound->pixelBindings.constants & 1u) constant[1][0].sent = true;
@@ -3842,9 +3899,19 @@ struct Replayer final : CommandSink {
         }
         waiting.clear();
     }
+    // After a draw is taken care of, for the log.
+    void countSteady()
+    {
+        if (!boundSix || !bound->steady || !steadyOn()) return;
+        ++watchedDraws;
+        if (boundState != bound->six.Get()) ++steadyDraws;
+    }
+    uint32_t steadyDraws = 0, watchedDraws = 0;
     void countJoined()
     {
         if (numberedDraws) device.numberedDraws_.fetch_add(numberedDraws, std::memory_order_relaxed);
+        if (steadyDraws || watchedDraws) { device.steadyDraws_.fetch_add(steadyDraws, std::memory_order_relaxed); device.watchedDraws_.fetch_add(watchedDraws, std::memory_order_relaxed); }
+        steadyDraws = watchedDraws = 0;
         if (joinedCalls) { device.joinedDraws_.fetch_add(joinedDraws, std::memory_order_relaxed); device.joinedCalls_.fetch_add(joinedCalls, std::memory_order_relaxed); }
         numberedDraws = joinedDraws = joinedCalls = 0;
     }
@@ -3949,6 +4016,7 @@ struct Replayer final : CommandSink {
 
     bool prepare()
     {
+        chooseSteady();
         if (fast) return prepareFast();
         if (plan || device.aheadOn_) return prepareParallel();   // aheadOn_: other threads record at the same time, the serial replay takes its tables and constants under the lock too
         if (!bound || !inPass) return false;
@@ -5274,7 +5342,8 @@ bool D3D12Device::present(uint32_t interval)
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;
     stepSix();
-    if (numbers_) { numbers_->frame.store(frameNumber_.load()); tellJoined(); }
+    if (numbers_) numbers_->frame.store(frameNumber_.load());
+    tellJoined();
     keepAlive().frame.fetch_add(1, std::memory_order_relaxed);
     Frame& next = frames_[frameNumber_ % frameSlots()];
     if (!aheadOn_) {
