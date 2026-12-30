@@ -47,6 +47,7 @@ const char* g_section = 0;                      // the section of the draw stage
 struct Sums
 {
     int      frames = 0, lost = 0;
+    int      partFrames = 0;                    // frames whose parts all have an answer
     double   cpuDraw = 0.0;                     // milliseconds
     unsigned long long gpu = 0, pass[PassCount] = {};      // ticks of the card
     unsigned long long firstTick = 0, lastTick = 0;        // start of the first and of the last frame of this second, for the length of a tick
@@ -114,21 +115,23 @@ void collect()
                 if (slowest) s.slowPass[p] = b - a;
             }
         }
-        unsigned long long from = 0, next = 0;
-        bool known = f.parts && answer(f, kFirstPart, from);
-        for (int p = 0; p < f.parts; ++p, from = next)
+        // A frame counts for the parts only when each of its marks has an answer: one that is missing would make the part before it look shorter.
+        unsigned long long mark[kParts + 1];
+        bool whole = f.parts > 0;
+        for (int p = 0; p < f.parts && whole; ++p) whole = answer(f, kFirstPart + p, mark[p]);
+        if (!whole)
+            continue;
+        mark[f.parts] = end;
+        ++s.partFrames;
+        for (int p = 0; p < f.parts; ++p)
         {
-            const bool more = p + 1 < f.parts && p + 1 < kParts;
-            const bool good = more ? answer(f, kFirstPart + p + 1, next) : answer(f, 1, next);
-            if (known && good && next > from)
-            {
-                std::size_t i = 0;
-                while (i < s.parts.size() && s.parts[i].first != f.part[p]) ++i;
-                if (i == s.parts.size()) s.parts.push_back(std::make_pair(std::string(f.part[p]), 0ull));
-                s.parts[i].second += next - from;
-                if (slowest) s.slowParts.push_back(std::make_pair(std::string(f.part[p]), next - from));
-            }
-            known = good;
+            if (mark[p + 1] <= mark[p]) continue;
+            const unsigned long long time = mark[p + 1] - mark[p];
+            std::size_t i = 0;
+            while (i < s.parts.size() && s.parts[i].first != f.part[p]) ++i;
+            if (i == s.parts.size()) s.parts.push_back(std::make_pair(std::string(f.part[p]), 0ull));
+            s.parts[i].second += time;
+            if (slowest) s.slowParts.push_back(std::make_pair(std::string(f.part[p]), time));
         }
     }
 }
@@ -175,7 +178,7 @@ void tell()
         {
             double usual = 0.0;
             for (std::size_t i = 0; i < s.parts.size(); ++i)
-                if (s.parts[i].first == s.slowParts[p].first) usual = static_cast<double>(s.parts[i].second) / s.frames;
+                if (s.parts[i].first == s.slowParts[p].first) usual = static_cast<double>(s.parts[i].second) / s.partFrames;
             const double more = (static_cast<double>(s.slowParts[p].second) - usual) * ms;
             if (more < 0.1) continue;
             std::snprintf(text, sizeof(text), " %.60s +%.3f", s.slowParts[p].first.c_str(), more);
@@ -189,11 +192,12 @@ void tell()
     line.clear();
     for (std::size_t p = 0; p < parts.size() && p < 24; ++p)
     {
-        const double time = static_cast<double>(parts[p].second) * ms / s.frames;
+        const double time = static_cast<double>(parts[p].second) * ms / s.partFrames;
         if (time < 0.005) break;
         std::snprintf(text, sizeof(text), "%s%s %.3f", p ? ", " : "", parts[p].first.c_str(), time);
         line += text;
     }
+    if (s.partFrames < s.frames) line += " (mean of the " + std::to_string(s.partFrames) + " frames with all answers)";
     ::renddx9abi::logf("[enhanced timing] parts of the frame, our passes included: %s", line.c_str());
 }
 
