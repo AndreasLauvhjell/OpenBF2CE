@@ -21,6 +21,7 @@ struct Switches {
     std::atomic<int> shadowOvergrowth{0};  // ... on overgrowth (trees)
     std::atomic<int> shadowUndergrowth{0}; // ... on undergrowth (grass, bushes)
     std::atomic<int> sm6{1};               // 0: the zip realistic_sm6 draws with shader model 5 too (fx/Sm6Twin.h). No other zip asks
+    std::atomic<int> sm6FastMath{1};       // 0: its pixel shaders are compiled with the strict rules of IEEE, as those of shader model 5. Counts for shaders that are made after the change
     std::atomic<int> hdr{0};               // float scene targets + tone mapping
     std::atomic<float> redDotGlass{0.0f};  // 0..1: a red dot sight has real glass: less light and less red come through, a weak mirror picture, a glow round the dot (openbf2_sightglass.fx)
     std::atomic<float> scopeGlass{0.0f};   // 0..1: ... and a scope that magnifies: weak tint, the rim is softer, darker and has coloured edges. The middle and the reticle do not change
@@ -200,6 +201,7 @@ inline Switches::Switches() {
     shadowOvergrowth = envFlag("BF2_GFX_ENHANCED_SHADOWOVERGROWTH");
     shadowUndergrowth = envFlag("BF2_GFX_ENHANCED_SHADOWUNDERGROWTH");
     sm6 = envInt("BF2_GFX_ENHANCED_SM6", 1) != 0 ? 1 : 0;
+    sm6FastMath = envInt("BF2_GFX_ENHANCED_SM6FASTMATH", 1) != 0 ? 1 : 0;
     hdr = envFlag("BF2_GFX_ENHANCED_HDR");
     redDotGlass = envFloat("BF2_GFX_ENHANCED_REDDOTGLASS", 0.0f);
     scopeGlass = envFloat("BF2_GFX_ENHANCED_SCOPEGLASS", 0.0f);
@@ -362,7 +364,7 @@ inline Switches& settings() {
 
 // The switches as they count now. With Direct3D 9 none of them does anything: a settings file of the 2026 shaders sets many of them, and the picture must stay the one of the original game. (shadowOvergrowth emptied
 // the distant trees there, 2026-12-25.) The same holds for Direct3D 11 and 12 with the original shaders (the 2005 zip or none, stockShaders): the switches cost time there and showed little or nothing.
-// The settings themselves are kept, so the console still shows them. `timing` and `sm6` are tools and no effects: they ask settings() and work with every zip.
+// The settings themselves are kept, so the console still shows them. `timing`, `sm6` and `sm6FastMath` are tools and no effects: they ask settings() and work with every zip.
 inline std::atomic<bool>& stockShaders() {          // Geom/EnhancedShaderRedirect.cpp sets it, once, when it has looked for the zip
     static std::atomic<bool> stock{false};
     return stock;

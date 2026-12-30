@@ -250,6 +250,19 @@ std::string looks(const std::vector<uint8_t>& dxbc)
     return line + ")";
 }
 
+// openbf2.gfx.sm6FastMath 1: the compiler and the driver may join and reorder sums in pixel shaders. 6 to 12 % more pictures a second (RX 7900 XTX, 2026-12-30), and the same picture. A random number for the
+// corner of a cell must be `precise` in the text, or two pixels give one corner two numbers. Vertex shaders stay strict: two passes must put a vertex at the same depth.
+bool strictTwin(uint32_t stage)
+{
+    const bool strict = shaderIsStrict(stage) && (stage == bf2fx::VertexShader || enhanced::settings().sm6FastMath.load(std::memory_order_relaxed) == 0);
+    static std::atomic<int> told{-1};
+    if (stage != bf2fx::VertexShader && told.exchange(strict ? 0 : 1) != (strict ? 0 : 1)) {
+        std::fprintf(stderr, "bf2sm6: pixel shaders are compiled with %s math (openbf2.gfx.sm6FastMath)\n", strict ? "strict" : "fast");
+        std::fflush(stderr);
+    }
+    return strict;
+}
+
 bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const ShaderFacts* vertex, bool byNumber, Twin& twin, std::string& who, std::string& why)
 {
     Id id;
@@ -268,7 +281,7 @@ bool make(const std::vector<uint8_t>& dxbc, uint32_t stage, int minor, const Sha
     std::string text;
     if (!textOf(*note, five, vertex, byNumber, text, why)) return false;
     const Sm6Stage kind = stage == bf2fx::VertexShader ? Sm6Stage::Vertex : Sm6Stage::Pixel;
-    if (!compileKept(text, note->entry, kind, minor, shaderIsStrict(stage), twin.dxil, why)) return false;
+    if (!compileKept(text, note->entry, kind, minor, strictTwin(stage), twin.dxil, why)) return false;
     if (!sm6Facts(twin.dxil, twin.facts)) { why = "no reflection of the twin"; return false; }
     return fits(five, twin.facts, stage, byNumber, why);
 }

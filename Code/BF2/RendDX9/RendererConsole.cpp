@@ -1368,6 +1368,8 @@ bool getGfx_shadowUndergrowth() { return ::bf2gfx11::enhanced::settings().shadow
 void setGfx_shadowUndergrowth(bool v) { ::bf2gfx11::enhanced::settings().shadowUndergrowth.store(v ? 1 : 0); }
 bool getGfx_sm6() { return ::bf2gfx11::enhanced::settings().sm6.load() != 0; }
 void setGfx_sm6(bool v) { ::bf2gfx11::enhanced::settings().sm6.store(v ? 1 : 0); }
+bool getGfx_sm6FastMath() { return ::bf2gfx11::enhanced::settings().sm6FastMath.load() != 0; }
+void setGfx_sm6FastMath(bool v) { ::bf2gfx11::enhanced::settings().sm6FastMath.store(v ? 1 : 0); }
 bool getGfx_hdr() { return ::bf2gfx11::enhanced::settings().hdr.load() != 0; }
 void setGfx_hdr(bool v) { ::bf2gfx11::enhanced::settings().hdr.store(v ? 1 : 0); }
 float getGfx_redDotGlass() { return ::bf2gfx11::enhanced::settings().redDotGlass.load(); }
@@ -1692,6 +1694,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowTerrain", bool, true, getGfx_s
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowOvergrowth", bool, true, getGfx_shadowOvergrowth(), setGfx_shadowOvergrowth, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowUndergrowth", bool, true, getGfx_shadowUndergrowth(), setGfx_shadowUndergrowth, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.sm6", bool, true, getGfx_sm6(), setGfx_sm6, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.sm6FastMath", bool, true, getGfx_sm6FastMath(), setGfx_sm6FastMath, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.hdr", bool, true, getGfx_hdr(), setGfx_hdr, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.redDotGlass", float, true, getGfx_redDotGlass(), setGfx_redDotGlass, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.scopeGlass", float, true, getGfx_scopeGlass(), setGfx_scopeGlass, kRendererConsoleTag)
