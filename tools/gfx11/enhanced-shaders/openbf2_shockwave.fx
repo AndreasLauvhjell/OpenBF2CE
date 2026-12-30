@@ -67,7 +67,7 @@ float2 shockMove(float2 uv, float behind, out float nearest)
 	return heights * float2(ShockView.w / ShockView.z, 1.0);
 }
 
-float shockHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float shockHash(float2 p) { precise float h = frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); return h; }      // precise: one number for each corner of a cell (BF2_SHADER_FASTMATH)
 float shockNoise(float2 p)
 {
 	float2 c = floor(p), f = p - c;

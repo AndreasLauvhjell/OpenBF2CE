@@ -76,8 +76,11 @@ sampler dsampler6Wrap = sampler_state {
 // The rest is own code. The blend keeps variance (divides by the weight norm) so the detail contrast stays.
 float2 obf2Hash(float2 p)
 {
-	float2 r = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
-	return frac(sin(r) * 43758.5453);
+	// `precise`: the last bits of the sum decide the number. Pixels on both sides of a cell edge reach the same corner in different ways, and with BF2_SHADER_FASTMATH the
+	// compiler may add up each way in another order: then the corner has two numbers, and the edge of the cell shows.
+	precise float2 r = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
+	precise float2 h = frac(sin(r) * 43758.5453);
+	return h;
 }
 
 void obf2HexGrid(float2 uv, out float3 w, out float2 o1, out float2 o2, out float2 o3)
@@ -153,6 +156,7 @@ float3 obf2Sides(float3 nrm)
 {
 	float3 w = pow(abs(normalize(nrm)), 4.0);
 	w = max(w - 0.10, 0.0) * float3(OBF2_GROUND_SIDES, 1.0, OBF2_GROUND_SIDES);
+	w.y += OBF2_GROUND_SIDES > 0.0 ? 0.0 : 1.0;      // without the sides everything comes from above. A cliff had no texture at all then, and was black
 	return w / max(w.x + w.y + w.z, 1e-4);
 }
 #if HIGHTERRAIN

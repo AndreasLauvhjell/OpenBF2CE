@@ -44,7 +44,7 @@ VS_OUT airVS(float4 pos : POSITION, float2 tex : TEXCOORD0) { VS_OUT o; o.Pos = 
 
 float airNear(float2 uv) { return (tex2Dlod(DepthSampler, float4(uv, 0, 0)).r - AirView.x) / AirView.y; }      // 1 / view z: even over a flat surface
 float2 airGround(float2 place) { return tex2Dlod(GroundSampler, float4(place * AirGround.x + 0.5, 0, 0)).xy; }      // x = sun, y = height
-float2 airHash(float2 p) { return frac(sin(float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)))) * 43758.5453) * 2.0 - 1.0; }
+float2 airHash(float2 p) { precise float2 h = frac(sin(float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)))) * 43758.5453); return h * 2.0 - 1.0; }      // precise: the corner of a cell has one number, from whichever side it is reached (BF2_SHADER_FASTMATH)
 float2 airNoise(float2 p)
 {
 	float2 c = floor(p), f = p - c;

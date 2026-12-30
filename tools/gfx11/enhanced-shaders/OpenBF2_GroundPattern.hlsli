@@ -143,7 +143,7 @@ float3 obf2RockRise(float3 share, OBF2FarUv uv, OBF2Cells topCells, OBF2Cells xC
 #endif
 
 // Four numbers from 0 to 1 that change smoothly over the ground, one for each layer of a map of layers.
-float4 obf2LayerHash(float2 p) { p -= 289.0 * floor(p / 289.0); return frac(sin(float4(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)), dot(p, float2(419.2, 371.9)), dot(p, float2(97.3, 157.1)))) * 43758.5453); }
+float4 obf2LayerHash(float2 p) { p -= 289.0 * floor(p / 289.0); precise float4 h = frac(sin(float4(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)), dot(p, float2(419.2, 371.9)), dot(p, float2(97.3, 157.1)))) * 43758.5453); return h; }      // precise: see obf2Hash
 float4 obf2LayerNoise(float2 p)
 {
 	float2 whole = floor(p), f = p - whole;
