@@ -332,6 +332,12 @@ float obf2ThingKnown(float3 place, int m)
 static float obf2ThingSeat = 0.0;
 // 1 = this surface is a soldier or a vehicle, so the picture has the thing itself too, as its finest mesh. RaShaderBM and RaShaderSM set it. 0 = ground, houses, roads.
 static float obf2ThingSelf = 0.0;
+// A shader that draws the weapon in your own hands defines OBF2_THING_ASKS before it includes this file: 0 = the pictures hold your own body now (switch ownBodyShadow), so they do not count. Only RaShaderBM.
+#ifdef OBF2_THING_ASKS
+#define OBF2_THING_NEAR(eye) (saturate((eye - 0.9) * 2.0) * (OBF2_THING_ASKS))
+#else
+#define OBF2_THING_NEAR(eye) saturate((eye - 0.9) * 2.0)
+#endif
 
 // False = OBF2_ThingPictures answers at this place without `moving`, so the moving shadow map of the game need not be read with care. Only for speed: the test is the one of its middle picture
 bool OBF2_ThingStock(float4 clip)
@@ -339,7 +345,7 @@ bool OBF2_ThingStock(float4 clip)
 	if (OBF2SunMap[OBF2_SUNMAP_THINGS + 3].w <= 0.0) return true;
 	float3 world = OBF2_SunMapWorld(clip);
 	float eye = length(world - float3(OBF2ClipToWorld[0].w, OBF2ClipToWorld[1].w, OBF2ClipToWorld[2].w));
-	return obf2ThingKnown(obf2SunMapPlace(world, OBF2_SUNMAP_THINGS + 4), OBF2_SUNMAP_THINGS + 4) * saturate((eye - 0.9) * 2.0) < 1.0;
+	return obf2ThingKnown(obf2SunMapPlace(world, OBF2_SUNMAP_THINGS + 4), OBF2_SUNMAP_THINGS + 4) * OBF2_THING_NEAR(eye) < 1.0;
 }
 
 // The shadow of soldiers and vehicles, on themselves and on everything else. moving = share of the sun from the moving shadow map of the game, whose texels are a decimetre wide; it stays where the two
@@ -352,7 +358,7 @@ float OBF2_ThingPictures(float moving, float3 world, float3 n, float3 span)
 	{
 		int m = i == 0 ? OBF2_SUNMAP_THINGS + 4 : i == 1 ? OBF2_SUNMAP_THINGS + 8 : OBF2_SUNMAP_THINGS;
 		float3 place = obf2SunMapPlace(world, m);
-		float known = obf2ThingKnown(place, m) * saturate((eye - 0.9) * 2.0), texel = OBF2SunMap[m + 3].y;
+		float known = obf2ThingKnown(place, m) * OBF2_THING_NEAR(eye), texel = OBF2SunMap[m + 3].y;
 		if (i == 1 && middleKnown >= 1.0) known = 0.0;
 		if (i == 2)
 		{

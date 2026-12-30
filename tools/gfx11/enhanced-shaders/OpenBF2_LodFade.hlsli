@@ -3,6 +3,7 @@
 //
 // Both meshes are drawn for 0.3 seconds. The new one takes more and more pixels, the old one has the rest, so no pixel is empty and none has two.
 //   OBF2LodFade : per draw. w = 1 all pixels (nearly always), 2 the new mesh, 3 the old one   z = part of the change that is over   x = 1: the pixels are given out the other way round
+//                 w = 0: all pixels too, and this is the weapon in your own hands while your own body is in the pictures of thingShadows (Geom/EnhancedOwnBodyShadow.h)
 //                 y = shift of the pattern, another one in each frame when temporalAA makes a smooth picture of it
 #ifndef OBF2_LODFADE_HLSLI
 #define OBF2_LODFADE_HLSLI

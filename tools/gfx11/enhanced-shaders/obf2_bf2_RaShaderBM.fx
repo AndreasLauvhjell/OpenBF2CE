@@ -20,6 +20,8 @@ scalar obf2Ggx(scalar nh, scalar power)
 }
 #endif
 #if OBF2_TIER >= 2015 && OBF2_SM5
+static float obf2ThingAsks = 1.0;       // ps() sets it
+#define OBF2_THING_ASKS obf2ThingAsks   // the weapon in your own hands (OpenBF2_SunMap.hlsli)
 #define OBF2_LAMPCONTACT 1      // solid surfaces: short shadows of lamps (OpenBF2_LampContact.hlsli)
 #include "shaders/OpenBF2_ManyLightsApply.hlsli"
 #endif
@@ -562,6 +564,9 @@ vec4 ps(BMVariableVSOutput input) : COLOR
 	specular *= gloss;
 #endif //perpixlight
 
+#if OBF2_SHARP_SUN && OBF2_SM5 && !_POINTLIGHT_ && !_HASCOCKPIT_
+	obf2ThingAsks = saturate(OBF2LodFade.w);      // 1, or 0 for the weapon in your own hands with ownBodyShadow
+#endif
 #if _HASSHADOW_
 	scalar dirShadow = getShadowFactor(ShadowMapSampler, input.Interpolated[__SHADOWINTERPIDX]);
 #if OBF2_SHARP_SUN && OBF2_SM5

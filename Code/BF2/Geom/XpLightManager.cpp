@@ -9499,10 +9499,11 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
         }
     }
     // openbf2.gfx.enhanced.ownBodyShadow 1: the whole body of your own soldier in place of the arms that stay out above (EnhancedOwnBodyShadow.h). The game gives the geometry of a stand-in.
+    unsigned int count = 0;
     if (body && enhancedOwnBodyShadowOn())
     {
         void* standIn[4];
-        const unsigned int count = enhancedOwnBodyGeometry(body, standIn, 4);
+        count = enhancedOwnBodyGeometry(body, standIn, 4);
         for (unsigned int i = 0; i < count; ++i)
         {
             const unsigned int type = geometryReflectionType(standIn[i]);
@@ -9516,6 +9517,8 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
             out.push_back(caster);
         }
     }
+    if (own)
+        enhancedNoteOwnBody(count != 0);
 }
 
 bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], float round)

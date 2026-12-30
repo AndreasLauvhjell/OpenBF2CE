@@ -11,6 +11,11 @@
 
 namespace dice { namespace hfe { namespace geom {
 
+static std::atomic<bool> g_ownBodyDrawn{false};
+
+void enhancedNoteOwnBody(bool drawn) { g_ownBodyDrawn.store(drawn, std::memory_order_relaxed); }
+bool enhancedOwnBodyDrawn() { return g_ownBodyDrawn.load(std::memory_order_relaxed) && enhancedOwnBodyShadowOn(); }
+
 bool enhancedOwnBodyShadowOn()
 {
     const ::bf2gfx11::enhanced::Switches& s = ::bf2gfx11::enhanced::get();

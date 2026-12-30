@@ -12,6 +12,7 @@
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
 #include "BundledMeshTemplate.h"
+#include "EnhancedOwnBodyShadow.h"
 #include "EnhancedVehicleShade.h"
 #include "ManyLightsFeed.h"                   // [CHOSEN, not recovered] manyLightsReplaceOldLamps
 #include "EnhancedWake.h"
@@ -505,6 +506,7 @@ void BundledMesh::draw(void*,void*,void*)
         dx9rend::passjobs::write(params.invHemiHeightScale.value,heightScale);                  // +0x114
         setEntry(entry,material,&m_parameters,materialShader);                         // +0x15C
         if(goingLod>=0 && !state->m_alphaOne && material->m_kind!=1)m_lodFade.give(entry->lighting,pass==1);
+        if(currentFovBits!=0xBF800000u && enhancedOwnBodyDrawn())entry->lighting.overGrowthAmbient.value[3]=0.0f;      // [CHOSEN, not recovered] ownBodyShadow: the weapon in the hands takes no shadow of the body
         if(material->m_kind==1)
         {
             if(m_template->m_primitiveType==4)entry->lighting.tail10C=3*animation*material->m_primitiveCount;
