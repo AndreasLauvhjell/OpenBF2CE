@@ -12,6 +12,7 @@
 //  - Only Device::submit and Device::present touch the immediate context. One thread calls them.
 //  - Creating resources and state objects is allowed from any thread.
 #pragma once
+#include "RhiSteady.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -446,6 +447,10 @@ public:
     virtual bool takesNumbers() const { return false; }
     // `to` draws with the second state of `from` as well, if there is one.
     virtual void shareSix(Pipeline& from, Pipeline& to) { (void)from; (void)to; }
+    // Steady shaders (RhiSteady.h). watchSteady: before addSix, the constants of `pipeline` that may be written into a state of its own. Null: the backend has none. addSteady: that state, as the number
+    // count() of the watch; `byNumber` is that of its second state. The caller calls accept() after it. Both on any thread, one at a time for each pipeline.
+    virtual std::shared_ptr<SteadyWatch> watchSteady(Pipeline& pipeline, const std::vector<SteadyPart>& parts) { (void)pipeline; (void)parts; return nullptr; }
+    virtual bool addSteady(Pipeline& pipeline, const PipelineDesc& desc, const std::vector<uint8_t>& vertex, const std::vector<uint8_t>& pixel) { (void)pipeline; (void)desc; (void)vertex; (void)pixel; return false; }
     // Any thread. Whole frames: the pipelines draw with their second state, or none does. True counts some frames later.
     virtual void useSix(bool on) { (void)on; }
     // Compute and Storage buffers: false/null where the backend has none (D3D11): the caller must refuse its switch, never go on without.
