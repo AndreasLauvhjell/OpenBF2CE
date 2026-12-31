@@ -15,6 +15,9 @@ struct DrawThreadState
     unsigned int ringSide;    // RenderQueues.cpp t_ringSide
     int          ringArena;   // t_ringArena
     bool         worker;      // true while a worker plays: QueueProfiler begin/end do nothing (its current profiler is one global pointer)
+    bool         ownTargets;  // the two values below count (drawThreadStateKeepTargets)
+    void*        target0;     // EngineTexture: the target that the frame draws into (Renderer +0x7D4), null = the back buffer
+    void*        backBuffer0; // IDirect3DSurface9: what stands in for the back buffer (RendDX9Base::tempBackBuffer), null = nothing
 };
 
 /// The values of the calling thread.
@@ -25,6 +28,9 @@ struct DrawThreadViews;
 /// particles change the far plane for a moment: threads that share one view can read a matrix that is half written, or one with the wrong far plane. `own` is made at the first call;
 /// the thread that used it last must be done with it.
 DrawThreadState drawThreadStateCaptureOwn(DrawThreadViews*& own);
+/// Draw thread, when it hands a list over: adds the targets that the frame draws into now. The end of the post-production and the end of a scope lens change them on the renderer, and a list that
+/// starts late would put back the wrong one: its ground then went into the back buffer, under the finished picture (black ground).
+void drawThreadStateKeepTargets(DrawThreadState& state);
 /// Sets the values on the calling thread; returns what the thread had.
 DrawThreadState drawThreadStateApply(const DrawThreadState& state);
 

@@ -331,6 +331,8 @@ void playOne(Worker* const w, std::vector<double>& mine, bool helper)
         shared = w->shared.get();
     }
     if (!helper) ::dice::hfe::mt::followCorePlan(::dice::hfe::mt::RoleContext);     // openbf2.mt.domain 4
+    static const unsigned delayed = [] { const char* e = std::getenv("BF2_DX_CTXDELAY"); return e ? static_cast<unsigned>(std::strtoul(e, 0, 16)) : 0u; }();   // [TEMP] see handOver
+    if (delayed >> w->slot & 1u) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ::bf2gfx11::contextBind(context, 0);
     if (!w->manager)
         w->manager = stateManagerContextCreate(::bf2gfx11::contextDeviceOf(context));
@@ -459,6 +461,10 @@ void playList(const DrawList& list, unsigned slot, bool world, unsigned level)
     if (!handOver(list, slot, world, false)) list.play();   // the layer refused (the owner has recorded commands already): same as before
 }
 
+// [TEMP] test only, RETIRE-WHEN the ground of Forgotten Hope 2 was seen right in the game: BF2_DX_CTXOLDTARGET=1 leaves drawThreadStateKeepTargets out (the fault of the black ground);
+// BF2_DX_CTXDELAY=<slots, hexadecimal> lets the lists of these slots start 5 ms late (4 = the final colour of the ground), so that a list that starts late can be tried at any place.
+static bool oldTargets() { static const bool on = [] { const char* e = std::getenv("BF2_DX_CTXOLDTARGET"); return e && e[0] == '1'; }(); return on; }
+
 static bool handOver(const DrawList& list, unsigned slot, bool world, bool placeLater)
 {
     namespace mt = ::dice::hfe::mt;
@@ -491,6 +497,7 @@ static bool handOver(const DrawList& list, unsigned slot, bool world, bool place
         std::lock_guard<std::mutex> lock(w.mutex);
         w.context = context;
         w.state = drawThreadStateCaptureOwn(w.views);
+        if (!oldTargets()) drawThreadStateKeepTargets(w.state);
         stateManagerSnapshotRenderStates(w.states);
         if (world) RaConstantsImage::snapshot(w.constants); else w.constants.clear();
         w.shared.swap(shared);

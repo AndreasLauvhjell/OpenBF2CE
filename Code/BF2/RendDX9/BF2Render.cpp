@@ -555,12 +555,22 @@ static void* drawerOf(void* real) { return g_drawDrawerOverride ? g_drawDrawerOv
 extern thread_local unsigned int t_ringSide;   // RenderQueues.cpp
 extern thread_local int t_ringArena;
 extern thread_local bool t_drawWorker;
+static thread_local bool t_ownTargets = false;             // DrawThreadState::ownTargets, target0, backBuffer0
+static thread_local void* t_target0 = 0;
+static thread_local void* t_backBuffer0 = 0;
 DrawThreadState drawThreadStateCapture()
 {
     DrawThreadState s;
     s.frame = g_drawFrame; s.view = g_drawViewOverride; s.drawer = g_drawDrawerOverride;
     s.ringSide = t_ringSide; s.ringArena = t_ringArena; s.worker = t_drawWorker;
+    s.ownTargets = t_ownTargets; s.target0 = t_target0; s.backBuffer0 = t_backBuffer0;
     return s;
+}
+void drawThreadStateKeepTargets(DrawThreadState& state)
+{
+    state.target0 = rendererPathTarget(0x7D4);
+    state.backBuffer0 = rendererTempBackBuffer(static_cast<RendDX9Base*>(g_rendererBase));
+    state.ownTargets = true;
 }
 struct DrawThreadViews { ViewSnapshot view, view2; DrawFrameValues values; };
 // [CHOSEN, not recovered] The matrices that nearly every list reads are brought up to date first, so that they are worked out once and not once in each copy.
@@ -592,6 +602,7 @@ DrawThreadState drawThreadStateApply(const DrawThreadState& s)
     const DrawThreadState old = drawThreadStateCapture();
     g_drawFrame = static_cast<const DrawFrameValues*>(s.frame); g_drawViewOverride = static_cast<IRenderView*>(s.view); g_drawDrawerOverride = s.drawer;
     t_ringSide = s.ringSide; t_ringArena = s.ringArena; t_drawWorker = s.worker;
+    t_ownTargets = s.ownTargets; t_target0 = s.target0; t_backBuffer0 = s.backBuffer0;
     return old;
 }
 // The ObjectDrawer's primary slots +0x10 / +0x14 / +0x18 / +0x28 are its draw / updateVisible / slot_0x18 / setRenderView members
@@ -6183,7 +6194,15 @@ EngineTexture* rendererPathTarget(unsigned int retailOffset)
                         "offset)", publishedRenderer(), retailOffset);
         std::abort();
     }
+    if (retailOffset == 0x7D4u && t_ownTargets)         // [CHOSEN, not recovered] a list on a drawing context: the target of its own place in the frame
+        return static_cast<EngineTexture*>(t_target0);
     return pathTarget(publishedRenderer(), retailOffset);
+}
+
+// [CHOSEN, not recovered] see drawThreadStateKeepTargets.
+IDirect3DSurface9* rendererTempBackBuffer(const RendDX9Base* base)
+{
+    return t_ownTargets ? static_cast<IDirect3DSurface9*>(t_backBuffer0) : base->tempBackBuffer;
 }
 
 RenderPathListener* rendererRenderPathListener()

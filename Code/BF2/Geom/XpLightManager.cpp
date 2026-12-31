@@ -7381,7 +7381,7 @@ bool lightManagerSelectRenderTarget(dx9rend::RendDX9Base* base, unsigned int ind
         surface = dx9rend::textureGetLevelSurface(texture, level, face);
     else if (index == 0)
     {
-        surface = base->tempBackBuffer;                                     // +0x0F4
+        surface = dx9rend::rendererTempBackBuffer(base);                       // +0x0F4
         if (!surface)
             surface = dx9rend::rendererBackBufferSurface();                 // +0x76C
         if (surface)
