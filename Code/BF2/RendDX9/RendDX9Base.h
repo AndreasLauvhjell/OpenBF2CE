@@ -593,6 +593,8 @@ typedef std::function<void(const char* source, unsigned int size, void* include)
 void          effectSourceText(const char* rawPath, const EffectSourceTaker& take);
 // The macros of the ShaderManager for another terrain quality (0 to 2), RAPATH number and alpha to coverage: name, value, name, value.
 std::vector<std::string> shaderManagerDefinesFor(int terrain, unsigned int raPath, bool alpha2Mask);
+// The `terrain` of the settings of this game.
+int shaderManagerTerrain();
 void*         shaderManagerGetEffect(void* shaderManager, const char* rawPath);
 class Effect;
 class ShaderParameter;

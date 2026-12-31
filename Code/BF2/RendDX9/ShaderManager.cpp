@@ -528,6 +528,13 @@ std::vector<std::string> shaderManagerDefinesFor(int terrain, unsigned int raPat
     return out;
 }
 
+// [CHOSEN, not recovered] BF2_SHADER_PACKMAKE=3: the `terrain` that updateShaderDefines uses for the settings of this game.
+int shaderManagerTerrain()
+{
+    const RendDX9Base* const base = static_cast<const RendDX9Base*>(g_rendererBase);
+    return base ? base->videoOptions.quality[0] - 1 : 2;
+}
+
 // The static D3DXMACRO table at 0x101DEBD0, kShaderDefines with its {0, 0} terminator. Retail's
 // updateShaderDefines walks it to that terminator; DiceEffect::compile hands it to D3DXCreateEffect as
 // pDefines (PE 0x1001B3BA).

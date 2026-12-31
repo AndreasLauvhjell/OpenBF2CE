@@ -17,6 +17,8 @@
 //                            the level is played the file is written again when shaders were used that it does not have. A second level in the same
 //                            game adds its shaders: play one day map and one night map.
 // BF2_SHADER_PACKMAKE=2      the same, and what the pack of the mod already holds stays in it. For the shaders of another start of the game.
+// BF2_SHADER_PACKMAKE=3      as 1, but only for the terrain quality, lighting quality and antialiasing of this game: up to six times faster. For a computer with the same
+//                            settings; with others the player compiles what differs.
 //
 // The file: Header, blocks, entries, block table. A block is about 2 MB of shaders, sorted by size, so that much alike ones stand together; a small LZ77 coder
 // with the whole block as its window makes the file about a tenth. A block has a check sum; a damaged one counts as not there.
@@ -39,8 +41,10 @@ bool readPacked(const char* fileName, bf2fx::Bytes& data);
 // The lines of a list that the pack holds: links.txt, effects.txt, used.txt, built.txt, pipelines.txt (rhi/RhiPipelineAhead.h). Any thread.
 void packedLines(const char* list, const std::function<void(const std::string&)>& take);
 
-// BF2_SHADER_PACKMAKE is 1 or 2.
+// BF2_SHADER_PACKMAKE is 1, 2 or 3.
 bool makesShaderPack();
+// It is 3.
+bool packsOwnSettingsOnly();
 // Every shader that is taken from the store or compiled comes here while a pack is made, and "built " with a line for built.txt. Any thread.
 void notePacked(const std::string& fileName);
 // True when this process has called notePacked with that name.
