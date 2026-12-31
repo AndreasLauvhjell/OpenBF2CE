@@ -13,6 +13,15 @@ Effect* nightTubeEffect(PostProductionOwner* o)
     if (!::bf2gfx11::active() || ::bf2gfx11::enhanced::get().nightVision.load(std::memory_order_relaxed) == 0 || !Bt<0x27>(o) || !g_renderTargetSystem || !o->preset
         || o->preset != static_cast<PostProductionModeSelector*>(g_renderTargetSystem)->nightVisionPreset)
         return 0;
+    // The game lets a player put the goggles on only on a night level (Player::setNightVision). A mod can keep renderer.nightVisionEnabled on by day for the colours of its own table
+    // (Forgotten Hope 2, Bardia): that is no tube, and the original pass draws it.
+    if (!rendererIsNightMap())
+    {
+        static bool said = false;
+        if (!said) ::renddx9abi::logf("[enhanced post] night vision is on in a level that is no night level: the colours of the mod, the original pass draws them");
+        said = true;
+        return 0;
+    }
     if (!tried)
     {
         tried = true;

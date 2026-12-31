@@ -86,6 +86,7 @@ namespace dx9rend {
 // Defined in BF2Render.cpp.
 extern IBase* g_PostProductionFrameWorkOwner;
 extern IBase* g_Renderer;                      // dword_1023D098, the device at +0x0C
+bool rendererIsNightMap();                      // BF2Render.cpp, dx12-enhanced: EnhancedNightVision.inl
 void rendererPostReselectTarget();             // sub_10028070
 extern void* g_shaderManager;                  // ShaderManager.cpp, dword_1023B97C
 extern void* g_renderTargetSystem;             // RenderQueues.cpp, dword_1023F3D8

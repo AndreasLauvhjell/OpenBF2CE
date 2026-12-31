@@ -812,6 +812,8 @@ Switch `nightVision`, `openbf2_nightvision.fx`, `RendDX9/EnhancedNightVision.inl
 
 The original game changes the light of the level when the goggles go on (`nightvision.con`: even light 0.65 in place of 0.1, stronger lamps, more fog distance), lets everything glow, and puts the grey picture through a colour table with the noise of a TV. The switch takes the place of the glow and of the colour table. The light, the fog and the rim of the goggles stay.
 
+It draws only on night levels, the only ones where the game lets a player put the goggles on. A mod that keeps `renderer.nightVisionEnabled 1` by day for a colour look of its own (Forgotten Hope 2) keeps the original pass. Before 31 December 2026 its whole picture was green.
+
 A real tube, and what the shader does with it:
 
 | Real | Here |
