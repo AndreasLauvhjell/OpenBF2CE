@@ -26,7 +26,10 @@ float3 obf2MirrorAt(float3 start, float3 along, float metres)
 #if OBF2_REALISM
 // Can something stand at this place, metres away from the water on the mirrored ray? 0 = no: the camera looks through the place and sees something far behind it, so there is only air. 1 = yes, or the place
 // is hidden or outside of the picture. For OBF2_LocalMirror: its pictures drew the posts of a boathouse as long streaks into the river, also where the camera sees that nothing stands (Songhua Stalemate).
-#define OBF2_LOCAL_THERE(world, metres) obf2MirrorThere(world, metres)
+#define OBF2_LOCAL_THERE(world, metres, apart) (obf2MirrorThere(world, metres) * obf2MirrorSharp(metres, apart))
+// One texel of such a picture is 2 degrees wide, and it was made at another place. From far away the thin trunks and the crowns of the palms on the other bank became dark blots and wedges in the lagoon of Wake
+// Island, above all while the camera looked down and the picture on the screen had no sky for the place. apart = from the middle of the picture to the water. Walls and bridges close to the water keep their mirror.
+float obf2MirrorSharp(float metres, float apart) { return 1.0 - smoothstep(40.0, 100.0, metres) * smoothstep(15.0, 40.0, apart); }
 float obf2MirrorThere(float3 world, float metres)
 {
 	if (OBF2WaterMirror[3].x <= 0.0) return 1.0;

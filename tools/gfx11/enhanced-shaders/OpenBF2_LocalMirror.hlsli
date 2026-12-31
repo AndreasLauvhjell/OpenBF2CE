@@ -29,9 +29,9 @@ static float obf2LocalKnown = 0.0;        // after OBF2_LocalMirror: how well th
 #define OBF2_LOCAL_FOG OBF2RealLight[1].rgb
 #endif
 
-// Can the thing that a picture gives be at this place of the world? 0 = no, 1 = yes or not known. Water asks the picture on the screen (OpenBF2_WaterMirror.hlsli). metres = from the surface to the place
+// Can the thing that a picture gives be at this place of the world? 0 = no, 1 = yes or not known. Water asks the picture on the screen (OpenBF2_WaterMirror.hlsli). metres = from the surface to the place, apart = from the middle of the picture to the surface
 #ifndef OBF2_LOCAL_THERE
-#define OBF2_LOCAL_THERE(world, metres) 1.0
+#define OBF2_LOCAL_THERE(world, metres, apart) 1.0
 #endif
 
 // A direction to -1..1: an octahedron laid flat, up in the middle, down in the corners
@@ -160,7 +160,7 @@ float4 obf2MirrorLook(float4 near1, float4 near2, float3 shares, float3 place, f
 		float thing, metres;
 		float4 one = obf2MirrorFrom(near1.w, near1.xyz, dir, level, thing, metres);
 		// From far away a post hides much of the sky behind it. There the picture must be sure of the point. Close to its middle it sees nearly what the surface sees, sure or not.
-		float there = OBF2_LOCAL_THERE(place + dir * metres, metres);
+		float there = OBF2_LOCAL_THERE(place + dir * metres, metres, length(near1.xyz));
 		trust += part * there * max(one.a, 1.0 - smoothstep(10.0, 25.0, length(near1.xyz)));
 		sure += part * one.a;
 		part *= max(one.a, saturate(2.0 * level - 1.0));      // a dull surface sees a wide part of the room: how sure ONE point is must not draw an edge there
