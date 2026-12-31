@@ -2855,9 +2855,21 @@ void EffectManager::warmShaderCache()
 #endif
 }
 
+namespace {
+// [CHOSEN, not recovered] Milliseconds that the first frames of this level may still wait for known pipelines (Platform/Gfx11/d9/LinkAhead.h), and how many of them may. BF2_DX12_PIPEWAIT, 0 = no wait.
+unsigned int g_pipeWaitMs = 0;
+unsigned int g_pipeWaitFrames = 0;
+}
+
 void effectManagerLevelRuns()
 {
 #if defined(_WIN32) && defined(BF2_GFX_DX11)
+    if (g_pipeWaitFrames != 0)
+    {
+        --g_pipeWaitFrames;
+        const unsigned int waited = ::bf2gfx11::linkAheadFinish(g_pipeWaitMs);
+        g_pipeWaitMs -= waited < g_pipeWaitMs ? waited : g_pipeWaitMs;
+    }
     ShaderPrecompile::restLevelRuns();
     // BF2_SHADER_PACKMAKE: the pack of the loading screen lacks what the level asked for after it: compute shaders, links that only a draw knows.
     static const bool makes = ::bf2gfx11::makesShaderPack();
@@ -2877,6 +2889,9 @@ bool g_warmupWanted = false;
 void effectManagerWarmLater()
 {
     g_warmupWanted = true;
+    static const char* const wait = std::getenv("BF2_DX12_PIPEWAIT");
+    g_pipeWaitMs = wait && *wait ? static_cast<unsigned int>(std::atoi(wait) > 0 ? std::atoi(wait) : 0) : 10000u;
+    g_pipeWaitFrames = 30u;
 #if defined(_WIN32)
     if (d3dxcompile::warmupEnabled())
         d3dxcompile::failState().warmupDone = false;

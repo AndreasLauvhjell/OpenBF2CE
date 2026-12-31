@@ -4,6 +4,7 @@
 #include "D9Internal.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
@@ -134,9 +135,11 @@ using Key = std::tuple<const PixelSource*, std::string, uint32_t>;
 
 struct Pool {
     std::mutex mutex;                            // guards all below but the counters
-    std::condition_variable work;
+    std::condition_variable work, knownDone;
+    bool hurry = false;                          // a frame waits (linkAheadFinish): the second half of the threads works too
+    unsigned knownBusy = 0;                      // threads that work on an entry of `known`
     std::map<Key, std::shared_ptr<Entry>> entries;
-    std::deque<Key> queue;
+    std::deque<Key> known, queue;                // `known` first: pairs with a vertex shader of a known pipeline
     std::vector<HANDLE> threads;
     std::shared_ptr<bool> stop;                  // one flag per set of threads, so that a new set cannot revive an old one
     std::atomic<bool> paused{false};
@@ -144,14 +147,21 @@ struct Pool {
     bf2rhi::PipelineAhead* ahead = nullptr;      // BF2_DX12_PIPEAHEAD, as `prepare`
     std::function<void(const bf2fx::Bytes&, const bf2fx::Bytes&)> prepare;
 
-    void run(const std::shared_ptr<bool> stop)
+    void run(const std::shared_ptr<bool> stop, const bool helper)
     {
         std::unique_lock<std::mutex> lock(mutex);
         for (;;) {
-            work.wait(lock, [&] { return *stop || !queue.empty(); });
+            work.wait(lock, [&] { return *stop || (helper ? hurry && !known.empty() : !known.empty() || !queue.empty()); });
             if (*stop) return;
-            const Key key = queue.front();
-            queue.pop_front();
+            std::deque<Key>& from = known.empty() ? queue : known;
+            const Key key = from.front();
+            const bool wasKnown = &from == &known;
+            from.pop_front();
+            struct Busy {                        // each way out of this round holds the lock
+                Pool* pool;
+                explicit Busy(Pool* p) : pool(p) { if (pool) ++pool->knownBusy; }
+                ~Busy() { if (pool) { --pool->knownBusy; pool->knownDone.notify_all(); } }
+            } const busy(wasKnown ? this : nullptr);
             const auto found = entries.find(key);
             if (found == entries.end()) continue;                          // a draw was faster
             const std::shared_ptr<Entry> entry = found->second;
@@ -179,11 +189,11 @@ struct Pool {
         for (const auto& vertex : vertexes) prepare(*vertex, *code);
         lock.lock();
     }
-    struct Start { Pool* pool; std::shared_ptr<bool> stop; };
+    struct Start { Pool* pool; std::shared_ptr<bool> stop; bool helper; };
     static unsigned __stdcall entry(void* argument)
     {
         const std::unique_ptr<Start> start(static_cast<Start*>(argument));
-        start->pool->run(start->stop);
+        start->pool->run(start->stop, start->helper);
         return 0;
     }
     void start()                                 // under mutex
@@ -194,10 +204,11 @@ struct Pool {
         GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                            reinterpret_cast<LPCSTR>(&linkAheadStop), &self);
         stop = std::make_shared<bool>(false);
-        const unsigned count = (std::max)(1u, shaderThreads() / 2);
+        const unsigned always = (std::max)(1u, shaderThreads() / 2);
+        const unsigned count = ahead ? (std::max)(always, shaderThreads()) : always;
         threads.reserve(count);
         for (unsigned i = 0; i < count; ++i) {
-            std::unique_ptr<Start> argument(new Start{ this, stop });
+            std::unique_ptr<Start> argument(new Start{ this, stop, i >= always });
             const uintptr_t handle = _beginthreadex(nullptr, kStackBytes, &Pool::entry, argument.get(),
                                                     CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
             if (!handle) break;                  // go on with the threads that did start
@@ -302,13 +313,15 @@ void linkAhead(const bf2fx::Description& effect)
         const std::vector<PostProcess> posts = linksOf(*source, states);
         const std::string layout = layoutText(outputs);
         std::lock_guard<std::mutex> lock(p.mutex);
+        const bool first = p.ahead && p.ahead->knowsVertex(vertex.data(), vertex.size());
+        const auto queue = [&](const Key& key) { if (first) p.known.push_back(key); else p.queue.push_back(key); };
         const auto copy = p.prepare ? std::make_shared<const bf2fx::Bytes>(vertex) : std::shared_ptr<const bf2fx::Bytes>();
         for (const PostProcess& post : posts) {
             if (p.entries.size() >= kMaxEntries) return;
             const Key key = keyOf(source.get(), layout, post);
             std::shared_ptr<Entry>& entry = p.entries[key];
             if (entry) {
-                if (copy) { entry->vertexes.push_back(copy); p.queue.push_back(key); }
+                if (copy) { entry->vertexes.push_back(copy); queue(key); }
                 continue;
             }
             entry = std::make_shared<Entry>();
@@ -316,7 +329,7 @@ void linkAhead(const bf2fx::Description& effect)
             entry->source = source;
             entry->outputs = outputs;
             entry->post = post;
-            p.queue.push_back(key);
+            queue(key);
         }
         p.start();
         p.work.notify_all();
@@ -375,6 +388,7 @@ void linkAheadReset()
                        c.ready, c.used, c.waited, c.inDraw, c.inDrawMs, c.longestMs, c.known);
         p.ahead->reset();
     }
+    p.known.clear();
     p.queue.clear();
     p.entries.clear();
 }
@@ -386,6 +400,7 @@ void linkAheadStop()
     {
         std::lock_guard<std::mutex> lock(p.mutex);
         if (p.stop) *p.stop = true;
+        p.known.clear();
         p.queue.clear();
         threads.swap(p.threads);
     }
@@ -400,6 +415,33 @@ void setPipelineAhead(bf2rhi::PipelineAhead* ahead, std::function<void(const bf2
     std::lock_guard<std::mutex> lock(p.mutex);
     p.ahead = ahead;
     p.prepare = std::move(prepare);
+}
+
+unsigned linkAheadFinish(unsigned mostMs)
+{
+    Pool& p = pool();
+    std::unique_lock<std::mutex> lock(p.mutex);
+    const auto done = [&p] { return p.known.empty() && p.knownBusy == 0; };
+    if (!p.ahead || p.threads.empty() || !mostMs || done()) return 0;
+    const auto from = std::chrono::steady_clock::now();
+    const std::size_t pairs = p.known.size() + p.knownBusy;
+    p.hurry = true;
+    p.work.notify_all();
+    for (const HANDLE t : p.threads) SetThreadPriority(t, THREAD_PRIORITY_NORMAL);      // the frame waits for them
+    const bool all = p.knownDone.wait_for(lock, std::chrono::milliseconds(mostMs), done);
+    p.hurry = false;
+    for (const HANDLE t : p.threads) SetThreadPriority(t, THREAD_PRIORITY_LOWEST);
+    const unsigned ms = static_cast<unsigned>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count());
+    lock.unlock();
+    bf2d9::log("pipelines ahead: the first frame waited %u ms for %u shader pairs that this computer knows%s", ms, static_cast<unsigned>(pairs), all ? "" : " (not all were ready)");
+    return ms;
+}
+
+unsigned linkAheadWaiting()
+{
+    Pool& p = pool();
+    std::lock_guard<std::mutex> lock(p.mutex);
+    return static_cast<unsigned>(p.known.size() + p.queue.size());
 }
 
 void linkAheadPause(bool on) { pool().paused = on; }

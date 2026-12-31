@@ -3398,6 +3398,13 @@ void Device::noteDrawWork()
         std::snprintf(line, sizeof line, "made in a draw in the last %.0f s: %u pipelines (%u ms together, the longest %u ms), %u shaders (%u ms together, the longest %u ms)",
                       (now - last) / 1000.0, pipelines.count, pipelines.ms, pipelines.longestMs, shaders.count, shaders.ms, shaders.longestMs);
         tellRenderer(line);
+        if (pipelineAhead_ && pipelines.count) {
+            const bf2rhi::PipelineAhead::Why why = pipelineAhead_->takeWhy();
+            const bf2rhi::PipelineAhead::Counts c = pipelineAhead_->counts();
+            std::snprintf(line, sizeof line, "why in a draw: %u never made before on this computer, %u known but not ready, %u that can not be remembered. On this level %u made ahead, %u of them used, %u waited for; %u shaders still wait for a thread",
+                          why.fresh, why.late, why.nameless, c.ready, c.used, c.waited, bf2gfx11::linkAheadWaiting());
+            tellRenderer(line);
+        }
     }
     last = now;
 }
