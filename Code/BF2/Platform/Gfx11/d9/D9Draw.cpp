@@ -1051,8 +1051,10 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     const unsigned long long pipelineStart = perfNow();
     static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
     if (noPipeCache) pipelines_.clear();
-    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpuRef_, d);
+    bool later = false;      // rhi/RhiDrawLater.h
+    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpuRef_, d, pipelines_.mayLeaveOut(*gpuRef_, d, pass.colorCount ? pass.color[0].texture.get() : nullptr, depth.get()), later);
     perf.pipeline += perfNow() - pipelineStart;
+    if (later) return false;
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
         ++perf.dropPipeline;
@@ -2084,7 +2086,9 @@ bool Device::translateDraw(const DrawPacket& packet, bf2rhi::CommandList& out, c
     }
     if (depth) d.depthFormat = depth->format;
     if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
-    made = pipelines_.get(*gpuRef_, d);
+    bool later = false;      // rhi/RhiDrawLater.h
+    made = pipelines_.get(*gpuRef_, d, !reuse && pipelines_.mayLeaveOut(*gpuRef_, d, pass.colorCount ? pass.color[0].texture.get() : nullptr, depth.get()), later);
+    if (later) return false;
     if (reuse) { static bf2selfcheck::Counter& chk = bf2selfcheck::get("PIPELAST"); chk.note(made.get() != last.ref.get()); }
     if (reuse && made.get() != last.ref.get()) {
         static std::atomic<unsigned> shown{ 0 };

@@ -372,7 +372,7 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     const std::string path = cacheName(key, entry, stage, kind);
     if (quick && !readCached(path, bytecode)) {
         if (!compileQuick(cacheName(key, entry, stage, kind, kQuickFlags), path, text, source, entry, stage, bytecode, error, (how & CompileOrLeave) != 0)) return false;
-        if (how & CompileLater) shaderLaterAdd(path, entry, stage, key);
+        if (how & CompileLater) shaderLaterAdd(path, entry, stage, key, bytecode);
         return true;
     }
     if (bytecode.empty() && !readCached(path, bytecode)) {
@@ -444,10 +444,10 @@ void noteEffectBuilt(const std::string& text)
 
 void shaderDoNotWait(bool on) { t_doNotWait = on; }
 
-bool compileForStore(const std::string& path, const std::string& text, const std::string& entry, uint32_t stage, std::string& error)
+bool compileForStore(const std::string& path, const std::string& text, const std::string& entry, uint32_t stage, bf2fx::Bytes& bytecode, std::string& error)
 {
     const Claim claim(path);
-    bf2fx::Bytes bytecode;
+    bytecode.clear();
     if (readCached(path, bytecode)) return true;
     if (!runCompiler(text, entry, stage, bytecode, error)) return false;
     writeCached(path, bytecode);

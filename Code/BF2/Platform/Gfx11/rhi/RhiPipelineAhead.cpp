@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include "RhiPipelineAhead.h"
+#include "SlowFrame.h"
 #include <windows.h>
 #include <cstdlib>
 #include <cstring>
@@ -76,14 +77,6 @@ std::string recordOf(const PipelineDesc& d)
         w(e.semanticIndex); w(e.stream); w(e.offset); w(e.format);
     }
     return out;
-}
-
-const char* semanticName(const std::string& name)           // stays valid: a description only points to its names
-{
-    static std::mutex& mutex = *new std::mutex;
-    static std::set<std::string>& names = *new std::set<std::string>;
-    std::lock_guard<std::mutex> lock(mutex);
-    return names.insert(name).first->c_str();
 }
 
 bool readRecord(const std::string& record, PipelineDesc& d)
@@ -180,6 +173,14 @@ std::string recordOfLine(const std::string& line)
 
 } // namespace
 
+const char* semanticName(const std::string& name)
+{
+    static std::mutex& mutex = *new std::mutex;
+    static std::set<std::string>& names = *new std::set<std::string>;
+    std::lock_guard<std::mutex> lock(mutex);
+    return names.insert(name).first->c_str();
+}
+
 void pipelineLines(const std::string& file, const std::function<void(const std::string&)>& take)
 {
     eachRecord(file, [&](const std::string& record) { take(lineOf(record)); });
@@ -203,7 +204,7 @@ void shaderChecksum(const void* bytecode, size_t size, uint64_t out[2])
 
 bool PipelineAhead::wanted()
 {
-    static const bool on = [] { const char* const v = std::getenv("BF2_DX12_PIPEAHEAD"); return v && v[0] == '1'; }();
+    static const bool on = [] { const char* const v = std::getenv("BF2_DX12_PIPEAHEAD"); return !v || v[0] != '0'; }();
     return on;
 }
 
@@ -241,6 +242,7 @@ void PipelineAhead::prepare(Device& device, const void* vertex, size_t vertexSiz
         if (found == byPair_.end()) return;
         records = found->second;
     }
+    const slowframe::Behind notInAFrame;
     ShaderRef vertexShader, pixelShader;
     for (const std::string& record : records) {
         {
@@ -291,6 +293,7 @@ PipelineRef PipelineAhead::take(const PipelineDesc& desc)
             SetThreadPriority(maker, THREAD_PRIORITY_NORMAL);
             CloseHandle(maker);
         }
+        const slowframe::Zone zone("waits for a pipeline that another thread makes");
         done_.wait(lock, [&] { found = prepared_.find(record); return found == prepared_.end() || found->second.ready; });
         if (found == prepared_.end()) return nullptr;
     }
@@ -304,22 +307,61 @@ PipelineRef PipelineAhead::take(const PipelineDesc& desc)
     return out;
 }
 
-void PipelineAhead::made(const PipelineDesc& desc, double milliseconds)
+void PipelineAhead::learn(const std::string& record)
 {
-    const std::string record = recordOf(desc);
-    std::lock_guard<std::mutex> lock(mutex_);
-    ++counts_.inDraw;
-    counts_.inDrawMs += milliseconds;
-    if (milliseconds > counts_.longestMs) counts_.longestMs = milliseconds;
     if (record.empty() || record.size() > kMostRecordBytes) return;
     load();
-    Prepared& used = prepared_[record];                     // no thread needs to make it any more
-    used.ready = true;
     if (known_.size() >= kMostRecords || !known_.insert(record).second) return;
     byPair_[record.substr(0, kPairBytes)].push_back(record);
     if (file_.empty()) return;
     std::ofstream file(file_, std::ios::binary | std::ios::app);
     append(file, record);
+}
+
+void PipelineAhead::learnBetter(const std::string& record)
+{
+    if (better_.empty() || record.size() <= kPairBytes) return;
+    uint64_t sums[4];
+    std::memcpy(sums, record.data(), sizeof sums);
+    bool any = false;
+    for (int i = 0; i < 4; i += 2) {
+        const auto found = better_.find({ sums[i], sums[i + 1] });
+        if (found == better_.end()) continue;
+        sums[i] = found->second.first;
+        sums[i + 1] = found->second.second;
+        any = true;
+    }
+    if (!any) return;
+    std::string out = record;
+    std::memcpy(&out[0], sums, sizeof sums);
+    learn(out);
+}
+
+void PipelineAhead::better(const uint64_t from[2], const uint64_t to[2])
+{
+    if (!(from[0] | from[1]) || !(to[0] | to[1]) || (from[0] == to[0] && from[1] == to[1])) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    load();
+    better_[{ from[0], from[1] }] = { to[0], to[1] };
+    std::vector<std::string> with;
+    for (const std::string& record : known_)
+        if (!std::memcmp(record.data(), from, 16) || !std::memcmp(record.data() + 16, from, 16)) with.push_back(record);
+    for (const std::string& record : with) learnBetter(record);
+}
+
+void PipelineAhead::made(const PipelineDesc& desc, double milliseconds, bool inDraw)
+{
+    const std::string record = recordOf(desc);
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (inDraw) {
+        ++counts_.inDraw;
+        counts_.inDrawMs += milliseconds;
+        if (milliseconds > counts_.longestMs) counts_.longestMs = milliseconds;
+    }
+    if (record.empty() || record.size() > kMostRecordBytes) return;
+    prepared_[record].ready = true;                         // no thread needs to make it any more
+    learn(record);
+    learnBetter(record);
 }
 
 void PipelineAhead::reset()

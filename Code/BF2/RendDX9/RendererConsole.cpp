@@ -27,6 +27,7 @@
 #include "../Platform/Gfx11/d9/D9HdrOutput.h"          // openbf2.gfx.hdr [CHOSEN, not recovered]
 #include "../Platform/Gfx11/rhi/RhiDepthFirstSwitch.h"  // openbf2.gfx.depthFirst [CHOSEN, not recovered]
 #include "../Platform/Gfx11/rhi/RhiBindlessSwitch.h"    // openbf2.gfx.bindless [CHOSEN, not recovered]
+#include "../Platform/Gfx11/rhi/RhiDrawLater.h"         // openbf2.gfx.drawLater [CHOSEN, not recovered]
 #include "../Platform/Gfx11/rhi/RhiSteadySwitch.h"      // openbf2.gfx.steadyShaders [CHOSEN, not recovered]
 #include "../Geom/MeshDetail.h"                        // openbf2.gfx.autoLod [CHOSEN, not recovered]
 #include "../Core/Mt/LateStart.h"                         // openbf2.gfx.lowLatency [CHOSEN, not recovered]
@@ -1321,6 +1322,8 @@ int getBindless() { return ::bf2rhi::bindlessMode() > 0 ? ::bf2rhi::bindlessMode
 void setBindless(int v) { ::bf2rhi::bindlessSwitch().store(v < 0 ? 0 : v > 2 ? 2 : v); }
 int getSteadyShaders() { return ::bf2rhi::steadyOn() ? 1 : 0; }
 void setSteadyShaders(int v) { ::bf2rhi::steadySwitch().store(v > 0 ? 1 : 0); }
+int getDrawLater() { return ::bf2rhi::drawLaterOn() ? 1 : 0; }
+void setDrawLater(int v) { ::bf2rhi::drawLaterSwitch().store(v > 0 ? 1 : 0); }
 int getDepthFirst() { return ::bf2rhi::depthFirstMode(); }
 void setDepthFirst(int v) { ::bf2rhi::depthFirstSwitch().store(v < 0 ? 0 : v > 2 ? 2 : v); }
 float getAutoLod() { return ::dice::hfe::geom::meshdetail::allowedPixels().load(); }
@@ -1383,6 +1386,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.bindless", int, true, getBindless(), setBindl
 // [CHOSEN, not recovered] DX12 with shader model 6: large pixel shaders get the values that never change on this level and with these settings written into them (Platform/Gfx11/rhi/RhiSteady.h).
 // Shorter shaders, same picture. 0 = off, 1 = on. Live: they are made in the background some seconds later, and a draw whose values differ takes the normal shader.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.steadyShaders", int, true, getSteadyShaders(), setSteadyShaders, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] DX12: a thing whose shaders the graphics driver has not compiled yet is left out for a moment instead of stopping the game (Platform/Gfx11/rhi/RhiDrawLater.h).
+// 0 = off, 1 = on. Can be changed at any time.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.drawLater", int, true, getDrawLater(), setDrawLater, kRendererConsoleTag)
 
 // [CHOSEN, not recovered] Heavy models: coarser index lists where the triangles are too small to see (Geom/MeshDetail.h). The largest
 // error in pixels, 0.5 is a good value, 0 = off. Set it before the map loads; then it can be changed at any time.

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] DX12 renderer: pipelines made ready before their first draw (BF2_DX12_PIPEAHEAD=1).
+// [CHOSEN, not recovered] DX12 renderer: pipelines made ready before their first draw (on; BF2_DX12_PIPEAHEAD=0 turns it off).
 //
 // On D3D12 the graphics driver compiles a pair of shaders when a pipeline is created, together with the blend, depth and
 // target state. Without this file that happens inside the first draw and stops the frame. Here:
@@ -6,23 +6,25 @@
 //   checksums of its two shaders (DXBC containers carry one) in place of the shaders.
 // - A thread that has the byte code of a pair ready (d9/LinkAhead.h) makes the pipelines that the file knows for it.
 // - PipelineCache asks here before it makes one itself, and waits when a thread has started it.
-// The first visit to a place still makes its pipelines in the draw; the next start finds them ready.
+// The first visit to a place still makes its pipelines in the draw (or behind the game: RhiDrawLater.h); the next start finds them ready.
 // - The shader pack of a mod (fx/ShaderPack.h) can bring the descriptions too: pipelines.txt in it. Then the first start knows them already.
 #pragma once
 #include "Rhi.h"
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace bf2rhi {
 
 class PipelineAhead {
 public:
-    static bool wanted();                                   // BF2_DX12_PIPEAHEAD=1
+    static bool wanted();                                   // not with BF2_DX12_PIPEAHEAD=0
 
     using Take = std::function<void(const std::string&)>;
 
@@ -33,7 +35,9 @@ public:
     void prepare(Device& device, const void* vertex, size_t vertexSize, const void* pixel, size_t pixelSize);
     // The ready pipeline for `desc`, or empty: the caller makes it and calls made(). Waits for a thread that has started it.
     PipelineRef take(const PipelineDesc& desc);
-    void made(const PipelineDesc& desc, double milliseconds);
+    void made(const PipelineDesc& desc, double milliseconds, bool inDraw);
+    // The store has a better form of a shader now (fx/ShaderLater.h) and gives it from the next level load on: every pipeline known for the old one is known for the new one too.
+    void better(const uint64_t from[2], const uint64_t to[2]);
     // Level change: drops what was made and not used.
     void reset();
 
@@ -58,8 +62,14 @@ private:
     std::unordered_map<std::string, std::vector<std::string>> byPair_;   // shader checksums -> records
     std::unordered_set<std::string> known_;                 // all records
     std::unordered_map<std::string, Prepared> prepared_;
+    std::map<std::pair<uint64_t, uint64_t>, std::pair<uint64_t, uint64_t>> better_;    // checksum of a shader -> that of its better form, in this run
+    void learn(const std::string& record);                  // mutex_ held: `record` goes into the file if it is new
+    void learnBetter(const std::string& record);            // mutex_ held: the same with the better forms of its shaders
     Counts counts_;
 };
+
+// A copy of the name that stays valid until the game ends: a description only points to its names. Any thread.
+const char* semanticName(const std::string& name);
 
 // The checksum that a DXBC container carries in its bytes 4 to 19; both words 0 when there is none.
 void shaderChecksum(const void* bytecode, size_t size, uint64_t out[2]);

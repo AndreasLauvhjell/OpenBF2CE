@@ -876,6 +876,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
         bf2gfx11::setPipelineAhead(ahead, [ahead, gpu](const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel) {
             ahead->prepare(*gpu, vertex.data(), vertex.size(), pixel.data(), pixel.size());
         });
+        bf2gfx11::setShaderBetter([ahead](const uint64_t from[2], const uint64_t to[2]) { ahead->better(from, to); });
         log("BF2_DX12_PIPEAHEAD: pipelines are made on the shader threads before their first draw%s", store ? "" : " (no shader store: nothing is learned)");
     }
     parent_->AddRef();
@@ -1627,7 +1628,8 @@ Device::~Device()
     if (!owner_) {
         bf2gfx11::shaderLaterStop();
         bf2gfx11::linkAheadStop();
-        if (pipelineAhead_) bf2gfx11::setPipelineAhead(nullptr, nullptr);   // its threads have ended
+        pipelines_.stopLater();
+        if (pipelineAhead_) { bf2gfx11::setPipelineAhead(nullptr, nullptr); bf2gfx11::setShaderBetter(nullptr); }   // its threads have ended
     }
     if (submitThread_.joinable()) {
         syncGpu();
@@ -3128,6 +3130,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     backBuffer_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->BackBufferFormat,
                                     D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
+    pipelines_.screen(p->BackBufferWidth, p->BackBufferHeight);
     if (!backBuffer_) { creatingSamples_ = 1; return resetFailed("back buffer", gpuRef_->lastError(), *p, window_); }
     if (p->EnableAutoDepthStencil) {
         autoDepth_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->AutoDepthStencilFormat,
@@ -3364,6 +3367,13 @@ void Device::noteDrawWork()
     if (now - last < 5000) return;
     const bf2rhi::PipelineCache::DrawCost pipelines = pipelines_.takeDrawCost();
     const bf2gfx11::LateLinks shaders = bf2gfx11::takeLateLinks();
+    const bf2rhi::PipelineCache::LaterCost behind = pipelines_.takeLaterCost();
+    if (behind.draws || behind.pipelines) {
+        char line[200];
+        std::snprintf(line, sizeof line, "made behind the game in the last %.0f s: %u pipelines (%u ms together, the longest %u ms), %u draws were left out meanwhile",
+                      (now - last) / 1000.0, behind.pipelines, behind.ms, behind.longestMs, behind.draws);
+        tellRenderer(line);
+    }
     if (pipelines.count || shaders.count) {
         char line[256];
         std::snprintf(line, sizeof line, "made in a draw in the last %.0f s: %u pipelines (%u ms together, the longest %u ms), %u shaders (%u ms together, the longest %u ms)",
@@ -3385,6 +3395,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     memoryLog();
     noteDrawWork();
     pipelines_.step(*gpuRef_);
+    if (const bf2rhi::TextureRef& screen = backBuffer_->image->texture) pipelines_.screen(screen->width, screen->height);
     showPicture();
     dumpFrameIfAsked();
     coarse_.look(*gpuRef_, list_, backBuffer_->image->texture);
