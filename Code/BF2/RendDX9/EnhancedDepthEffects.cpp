@@ -24,6 +24,7 @@
 #include "../Geom/EnhancedShaderRedirect.h"          // enhancedTierRealism
 #include "../Geom/EnhancedTextures.h"                // enhancedTexturesAirPattern
 #include "../Geom/EnhancedLens.h"
+#include "../Geom/EnhancedLampShadow.h"              // lightManagerOwnSeat
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../Platform/Gfx11/EnhancedCompute.h"
@@ -81,6 +82,9 @@ unsigned int       g_mirrorNow = 0;            // the one of this frame
 EngineTexture*     g_hand = 0;                 // distances of the first person weapon, for the next frame
 unsigned int       g_handStage = 0;            // ... the draw stage that filled it (g_stage), 0 = never
 float              g_handView[2] = { 1.0f, 1.0f };     // ... tangent of half its field of view
+// ... and where camera and seat were. A weapon hangs on the camera, a cockpit does not: when the head turns or the vehicle shakes, each place of the cockpit is looked up where it was in the picture.
+struct HandPose { float camera[16]; float seat[16]; const void* sitsIn; };
+HandPose           g_handNow = {}, g_handThen = {};    // sitsIn 0 = on foot
 std::atomic<unsigned int> g_stage{ 1 };        // counts the draw stages
 std::atomic<unsigned int> g_ownViewStage{ 0 }; // the last one in which a mesh had a field of view of its own
 EngineTexture*     g_temporal[2] = { 0, 0 };   // temporal anti-aliasing: the picture so far and the one before it
@@ -1624,7 +1628,40 @@ void enhancedKeepHandDepth()
     g_handView[0] = 1.0f / p[0];
     g_handView[1] = 1.0f / p[5];
     g_handStage = stage;
+    g_handThen = g_handNow;                    // of the camera that this frame was drawn with
 }
+
+namespace {
+
+// Of two places with three axes of length 1 (rows: right, up, forward, place): out = the first one as seen from the second one.
+void seenFrom(const double (&a)[16], const double (&b)[16], double (&out)[16])
+{
+    for (int row = 0; row < 4; ++row)
+    {
+        double way[3];
+        for (int i = 0; i < 3; ++i) way[i] = a[row * 4 + i] - (row == 3 ? b[12 + i] : 0.0);
+        for (int axis = 0; axis < 3; ++axis) out[row * 4 + axis] = way[0] * b[axis * 4] + way[1] * b[axis * 4 + 1] + way[2] * b[axis * 4 + 2];
+        out[row * 4 + 3] = row == 3 ? 1.0 : 0.0;
+    }
+}
+
+// Rows that take a place in front of the camera of now to its place in front of the camera of the picture: from the camera to the seat, and back with camera and seat of then.
+void handWay(const HandPose& now, const HandPose& then, float* rows)
+{
+    double cameraNow[16], seatNow[16], cameraThen[16], seatThen[16], local[16], old[16];
+    std::copy(now.camera, now.camera + 16, cameraNow);
+    std::copy(now.seat, now.seat + 16, seatNow);
+    std::copy(then.camera, then.camera + 16, cameraThen);
+    std::copy(then.seat, then.seat + 16, seatThen);
+    seenFrom(cameraNow, seatNow, local);       // the camera of now in the seat
+    seenFrom(cameraThen, seatThen, old);       // the camera of then in the seat
+    double way[16];
+    seenFrom(local, old, way);
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 4; ++j) rows[i * 4 + j] = static_cast<float>(way[j * 4 + i]);
+}
+
+} // namespace
 
 void enhancedDrawSightBlur(bool afterGlass)
 {
@@ -1722,8 +1759,15 @@ void enhancedDrawSightBlur(bool afterGlass)
 #include "EnhancedSightGlass.inl"
 #include "EnhancedAir.inl"
 
-IDirect3DBaseTexture9* enhancedHandDepth(float values[4])
+IDirect3DBaseTexture9* enhancedHandDepth(float values[16])
 {
+    if (handWanted())
+    {
+        const float* const camera = rendererGetRenderView()->getViewMatrixPtr()->m;
+        std::copy(camera, camera + 16, g_handNow.camera);
+        if (!geom::lightManagerOwnSeat(g_handNow.seat, g_handNow.sitsIn))
+            g_handNow.sitsIn = 0;
+    }
     // A small picture (camera screen, spawn map) between two frames is normal. After a longer stop the picture is old.
     if (!g_hand || !g_handStage || !handWanted() || g_stage.load(std::memory_order_relaxed) - g_handStage > 4u)
         return 0;
@@ -1731,6 +1775,10 @@ IDirect3DBaseTexture9* enhancedHandDepth(float values[4])
     values[1] = g_handView[1];
     values[2] = (std::min)(::bf2gfx11::enhanced::get().handShade.load(std::memory_order_relaxed), 1.0f);
     values[3] = 1.0f / static_cast<float>(g_hand->height);
+    std::fill(values + 4, values + 16, 0.0f);
+    values[4] = values[9] = values[14] = 1.0f;
+    if (g_handNow.sitsIn && g_handNow.sitsIn == g_handThen.sitsIn)
+        handWay(g_handNow, g_handThen, values + 4);
     return g_hand->baseTexture;
 }
 

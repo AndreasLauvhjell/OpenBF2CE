@@ -3,14 +3,17 @@
 // In the original game a sight, a rail or a finger throws no shadow on the weapon, and the space between hand and grip is as bright as the outside. The passes that do this for the world run before
 // the weapon is drawn. So the renderer keeps the depth picture of the weapon (openbf2_handdepth.fx, after the weapon is drawn), and in the next frame each pixel of it looks along the ray to the sun
 // and round itself in that picture. The weapon hangs on the camera, so the picture of the last frame fits. Where it does not (a hand that moves while it loads), the pixel stays as it was.
-// No thing is drawn once more. In a cockpit the frame of the window throws its shadow in the same way.
+// No thing is drawn once more. In a cockpit the frame of the window throws its shadow in the same way. But a cockpit hangs on the vehicle and not on the camera: when the head turned, the picture of the last frame lay
+// beside it, and shadows came and went on the dashboard. So the renderer gives the way from the camera of now to the camera of the picture, for things that stand still in the vehicle. A gun that turns with the
+// head hangs on the camera all the same: each pixel takes the way that fits the picture better.
 //
 //   OBF2HandDepth    red = metres from the camera, 0 = nothing there
-//   OBF2HandShade    x, y = tangent of half the field of view of the weapon, z = strength, 0 = off, w = height of a texel of the picture, as a share of the whole
+//   OBF2HandShade    0: x, y = tangent of half the field of view of the weapon, z = strength, 0 = off, w = height of a texel of the picture, as a share of the whole
+//                    1..3: from the camera of now to that of the picture for a thing that stands still in the vehicle, dot(row, float4(place, 1)). On foot nothing moves
 #ifndef OBF2_HANDSHADE_HLSLI
 #define OBF2_HANDSHADE_HLSLI
 
-float4 OBF2HandShade;
+float4 OBF2HandShade[4];
 texture OBF2HandDepth;
 sampler OBF2HandSampler = sampler_state { Texture = (OBF2HandDepth); MinFilter = POINT; MagFilter = POINT; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
 
@@ -23,7 +26,7 @@ sampler OBF2HandSampler = sampler_state { Texture = (OBF2HandDepth); MinFilter =
 // Metres to the weapon at a place in the space of the camera, far away where there is nothing
 float obf2HandAt(float3 place)
 {
-	float2 at = place.xy / (OBF2HandShade.xy * place.z);
+	float2 at = place.xy / (OBF2HandShade[0].xy * place.z);
 	if (max(abs(at.x), abs(at.y)) >= 1.0) return 1.0e3;
 	float metres = tex2Dlod(OBF2HandSampler, float4(at.x * 0.5 + 0.5, 0.5 - at.y * 0.5, 0, 0)).r;
 	return metres > 0.0 ? metres : 1.0e3;
@@ -68,7 +71,7 @@ float obf2HandSky(float3 place, float3 n, float shift)
 // or the edge of a hand that lies on the grip gets a bright line.
 float obf2HandMisfit(float3 place)
 {
-	float2 at = place.xy / (OBF2HandShade.xy * place.z) * float2(0.5, -0.5) + 0.5, next = OBF2HandShade.w * float2(OBF2HandShade.y / OBF2HandShade.x, 1.0);
+	float2 at = place.xy / (OBF2HandShade[0].xy * place.z) * float2(0.5, -0.5) + 0.5, next = OBF2HandShade[0].w * float2(OBF2HandShade[0].y / OBF2HandShade[0].x, 1.0);
 	float least = 1.0e3;
 	[unroll] for (int i = 0; i < 5; ++i)
 	{
@@ -83,22 +86,31 @@ float obf2HandMisfit(float3 place)
 float2 OBF2_HandShade(float4 clip, float3 toSun, bool asked)
 {
 	float2 share = float2(1.0, 1.0);
-	float3 place = float3(clip.xy * OBF2HandShade.xy, clip.w), side = cross(ddx(place), ddy(place));
-	[branch] if (OBF2HandShade.z > 0.0 && clip.w < OBF2_HAND_FAR && clip.w > 0.02)
+	float3 place = float3(clip.xy * OBF2HandShade[0].xy, clip.w), side = cross(ddx(place), ddy(place));
+	[branch] if (OBF2HandShade[0].z > 0.0 && clip.w < OBF2_HAND_FAR && clip.w > 0.02)
 	{
 		side *= rsqrt(max(dot(side, side), 1e-30));
 		side = dot(side, place) > 0.0 ? -side : side;                // towards the camera
-		float same = 1.0 - smoothstep(0.012, 0.03, obf2HandMisfit(place));
+		float3 there = float3(dot(OBF2HandShade[1], float4(place, 1.0)), dot(OBF2HandShade[2], float4(place, 1.0)), dot(OBF2HandShade[3], float4(place, 1.0)));
+		float misfit = obf2HandMisfit(place), seated = there.z > 0.02 ? obf2HandMisfit(there) : 1.0e3;
+		bool rides = seated <= misfit;
+		float same = 1.0 - smoothstep(0.012, 0.03, min(misfit, seated));
 		[branch] if (same > 0.0)
 		{
 			// The columns of the rows: right, up and forward of the camera in the world.
 			float3 sun = float3(dot(toSun, normalize(float3(OBF2ClipToWorld[0].x, OBF2ClipToWorld[1].x, OBF2ClipToWorld[2].x))),
 			                    dot(toSun, normalize(float3(OBF2ClipToWorld[0].y, OBF2ClipToWorld[1].y, OBF2ClipToWorld[2].y))),
 			                    dot(toSun, normalize(float3(OBF2ClipToWorld[0].z, OBF2ClipToWorld[1].z, OBF2ClipToWorld[2].z))));
+			if (rides)
+			{
+				place = there;
+				side = float3(dot(OBF2HandShade[1].xyz, side), dot(OBF2HandShade[2].xyz, side), dot(OBF2HandShade[3].xyz, side));
+				sun = float3(dot(OBF2HandShade[1].xyz, sun), dot(OBF2HandShade[2].xyz, sun), dot(OBF2HandShade[3].xyz, sun));
+			}
 			float shift = frac(52.9829189 * frac(dot(floor(clip.xy / clip.w * 4096.0), float2(0.06711056, 0.00583715))));
 			[branch] if (asked) share.x = obf2HandSun(place, sun, shift);
 			share.y = obf2HandSky(place, side, 0.0);
-			share = lerp(float2(1.0, 1.0), share, same * OBF2HandShade.z);
+			share = lerp(float2(1.0, 1.0), share, same * OBF2HandShade[0].z);
 		}
 	}
 	return share;

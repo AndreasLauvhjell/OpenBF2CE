@@ -99,7 +99,7 @@ struct Values
     IDirect3DBaseTexture9* groundShadowMap = 0; // borrowed like bounceAtlas
     float sunMap[kSunMapFloats] = {};           // all zero = no picture of the still world seen from the sun (OpenBF2_SunMap.hlsli)
     IDirect3DBaseTexture9* sunMapTexture = 0;   // borrowed from EnhancedSunMap.cpp, which lets it go only in fillValues
-    float hand[4] = { 0, 0, 0, 0 };             // all zero = the weapon in your hands throws no shadow on itself (OpenBF2_HandShade.hlsli)
+    float hand[16] = {};                        // all zero = the weapon in your hands throws no shadow on itself (OpenBF2_HandShade.hlsli)
     IDirect3DBaseTexture9* handDepth = 0;       // borrowed from EnhancedDepthEffects.cpp, like the depth
     float street[28] = {};                      // all zero = windows, roads and metal mirror only the sky (OpenBF2_StreetMirror.hlsli)
     IDirect3DBaseTexture9* streetSource = 0;    // borrowed from EnhancedDepthEffects.cpp, like the depth

@@ -116,8 +116,9 @@ void enhancedDrawSightBlur(bool afterGlass);
 /// The glass of red dot sights and of scopes that magnify (openbf2.gfx.enhanced.redDotGlass and scopeGlass). Right after each call of enhancedDrawSightBlur: false = before the glass of the weapon, true = after it.
 void enhancedDrawSightGlass(bool afterGlass);
 /// That texture, 0 when there is none (switch off, first frame, no first person pass in the last frame). No reference is counted; it is made and freed as the depth is.
-/// values: tangent of half the field of view across and up, strength, height of a texel as a share of the picture.
-IDirect3DBaseTexture9* enhancedHandDepth(float values[4]);
+/// values: tangent of half the field of view across and up, strength, height of a texel as a share of the picture;
+/// then three rows of four: from the camera of now to the camera of that picture, for things that stand still in the own vehicle. The same place when the player is on foot or has just changed the seat.
+IDirect3DBaseTexture9* enhancedHandDepth(float values[16]);
 /// Any thread: a first person mesh with a field of view of its own (a weapon, not a cockpit) is drawn in this frame. The depth buffer does not tell which projection it was drawn with.
 void enhancedNoteOwnView();
 /// Hot air over fires, explosions, barrels and engines (openbf2.gfx.enhanced.heatHaze): just before the smoke of the barrels, so that walls and the weapon in the hands are not bent.

@@ -9543,6 +9543,19 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
         enhancedNoteOwnBody(count != 0);
 }
 
+bool lightManagerOwnSeat(float (&place)[16], const void*& seat)
+{
+    seat = 0;
+    void* const player = playerManager ? localHumanPlayerRaw() : 0;
+    world::IObject* const self = player && playerHasFirstPersonViewRaw(player) ? playerVehicleRaw(player) : 0;
+    if (!self || enhancedIsSoldier(*self))
+        return false;
+    const float* const m = objectAbsoluteTransformation(self).m;
+    std::copy(m, m + 16, place);
+    seat = self;
+    return true;
+}
+
 bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], float round)
 {
     void* const collision = objectCollisionMesh(caster.root);

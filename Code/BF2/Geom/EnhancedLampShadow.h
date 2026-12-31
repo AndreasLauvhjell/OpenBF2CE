@@ -66,6 +66,8 @@ struct MovingCaster { void* geometry; dx9rend::Effect* effect; float middle[3]; 
 void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast = 0.0f, bool own = false);
 /// ... true when the place lies in the box of the soldier or the vehicle, or within `round` metres of it. Without a box: within 0.6 of the radius of the part.
 bool lightManagerInCaster(const MovingCaster& caster, const float (&place)[3], float round);
+/// ... place and axes of the seat, turret or vehicle that the player sits in with the first-person view (rows: right, up, forward, place). False on foot and in the view from outside. Draw thread.
+bool lightManagerOwnSeat(float (&place)[16], const void*& seat);
 /// ManyLightsFeed.cpp: a soldier, not a vehicle. (XpLightManager.cpp has other names for some of the ids and cannot include Core/Ids.h.)
 bool enhancedIsSoldier(const world::IObject& object);
 /// ... draws their depth into the target, viewport and scissor rectangle that are set.
