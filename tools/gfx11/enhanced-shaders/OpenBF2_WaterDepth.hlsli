@@ -58,6 +58,24 @@ float4 obf2UnderWater(float2 uv, float surface, out float above)
 	return sum / all;
 }
 
+// Far away the game draws the ground with fewer points, and a player who flies sees the bottom of shallow water move up and down by decimetres: the colour of the water jumped in large patches (Wake Island). So far
+// water takes its depth from the height map, which stays the same. Things that stand in the water are not in that map: where the two are far apart, the picture counts.
+float obf2FarDepth(float deep, float3 view)
+{
+	float share = saturate(OBF2WaterFar.z / 100.0 - 1.0);
+	[branch] if (share > 0.0 && OBF2WaterFoam[0].x > 0.0)
+	{
+		float3 place = view + WorldSpaceCamPos.xyz;
+		float2 run = view.xz / max(-view.y, 0.2 * length(view));                 // along the bottom for one metre down
+		float first = clamp(place.y - tex2Dlod(OBF2WaterFoamSampler, float4(place.xz * OBF2WaterFoam[0].x + 0.5, 0, 0)).y, 0.0, 8.0);
+		float2 uv = (place.xz + run * first) * OBF2WaterFoam[0].x + 0.5;
+		float known = clamp(place.y - tex2Dlod(OBF2WaterFoamSampler, float4(uv, 0, 0)).y, 0.0, 100.0);
+		share *= saturate((0.499 - max(abs(uv.x - 0.5), abs(uv.y - 0.5))) * 40.0);      // beside the map there is only the picture
+		deep = lerp(deep, known, share * saturate(2.0 - 0.5 * abs(min(deep, 8.0) - min(known, 8.0))));
+	}
+	return deep;
+}
+
 // Light of the sun on the bottom, 1 = as without ripples. Ripples bend the rays, and where they come together it is brighter: 1 / change of area.
 float obf2SunLines(float3 bottom, float deep)
 {
@@ -91,6 +109,7 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 	float above;
 	float4 under = obf2UnderWater(OBF2WaterHere, view.y, above);
 	if (above > 0.5) under.a = 100.0;                     // only things before the water: high ones stand in deep water as far as we know, low ones are the bank
+	else under.a = obf2FarDepth(under.a, view);
 	float deep = under.a;
 
 	// The bottom, seen through ripples. The sharp picture on the screen can not move, so it goes out where the water is deep enough to bend it.
@@ -104,7 +123,7 @@ float4 OBF2_WaterDepthColour(float3 envcol, float share, float3 colour, float3 g
 		float3 clip = float3(dot(OBF2WaterMirror[0], float4(place, 1)), dot(OBF2WaterMirror[1], float4(place, 1)), dot(OBF2WaterMirror[2], float4(place, 1)));
 		float2 there = float2(clip.x / max(clip.z, 0.05) * 0.5 + 0.5, 0.5 - clip.y / max(clip.z, 0.05) * 0.5);
 		float4 other = obf2UnderWater(there, view.y, above);
-		if (above <= 0.0 && other.a > 0.02 && all(abs(there - 0.5) < 0.5)) under = lerp(under, other, moved);
+		if (above <= 0.0 && other.a > 0.02 && all(abs(there - 0.5) < 0.5)) under = lerp(under, other, moved);      // only near water: obf2FarDepth begins where this ends
 		deep = under.a;
 	}
 	// The picture has the fog of the air already, and the water gets it after this.
