@@ -154,10 +154,23 @@ private:
     std::vector<Zone> blamed_;   // start: in how many slow frames, end: the sum of the time
 };
 
+/// While one lives, the zones of this thread do not count: no frame waits for its work.
+class Behind {
+public:
+    Behind() : before_(flag()) { flag() = true; }
+    ~Behind() { flag() = before_; }
+    Behind(const Behind&) = delete;
+    Behind& operator=(const Behind&) = delete;
+    static bool& flag() { static thread_local bool behind = false; return behind; }
+
+private:
+    const bool before_;
+};
+
 /// The time of a block. Nothing but one test when the log is off.
 class Zone {
 public:
-    explicit Zone(const char* name) : name_(on() ? name : nullptr), start_(name_ ? now() : 0) {}
+    explicit Zone(const char* name) : name_(on() && !Behind::flag() ? name : nullptr), start_(name_ ? now() : 0) {}
     ~Zone() { if (name_) Log::get().zone(name_, start_, now()); }
     Zone(const Zone&) = delete;
     Zone& operator=(const Zone&) = delete;

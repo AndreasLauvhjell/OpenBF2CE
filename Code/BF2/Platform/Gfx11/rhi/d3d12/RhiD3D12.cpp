@@ -2222,7 +2222,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
 ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t size)
 {
     if (!bytecode || !size) return nullptr;
-    // [CHOSEN, not recovered] BF2_DX12_PIPEAHEAD=1: BF2 builds hundreds of effects that hold the same few hundred shaders. Equal byte code gets one object, so the
+    // [CHOSEN, not recovered] With RhiPipelineAhead.h: BF2 builds hundreds of effects that hold the same few hundred shaders. Equal byte code gets one object, so the
     // pipeline cache (keyed by shader id) makes one pipeline for all of them and a draw with the next effect does not change the pipeline.
     std::array<uint64_t, 4> key = { { 0, 0, size, static_cast<uint64_t>(stage) } };
     shaderChecksum(bytecode, size, key.data());

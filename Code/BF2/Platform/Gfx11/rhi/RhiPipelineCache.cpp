@@ -3,6 +3,7 @@
 #include "RhiPipelineAhead.h"
 #include "RhiDepthFirst.h"
 #include "SlowStep.h"
+#include "SlowFrame.h"
 #include <algorithm>
 #include <chrono>
 #include <memory>
@@ -80,8 +81,9 @@ void PipelineCache::build(std::string& key, const PipelineDesc& d)
     add(key, d.blend.alphaToCoverage);
 }
 
-PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
+PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc, bool mayLeaveOut, bool& later)
 {
+    later = false;
     // [CHOSEN, not recovered] Per thread: the key buffer is reused (no allocation per draw) and the last hit is remembered, so
     // consecutive draws with one description cost a string compare, no lock and no hash. A hit from before clear() is stale
     // (generation), and a hit of another cache object is not reused (owner).
@@ -99,36 +101,64 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
             last.owner = this; last.generation = generation; last.key = text; last.ref = found->second.ref;
             return found->second.ref;
         }
+        if (mayLeaveOut) {
+            const int left = waitUs_.load(std::memory_order_relaxed);
+            if (left > 0) {
+                const auto from = std::chrono::steady_clock::now();
+                made_.wait_for(lock, std::chrono::microseconds(left));
+                waitUs_.fetch_sub(static_cast<int>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - from).count()) + 1, std::memory_order_relaxed);
+                continue;
+            }
+            later = true;
+            leftOut_.fetch_add(1, std::memory_order_relaxed);
+            return nullptr;
+        }
+        // this draw cannot do without it: to the front if no thread has started it
+        for (auto j = jobs_.begin(); j != jobs_.end(); ++j)
+            if (j->key == text) {
+                Job job = std::move(*j);
+                jobs_.erase(j);
+                jobs_.push_front(std::move(job));
+                break;
+            }
+        const slowframe::Zone zone("waits for a pipeline that another thread makes");
         made_.wait(lock);
     }
+    const bool behind = mayLeaveOut && !stopLater_ && !refused_.count(text);
     {
         Entry entry;
         if (desc.vertex) { entry.vertex = desc.vertex; entry.hasVertex = true; }
         if (desc.pixel) { entry.pixel = desc.pixel; entry.hasPixel = true; }
         pipelines_.emplace(text, std::move(entry));
     }
+    if (behind) {
+        queue(device, text, desc);
+        lock.unlock();
+        return get(device, desc, true, later);       // waits a moment, as a draw that finds it in the making
+    }
     lock.unlock();
     PipelineRef out;
-    try { out = make(device, desc); }
+    try { out = make(device, desc, true); }
     catch (...) { finish(text, nullptr); throw; }
     finish(text, out);
     if (out) { last.owner = this; last.generation = generation; last.key = text; last.ref = out; }
     return out;
 }
 
-PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc)
+PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc, bool inDraw)
 {
     if (ahead_)
         if (PipelineRef ready = ahead_->take(desc)) { addDepthTwin(device, desc, *ready); InstanceMaker::remember(desc, *ready); early_.add(device, desc, ready); six_.add(device, desc, ready); return ready; }
     const auto start = std::chrono::steady_clock::now();
-    const SlowStep step("making a pipeline in a draw");
+    const SlowStep step(inDraw ? "making a pipeline in a draw" : "making a pipeline behind the game");
     PipelineRef out = device.createPipeline(desc);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     const unsigned us = static_cast<unsigned>(ms * 1000);
-    ++drawCount_;
-    drawUs_ += us;
-    for (unsigned longest = drawLongestUs_.load(); us > longest && !drawLongestUs_.compare_exchange_weak(longest, us);) {}
-    if (ahead_ && out) ahead_->made(desc, ms);
+    std::atomic<unsigned>& most = inDraw ? drawLongestUs_ : laterLongestUs_;
+    ++(inDraw ? drawCount_ : laterCount_);
+    (inDraw ? drawUs_ : laterUs_) += us;
+    for (unsigned longest = most.load(); us > longest && !most.compare_exchange_weak(longest, us);) {}
+    if (ahead_ && out) ahead_->made(desc, ms, inDraw);
     if (out) {
         addDepthTwin(device, desc, *out);
         InstanceMaker::remember(desc, *out);
@@ -136,6 +166,58 @@ PipelineRef PipelineCache::make(Device& device, const PipelineDesc& desc)
         six_.add(device, desc, out);
     }
     return out;
+}
+
+void PipelineCache::queue(Device& device, const std::string& key, const PipelineDesc& desc)
+{
+    Job job{ &device, key, desc };
+    for (VertexElement& e : job.desc.elements) e.semantic = semanticName(e.semantic);      // the effect that holds the names may go away first
+    jobs_.push_back(std::move(job));
+    // some hundred milliseconds of the driver each: several at once, and cores are left for the game
+    const size_t cores = std::thread::hardware_concurrency(), threads = std::max<size_t>(1, std::min<size_t>(6, cores / 2));
+    if (makers_.size() < threads) makers_.emplace_back([this] { runLater(); });
+    work_.notify_one();
+}
+
+void PipelineCache::runLater()
+{
+#if defined(_WIN32)
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+    const slowframe::Behind notInAFrame;
+    std::unique_lock<std::mutex> lock(lock_);
+    for (;;) {
+        work_.wait(lock, [this] { return stopLater_ || !jobs_.empty(); });
+        if (stopLater_) return;
+        Job job = std::move(jobs_.front());
+        jobs_.pop_front();
+        lock.unlock();
+        PipelineRef out;
+        try { out = make(*job.device, job.desc, false); } catch (...) {}     // out of memory: the draw tries again and reports
+        lock.lock();
+        if (!out) refused_.insert(job.key);
+        lock.unlock();
+        finish(job.key, out);
+        job = Job();
+        out.reset();
+        lock.lock();
+    }
+}
+
+void PipelineCache::stopLater()
+{
+    std::vector<std::thread> threads;
+    std::deque<Job> dropped;
+    {
+        std::lock_guard<std::mutex> lock(lock_);
+        stopLater_ = true;
+        threads.swap(makers_);
+        dropped.swap(jobs_);
+        for (const Job& j : dropped) pipelines_.erase(j.key);
+    }
+    work_.notify_all();
+    made_.notify_all();
+    for (std::thread& t : threads) t.join();
 }
 
 void PipelineCache::finish(const std::string& key, const PipelineRef& ref)

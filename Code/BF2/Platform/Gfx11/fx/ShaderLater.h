@@ -8,18 +8,24 @@
 // - While shader model 6 draws (zip realistic_sm6) and no pair of it failed, no thread starts: the shaders of model 5 are then only read for their constants and textures.
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace bf2gfx11 {
 
 // Notes a shader: `path` is the file its optimised form will get, `text` compiles on its own at `entry`. Any thread. A shader that is noted already costs a look into a set.
-void shaderLaterAdd(const std::string& path, const std::string& entry, uint32_t stage, const std::string& text);
+// `quick`: the byte code that is used until then.
+void shaderLaterAdd(const std::string& path, const std::string& entry, uint32_t stage, const std::string& text, const std::vector<uint8_t>& quick);
+// Told on the threads of this file when the optimised form is in the store: the checksums of the quick one and of the optimised one (bytes 4 to 19 of a DXBC container). Not told any more after setShaderBetter(nullptr).
+void setShaderBetter(std::function<void(const uint64_t quick[2], const uint64_t full[2])> told);
 // Starts the threads when something waits, also from an earlier game. Any thread, more than once is allowed.
 void shaderLaterStart();
 // The threads end after the shader they work on. Does not wait for them.
 void shaderLaterStop();
 
 // Sm5Compiler.cpp: the optimised form of `text`, written to `path`. False with the compiler log.
-bool compileForStore(const std::string& path, const std::string& text, const std::string& entry, uint32_t stage, std::string& error);
+// `bytecode`: what the store holds now.
+bool compileForStore(const std::string& path, const std::string& text, const std::string& entry, uint32_t stage, std::vector<uint8_t>& bytecode, std::string& error);
 
 } // namespace bf2gfx11
