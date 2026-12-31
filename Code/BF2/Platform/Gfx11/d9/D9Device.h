@@ -698,6 +698,7 @@ private:
     std::vector<ConvertedElement> converted_[kStreams];
     uint64_t capturedPlan_ = 0;              // captureDraw: the plan that converted_ and convertedStride_ belong to, 0 = none
     uint32_t convertedStride_[kStreams] = {};
+    uint32_t usedStreams_ = 0;               // bit per stream that the layout of the last prepared draw reads. The others can hold a buffer of an earlier draw: nothing reads it.
     // The vertex input layout of a draw depends only on the vertex shader, the declaration and the stream strides: built once.
     struct ElementPlan {
         uint64_t serial = nextSerial();           // BF2_DX_CAPFAST: a packet remembers which plan its element list came from (a pointer alone can be reused after elementPlans_.clear())

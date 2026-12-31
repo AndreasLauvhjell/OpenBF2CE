@@ -829,6 +829,15 @@ void Device::emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::Sampl
     em().samplers[s][slot] = sampler.get();
 }
 
+// [CHOSEN, not recovered] One bit per stream that this layout reads.
+static uint32_t streamsOf(const std::vector<bf2rhi::VertexElement>& elements)
+{
+    uint32_t used = 0;
+    for (const bf2rhi::VertexElement& e : elements)
+        if (e.stream < kStreams) used |= 1u << e.stream;
+    return used;
+}
+
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
 bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf)
 {
@@ -993,6 +1002,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     }
 
     for (uint32_t s = 0; s < kStreams; ++s) convertedStride_[s] = state.streamStride[s] + extra[s];
+    usedStreams_ = streamsOf(d.elements);
 
     d.raster.fill = rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? bf2rhi::Fill::Wireframe : bf2rhi::Fill::Solid;
     // D3D9 names the winding to discard; here clockwise is front.
@@ -1460,6 +1470,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
             converted_[s] = plan.converted[s];
             convertedStride_[s] = state.streamStride[s] + plan.extra[s];
         }
+        usedStreams_ = streamsOf(plan.elements);
         capturedPlan_ = plan.serial;
     }
     if (chunkDue()) { if (owner_) contextPiece(); else enqueue(false, 0); }   // see chunkDraws_
@@ -2436,8 +2447,9 @@ void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<u
     const uint32_t stride = state.streamStride[i];
     const uint32_t target = convertedStride_[i];
     out.assign(count * target, 0);
+    const uint8_t* const source = data.bytes(*this) + first * stride;
     for (size_t v = 0; v < count; ++v) {
-        const uint8_t* from = data.bytes(*this) + (first + v) * stride;
+        const uint8_t* from = source + v * stride;
         uint8_t* to = out.data() + v * target;
         std::memcpy(to, from, stride);
         for (const ConvertedElement& c : converted_[i]) {
@@ -2470,14 +2482,16 @@ void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<u
 }
 
 // A dynamic vertex buffer that is rewritten all the time: only the vertices of this draw are converted, into the
-// scratch ring. Possible when it is the only stream. `shift` is the first vertex the draw no longer has to skip.
+// scratch ring. `shift` is the first vertex the draw no longer has to skip.
+// Only the streams that the layout reads count. A stream of an earlier draw can still be bound (the particles set stream 0 only): it is often shorter than the first vertex of this draw. With that
+// stream in the test, the whole particle buffer was converted into a new buffer of the graphics card at every draw (Forgotten Hope 2: 37 times a frame, 24 ms).
 bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift)
 {
     D9_DEVICE_LOCK();
     static const bool noRanged = std::getenv("BF2_DX_B_NORANGED") != nullptr; // [TEMP bisect] ranged dynamic stream path off
     if (noRanged) return false;
     bool any = false;
-    for (uint32_t i = 0; i < kStreams; ++i) any = any || (state.streams[i] && !converted_[i].empty());
+    for (uint32_t i = 0; i < kStreams; ++i) any = any || (state.streams[i] && !converted_[i].empty());   // a converted stream is always a used one
     if (!any || !vertexCount) return false;
     {   // A converted stream that is not dynamic is converted once per buffer (bindVertexStream); only a buffer that is
         // rewritten all the time is converted per draw. [CHOSEN, not recovered] BF2_DX_RANGEDALL=1 forces the per-draw path.
@@ -2487,21 +2501,21 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
             if (state.streams[i] && !converted_[i].empty() && (state.streams[i]->data.usage & D3DUSAGE_DYNAMIC)) dynamic = true;
         if (!dynamic) return false;
     }
-    // every bound stream is copied for the same vertex range, so one base vertex serves them all
+    // every stream that the draw reads is copied for the same vertex range, so one base vertex serves them all
     for (uint32_t i = 0; i < kStreams; ++i) {
-        if (!state.streams[i]) continue;
+        if (!state.streams[i] || !(usedStreams_ >> i & 1u)) continue;
         const BufferData& data = state.streams[i]->data;
         const uint32_t stride = state.streamStride[i];
         if (!stride || data.memory.size() < stride) return false;
         if (state.streamOffset[i] / stride + static_cast<size_t>(firstVertex) >= data.memory.size() / stride) return false;
     }
+    static thread_local std::vector<uint8_t> out;
     for (uint32_t i = 0; i < kStreams; ++i) {
-        if (!state.streams[i]) continue;
+        if (!state.streams[i] || !(usedStreams_ >> i & 1u)) continue;
         BufferData& data = state.streams[i]->data;
         const uint32_t stride = state.streamStride[i];
         const size_t begin = state.streamOffset[i] / stride + firstVertex;
         const size_t count = std::min<size_t>(vertexCount, data.memory.size() / stride - begin);
-        std::vector<uint8_t> out;
         uint32_t target = stride;
         if (converted_[i].empty()) {
             out.assign(data.bytes(*this) + begin * stride, data.bytes(*this) + (begin + count) * stride);
