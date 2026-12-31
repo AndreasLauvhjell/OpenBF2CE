@@ -828,7 +828,12 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
         if (settings->boolGet("GSDedicated", false))
             return 0;
-        pushConsoleChar(static_cast<char>(wParam)); // every character, console open or not
+        // [CHOSEN, not recovered] The key left of 1 (scan code 0x29) opens and closes the console. The original
+        // swallows only the character 0xA7, which that key gives on a Swedish keyboard. On others (Norwegian '|',
+        // US '`') the character went first into the line, and every typed command was an unknown object. As in the
+        // branch core/rt/feature/console-expanded. With Shift too: the scan code is the same.
+        if (((lParam >> 16) & 0xFF) != 0x29)
+            pushConsoleChar(static_cast<char>(wParam)); // every other character, console open or not
         if (!menuLogic || (menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive()))
             return 0;                               // an open console owns the keys
         if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
