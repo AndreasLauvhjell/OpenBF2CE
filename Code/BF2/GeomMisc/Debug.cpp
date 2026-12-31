@@ -2,6 +2,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "Debug.h"
+#include "../Core/ContentErrorsGoOn.h"   // [CHOSEN, not recovered] OPENBF2_CONTENT_SKIPERRORS
 #include "../Core/Hash.h"
 #if defined(_WIN32)
 #include <windows.h>
@@ -104,6 +105,12 @@ Debug::~Debug()
         return;
     if (debugOn[m_type] || debugModules[m_type].exists(module))
     {
+        // [CHOSEN, not recovered] As in Core/Debug.cpp: off by default.
+        if (m_type == DebugTypeError && !forceBreak && content_errors::goOn())
+        {
+            content_errors::report(m_file, m_line, m_stream.str());
+            return;
+        }
         if (bfGlobal_callback[m_type])
         {
 #if defined(_MSC_VER) && defined(_M_IX86) && !defined(BF2_PLUGIN_ABI_NATIVE)

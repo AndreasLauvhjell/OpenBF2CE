@@ -5,6 +5,7 @@
 #include "Trigger.h"
 
 #include "AnimationSystem.h"
+#include "../../Core/ContentErrorsGoOn.h"   // [CHOSEN, not recovered] OPENBF2_CONTENT_SKIPERRORS
 #include "../../Core/Debug.h"
 #include "../../IO/Stream/IStream.h"
 #include <cstring>
@@ -13,6 +14,19 @@
 namespace dice {
 namespace anim {
 
+
+namespace {
+
+// [CHOSEN, not recovered] Stands in for a trigger of an unknown type (OPENBF2_CONTENT_SKIPERRORS). The lines after createTrigger are for
+// the new trigger; without a stand-in they would change the trigger before it. It takes children and bundles, and never plays them,
+// like a gate that is closed: that animation is missing.
+class ClosedTrigger : public Trigger
+{
+public:
+    virtual bool update(AnimationSystem&) { return true; }
+};
+
+} // namespace
 
 // Assigns increasing priorities depth-first, preincrementing counter for each trigger.
 // Skips null children; requires an acyclic tree.
@@ -78,7 +92,9 @@ Trigger* TriggerManager::createTrigger(const std::string& type, const std::strin
         // DEBUGTYPE_6 is Error and Error aborts. See the block above.
         hfe::Debug(hfe::DEBUGTYPE_6, "Animation/BoneAnimation/TriggerManager.cpp", 125, "")
             << m_owner->getPath() << " " << type << " : type not found";
-        return 0;
+        if (!hfe::content_errors::goOn())
+            return 0;
+        trigger = new ClosedTrigger();
     }
 
     m_triggers.insert(std::make_pair(name, trigger));
