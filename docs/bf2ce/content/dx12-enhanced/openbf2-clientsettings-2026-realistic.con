@@ -338,3 +338,11 @@ rem Only for the sm6 zip: 0 = strict math in the pixel shaders, 6 to 12 % less F
 rem openbf2.gfx.sm6FastMath 0
 rem Only for the sm6 zip: the pixel shaders get the numbers that never change on a level written into them. 9 to 11 % more FPS, same picture. The gain comes after a minute or more the first time on a level. 0 or 1. Default 0.
 openbf2.gfx.steadyShaders 1
+
+rem ---- Quality: one choice for weaker graphics cards. Keep it as the last part of the file ----
+rem 3 = high: everything as the lines above say. 2 = medium: no small shadows of soldiers and vehicles on themselves, no sun rays in dusty air, fewer lamp shadows, no small shadows in walls and hands.
+rem 1 = low: also no sharp sun shadows near you (those of the light maps and of the original game stay), plain fog, simple contact shade, no mirror pictures of rooms, streets and river banks, flat walls.
+rem It only turns down, it never turns on what a line above has off. The amount of fog, how well smoke hides, and the grass stay the same. Works at once, also in the console. 1, 2 or 3. Default 3.
+openbf2.gfx.enhanced.quality 3
+rem Your own choice on top of a level: write the line of that switch below this one. Example, medium with sun rays:
+rem openbf2.gfx.enhanced.godRays 1

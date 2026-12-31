@@ -135,7 +135,9 @@ Write `rem ` in front of a line to leave an effect out. The settings file loader
 
 ### More frames per second
 
-Try one line at a time, in this order. The first ones change the picture least:
+Start with the last part of the settings file: `openbf2.gfx.enhanced.quality 2` (medium) or `1` (low). It turns many costly effects down together and works at once, also in the console. `3` (high, the standard) is the full look again. [What each level turns down](dx12-enhanced.md#quality-levels).
+
+If that is not enough, or you want to choose yourself, try one line at a time, in this order. The first ones change the picture least:
 
 | Line | What you lose |
 | --- | --- |

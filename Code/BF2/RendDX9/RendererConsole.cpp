@@ -5,6 +5,7 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 #include "../Platform/Gfx11/EnhancedSwitches.h"
+#include "../Platform/Gfx11/EnhancedQuality.h"         // openbf2.gfx.enhanced.quality [CHOSEN, not recovered]
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
@@ -1364,6 +1365,12 @@ bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
 // [CHOSEN, not recovered] dx12-enhanced switches (Platform/Gfx11/EnhancedSwitches.h), all default 0. Members "gfx.*" of the openbf2 object.
+int getGfx_quality() { return ::bf2gfx11::enhanced::quality::current(); }
+void setGfx_quality(int v)
+{
+    const int changed = ::bf2gfx11::enhanced::quality::set(v);
+    ::renddx9abi::logf("[enhanced quality] level %d (1 low, 2 medium, 3 high): %d switch(es) turned down from the settings file", getGfx_quality(), changed);
+}
 bool getGfx_manyLights() { return ::bf2gfx11::enhanced::settings().manyLights.load() != 0; }
 void setGfx_manyLights(bool v) { ::bf2gfx11::enhanced::settings().manyLights.store(v ? 1 : 0); }
 bool getGfx_shadowTerrain() { return ::bf2gfx11::enhanced::settings().shadowTerrain.load() != 0; }
@@ -1695,6 +1702,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.legacy31", bool, true, getDx9Legacy31(), setD
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.failLog", bool, true, getDx9FailLog(), setDx9FailLog, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.skipPs1x", bool, true, getDx9SkipPs1x(), setDx9SkipPs1x, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.sm3", bool, true, getDx9Sm3(), setDx9Sm3, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.quality", int, true, getGfx_quality(), setGfx_quality, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.manyLights", bool, true, getGfx_manyLights(), setGfx_manyLights, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowTerrain", bool, true, getGfx_shadowTerrain(), setGfx_shadowTerrain, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowOvergrowth", bool, true, getGfx_shadowOvergrowth(), setGfx_shadowOvergrowth, kRendererConsoleTag)

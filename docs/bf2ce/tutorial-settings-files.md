@@ -54,6 +54,7 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 
 | Command | Default | What it does |
 | --- | --- | --- |
+| `openbf2.gfx.enhanced.quality 1\|2\|3` | 3 | 1 = low, 2 = medium, 3 = high. Turns the costly effects of the 2026 zips down together. Put it last in the file: a single line below it counts on top. |
 | `openbf2.gfx.enhanced.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
 | `openbf2.gfx.enhanced.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.weaponLights <0-256>` | 0 | Shots of ordinary weapons give light. The number is the largest number at one time, nearest first. Needs `manyLights 1`. |

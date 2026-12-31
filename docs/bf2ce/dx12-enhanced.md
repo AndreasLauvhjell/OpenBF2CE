@@ -36,6 +36,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 
 | Command | Values | Default | Needs | What it does |
 | --- | --- | --- | --- | --- |
+| `openbf2.gfx.enhanced.quality` | 1, 2, 3 | 3 | a zip of 2026 | One choice for weaker graphics cards: 1 = low, 2 = medium, 3 = high = everything as in the settings file. [What each level turns down](#quality-levels). Written 2026-12-31, not built yet |
 | `openbf2.gfx.enhanced.manyLights` | 0, 1 | 0 | tier 2015+ | up to 1024 lights on all surfaces instead of the few of the original; also a soft bright area around the sun at 2020+. Walls with a light map leave out the lamps of the map, because their light is in the light map already, as in the original |
 | `openbf2.gfx.enhanced.effectLights` | 0, 1 | 0 | `manyLights 1` | explosions and fires give light |
 | `openbf2.gfx.enhanced.weaponLights` | 0 to 256 (= no limit) | 0 | `manyLights 1` | Built; off in the settings files, not judged in the game. Shots of ordinary weapons light the ground and the walls beside them. The number is the largest number of these lights at one time: the nearest weapons come first, so your own is always there. One light for each weapon, 4 to 11 m, renewed by each shot. No shadow: a light can show on the ground behind a thin wall. A pistol with a silencer gives none. It takes the place of the light that the original game has in a muzzle flash (0.75 to 3 m, two frames long). Try 8. |
@@ -199,6 +200,34 @@ These commands exist, but nothing uses them yet. They have no effect:
 Two things have no switch of their own. With `volumetricFog 1` and 2026 realistic, thin dust near the camera shows the rays of the sun (amount for each map: column `dust` in `realistic-maps.csv`). On eight levels with a dusty or smoky sky (Highway Tampa, Kubra Dam, Smoke Screen, Sharqi, Karkand, Taraba Quarry, Mass Destruction, Warlord) the light in the shade has the colour of the sky that the level draws, not of a clear blue sky.
 With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and the sky of the map (`smokeLight 0` turns the ball light off). Smoke hides as much as before.
 
+### Quality levels
+
+`openbf2.gfx.enhanced.quality` turns the costly effects down together. It works at once, needs no restart, no new map and no new shaders.
+Level 3 (high) is the standard and changes nothing. Levels 1 and 2 are limits: a switch that the settings file has off or lower stays as it is. Level 3 brings the values of the settings file back.
+
+| Switch | High | Medium | Low | What you lose |
+| --- | --- | --- | --- | --- |
+| `thingShadows` | as in the file | 0 | 0 | shadows of handles, hatches and arms on the thing itself. The moving shadows of the original game stay |
+| `godRays` | as in the file | 0 | 0 | rays of the sun in dusty air |
+| `lampShadow` | as in the file | 16 | 0 | lamps far away light through walls, as in the original game |
+| `lampShadowQuick` | as in the file | 2 | 0 | ... explosions and shots too, when there are many at once |
+| `lampShadowMoving` | as in the file | 4 | 0 | shadows of soldiers and vehicles in the light of lamps |
+| `lampContact` | as in the file | 0 | 0 | the last half metre of these shadows |
+| `handShade`, `parallaxShadow` | as in the file | 0 | 0 | small shadows on the weapon in your hands and in walls |
+| `smokeLightFast` | as in the file | at least 2 | at least 2 | nothing with the Realistic file, which has 2 already |
+| `sunMap` | as in the file | as in the file | 0 | sharp sun shadows near you. Those of the light maps, of `groundShadows` and of the original game stay. The moon of night levels goes with it |
+| `bounceLight` | as in the file | as in the file | 0 | exact contact shade, the soft shade under vehicles and the shadow of smoke. `ssao` takes over |
+| `volumetricFog` | as in the file | as in the file | 0 | light and shade in the fog, dust in the air near you. The amount of fog of the level stays |
+| `localMirror`, `streetMirror`, `waterMirror` | as in the file | as in the file | 0 | mirror pictures of rooms, streets and banks. The sky is still mirrored |
+| `softShadows` | as in the file | as in the file | 0 | edges of moving shadows that get wider with the distance |
+| `parallaxStrength`, `closeDetail`, `wheelDust` | as in the file | as in the file | 0 | depth in walls, fine grains close to the eye, rolling dust of wheels |
+
+The levels never touch: the light of sun, sky and lamps, the light worked out beforehand (`globalLight`), the eye, gloss and metal, the radial fog, how well smoke hides, the grass, and FSR.
+Why these switches: on a GTX 1060 at 1080p (2026-12-25) `sunMap` with `thingShadows` took 10.9 ms of a frame of 27 to 30 ms, `volumetricFog` with `godRays` 6.2, `bounceLight` 5.6, `lampShadow` 3.7, `lampContact` 3.0 and `localMirror` 2.6 to 3.9. Some have become cheaper since. The levels themselves are not measured yet.
+
+Order in the settings file: the line stands last. A single line below it counts on top of the level. The game reads the file again after each map, so a level typed in the console lasts until the next map; write it into the file to keep it.
+With the sm6 zip and `steadyShaders 1` the full gain comes about a minute after a change, because the graphics card first gets new shader states in the background.
+
 ### Shader model 6
 
 `openbf2_shaders_2026_realistic_sm6_client.zip` holds the same shader files as the sm5 zip. One line in `OpenBF2_Tier.fxh`, `// shader model 6`, asks the game for shader model 6. Written on 28 December 2026. Not built with the game and not seen in the game. In a test program 936 pairs of shaders drew the same pictures as with shader model 5, with made-up textures and values. That test ran the text through the Vulkan output of the compiler, so it does not test the Direct3D 12 code of a real driver.
@@ -308,6 +337,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `parallaxShadow` | 0.8 | 0.8 | - |
 | `parallaxStrength` | 1 | 1 | 1 |
 | `postPolish` | 0 | 1 | 1 |
+| `quality` | 3 | 3 | 3 |
 | `radialFog` | 1 | 1 | 1 |
 | `radialFogStrength` | 1 | 1 | 1 |
 | `realFlash` | 0 | 1 | 1 |
@@ -394,7 +424,7 @@ FSR 4.1 has run in the game in full size: 166 frames per second against 208 with
 
 | Part | Files |
 | --- | --- |
-| Switches and console names | `Platform/Gfx11/EnhancedSwitches.h`, `RendDX9/RendererConsole.cpp` |
+| Switches, quality levels and console names | `Platform/Gfx11/EnhancedSwitches.h`, `Platform/Gfx11/EnhancedQuality.h`, `RendDX9/RendererConsole.cpp` |
 | Use of the changed shaders, own cache folder per zip | `Geom/EnhancedShaderRedirect.cpp`; calls in `RendDX9/ShaderManager.cpp`, `RendDX9/Ra/EffectManager.cpp`, `RendDX9/Ra/RaShader.cpp` |
 | List of lights, light textures | `Geom/ManyLightsFeed.cpp`, `Platform/Gfx11/d9/D9LightList.cpp`, `Geom/EnhancedLightTiles.h`, `Geom/EnhancedTextures.cpp`; call in `RendDX9/BF2Render.cpp` |
 | Explosions and fires | `Core/EnhancedFxEvents.h`, `Game/Objects/Fx/EffectBundle.cpp`, `Geom/EffectFlashLights.cpp`, `Geom/HeatHazeSources.cpp` |
