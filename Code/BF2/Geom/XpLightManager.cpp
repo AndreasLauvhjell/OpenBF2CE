@@ -31,6 +31,7 @@
 #include "MeshTemplate.h"                     // the geometry template's isWater (+0x50)
 #include "StaticMesh.h"                       // staticMeshRootParent - RendDX9's getRootParent
 #include "SkinnedMesh.h"                      // shared skinned shadow effect
+#include "BundledMesh.h"                      // [CHOSEN, not recovered] getFov: ownHandShadow
 #include "StaticMeshRenderer.h"               // G3: the StaticMesh shadow Effect (+0x44)
 #if defined(_MSC_VER) && !defined(_WIN64)
 #include "StaticMeshTemplate.h"
@@ -9445,6 +9446,22 @@ public:
 private:
     bool m_own;
 };
+
+// Hands, kit, weapon and what hangs on the weapon: the parent of the weapon can be the kit, so one step up is not enough.
+bool hangsOn(world::IObject* object, const world::IObject* owner)
+{
+    while (object && object != owner)
+        object = objectParent(object);
+    return object != 0;
+}
+
+// The game gives arms and weapon their own angle of view while they are drawn in the first-person view (Soldier.cpp, hackSetFov). -1 = the angle of the camera.
+bool hasOwnFov(const void* geometry, unsigned int type)
+{
+    if (type == kBundledMeshReflectionType)
+        return static_cast<const BundledMesh*>(geometry)->getFov() != -1.0f;
+    return type == kSkinnedMeshReflectionType && static_cast<const SkinnedMesh*>(geometry)->getFov() != -1.0f;
+}
 }
 
 void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bool own)
@@ -9465,10 +9482,12 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
     // ground, and a second shadow on the weapon beside that of handShade. A vehicle that the player sits in stays: its hull belongs on the ground.
     world::IObject* hands = 0;
     world::IObject* body = 0;                                              // your own soldier in the first-person view, on foot
+    bool seated = false;
     if (own)
     {
         void* const player = localHumanPlayerRaw();
         world::IObject* const self = player && playerHasFirstPersonViewRaw(player) ? playerVehicleRaw(player) : 0;
+        seated = self && !enhancedIsSoldier(*self);
         if (self && enhancedIsSoldier(*self))
         {
             body = self;
@@ -9476,9 +9495,10 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
                 hands = self;
         }
     }
+    const bool noHands = own && !seated && !::bf2gfx11::enhanced::get().ownHandShadow.load(std::memory_order_relaxed);
     for (std::vector<world::IObject*>::const_iterator root = roots.begin(); root != roots.end(); ++root)
     {
-        if ((hands && (*root == hands || objectParent(*root) == hands)) || !objectGeometry(*root))
+        if ((hands && hangsOn(*root, hands)) || !objectGeometry(*root))
             continue;
         parts.clear();
         objects->addChildrenRend(*root, parts, &bounds, 0);
@@ -9489,6 +9509,8 @@ void lightManagerMovingCasters(std::vector<MovingCaster>& out, float atLeast, bo
                 continue;
             const unsigned int type = geometryReflectionType(geometry);
             if (type != kSkinnedMeshReflectionType && type != kBundledMeshReflectionType)      // static meshes are in the still picture
+                continue;
+            if ((hands && hangsOn(*part, hands)) || (noHands && hasOwnFov(geometry, type)))
                 continue;
             const ShadowEffectMap::const_iterator effect = data.shadowEffects.find(type);
             if (effect == data.shadowEffects.end() || !effect->second)
