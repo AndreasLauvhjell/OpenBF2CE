@@ -697,8 +697,11 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   (`Effect.cpp`, the Ra effect manager and permutator, which no longer load `d3dx9_24.dll`).
   `DiceEffect` always uses `d3dx9_31`, because it sets literals and `d3dx9_43` compiles before
   `SetLiteral`. Every fallback is logged as `[OpenBF2 d3dx9_43]` in `RendDX9Rebuilt.log`.
-- **Failures.** Every failed attempt, on either compiler, is logged as `[SHADERFAIL]` with the
-  effect or permutation, the profile, the stage, the HRESULT and the first error line. An effect
+- **Failures.** A failed attempt, on either compiler, is logged as `[SHADERFAIL]` with the
+  effect or permutation, the profile, the stage, the HRESULT and the first error line. With Direct3D 9
+  the lines of an effect are written only when no profile and no compiler builds it: the game asks for `ps_1_3`
+  and `ps_1_4` first, and most effects fit only `ps_2_a`. A `[WARMUP]` line gives the number of the others, and
+  `BF2_DX9_FAILLOG=1` writes them all to `openbf2.dx9pure43.log`. An effect
   for which every profile fails is logged as `DEAD` and `EffectManager::getEffect` does not build
   it again until the next effect reset; retail rebuilt it on every request. A profile that
   `d3dx9_43` refuses with a compatibility error and `d3dx9_31` builds is remembered per

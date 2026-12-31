@@ -2243,6 +2243,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         const bool sm3Search = d3dxcompile::pureSwitches().sm3 != 0 && psVersion >= 0x300u
                                && deviceCapsVertexShaderMajor() >= 3;
         const bool skipPs1x = d3dxcompile::pureSwitches().skipPs1x != 0;
+        d3dxcompile::RefusalScope refusals;     // [CHOSEN, not recovered] a refused profile is logged only when no other one builds the effect
         for (int sm3Pass = sm3Search ? 0 : 1; sm3Pass < 2; ++sm3Pass)
         for (int vsIndex = (sm3Pass == 0 ? 2 : 0); vsIndex < (sm3Pass == 0 ? 3 : 2); )
         {
@@ -2342,6 +2343,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
                 if (technique)
                 {
+                    refusals.built();
                     g_anyEffectCompiled = 1;                  // byte_1023D950
                     if (logProfiles)
                         ::fprintf(stderr, "[PROFILE] %016llx %d %s\n", static_cast<unsigned long long>(profileId), psIndex, name.c_str());
@@ -2846,6 +2848,9 @@ void EffectManager::warmShaderCache()
     ::renddx9abi::logf("[WARMUP] done: %u permutation(s): %u compiled, %u already cached, %u dead, "
                        "%u skipped, %lu ms", total, built, cached, failed, skipped,
                        ::GetTickCount() - startTick);
+    if (state.refused != 0)
+        ::renddx9abi::logf("[WARMUP] %u profile attempt(s) refused on the way to an effect that was built; normal with Direct3D 9, "
+                           "the game asks for the old pixel profiles first", state.refused);
 #if defined(BF2_GFX_DX11)
     if (::bf2gfx11::makesShaderPack())         // BF2_SHADER_PACKMAKE
     {

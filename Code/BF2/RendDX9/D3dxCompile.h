@@ -25,8 +25,11 @@
 //   d3dx9_43.dll.
 //
 // Failure diagnostics and memory (BF2_SHADER_FAILCACHE=0 turns the memory off, not the log):
-// - Every failed attempt, on either compiler, is logged as "[SHADERFAIL] <effect> [<vs>/<ps>] <stage>
+// - A failed attempt, on either compiler, is logged as "[SHADERFAIL] <effect> [<vs>/<ps>] <stage>
 //   on <compiler> hr=0x........: <first error line>". Only repeats of an identical line are dropped.
+// - With Direct3D 9 a refused attempt is part of the normal search: the game asks for ps_1_3 and ps_1_4 first, and most
+//   effects only fit ps_2_a. So the lines wait (RefusalScope) and are written only when nothing builds the effect. The rest are
+//   counted in the "[WARMUP] done" part of the log. openbf2.dx9.failLog 1 still writes every one to its own file.
 // - RaShaderSM.fx contains a bare FOOBAR identifier on purpose to make a profile uncompilable
 //   (PSVERSION == 13 && ATI, and NVIDIA with shadows below ps_2_0); the effect loader then moves on
 //   to the next profile. The legacy compiler sees the same source and fails the same way, so its
@@ -52,6 +55,8 @@
 #include <string.h>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -102,6 +107,9 @@ struct FailState
     std::set<std::string> dead;         // lowercase effect names without a built effect
     std::set<std::string> legacyFirst;  // "<family>|<vs>/<ps>"
     std::set<std::string> logged;       // keys of the lines already written
+    std::vector<std::pair<std::string, std::string> > held;    // key and line of the attempts that a RefusalScope keeps back
+    unsigned int          scopes;       // open RefusalScopes
+    unsigned int          refused;      // attempts that failed on the way to an effect that was built
     unsigned int          deadCount;    // dead effects logged since the start
     unsigned int          lines;        // distinct failure lines written
     bool                  capped;
@@ -109,7 +117,7 @@ struct FailState
     bool                  warmupDone;   // the level-load warm-up has finished; later compiles are misses
     unsigned int          warmupMisses; // permutations compiled outside the warm-up
     std::set<std::string> missLogged;
-    FailState() : deadCount(0), lines(0), capped(false), warmupProbe(false), warmupDone(false),
+    FailState() : scopes(0), refused(0), deadCount(0), lines(0), capped(false), warmupProbe(false), warmupDone(false),
                   warmupMisses(0) {}
 };
 
@@ -384,7 +392,68 @@ inline void pureFailLog(const char* name, const char* profile, const char* stage
 #endif
 }
 
-// Writes one [SHADERFAIL] line. Identical lines are written once.
+inline void writeShaderFail(const std::string& key, const std::string& line)
+{
+    FailState& state = failState();
+    if (!state.logged.insert(key).second)
+        return;
+    if (state.lines >= kMaxFailLines)
+    {
+        if (!state.capped)
+        {
+            state.capped = true;
+            ::renddx9abi::logf("[SHADERFAIL] more than %u distinct failure lines; the rest is not listed",
+                               kMaxFailLines);
+        }
+        return;
+    }
+    ++state.lines;
+    ::renddx9abi::logf("%s", line.c_str());
+}
+
+// Keeps the [SHADERFAIL] lines of one effect back while its profiles and compilers are tried. Call built() when one of them made the
+// effect: the lines are dropped and counted. Without that they are written at the end of the outermost scope. Direct3D 9 only: DX11 and
+// DX12 accept every profile, so there each failure is a fault and is written at once. Main thread only.
+class RefusalScope
+{
+public:
+    RefusalScope() : m_first(failState().held.size()), m_built(false) { ++failState().scopes; }
+    ~RefusalScope()
+    {
+        FailState& state = failState();
+        --state.scopes;
+        if (m_built)
+        {
+            state.refused += static_cast<unsigned int>(state.held.size() - m_first);
+            state.held.resize(m_first);
+        }
+        else if (state.scopes == 0)
+        {
+            for (size_t i = 0; i < state.held.size(); ++i)
+                writeShaderFail(state.held[i].first, state.held[i].second);
+            state.held.clear();
+        }
+    }
+    void built() { m_built = true; }
+
+private:
+    RefusalScope(const RefusalScope&);
+    RefusalScope& operator=(const RefusalScope&);
+
+    size_t m_first;
+    bool   m_built;
+};
+
+inline bool holdRefusals()
+{
+#if defined(_WIN32) && defined(BF2_GFX_DX11)
+    return failState().scopes != 0 && !::bf2gfx11::active();
+#else
+    return failState().scopes != 0;
+#endif
+}
+
+// Logs one failed attempt as a [SHADERFAIL] line, at once or when the open RefusalScope ends. Identical lines are written once.
 inline void logShaderFail(const char* name, const char* profile, const char* stage, int compiler,
                           HRESULT hr, ID3DXBuffer* errors)
 {
@@ -406,25 +475,13 @@ inline void logShaderFail(const char* name, const char* profile, const char* sta
     key += '|';
     key += line;
 
-    FailState& state = failState();
-    if (!state.logged.insert(key).second)
-        return;
-    if (state.lines >= kMaxFailLines)
-    {
-        if (!state.capped)
-        {
-            state.capped = true;
-            ::renddx9abi::logf("[SHADERFAIL] more than %u distinct failure lines; the rest is not listed",
-                               kMaxFailLines);
-        }
-        return;
-    }
-    ++state.lines;
-    ::renddx9abi::logf("[SHADERFAIL] %s [%s] %s on %s hr=0x%08X%s: %s", name ? name : "(none)",
-                       profile ? profile : "", stage, compilerName(compiler),
-                       static_cast<unsigned int>(hr),
-                       isDeliberateFailure(line) ? " (deliberate: the source rejects this profile)" : "",
-                       line);
+    const std::string text = std::string("[SHADERFAIL] ") + (name ? name : "(none)") + " [" + (profile ? profile : "") + "] "
+        + stage + " on " + compilerName(compiler) + " hr=0x" + hrText
+        + (isDeliberateFailure(line) ? " (deliberate: the source rejects this profile)" : "") + ": " + line;
+    if (holdRefusals())
+        failState().held.push_back(std::make_pair(key, text));
+    else
+        writeShaderFail(key, text);
 }
 
 // Same, for the effect and profile in attemptContext().
@@ -537,6 +594,7 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
         (*compilerOut)->Release();
         *compilerOut = 0;
     }
+    RefusalScope refusals;      // the legacy compiler may still build it
     logShaderFail(name, profile, "CreateEffectCompiler", Compiler43, hr, firstErrors);
 
     char firstLine[200];
@@ -561,6 +619,7 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
         context.lastCompiler = Compiler31;
         context.legacyAfterCompat = isCompatibilityError(firstLine);
         logLegacyFallback(name, firstLine);
+        refusals.built();
     }
     else
     {
@@ -689,6 +748,7 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
     }
     char firstLine[200];
     firstErrorLine(firstErrors, firstLine, sizeof(firstLine));
+    RefusalScope refusals;      // the legacy compiler may still build it
     logShaderFail(label, "", "CreateEffect", mainCompiler(), hr, firstErrors);
     if (!legacy31Enabled())
     {
@@ -732,7 +792,10 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
         logShaderFail(label, "", "CreateEffect (built by d3dx9_31)", Compiler43, hr,
                       errorsOut ? *errorsOut : 0);
     else
+    {
         logLegacyFallback(label, firstLine);
+        refusals.built();
+    }
     return hr;
 #else
     (void)label;
