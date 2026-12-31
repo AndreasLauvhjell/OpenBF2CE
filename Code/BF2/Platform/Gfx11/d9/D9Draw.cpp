@@ -84,6 +84,18 @@ const char* declUsage(BYTE usage)
     return usage < sizeof kNames / sizeof kNames[0] ? kNames[usage] : "TEXCOORD";
 }
 
+// [CHOSEN, not recovered] D3D9 gives a vertex shader the whole numbers of these elements as floats. D3D11 and D3D12 can not, so the draw reads a copy of the
+// buffer with floats in it. A shader that declares the input as int or uint (Nametag.fx: int4 BLENDINDICES from SHORT4: slot and two colour numbers) reads
+// the numbers as they are. With the copy it took the bits of the floats for a number: 2.0f as an index is far outside the constants (other colours,
+// tags in the wrong place, and a hang of an AMD card on D3D12).
+bool readAsFloats(const InputElement& input, BYTE type) {
+    switch (type) {
+    case D3DDECLTYPE_SHORT2: case D3DDECLTYPE_SHORT4: case D3DDECLTYPE_UBYTE4: return !input.integer;
+    case D3DDECLTYPE_DEC3N: case D3DDECLTYPE_UDEC3: return true;
+    default: return false;
+    }
+}
+
 bool declFormat(BYTE type, bf2rhi::Format& out, uint32_t& bytes)
 {
     using bf2rhi::Format;
@@ -947,23 +959,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                 static const bool swap = std::getenv("BF2_DX_NORMSWAP") != nullptr;
                 if (swap && element->Type == D3DDECLTYPE_D3DCOLOR && element->Usage == D3DDECLUSAGE_NORMAL) out.format = bf2rhi::Format::UByte4N;
             }
-            // [CHOSEN, not recovered] UBYTE4 (the nametag BLENDINDICES) hangs the AMD GPU on D3D12 once it holds real
-            // values (device hung in the nametag draw, 2026-12-21); there it stays as before (integer bits, read as 0).
-            static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();
-            bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
-                                 element->Type == D3DDECLTYPE_UBYTE4 || element->Type == D3DDECLTYPE_DEC3N ||
-                                 element->Type == D3DDECLTYPE_UDEC3;
-            // [CHOSEN, not recovered] D3D12 only: BLENDINDICES/UBYTE4 with real values hang the AMD GPU in the nametag draw
-            // (device hung, 2026-12-21, cause not found); there they keep the old reading (integer bits, read as 0). The
-            // positions and texture coordinates of trees, grass and undergrowth are converted on D3D12 too.
-            // BF2_DX12_CONVERT=all converts those as well (debugging).
-            static const char* const convertMode = std::getenv("BF2_DX12_CONVERT");
-            if (d3d12 && !(convertMode && convertMode[0] == 'a') &&
-                (element->Type == D3DDECLTYPE_UBYTE4 || element->Usage == D3DDECLUSAGE_BLENDINDICES)) integer = false;
-            // A vertex shader that declares the input as int/uint (nametag BLENDINDICES) gets the UBYTE4 bytes as integers (UINT
-            // vertex format). Converting them to floats would make it read float bit patterns as huge indices (an out-of-range
-            // constant read: zeros on D3D11, a GPU hang on D3D12). Elements it declares as float are still converted.
-            if (input.integer && element->Type == D3DDECLTYPE_UBYTE4) integer = false;
+            const bool integer = readAsFloats(input, element->Type);
             static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
             if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
                 const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
@@ -1272,23 +1268,7 @@ const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclara
                 static const bool swap = std::getenv("BF2_DX_NORMSWAP") != nullptr;
                 if (swap && element->Type == D3DDECLTYPE_D3DCOLOR && element->Usage == D3DDECLUSAGE_NORMAL) out.format = bf2rhi::Format::UByte4N;
             }
-            // [CHOSEN, not recovered] UBYTE4 (the nametag BLENDINDICES) hangs the AMD GPU on D3D12 once it holds real
-            // values (device hung in the nametag draw, 2026-12-21); there it stays as before (integer bits, read as 0).
-            static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();
-            bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
-                                 element->Type == D3DDECLTYPE_UBYTE4 || element->Type == D3DDECLTYPE_DEC3N ||
-                                 element->Type == D3DDECLTYPE_UDEC3;
-            // [CHOSEN, not recovered] D3D12 only: BLENDINDICES/UBYTE4 with real values hang the AMD GPU in the nametag draw
-            // (device hung, 2026-12-21, cause not found); there they keep the old reading (integer bits, read as 0). The
-            // positions and texture coordinates of trees, grass and undergrowth are converted on D3D12 too.
-            // BF2_DX12_CONVERT=all converts those as well (debugging).
-            static const char* const convertMode = std::getenv("BF2_DX12_CONVERT");
-            if (d3d12 && !(convertMode && convertMode[0] == 'a') &&
-                (element->Type == D3DDECLTYPE_UBYTE4 || element->Usage == D3DDECLUSAGE_BLENDINDICES)) integer = false;
-            // A vertex shader that declares the input as int/uint (nametag BLENDINDICES) gets the UBYTE4 bytes as integers (UINT
-            // vertex format). Converting them to floats would make it read float bit patterns as huge indices (an out-of-range
-            // constant read: zeros on D3D11, a GPU hang on D3D12). Elements it declares as float are still converted.
-            if (input.integer && element->Type == D3DDECLTYPE_UBYTE4) integer = false;
+            const bool integer = readAsFloats(input, element->Type);
             static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
             if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
                 const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
