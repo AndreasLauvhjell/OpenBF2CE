@@ -201,7 +201,7 @@ int makeMode()
 {
     static const int mode = [] {
         const char* const v = std::getenv("BF2_SHADER_PACKMAKE");
-        return v && (v[0] == '1' || v[0] == '2') ? v[0] - '0' : 0;
+        return v && v[0] >= '1' && v[0] <= '3' ? v[0] - '0' : 0;
     }();
     return mode;
 }
@@ -357,6 +357,7 @@ void packedLines(const char* list, const std::function<void(const std::string&)>
 }
 
 bool makesShaderPack() { return makeMode() != 0; }
+bool packsOwnSettingsOnly() { return makeMode() == 3; }
 
 void notePacked(const std::string& fileName)
 {

@@ -2635,7 +2635,8 @@ void EffectManager::packVariants(const std::vector<std::string>& keys)
 
     const unsigned int raVariants = static_cast<unsigned int>(sizeof(kRaPaths) / sizeof(kRaPaths[0])) * masks;
     const unsigned int total = static_cast<unsigned int>(keys.size()) * (raVariants - 1u) + static_cast<unsigned int>(stems.size()) * raVariants * kTerrains;
-    WarmupScreen screen(total);
+    const bool own = ::bf2gfx11::packsOwnSettingsOnly();         // BF2_SHADER_PACKMAKE=3: precompileShaders built the Ra effects, the other files are left
+    WarmupScreen screen(own ? static_cast<unsigned int>(stems.size()) : total);
     const unsigned long startTick = ::GetTickCount();
     unsigned int handled = 0;
     const std::string mine = m_shaderDefines;
@@ -2647,6 +2648,8 @@ void EffectManager::packVariants(const std::vector<std::string>& keys)
         const unsigned long begin = ::GetTickCount();
         raSetDefineValue(m_shaderDefines, kDefineRaPath, std::to_string(kRaPaths[path]));
         raSetDefineValue(m_shaderDefines, kDefineAlpha2Mask, mask ? "1" : "0");
+        if (own && m_shaderDefines != mine)
+            continue;
         m_sub->text.clear();
         // One for each variant, because it reads an include file, and so RaDefines, only once.
         ShaderPrecompile precompile(threads, reinterpret_cast<LPD3DXINCLUDE>(m_sub), [](const std::string&, const std::string&) {},
@@ -2663,6 +2666,8 @@ void EffectManager::packVariants(const std::vector<std::string>& keys)
         }
         for (int terrain = 0; terrain < kTerrains; ++terrain)
         {
+            if (own && terrain != shaderManagerTerrain())
+                continue;
             const std::vector<std::string> defines = shaderManagerDefinesFor(terrain, kRaPaths[path], mask != 0);
             std::vector<D3DXMACRO> macros(defines.size() / 2 + 1);           // the last one stays empty: the end mark
             for (std::size_t i = 0; i + 1 < macros.size(); ++i)
@@ -2686,13 +2691,13 @@ void EffectManager::packVariants(const std::vector<std::string>& keys)
         loadStat->m_unknown08 = false;
         precompile.finish();
         const ::bf2gfx11::CompileCounts after = ::bf2gfx11::compileCounts();
-        ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: RAPATH %u, alpha to coverage %d, all terrain qualities: %u effect(s) built, %u the same as before, "
-                           "%u without a result, %u shaders compiled, %lu ms", kRaPaths[path], mask, precompile.built(), precompile.known(),
+        ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: RAPATH %u, alpha to coverage %d, %s: %u effect(s) built, %u the same as before, "
+                           "%u without a result, %u shaders compiled, %lu ms", kRaPaths[path], mask, own ? "own terrain quality" : "all terrain qualities", precompile.built(), precompile.known(),
                            precompile.dropped(), after.compiled - before.compiled, ::GetTickCount() - begin);
     }
     m_shaderDefines = mine;
     m_sub->text.clear();
-    ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: %u variants of %u Ra effects, and %u other effect files, %lu ms", raVariants,
+    ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE: %u variants of %u Ra effects, and %u other effect files, %lu ms", own ? 1u : raVariants,
                        static_cast<unsigned int>(keys.size()), static_cast<unsigned int>(stems.size()), ::GetTickCount() - startTick);
 #else
     (void)keys;
@@ -2844,6 +2849,9 @@ void EffectManager::warmShaderCache()
 #if defined(BF2_GFX_DX11)
     if (::bf2gfx11::makesShaderPack())         // BF2_SHADER_PACKMAKE
     {
+        // The other settings can take hours. A pack for the settings of this game is there from now on, so the maker can stop the game early.
+        if (!::bf2gfx11::packsOwnSettingsOnly())
+            ::renddx9abi::logf("[WARMUP] BF2_SHADER_PACKMAKE, first without the other settings: %s", ::bf2gfx11::writeShaderPack().c_str());
         ::bf2gfx11::linkAheadPause(true);
         state.warmupDone = false;
         packVariants(keys);

@@ -594,6 +594,8 @@ typedef std::function<void(const char* source, unsigned int size, void* include)
 void          effectSourceText(const char* rawPath, const EffectSourceTaker& take);
 // The macros of the ShaderManager for another terrain quality (0 to 2), RAPATH number and alpha to coverage: name, value, name, value.
 std::vector<std::string> shaderManagerDefinesFor(int terrain, unsigned int raPath, bool alpha2Mask);
+// The `terrain` of the settings of this game.
+int shaderManagerTerrain();
 void*         shaderManagerGetEffect(void* shaderManager, const char* rawPath);
 // [CHOSEN] dx12-enhanced: true when the effect source exists in a mounted archive. Asking the shader manager for a missing file would open the retail "not found" retry dialog.
 bool          effectSourceExists(const char* rawPath);
