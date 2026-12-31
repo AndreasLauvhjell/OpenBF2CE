@@ -70,6 +70,7 @@ struct Level
     unsigned counter = 0;
     std::string name;
     const MapLight* light = 0;          // 0 = night, or no level
+    bool studied = false;               // the level has values of its own in the table
     const float* lift = kOtherLift;     // [4]
 } g_level;                              // draw thread only
 
@@ -112,6 +113,7 @@ bool level(Vec3& toGround)
             for (const MapLift& m : kLifts) if (name == m.map) g_level.lift = m.v;
             for (const char* const night : kNight) if (name == night) light = 0;
             g_level.light = light;
+            g_level.studied = find(name) != 0;
             ::renddx9abi::logf("[enhanced light] map %s: %s", name.c_str(), !light ? "night, the light stays as it is" : find(name) ? "own values" : "not in the table, a clear day");
         }
     }
@@ -366,7 +368,9 @@ bool enhancedRealFog(float out[16])
         const float end = (1.0f - range[2]) / (std::max)(range[0], 1e-6f);
         out[15] *= 0.9f + 0.3f * (std::min)((std::max)((end - 90.0f) / 120.0f, 0.0f), 1.0f);
     }
-    const float clear = ::bf2gfx11::enhanced::get().clearAir.load(std::memory_order_relaxed);
+    // [CHOSEN] Nobody has studied the air of a level that is not in the table (all levels of Forgotten Hope 2). It got the dusty air of Gulf of Oman, and that veil takes, calculated, 10 to 25 % of the contrast of
+    // everything farther than about 100 m, also straight ahead, where the fog of the map is the same as in DX9. So there the air in the open is always clear, as with the switch clearAir.
+    const float clear = g_level.studied ? ::bf2gfx11::enhanced::get().clearAir.load(std::memory_order_relaxed) : 1.0f;
     if (clear > 0.0f && out[15] > 0.0f)
     {
         // [CHOSEN] The dust of the table was chosen for rays that can be seen. On Mashtuur City it is air in which one sees 700 m, and it lies as a veil over shade 20 m away, while the light of the sun
