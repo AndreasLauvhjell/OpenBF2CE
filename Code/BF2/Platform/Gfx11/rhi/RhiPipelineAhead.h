@@ -38,19 +38,27 @@ public:
     void made(const PipelineDesc& desc, double milliseconds, bool inDraw);
     // The store has a better form of a shader now (fx/ShaderLater.h) and gives it from the next level load on: every pipeline known for the old one is known for the new one too.
     void better(const uint64_t from[2], const uint64_t to[2]);
-    // Level change: drops what was made and not used.
+    // Level change. What was made and not used stays for one more level: some effects live on, and their pairs are not given to prepare() again.
     void reset();
+    // Any thread: true when a known pipeline has this vertex shader. LinkAhead does such pairs first.
+    bool knowsVertex(const void* vertex, size_t vertexSize);
 
     struct Counts { unsigned known = 0, ready = 0, used = 0, waited = 0, inDraw = 0; double inDrawMs = 0, longestMs = 0; };
     // Since the last call of reset().
     Counts counts() const;
+    // Why draws made pipelines themselves since the last call: `fresh` was never made on this computer, `late` is in the file but was not ready, `nameless` can not go into the file.
+    struct Why { unsigned fresh = 0, late = 0, nameless = 0; };
+    Why takeWhy();
 
 private:
     struct Prepared {
         PipelineRef pipeline;
         ShaderRef vertex, pixel;                            // kept: the draw gets the same shader objects (Device::createShader)
         bool ready = false;
+        bool raised = false;                                // a draw waits and gave its maker a higher priority
+        bool kept = false;                                  // over one level change
         unsigned long maker = 0;
+        int priority = 0;                                   // of the maker, before a draw raised it
     };
     void load();                                            // mutex_ held
 
@@ -61,11 +69,14 @@ private:
     bool read_ = false;
     std::unordered_map<std::string, std::vector<std::string>> byPair_;   // shader checksums -> records
     std::unordered_set<std::string> known_;                 // all records
+    std::unordered_set<std::string> vertexes_;              // the checksums of their vertex shaders
     std::unordered_map<std::string, Prepared> prepared_;
     std::map<std::pair<uint64_t, uint64_t>, std::pair<uint64_t, uint64_t>> better_;    // checksum of a shader -> that of its better form, in this run
     void learn(const std::string& record);                  // mutex_ held: `record` goes into the file if it is new
     void learnBetter(const std::string& record);            // mutex_ held: the same with the better forms of its shaders
+    void index(const std::string& record);                  // mutex_ held: a new record of known_
     Counts counts_;
+    Why why_;
 };
 
 // A copy of the name that stays valid until the game ends: a description only points to its names. Any thread.

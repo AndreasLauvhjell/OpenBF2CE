@@ -213,7 +213,7 @@ void PipelineAhead::load()
     if (read_) return;
     read_ = true;
     const auto take = [this](const std::string& record) {
-        if (known_.insert(record).second) byPair_[record.substr(0, kPairBytes)].push_back(record);
+        if (known_.insert(record).second) index(record);
     };
     if (!file_.empty() && !eachRecord(file_, take)) {
         // written again with what could be read
@@ -251,7 +251,6 @@ void PipelineAhead::prepare(Device& device, const void* vertex, size_t vertexSiz
             prepared_[record].maker = GetCurrentThreadId();
         }
         PipelineRef out;
-        const int priority = GetThreadPriority(GetCurrentThread());
         try {
             PipelineDesc desc;
             if (readRecord(record, desc)) {
@@ -265,6 +264,7 @@ void PipelineAhead::prepare(Device& device, const void* vertex, size_t vertexSiz
         std::lock_guard<std::mutex> lock(mutex_);
         const auto found = prepared_.find(record);
         if (found != prepared_.end()) {
+            if (found->second.raised) SetThreadPriority(GetCurrentThread(), found->second.priority);
             if (out) {
                 found->second.pipeline = std::move(out);
                 found->second.vertex = vertexShader;
@@ -275,7 +275,6 @@ void PipelineAhead::prepare(Device& device, const void* vertex, size_t vertexSiz
             } else prepared_.erase(found);
         }
         done_.notify_all();
-        SetThreadPriority(GetCurrentThread(), priority);    // a waiting draw may have raised it
     }
 }
 
@@ -289,7 +288,8 @@ PipelineRef PipelineAhead::take(const PipelineDesc& desc)
     if (!found->second.ready) {
         ++counts_.waited;
         // the maker runs at the lowest priority, and now a frame waits for it
-        if (const HANDLE maker = OpenThread(THREAD_SET_INFORMATION, FALSE, found->second.maker)) {
+        if (const HANDLE maker = OpenThread(THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION, FALSE, found->second.maker)) {
+            if (!found->second.raised) { found->second.raised = true; found->second.priority = GetThreadPriority(maker); }
             SetThreadPriority(maker, THREAD_PRIORITY_NORMAL);
             CloseHandle(maker);
         }
@@ -307,12 +307,27 @@ PipelineRef PipelineAhead::take(const PipelineDesc& desc)
     return out;
 }
 
+void PipelineAhead::index(const std::string& record)
+{
+    byPair_[record.substr(0, kPairBytes)].push_back(record);
+    vertexes_.insert(record.substr(0, 2 * sizeof(uint64_t)));
+}
+
+bool PipelineAhead::knowsVertex(const void* vertex, size_t vertexSize)
+{
+    uint64_t v[2];
+    shaderChecksum(vertex, vertexSize, v);
+    std::lock_guard<std::mutex> lock(mutex_);
+    load();
+    return vertexes_.count(std::string(reinterpret_cast<const char*>(v), sizeof v)) != 0;
+}
+
 void PipelineAhead::learn(const std::string& record)
 {
     if (record.empty() || record.size() > kMostRecordBytes) return;
     load();
     if (known_.size() >= kMostRecords || !known_.insert(record).second) return;
-    byPair_[record.substr(0, kPairBytes)].push_back(record);
+    index(record);
     if (file_.empty()) return;
     std::ofstream file(file_, std::ios::binary | std::ios::app);
     append(file, record);
@@ -357,6 +372,8 @@ void PipelineAhead::made(const PipelineDesc& desc, double milliseconds, bool inD
         ++counts_.inDraw;
         counts_.inDrawMs += milliseconds;
         if (milliseconds > counts_.longestMs) counts_.longestMs = milliseconds;
+        load();
+        ++(record.empty() || record.size() > kMostRecordBytes ? why_.nameless : known_.count(record) ? why_.late : why_.fresh);
     }
     if (record.empty() || record.size() > kMostRecordBytes) return;
     prepared_[record].ready = true;                         // no thread needs to make it any more
@@ -370,10 +387,19 @@ void PipelineAhead::reset()
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto it = prepared_.begin(); it != prepared_.end();) {
         if (!it->second.ready) { ++it; continue; }          // a thread is making it
+        if (it->second.pipeline && !it->second.kept) { it->second.kept = true; ++it; continue; }
         dropped.push_back(std::move(it->second));
         it = prepared_.erase(it);
     }
     counts_ = Counts();
+}
+
+PipelineAhead::Why PipelineAhead::takeWhy()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    const Why out = why_;
+    why_ = Why();
+    return out;
 }
 
 PipelineAhead::Counts PipelineAhead::counts() const
