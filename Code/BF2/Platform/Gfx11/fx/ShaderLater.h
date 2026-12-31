@@ -5,6 +5,7 @@
 // runs, by a few threads of idle priority. The next level or the next start finds the optimised shader in the store.
 // - A shader that waits is a file in the store ("<name>.dxbc.todo": stage, entry, text), so a game that ends early goes on with the rest the next time.
 // - BF2_SHADER_LATER=N: the number of threads, 0 to 4 (default 2). 0 only notes the shaders. Use 0 for FPS measurements.
+// - While shader model 6 draws (zip realistic_sm6) and no pair of it failed, no thread starts: the shaders of model 5 are then only read for their constants and textures.
 #pragma once
 #include <cstdint>
 #include <string>

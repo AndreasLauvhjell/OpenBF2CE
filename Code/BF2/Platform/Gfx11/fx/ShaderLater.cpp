@@ -4,6 +4,7 @@
 #endif
 #include "ShaderLater.h"
 #include "Sm5Compiler.h"
+#include "../rhi/RhiSixTwin.h"
 #include <windows.h>
 #include <process.h>
 #include <algorithm>
@@ -134,6 +135,12 @@ void shaderLaterStart()
         }
     }
     if (l.waiting.empty() || l.running) return;
+    // Shader model 6 draws: these forms are only read for their constants and textures, and the quick ones say the same. The notes stay in the store for a level load with model 5.
+    if (bf2rhi::sixWanted() && !bf2rhi::sixCounts().failed.load()) {
+        std::fprintf(stderr, "[shader later] %u shaders of model 5 are not optimised, because shader model 6 draws\n", static_cast<unsigned>(l.waiting.size()));
+        std::fflush(stderr);
+        return;
+    }
     HMODULE self = nullptr;             // the code of this library stays loaded as long as a thread can run in it
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCSTR>(&shaderLaterStop), &self);
     for (unsigned i = 0; i < laterThreads(); ++i) {
