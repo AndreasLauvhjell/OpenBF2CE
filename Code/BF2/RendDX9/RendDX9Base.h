@@ -719,6 +719,8 @@ IDirect3DSurface9* rendererDepthStencilSurface();       // +0x770, the depth-ste
 IDirect3DSurface9* rendererExchangeDepthStencilSurface(IDirect3DSurface9* surface);
 // The render-path target texture at retail `retailOffset` (+0x778..+0x7D4).
 EngineTexture*     rendererPathTarget(unsigned int retailOffset);
+// [CHOSEN, not recovered] base->tempBackBuffer, or the value of its own place in the frame for a list on a drawing context (DrawThreadState).
+IDirect3DSurface9* rendererTempBackBuffer(const RendDX9Base* base);
 // The Renderer's RenderPathListener subobject (retail +0x540).
 RenderPathListener* rendererRenderPathListener();
 
