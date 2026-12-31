@@ -7,3 +7,13 @@
 - HRTF is not part of a mod: `alsoft.ini` in the Battlefield 2 folder and `BF2OpenAL.dll` in `openbf2\client` (comes with the release).
 - Nothing else in the mod is needed for these features. **Not verified:** that the HUD and font changes of `bf2ce-base` need nothing from its mod folder.
 - Do not change anything in `mods/bf2` if you want to join normal servers.
+
+## The game stops in the menu with a HUD error
+
+Some mods, Forgotten Hope 2 for example, have HUD files that name values which only an add-on of the original game makes. The client then stops with a text such as `Failed setting position on node: IngameHudRight` (`Bf2HudBuilder.cpp`).
+
+- Set the environment variable `OPENBF2_HUD_SKIPUNKNOWN=1` before you start the client. It is off by default, and then the client does the same as the original game.
+- An unknown value then stays 0. A part of the HUD that such a value shows stays hidden, and other failed lines are left out. The log names each of them once (`[HUD] unknown value ...`).
+- The console property `openbf2.hud.skipUnknown` is the same switch, but the HUD files are read before the settings file of the mod. So use the environment variable.
+- This does not make the missing values work. Code: `Menu/HudUnknownValues.h`.
+- State: not built with MSVC, not run in the game.

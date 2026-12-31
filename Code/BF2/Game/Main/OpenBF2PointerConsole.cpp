@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Client console properties openbf2.hud.pointer.* (Menu/HudPointerSettings.h).
+// [CHOSEN, not recovered] Client console properties openbf2.hud.pointer.* (Menu/HudPointerSettings.h) and openbf2.hud.skipUnknown.
 // Not a recovered Battlefield 2 1.50 command. Client images only; the dedicated server does not
 // register them.
 //
@@ -9,6 +9,7 @@
 #if !DEDICATED
 
 #include "../../Menu/HudPointerSettings.h"
+#include "../../Menu/HudUnknownValues.h"
 
 namespace dice {
 namespace hfe {
@@ -30,6 +31,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.pointer.speed", float, true, hud_pointer::set
 // openbf2.hud.pointer.screenPixels 0/1: speed 1.0 is one screen pixel per count (1) or retail travel (0).
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.pointer.screenPixels", bool, true, hud_pointer::settings().screenPixels,
                               hud_pointer::setScreenPixels, kPointerConsoleTag)
+// openbf2.hud.skipUnknown 0/1: go on when a HUD file names a value that the engine does not have (Menu/HudUnknownValues.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.skipUnknown", bool, true, hud_unknown::skip(),
+                              hud_unknown::setSkip, kPointerConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2PointerConsoleObjects()
