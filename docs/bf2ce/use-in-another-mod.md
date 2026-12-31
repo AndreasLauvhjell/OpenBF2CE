@@ -16,4 +16,14 @@ Some mods, Forgotten Hope 2 for example, have HUD files that name values which o
 - An unknown value then stays 0. A part of the HUD that such a value shows stays hidden, and other failed lines are left out. The log names each of them once (`[HUD] unknown value ...`).
 - The console property `openbf2.hud.skipUnknown` is the same switch, but the HUD files are read before the settings file of the mod. So use the environment variable.
 - This does not make the missing values work. Code: `Menu/HudUnknownValues.h`.
-- State: not built with MSVC, not run in the game.
+- State: the menu of Forgotten Hope 2 opens with it (Direct3D 9).
+
+## The client or the server stops at another unknown name
+
+The same mods have more names that only their own programs know, for example the animation type `SwitchBundlesTrigger` of Forgotten Hope 2 (`TriggerManager.cpp ... type not found`).
+
+- Set `OPENBF2_CONTENT_SKIPERRORS=1` before you start the client, and also before you start the server. It is off by default. It includes `OPENBF2_HUD_SKIPUNKNOWN`.
+- An error in a file is then one line that begins with `[SKIPPED ERROR]` on stderr, and the program goes on. Without the switch it ends.
+- An animation of an unknown type is not played.
+- Use it to try a mod, not on a server for players: a part that needs the missing thing can still end the program later. Python that does not start and failed asserts stop as before.
+- Code: `Core/ContentErrorsGoOn.h`. State: not built with MSVC, not run in the game.

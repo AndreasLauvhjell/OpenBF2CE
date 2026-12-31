@@ -7,12 +7,14 @@
 //   - each case is one Error line in the log, with the name of the value and the file. The game goes on.
 // Off by default: then nothing here does anything, and the builder reports as the original does.
 // The HUD files are read at the start of the client, before the settings file of the mod. So use the environment variable OPENBF2_HUD_SKIPUNKNOWN=1. The
+// variable OPENBF2_CONTENT_SKIPERRORS=1 (Core/ContentErrorsGoOn.h) switches this on too. The
 // console property openbf2.hud.skipUnknown works for files that are read later.
 // To take it out: delete the typedef and the orZero() calls in Bf2HudBuilder.cpp, and the property in OpenBF2PointerConsole.cpp.
 #ifndef MENU_HUDUNKNOWNVALUES_H
 #define MENU_HUDUNKNOWNVALUES_H
 
 #include "../Core/ContentError.h"
+#include "../Core/ContentErrorsGoOn.h"
 #include "../Core/Debug.h"
 
 #include <cstdlib>
@@ -27,7 +29,7 @@ namespace hud_unknown {
 inline bool skipAtStart()
 {
     const char* const text = std::getenv("OPENBF2_HUD_SKIPUNKNOWN");
-    return text && *text && *text != '0';
+    return (text && *text && *text != '0') || content_errors::goOn();
 }
 
 inline bool& skip()
@@ -41,8 +43,10 @@ inline void setSkip(bool on) { skip() = on; }
 inline void report(int line, const std::string& text)
 {
     const std::string file = io::mainConsole ? io::mainConsole->getWorkingFile() : std::string();
-    reportContentError("Code/BF2/Menu/Bf2HudBuilder.cpp", line,
-                       "[HUD] " + text + (file.empty() ? "" : " (" + file + ")") + ", left out (openbf2.hud.skipUnknown 1)");
+    const std::string entry = "[HUD] " + text + (file.empty() ? "" : " (" + file + ")") + ", left out (openbf2.hud.skipUnknown 1)";
+    reportContentError("Code/BF2/Menu/Bf2HudBuilder.cpp", line, entry);
+    if (io::mainConsole)   // the line above then goes to the console only; without a console it goes to stderr itself
+        content_errors::report("Code/BF2/Menu/Bf2HudBuilder.cpp", line, entry);
 }
 
 template<class T> struct Zero { static T value() { return T(); } };

@@ -2,6 +2,7 @@
 // Debug destruction can terminate the process according to DebugType; preserve the type mapping.
 
 #include "Debug.h"
+#include "ContentErrorsGoOn.h"   // [CHOSEN, not recovered] OPENBF2_CONTENT_SKIPERRORS
 #include "Hash.h"        // dice::hfe::Hash<K,V,HashFunc>, StringHashFunc. API proven by this TU:
 
 #include <cstdlib>       // abort
@@ -80,6 +81,13 @@ Debug::~Debug()
     }
     else if (debugOn[m_type] || debugModules[m_type].exists(moduleName))
     {
+        // [CHOSEN, not recovered] For trying mods, off by default: write the Error and go on.
+        if (m_type == DebugTypeError && !forceAbort && content_errors::goOn())
+        {
+            content_errors::report(m_file, m_line, m_stream.str());
+            return;
+        }
+
         // 4. Dispatch (0x83C00CB-0x83C038B). Per-type callback slot, else the built-in
         // emitter. Both receive bfGlobal_callbackData[m_type] (0x83C014B / 0x83C034E).
         if (bfGlobal_callback[m_type])
