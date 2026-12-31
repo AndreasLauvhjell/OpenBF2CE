@@ -26,4 +26,4 @@ The same mods have more names that only their own programs know, for example the
 - An error in a file is then one line that begins with `[SKIPPED ERROR]` on stderr, and the program goes on. Without the switch it ends.
 - An animation of an unknown type is not played.
 - Use it to try a mod, not on a server for players: a part that needs the missing thing can still end the program later. Python that does not start and failed asserts stop as before.
-- Code: `Core/ContentErrorsGoOn.h`. State: not built with MSVC, not run in the game.
+- Code: `Core/ContentErrorsGoOn.h`. State: one map of Forgotten Hope 2 (Bardia) opens with it on Direct3D 9, 11 and 12, with the same picture. It ran with the Python scripts of `bf2`, because those of the mod need Python 2.7. Not tested: play with weapons and vehicles.
