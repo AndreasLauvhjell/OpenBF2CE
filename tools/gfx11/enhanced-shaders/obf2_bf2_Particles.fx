@@ -18,6 +18,7 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 #include "shaders/OpenBF2_SmokeLight.hlsli"
 #include "shaders/OpenBF2_WheelDust.hlsli"
 #include "shaders/OpenBF2_SmokeAir.hlsli"
+#define OBF2_LATEFOG_QUICK
 #include "shaders/OpenBF2_LateFog.hlsli"
 #include "shaders/OpenBF2_SixWaySmoke.hlsli"
 #endif
@@ -137,8 +138,9 @@ struct VS_PARTICLE_OUTPUT {
 #endif
 #if OBF2_REALISM && OBF2_SM5
 	float4 OBF2Fog : TEXCOORD8;   // OBF2_LateFogAt
-	float4 OBF2Air : TEXCOORD9;   // light on the dust in the air, another number for each picture, sine and cosine of its turn
+	float4 OBF2Air : TEXCOORD9;   // x is free, another number for each picture, sine and cosine of its turn
 	float4 OBF2Cloud : TEXCOORD10;   // OBF2_CloudKind, age 0..1, a number of the picture that never changes
+	float3 OBF2Dust : TEXCOORD21;   // OBF2_LateDust
 #endif
 	
 };
@@ -207,8 +209,10 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
  	Out.lightFactorAndAlphaBlend.a = templ[input.ageFactorAndGraphIndex.y].m_color1AndLightFactor.a;
  	Out.Fog = calcFog(OBF2_FogWay(Out.HPos)); 	 
 #if OBF2_REALISM && OBF2_SM5
+	float obf2Dust;
 	Out.OBF2Fog = OBF2_LateFogAt(float3(dot(OBF2ClipToWorld[0].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[1].xyz, Out.HPos.xyw), dot(OBF2ClipToWorld[2].xyz, Out.HPos.xyw)),
-	                             -OBF2SunDirection.xyz, Out.Fog, Out.HPos, Out.OBF2Air.x);
+	                             -OBF2SunDirection.xyz, Out.Fog, Out.HPos, obf2Dust);
+	Out.OBF2Dust = OBF2_LateDust(obf2Dust);
 	Out.Fog = OBF2_LateFogFixed(Out.Fog);
 	Out.OBF2Air.zw = rotation;
 	Out.OBF2Air.y = frac(dot(float3(input.randomSizeAlphaAndIntensityBlendFactor.x, uvOffsets.xy), float3(91.7, 37.3, 59.1)));
@@ -314,7 +318,7 @@ vec4 psParticleLow(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.a *= OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
-	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+	color.rgb = OBF2_LateFogQuick(color.rgb, input.OBF2Fog, input.OBF2Dust);
 #endif
 		
 	return color;	
@@ -350,7 +354,7 @@ vec4 psParticleMedium(VS_PARTICLE_OUTPUT input) : COLOR
 #endif
 	color.a *= OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
-	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+	color.rgb = OBF2_LateFogQuick(color.rgb, input.OBF2Fog, input.OBF2Dust);
 #endif
 		
 	return color;	
@@ -442,7 +446,7 @@ vec4 obf2ParticleHigh(VS_PARTICLE_OUTPUT input, float4x3 obf2Lamps, const bool f
 #endif
 	color.a *= OBF2_SOFT(input);
 #if OBF2_REALISM && OBF2_SM5
-	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+	color.rgb = OBF2_LateFogQuick(color.rgb, input.OBF2Fog, input.OBF2Dust);
 #endif
 			
 	return color;	
@@ -514,7 +518,7 @@ float4 psSmokeLightUse(VS_PARTICLE_OUTPUT input, float2 obf2LightAt : TEXCOORD11
 	color.a *= input.lightFactorAndAlphaBlend.b;
 	OBF2_CloudShape(color, input.OBF2Ball, input.OBF2ToSun.xy, input.OBF2Cloud.xy, input.OBF2Cloud.z, input.OBF2Cloud.w, input.OBF2WPos.w);
 	color.a *= OBF2_SOFT(input);
-	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+	color.rgb = OBF2_LateFogQuick(color.rgb, input.OBF2Fog, input.OBF2Dust);
 	return color;
 }
 #endif
