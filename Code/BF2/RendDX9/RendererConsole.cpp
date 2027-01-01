@@ -1368,7 +1368,7 @@ void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 =
 int getGfx_quality() { return ::bf2gfx11::enhanced::quality::current(); }
 void setGfx_quality(int v)
 {
-    const int changed = ::bf2gfx11::enhanced::quality::set(v);
+    const int changed = ::bf2gfx11::enhanced::quality::set(v, ::dice::hfe::geom::enhancedNightOn());
     ::renddx9abi::logf("[enhanced quality] level %d (1 low, 2 medium, 3 high): %d switch(es) turned down from the settings file", getGfx_quality(), changed);
 }
 bool getGfx_manyLights() { return ::bf2gfx11::enhanced::settings().manyLights.load() != 0; }

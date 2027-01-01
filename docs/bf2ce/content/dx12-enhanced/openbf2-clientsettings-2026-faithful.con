@@ -213,9 +213,10 @@ rem Light sharpening and less banding. 0 or 1. Default 0. Turn the sharpening of
 openbf2.gfx.enhanced.postPolish 1
 
 rem ---- Quality: one choice for weaker graphics cards. Keep it as the last part of the file ----
-rem 3 = high: everything as the lines above say. 2 = medium: no small shadows of soldiers and vehicles on themselves, no sun rays in dusty air, fewer lamp shadows, no small shadows in walls and hands.
-rem 1 = low: also no sharp sun shadows near you (those of the light maps and of the original game stay), plain fog, no mirror of the banks in water, flat walls.
+rem 3 = high: everything as the lines above say. 2 = medium: no small shadows of soldiers and vehicles on themselves, plain fog by day, no sun rays in dusty air, fewer lamp shadows, no small shadows in walls and hands.
+rem 1 = low: also no sharp sun shadows near you (those of the light maps and of the original game stay), plain fog at night too, no mirror of the banks in water, flat walls.
 rem It only turns down, it never turns on what a line above has off. The amount of fog, how well smoke hides, and the grass stay the same. Works at once, also in the console. 1, 2 or 3. Default 3.
 openbf2.gfx.enhanced.quality 3
 rem Your own choice on top of a level: write the line of that switch below this one. Example, medium with sun rays:
+rem openbf2.gfx.enhanced.volumetricFog 1
 rem openbf2.gfx.enhanced.godRays 1

@@ -62,7 +62,8 @@ inline int& current()
 }
 
 // Sets the level and returns how many switches now differ from the settings file. Numbers outside 1 to 3 count as the nearest one.
-inline int set(int level)
+// night = a night level with the shaders of the day is loaded: medium keeps volumetricFog there, because the glow of the lamps (lampFog, lampSeen) is drawn with it.
+inline int set(int level, bool night)
 {
     level = level < Low ? Low : level > High ? High : level;
     typedef Switches S;
@@ -72,7 +73,7 @@ inline int set(int level)
         { &S::sunMap,            kCheaperWhenLower,  0,  0,      false, 0, 0, false },      // the shadows in the light maps, in .sunground and those of the original game stay
         { &S::thingShadows,      kCheaperWhenLower,  0,  0,      true,  0, 0, false },      // soldiers and vehicles keep the moving shadows of the original game
         { &S::bounceLight,       kCheaperWhenLower,  0,  0,      false, 0, 0, false },      // ssao takes over where the settings file has it on
-        { &S::volumetricFog,     kCheaperWhenLower,  0,  0,      false, 0, 0, false },      // the same amount of fog, in one colour
+        { &S::volumetricFog,     kCheaperWhenLower,  0,  0,      true,  0, 0, false },      // the same amount of fog, in one colour. Medium: by day only
         { &S::godRays,           kCheaperWhenLower,  0,  0,      true,  0, 0, false },
         { &S::localMirror,       kCheaperWhenLower,  0,  0,      false, 0, 0, false },      // things mirror the sky and no rooms
         { &S::waterMirror,       kCheaperWhenLower,  0,  0,      false, 0, 0, false },
@@ -92,7 +93,7 @@ inline int set(int level)
         { &S::wheelDust,         kCheaperWhenLower,  0.0f, 0.0f, false, 0.0f, 0.0f, false },
     };
     int changed = 0;
-    for (Row<int>& row : numbers) changed += apply(row, level) ? 1 : 0;
+    for (Row<int>& row : numbers) changed += apply(row, night && level == Medium && row.which == &S::volumetricFog ? int(High) : level) ? 1 : 0;
     for (Row<float>& row : parts) changed += apply(row, level) ? 1 : 0;
     current() = level;
     return changed;

@@ -36,7 +36,7 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 
 | Command | Values | Default | Needs | What it does |
 | --- | --- | --- | --- | --- |
-| `openbf2.gfx.enhanced.quality` | 1, 2, 3 | 3 | a zip of 2026 | One choice for weaker graphics cards: 1 = low, 2 = medium, 3 = high = everything as in the settings file. [What each level turns down](#quality-levels). Written 2026-12-31, not built yet |
+| `openbf2.gfx.enhanced.quality` | 1, 2, 3 | 3 | a zip of 2026 | One choice for weaker graphics cards: 1 = low, 2 = medium, 3 = high = everything as in the settings file. [What each level turns down](#quality-levels). Built and measured 2026-12-31 |
 | `openbf2.gfx.enhanced.manyLights` | 0, 1 | 0 | tier 2015+ | up to 1024 lights on all surfaces instead of the few of the original; also a soft bright area around the sun at 2020+. Walls with a light map leave out the lamps of the map, because their light is in the light map already, as in the original |
 | `openbf2.gfx.enhanced.effectLights` | 0, 1 | 0 | `manyLights 1` | explosions and fires give light |
 | `openbf2.gfx.enhanced.weaponLights` | 0 to 256 (= no limit) | 0 | `manyLights 1` | Built; off in the settings files, not judged in the game. Shots of ordinary weapons light the ground and the walls beside them. The number is the largest number of these lights at one time: the nearest weapons come first, so your own is always there. One light for each weapon, 4 to 11 m, renewed by each shot. No shadow: a light can show on the ground behind a thin wall. A pistol with a silencer gives none. It takes the place of the light that the original game has in a muzzle flash (0.75 to 3 m, two frames long). Try 8. |
@@ -217,13 +217,13 @@ Level 3 (high) is the standard and changes nothing. Levels 1 and 2 are limits: a
 | `smokeLightFast` | as in the file | at least 2 | at least 2 | nothing with the Realistic file, which has 2 already |
 | `sunMap` | as in the file | as in the file | 0 | sharp sun shadows near you. Those of the light maps, of `groundShadows` and of the original game stay. The moon of night levels goes with it |
 | `bounceLight` | as in the file | as in the file | 0 | exact contact shade, the soft shade under vehicles and the shadow of smoke. `ssao` takes over |
-| `volumetricFog` | as in the file | as in the file | 0 | light and shade in the fog, dust in the air near you. The amount of fog of the level stays |
+| `volumetricFog` | as in the file | 0, on night levels as in the file | 0 | light and shade in the fog, dust in the air near you. The amount of fog of the level stays. On night levels the glow of the lamps goes with it |
 | `localMirror`, `streetMirror`, `waterMirror` | as in the file | as in the file | 0 | mirror pictures of rooms, streets and banks. The sky is still mirrored |
 | `softShadows` | as in the file | as in the file | 0 | edges of moving shadows that get wider with the distance |
 | `parallaxStrength`, `closeDetail`, `wheelDust` | as in the file | as in the file | 0 | depth in walls, fine grains close to the eye, rolling dust of wheels |
 
 The levels never touch: the light of sun, sky and lamps, the light worked out beforehand (`globalLight`), the eye, gloss and metal, the radial fog, how well smoke hides, the grass, and FSR.
-Why these switches: on a GTX 1060 at 1080p (2026-12-25) `sunMap` with `thingShadows` took 10.9 ms of a frame of 27 to 30 ms, `volumetricFog` with `godRays` 6.2, `bounceLight` 5.6, `lampShadow` 3.7, `lampContact` 3.0 and `localMirror` 2.6 to 3.9. Some have become cheaper since. The levels themselves are not measured yet.
+Why these switches: on a GTX 1060 at 1080p (2026-12-25) `sunMap` with `thingShadows` took 10.9 ms of a frame of 27 to 30 ms, `volumetricFog` with `godRays` 6.2, `bounceLight` 5.6, `lampShadow` 3.7, `lampContact` 3.0 and `localMirror` 2.6 to 3.9. Some have become cheaper since. Measured on the same card on Wake Island (build 48465499, time of the graphics card, median of a run of 150 s): high 22.7 ms, medium 19.2, low 10.1. Off on top of medium: `volumetricFog` 2.3 ms less, the three mirrors 2.4, `bounceLight` 1.7, `sunMap` 1.2, `softShadows` no difference; one run each, and two equal runs differ by 1.1 ms. After these numbers medium got `volumetricFog` 0 too, which should give about 17 ms (not measured).
 
 Order in the settings file: the line stands last. A single line below it counts on top of the level. The game reads the file again after each map, so a level typed in the console lasts until the next map; write it into the file to keep it.
 With the sm6 zip and `steadyShaders 1` the full gain comes about a minute after a change, because the graphics card first gets new shader states in the background.
