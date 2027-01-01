@@ -39,7 +39,7 @@ Shader model 6 is the newer language level for shaders in Direct3D 12. The pictu
 
 1. Mount `openbf2_shaders_2026_realistic_sm6_client.zip` in place of the sm5 zip. The settings file is the same.
 2. Put `dxcompiler.dll` and `dxil.dll` (64 bit) in the folder of the game program, beside `BF2.exe`. They are the shader compiler of Microsoft (DirectXShaderCompiler). They are not in this repository.
-3. Start with Direct3D 12. The card and Windows must give shader model 6.6.
+3. Start with Direct3D 12. The card and Windows must give shader model 6.0 or higher.
 4. The first time, the game draws with shader model 5 while threads of low priority make the new shaders. Then the whole picture changes over. The finished shaders are saved, so the next start is quicker.
 5. Look in the renderer log for lines with `bf2sm6:` and `bf2rhi: shader model 6`. If something is missing, the game stays on shader model 5 and the log says why.
 
