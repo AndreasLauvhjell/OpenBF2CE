@@ -243,8 +243,8 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
 {
     unsigned int& remaining = psmSpriteField<unsigned int>(renderer, 0x1C38);
     if (!remaining) return false;
-    // [CHOSEN, not recovered] openbf2.gfx.particleFast, smokeLayers
-    if ((psmFastParticles() || particles::layers().load(std::memory_order_relaxed)) && !(target > 0.0f) && !reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_forceSortedParticleType)
+    // [CHOSEN, not recovered] openbf2.gfx.particleFast, smokeLayers, smokeCorners
+    if ((psmFastParticles() || particles::layers().load(std::memory_order_relaxed) || particles::corners().load(std::memory_order_relaxed)) && !(target > 0.0f) && !reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_forceSortedParticleType)
         return psmDrawSortedParticlesFast(renderer);
     const int startIndex = psmSpriteField<int>(renderer, 4);
     unsigned char** table = psmSpriteField<unsigned char**>(renderer, 0x18);

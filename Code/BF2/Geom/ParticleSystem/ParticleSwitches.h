@@ -18,6 +18,8 @@ inline std::atomic<int>& room() { static std::atomic<int> value(1); return value
 inline std::atomic<int>& fast() { static std::atomic<int> value(0); return value; }
 // openbf2.gfx.smokeLayers, 0 (default) or 1, live, DX11 and DX12: no light for pictures that lie hidden behind thick smoke (RendDX9/SmokeLayers.h).
 inline std::atomic<int>& layers() { static std::atomic<int> value(0); return value; }
+// openbf2.gfx.smokeCorners, 0 (default) or 1, live: the empty corners of smoke, dust and fire are not drawn (RendDX9/SmokeCorners.h).
+inline std::atomic<int>& corners() { static std::atomic<int> value(0); return value; }
 
 } } } } // namespace dice::hfe::geom::particles
 

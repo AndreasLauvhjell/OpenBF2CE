@@ -51,6 +51,7 @@
 #include "../LcgRandom.h"                          // lcgrandStep (PE 0x1009EF30)
 #include "../../Core/Mt/MtSwitches.h"                // render 4: waitForDraw
 #include "../../RendDX9/SmokeLayers.h"               // openbf2.gfx.smokeLayers
+#include "../../RendDX9/SmokeCorners.h"              // openbf2.gfx.smokeCorners
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
@@ -874,11 +875,13 @@ void psmInitializeParticleRenderer(unsigned char* renderer, int count, bool nsa)
     const int oldPool = dx9rend::bufferManagerSwapPool(0);
     const unsigned int stride = nsa ? 72u : 64u;
     const unsigned int descriptor = nsa ? 0x550u : 0x1DB4u;
-    psmParticleOrNsaField<unsigned int>(renderer, nsa, descriptor + 4) = 6u * static_cast<unsigned int>(count);
+    // [CHOSEN, not recovered] openbf2.gfx.smokeCorners: a cut picture has up to 30 vertices, most have 18.
+    const unsigned int vertices = (!nsa && particles::corners().load(std::memory_order_relaxed) ? 18u : 6u) * static_cast<unsigned int>(count);
+    psmParticleOrNsaField<unsigned int>(renderer, nsa, descriptor + 4) = vertices;
     psmParticleOrNsaField<unsigned int>(renderer, nsa, descriptor) = stride;
-    psmParticleOrNsaField<unsigned int>(renderer, nsa, descriptor + 8) = stride * 6u * static_cast<unsigned int>(count);
+    psmParticleOrNsaField<unsigned int>(renderer, nsa, descriptor + 8) = stride * vertices;
     psmParticleOrNsaField<void*>(renderer, nsa, nsa ? 0x568 : 0x1DCC) =
-        dx9rend::bufferManagerCreateVertexBuffer(6u * static_cast<unsigned int>(count),
+        dx9rend::bufferManagerCreateVertexBuffer(vertices,
             stride, 0x208, nsa ? "NSAParticleSystemRenderer" : "ParticleSystemRenderer");
     dx9rend::bufferManagerSwapPool(oldPool);
     const unsigned int counters = nsa ? 0x528u : 0x1D80u;
@@ -1556,6 +1559,8 @@ void psmDestroyParticleRenderer(unsigned char* renderer)
     psmReleaseRendererParameter(g_psmLayers.numbers);
     psmReleaseRendererParameter(g_psmLayers.map);
     g_psmLayers.numbers = g_psmLayers.map = 0;
+    psmReleaseRendererParameter(g_psmSmokeCorners);
+    g_psmSmokeCorners = 0;
     dx9rend::Effect* const effect = psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0);
     if (effect) dx9rend::effectRelease(effect);
     psmReleaseRendererParameter(psmSpriteField<dx9rend::ParameterOwner*>(renderer, 0x1DF0));
@@ -1624,6 +1629,7 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
     ParticleSystemInstanceList().swap(self->m_instances);
     self->m_nextTemplateId       = 0;                                      // +0x8BAA
 
+    dx9rend::smokeCornersRelease();                                        // [CHOSEN, not recovered] openbf2.gfx.smokeCorners
     psmReleaseParticleRenderer(self->m_particleSystemRenderer);
     psmReleaseMeshRenderer(self->m_meshParticlesRenderer);
     psmReleaseTrailRenderer(self->m_trailRenderer);
@@ -1732,6 +1738,7 @@ void constructParticleSystemManager(ParticleSystemManager* self)
     self->m_type0PoolBacking = 0;
     psmConstructParticleRenderer(self->m_particleSystemRenderer);
     psmConstructLayers(self->m_particleSystemRenderer);
+    psmConstructCorners(self->m_particleSystemRenderer);
     self->m_type0FreeList = 0;
     self->m_type0PoolCount = 0;
     self->m_type0LiveCount = 0;                                            // +0x5F28
