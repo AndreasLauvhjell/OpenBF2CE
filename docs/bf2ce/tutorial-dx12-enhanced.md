@@ -188,6 +188,7 @@ All lines work while the game runs, so you can compare two values in the same cl
 | `openbf2.gfx.enhanced.softParticles 0`, `1` | smoke ends softly at the ground and at walls |
 | `openbf2.gfx.enhanced.barrelSmoke 0` to `1` | a thin line of smoke from a hot barrel |
 | `openbf2.gfx.smokeLayers 0`, `1` | speed only: no light for smoke that is hidden behind smoke |
+| `openbf2.gfx.smokeCorners 0`, `1` | speed only: the empty corners of smoke pictures are not drawn. Best set before the map loads. Not tried in the game yet |
 | `openbf2.gfx.coarseSmoke 0` to `3` | speed only: coarser light in smoke, needs a card with variable rate shading |
 
 `sixWaySmoke` and `openbf2.gfx.particleRoom` are read when the map loads.

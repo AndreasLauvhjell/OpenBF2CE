@@ -29,6 +29,7 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 // Ball normal n = (x, y, -sqrt(1 - x*x - y*y)); the average of n over the disc is (0, 0, -2/3), so dot(n, sun) minus dot(average, sun) is zero on average.
 // lit = how much sun the particle gets (from the hemi map, as the stock light), factor = its light factor (0 for fire and sparks: unchanged).
 float4 OBF2SunDirection;       // from the sun to the scene, world space
+float OBF2SmokeCorners : OBF2SmokeCorners;      // nothing sets it. It tells openbf2.gfx.smokeCorners that OBF2Ball is right inside the square too (Geom/ParticleSystem/ParticleRendererCorners.inl)
 float OBF2_SmokeSun(float2 ball, float3 toSun, float lit, float factor)
 {
 	float z = sqrt(saturate(1.0 - dot(ball, ball)));
@@ -218,7 +219,7 @@ VS_PARTICLE_OUTPUT vsParticle(appdata input, uniform mat4x4 myWV, uniform mat4x4
 	Out.OBF2Clip = Out.HPos;
 #endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
-	Out.OBF2Ball = sign(input.displaceCoords);   // corner of the picture: the displacement is along the view axes, only the texture turns
+	Out.OBF2Ball = input.texCoords.xy * OneOverShort;   // place on the picture, before its texture turns: the corners are -1 and 1, and openbf2.gfx.smokeCorners has points between them
 #if OBF2_REALISM
 	Out.OBF2ToSun = OBF2_SmokeAxes(mul(vec4(input.pos.xyz,1), myWV).xyz, mul(float4(-OBF2SunDirection.xyz, 0), myWV).xyz, mul(float4(0, 1, 0, 0), myWV).xyz);
 #else
