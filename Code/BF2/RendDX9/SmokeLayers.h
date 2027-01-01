@@ -25,4 +25,13 @@ void smokeLayersUse(const SmokeLayersParameters& parameters);
 /// After the pictures: the other draws with this effect do not use it.
 void smokeLayersEnd(const SmokeLayersParameters& parameters);
 
+// openbf2.gfx.smokeLightMap: the light of each picture of smoke once in a small square of one texture (OpenBF2_SmokeLightMap.hlsli). It takes the same two parameters, so it and smokeLayers do not go together.
+
+/// Side of a square in texels for so many pictures, 0 = there is no texture, or there are too many pictures. Ask in the frame that draws.
+unsigned int smokeLightMapSquare(unsigned int pictures);
+/// Before the first draw: selects the texture with the light.
+void smokeLightMapWrite(const SmokeLayersParameters& parameters, unsigned int square);
+/// After it: back to the target, the depth buffer and the viewport from before. The next draws read the light. Ends with smokeLayersEnd.
+void smokeLightMapUse(const SmokeLayersParameters& parameters, unsigned int square);
+
 } } } // namespace dice::hfe::dx9rend

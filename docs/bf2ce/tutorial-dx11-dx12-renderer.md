@@ -63,6 +63,7 @@ Type these in the console, or write them in `mods/<your mod>/settings/openbf2-cl
 | The same for the whole picture, or for water | `openbf2.gfx.coarseShading 1`, `openbf2.gfx.coarseWater 1` | at any time |
 | No work for the light of smoke that is hidden behind smoke (shaders of 2020 and later) | `openbf2.gfx.smokeLayers 1` | at any time |
 | Less work for the card in smoke, same picture (not tried in the game yet) | `openbf2.gfx.smokeCorners 1` | before the map loads |
+| Much less work for the card in smoke, same picture (realistic shaders of 2026, not tried in the game yet) | `openbf2.gfx.smokeLightMap 1` | at any time |
 | Less work for the processor in smoke, same picture | `openbf2.gfx.particleFast 1` | at any time |
 | No flicker of a house or vehicle that stands exactly at a limit between two models | `openbf2.gfx.lodSteady 1` | at any time |
 | A scope where only the lens zooms (first the F2000; [how to add weapons](../tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | at any time |
