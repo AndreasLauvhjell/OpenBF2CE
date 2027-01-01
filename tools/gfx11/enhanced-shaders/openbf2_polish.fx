@@ -13,6 +13,7 @@
 #include "shaders/RaDefines.fx"   // virtual file: defines OBF2_SM5 on the DX11/DX12 layer (the tier header needs it)
 #include "shaders/OpenBF2_Tier.fxh"
 float4 PolishParams : POLISHPARAMS;   // x = 1/width, y = 1/height, z = 1: the contact shadow draws the corners, so no local contrast on top (2026 realistic), w = 1: temporalAA made the edges smooth, so only a little is left to do
+float4 PolishChoice : POLISHCHOICE;   // the player: x = sharpness 0..1 (openbf2.gfx.enhanced.sharpness), y = colourTone 0..1
 texture SceneCopy : TEXLAYER0;
 sampler SceneCopySampler = sampler_state
 {
@@ -88,6 +89,26 @@ float3 obf2Grade(float3 c)
 }
 #endif
 
+#define OBF2_SHARPEN_MOST 0.17      // sharpness 1 of the player. Must stay well below 0.25, where the sum of the weights is 0
+
+// Sharpening from the four neighbours. amount = from OBF2_SHARPEN to OBF2_SHARPEN_MOST.
+float3 obf2Sharpen(float2 uv, float2 px, float3 c, float amount)
+{
+#if OBF2_SM5
+	#define OBF2_POLISH_READ(at) tex2Dlod(SceneCopySampler, float4(at, 0, 0)).rgb
+#else
+	#define OBF2_POLISH_READ(at) tex2D(SceneCopySampler, at).rgb
+#endif
+	float3 n0 = OBF2_POLISH_READ(uv + float2(0, -px.y));
+	float3 n1 = OBF2_POLISH_READ(uv + float2(-px.x, 0));
+	float3 n2 = OBF2_POLISH_READ(uv + float2( px.x, 0));
+	float3 n3 = OBF2_POLISH_READ(uv + float2(0,  px.y));
+	float3 mn = min(c, min(min(n0, n1), min(n2, n3)));
+	float3 mx = max(c, max(max(n0, n1), max(n2, n3)));
+	float3 w = -sqrt(saturate(min(mn, 1.0 - mx) / max(mx, 0.0001))) * amount;   // per channel
+	return (c + w * (n0 + n1 + n2 + n3)) / (1.0 + 4.0 * w);
+}
+
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 
 VS_OUT polishVS(float4 pos : POSITION, float2 tex : TEXCOORD0)
@@ -102,14 +123,13 @@ float4 polishPS(VS_OUT i) : COLOR
 {
 	float2 px = PolishParams.xy;
 	float3 c  = tex2D(SceneCopySampler, i.Tex).rgb;
-	float3 n0 = tex2D(SceneCopySampler, i.Tex + float2(0, -px.y)).rgb;
-	float3 n1 = tex2D(SceneCopySampler, i.Tex + float2(-px.x, 0)).rgb;
-	float3 n2 = tex2D(SceneCopySampler, i.Tex + float2( px.x, 0)).rgb;
-	float3 n3 = tex2D(SceneCopySampler, i.Tex + float2(0,  px.y)).rgb;
-	float3 mn = min(c, min(min(n0, n1), min(n2, n3)));
-	float3 mx = max(c, max(max(n0, n1), max(n2, n3)));
-	float3 w = -sqrt(saturate(min(mn, 1.0 - mx) / max(mx, 0.0001))) * OBF2_SHARPEN;   // per channel
-	float3 col = (c + w * (n0 + n1 + n2 + n3)) / (1.0 + 4.0 * w);
+	float amount = lerp(OBF2_SHARPEN, OBF2_SHARPEN_MOST, PolishChoice.x);
+#if OBF2_SM5
+	float3 col = c;
+	[branch] if (amount > 0.0) col = obf2Sharpen(i.Tex, px, c, amount);          // 2026 realistic sharpens nothing by itself
+#else
+	float3 col = obf2Sharpen(i.Tex, px, c, amount);
+#endif
 #if OBF2_TIER >= 2020 && OBF2_SM5
 	col = max(lerp(c, obf2SmoothEdge(i.Tex, px, c), PolishParams.w > 0.5 ? OBF2_TAA_EDGE : 1.0) + (col - c), 0.0);                 // the sharpening is added to the smooth picture
 	{
@@ -119,7 +139,7 @@ float4 polishPS(VS_OUT i) : COLOR
 	}
 #endif
 #if OBF2_TIER >= 2026 && OBF2_SM5
-	col = obf2Grade(col);
+	col = lerp(saturate(col), obf2Grade(col), PolishChoice.y);
 #endif
 	float h = frac(sin(dot(floor(i.Tex / px), float2(12.9898, 78.233))) * 43758.5453);
 	col += (h - 0.5) * (1.0 / 255.0);

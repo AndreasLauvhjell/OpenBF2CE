@@ -211,12 +211,39 @@ rem How much FSR sharpens. 0 (nothing) to 1. Default 0.5.
 openbf2.gfx.enhanced.fsrSharpness 0.5
 rem Light sharpening and less banding. 0 or 1. Default 0. Turn the sharpening of the graphics driver off.
 openbf2.gfx.enhanced.postPolish 1
+rem How sharp the picture is, part of postPolish. 0 (as the shaders are tuned) to 1 (clearly sharper). Default 0. New.
+openbf2.gfx.enhanced.sharpness 0
+rem Warm tone in light parts and cool tone in dark parts, part of postPolish. 0 (none) to 1. Default 1. New.
+openbf2.gfx.enhanced.colourTone 1
 
-rem ---- Quality: one choice for weaker graphics cards. Keep it as the last part of the file ----
+rem ---- Quality: one choice for the whole picture, and one for each subject. Keep this as the last part of the file ----
 rem 3 = high: everything as the lines above say. 2 = medium: no small shadows of soldiers and vehicles on themselves, plain fog by day, no sun rays in dusty air, fewer lamp shadows, no small shadows in walls and hands.
 rem 1 = low: also no sharp sun shadows near you (those of the light maps and of the original game stay), plain fog at night too, no mirror of the banks in water, flat walls.
-rem It only turns down, it never turns on what a line above has off. The amount of fog, how well smoke hides, and the grass stay the same. Works at once, also in the console. 1, 2 or 3. Default 3.
+rem 4 = finer than the lines above, for strong cards: sharper shadow pictures, finer fog and mirrors. Needs about 1 GB more memory on the card. New.
+rem No level turns on what a line above has off. The amount of fog, how well smoke hides, and the grass stay the same. Works at once, also in the console. 1 to 4. Default 3.
 openbf2.gfx.enhanced.quality 3
-rem Your own choice on top of a level: write the line of that switch below this one. Example, medium with sun rays:
+rem One subject for itself. -1 = as the line above says, 0 = off, 1 = low, 2 = medium, 3 = high, 4 = finer. Default -1. New.
+rem Faithful has few mirrors and no light files: Reflections, ContactShade and GlobalLight change little here.
+rem Sun shadows near you.
+openbf2.gfx.enhanced.qualityShadows -1
+rem Shadows in the light of lamps, fires and explosions.
+openbf2.gfx.enhanced.qualityLampShadows -1
+rem Soft shade in corners and under things (ambient occlusion).
+openbf2.gfx.enhanced.qualityContactShade -1
+rem Sun rays and light in the fog.
+openbf2.gfx.enhanced.qualityFog -1
+rem Mirror pictures in glass, metal and roads.
+openbf2.gfx.enhanced.qualityReflections -1
+rem The surface of the water.
+openbf2.gfx.enhanced.qualityWater -1
+rem Depth and fine grains in walls and things close by.
+openbf2.gfx.enhanced.qualitySurfaces -1
+rem Puddles, relief and pattern of the ground.
+openbf2.gfx.enhanced.qualityGround -1
+rem Light and shade of smoke and dust.
+openbf2.gfx.enhanced.qualitySmoke -1
+rem The light that ground and walls send back.
+openbf2.gfx.enhanced.qualityGlobalLight -1
+rem Your own choice on top of a level: write the line of that switch below these lines. Example, medium with sun rays:
 rem openbf2.gfx.enhanced.volumetricFog 1
 rem openbf2.gfx.enhanced.godRays 1

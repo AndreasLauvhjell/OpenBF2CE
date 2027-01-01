@@ -54,7 +54,17 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 
 | Command | Default | What it does |
 | --- | --- | --- |
-| `openbf2.gfx.enhanced.quality 1\|2\|3` | 3 | 1 = low, 2 = medium, 3 = high. Turns the costly effects of the 2026 zips down together. Put it last in the file: a single line below it counts on top. |
+| `openbf2.gfx.enhanced.quality 1..4` | 3 | 1 = low, 2 = medium, 3 = high, 4 = finer, for strong cards. Changes the costly effects of the 2026 zips together. Put it in the last part of the file: a single switch below it counts on top. |
+| `openbf2.gfx.enhanced.qualityShadows -1..4` | -1 | Sun shadows near you. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityLampShadows -1..4` | -1 | Shadows in the light of lamps, fires and explosions. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityContactShade -1..4` | -1 | Soft shade in corners and under things (ambient occlusion). -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityFog -1..4` | -1 | Sun rays and light in the fog. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityReflections -1..4` | -1 | Mirror pictures in glass, metal and roads. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityWater -1..4` | -1 | The surface of the water. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualitySurfaces -1..4` | -1 | Depth and fine grains in walls and things close by. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityGround -1..4` | -1 | Puddles, relief and pattern of the ground. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualitySmoke -1..4` | -1 | Light and shade of smoke and dust. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
+| `openbf2.gfx.enhanced.qualityGlobalLight -1..4` | -1 | The light that ground and walls send back. -1 = as `quality` says, 0 = off, 1 to 4 as there. |
 | `openbf2.gfx.enhanced.manyLights 0\|1` | 0 | Up to 256 lights on all surfaces. Tier 2015+. |
 | `openbf2.gfx.enhanced.effectLights 0\|1` | 0 | Explosions and fires give light. Needs `manyLights 1`. |
 | `openbf2.gfx.enhanced.weaponLights <0-256>` | 0 | Shots of ordinary weapons give light. The number is the largest number at one time, nearest first. Needs `manyLights 1`. |
@@ -100,6 +110,8 @@ Shader tiers, only with the DX11/DX12 renderer and a tier zip (see [the feature 
 | `openbf2.gfx.enhanced.tracedLamps 0\|1` | 0 | Night levels: 1 = walls get the direct light of lamps from ray traced light maps, where the level has such files. 0 = as in the original light maps. Needs `objectLight 1`. |
 | `openbf2.gfx.enhanced.depthLift 0\|1` | 0 | Less flicker where a window frame, a sign or dirt lies on a wall, where pieces of a fence overlap, and where the ground comes through a runway. Set it before the level loads. Tier 2020+. |
 | `openbf2.gfx.enhanced.postPolish 0\|1` | 0 | Light sharpening, less banding. Tier 2015+. |
+| `openbf2.gfx.enhanced.sharpness 0..1` | 0 | How sharp the picture is. 0 = as the zip is tuned. Needs `postPolish 1`. |
+| `openbf2.gfx.enhanced.colourTone 0..1` | 1 | Warm tone in light parts, cool in dark parts. 0 = none. Needs `postPolish 1`. |
 | `openbf2.gfx.enhanced.heatHaze 0\|1` | 0 | Hot air over fires, burning wrecks and exploding vehicles, not over grenades and bombs. Tier 2015+. |
 | `openbf2.gfx.enhanced.heatHazeBarrel 0\|1` | 0 | Hot air over weapon barrels that have fired much. Needs `heatHaze`. |
 | `openbf2.gfx.enhanced.heatHazeExhaust 0\|1` | 0 | Hot air behind the engines of helicopters, jets and tanks. Needs `heatHaze`. Tier 2020+. |

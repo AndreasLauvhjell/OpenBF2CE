@@ -2172,6 +2172,11 @@ void drawPolish(PostProductionOwner*)
     effectBegin(polishEffect);
     effectGetShaderParameterBorrowedTyped(polishEffect, std::string("TEXLAYER0"))->setValue(picture, 0);
     effectGetShaderParameterBorrowedTyped(polishEffect, std::string("POLISHPARAMS"))->setValue(params, 0);
+    if (ShaderParameter* const choice = effectGetShaderParameterBorrowedTyped(polishEffect, std::string("POLISHCHOICE")))     // a zip from before 2027 has none
+    {
+        const float values[4] = { ::bf2gfx11::enhanced::get().sharpness.load(std::memory_order_relaxed), ::bf2gfx11::enhanced::get().colourTone.load(std::memory_order_relaxed), 0.0f, 0.0f };
+        choice->setValue(values, 0);
+    }
     effectBeginPass(polishEffect, 0);
     geom::fsQuadDrawerDrawCurrentEffect(0u);
     effectEnd(polishEffect);

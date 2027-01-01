@@ -39,6 +39,8 @@ struct Switches {
     std::atomic<float> heatHazeStrength{1.6f};  // ... how far all hot air moves the picture, 0.1..4. 1 = 3 pixels at 1080 lines at most
     std::atomic<int> heatHazeScreen{0};    // ... screen-wide desert haze (needs depth as texture: WAITING)
     std::atomic<int> postPolish{0};        // final polish pass over a scene copy: mild sharpen + dither (no depth, no float target needed)
+    std::atomic<float> sharpness{0.0f};    // ... 0..1: how much more it sharpens, 0 = as the zip is tuned
+    std::atomic<float> colourTone{1.0f};   // ... 0..1: its warm light and cool dark parts and a little more contrast (tier 2026). 0 = the colours as the scene has them
     std::atomic<int> effectLights{0};      // flash lights for explosions (many-lights path)
     std::atomic<int> weaponLights{0};      // light from the shots of ordinary weapons: the largest number at one time, nearest first, 0 = off, 256 = no limit (many-lights path)
     std::atomic<int> tracerLights{0};      // ... and from tracers
@@ -219,6 +221,8 @@ inline Switches::Switches() {
     heatHazeStrength = envFloat("BF2_GFX_ENHANCED_HEATHAZESTRENGTH", 1.6f);
     heatHazeScreen = envFlag("BF2_GFX_ENHANCED_HEATHAZESCREEN");
     postPolish = envFlag("BF2_GFX_ENHANCED_POSTPOLISH");
+    sharpness = envFloat("BF2_GFX_ENHANCED_SHARPNESS", 0.0f);
+    colourTone = envFloat("BF2_GFX_ENHANCED_COLOURTONE", 1.0f);
     effectLights = envFlag("BF2_GFX_ENHANCED_EFFECTLIGHTS");
     weaponLights = envInt("BF2_GFX_ENHANCED_WEAPONLIGHTS", 0);
     tracerLights = envInt("BF2_GFX_ENHANCED_TRACERLIGHTS", 0);

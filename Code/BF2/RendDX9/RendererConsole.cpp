@@ -1365,12 +1365,31 @@ bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 
 void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
 
 // [CHOSEN, not recovered] dx12-enhanced switches (Platform/Gfx11/EnhancedSwitches.h), all default 0. Members "gfx.*" of the openbf2 object.
-int getGfx_quality() { return ::bf2gfx11::enhanced::quality::current(); }
+int getGfx_quality() { return ::bf2gfx11::enhanced::quality::current().level; }
 void setGfx_quality(int v)
 {
     const int changed = ::bf2gfx11::enhanced::quality::set(v, ::dice::hfe::geom::enhancedNightOn());
-    ::renddx9abi::logf("[enhanced quality] level %d (1 low, 2 medium, 3 high): %d switch(es) turned down from the settings file", getGfx_quality(), changed);
+    ::renddx9abi::logf("[enhanced quality] level %d (1 low, 2 medium, 3 high, 4 finer): %d switch(es) differ from the settings file", getGfx_quality(), changed);
 }
+// openbf2.gfx.enhanced.quality<Group>: -1 = as `quality` says, 0 off, 1 low, 2 medium, 3 high, 4 finer.
+#define BF2_QUALITY_GROUP(NAME) \
+int getGfx_quality##NAME() { return ::bf2gfx11::enhanced::quality::current().group[::bf2gfx11::enhanced::quality::NAME]; } \
+void setGfx_quality##NAME(int v) \
+{ \
+    const int changed = ::bf2gfx11::enhanced::quality::setGroup(::bf2gfx11::enhanced::quality::NAME, v, ::dice::hfe::geom::enhancedNightOn()); \
+    ::renddx9abi::logf("[enhanced quality] " #NAME " %d, level in use %d: %d switch(es) differ from the settings file", getGfx_quality##NAME(), ::bf2gfx11::enhanced::quality::levelOf(::bf2gfx11::enhanced::quality::NAME), changed); \
+}
+BF2_QUALITY_GROUP(Shadows)
+BF2_QUALITY_GROUP(LampShadows)
+BF2_QUALITY_GROUP(ContactShade)
+BF2_QUALITY_GROUP(Fog)
+BF2_QUALITY_GROUP(Reflections)
+BF2_QUALITY_GROUP(Water)
+BF2_QUALITY_GROUP(Surfaces)
+BF2_QUALITY_GROUP(Ground)
+BF2_QUALITY_GROUP(Smoke)
+BF2_QUALITY_GROUP(GlobalLight)
+#undef BF2_QUALITY_GROUP
 bool getGfx_manyLights() { return ::bf2gfx11::enhanced::settings().manyLights.load() != 0; }
 void setGfx_manyLights(bool v) { ::bf2gfx11::enhanced::settings().manyLights.store(v ? 1 : 0); }
 bool getGfx_shadowTerrain() { return ::bf2gfx11::enhanced::settings().shadowTerrain.load() != 0; }
@@ -1417,6 +1436,10 @@ bool getGfx_heatHazeScreen() { return ::bf2gfx11::enhanced::settings().heatHazeS
 void setGfx_heatHazeScreen(bool v) { ::bf2gfx11::enhanced::settings().heatHazeScreen.store(v ? 1 : 0); }
 bool getGfx_postPolish() { return ::bf2gfx11::enhanced::settings().postPolish.load() != 0; }
 void setGfx_postPolish(bool v) { ::bf2gfx11::enhanced::settings().postPolish.store(v ? 1 : 0); }
+float getGfx_sharpness() { return ::bf2gfx11::enhanced::settings().sharpness.load(); }
+void setGfx_sharpness(float v) { ::bf2gfx11::enhanced::settings().sharpness.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
+float getGfx_colourTone() { return ::bf2gfx11::enhanced::settings().colourTone.load(); }
+void setGfx_colourTone(float v) { ::bf2gfx11::enhanced::settings().colourTone.store(v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f); }
 bool getGfx_effectLights() { return ::bf2gfx11::enhanced::settings().effectLights.load() != 0; }
 void setGfx_effectLights(bool v) { ::bf2gfx11::enhanced::settings().effectLights.store(v ? 1 : 0); }
 bool getGfx_lightFalloff() { return ::bf2gfx11::enhanced::settings().lightFalloff.load() != 0; }
@@ -1703,6 +1726,16 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.failLog", bool, true, getDx9FailLog(), setDx9
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.skipPs1x", bool, true, getDx9SkipPs1x(), setDx9SkipPs1x, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.sm3", bool, true, getDx9Sm3(), setDx9Sm3, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.quality", int, true, getGfx_quality(), setGfx_quality, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityShadows", int, true, getGfx_qualityShadows(), setGfx_qualityShadows, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityLampShadows", int, true, getGfx_qualityLampShadows(), setGfx_qualityLampShadows, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityContactShade", int, true, getGfx_qualityContactShade(), setGfx_qualityContactShade, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityFog", int, true, getGfx_qualityFog(), setGfx_qualityFog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityReflections", int, true, getGfx_qualityReflections(), setGfx_qualityReflections, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityWater", int, true, getGfx_qualityWater(), setGfx_qualityWater, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualitySurfaces", int, true, getGfx_qualitySurfaces(), setGfx_qualitySurfaces, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityGround", int, true, getGfx_qualityGround(), setGfx_qualityGround, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualitySmoke", int, true, getGfx_qualitySmoke(), setGfx_qualitySmoke, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.qualityGlobalLight", int, true, getGfx_qualityGlobalLight(), setGfx_qualityGlobalLight, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.manyLights", bool, true, getGfx_manyLights(), setGfx_manyLights, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowTerrain", bool, true, getGfx_shadowTerrain(), setGfx_shadowTerrain, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.shadowOvergrowth", bool, true, getGfx_shadowOvergrowth(), setGfx_shadowOvergrowth, kRendererConsoleTag)
@@ -1726,6 +1759,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeExhaust", bool, true, getGfx
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeStrength", float, true, getGfx_heatHazeStrength(), setGfx_heatHazeStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.heatHazeScreen", bool, true, getGfx_heatHazeScreen(), setGfx_heatHazeScreen, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.postPolish", bool, true, getGfx_postPolish(), setGfx_postPolish, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.sharpness", float, true, getGfx_sharpness(), setGfx_sharpness, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.colourTone", float, true, getGfx_colourTone(), setGfx_colourTone, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLights", bool, true, getGfx_effectLights(), setGfx_effectLights, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.lightFalloff", bool, true, getGfx_lightFalloff(), setGfx_lightFalloff, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.enhanced.effectLightGlow", bool, true, getGfx_effectLightGlow(), setGfx_effectLightGlow, kRendererConsoleTag)

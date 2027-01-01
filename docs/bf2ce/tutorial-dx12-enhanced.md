@@ -135,7 +135,25 @@ Write `rem ` in front of a line to leave an effect out. The settings file loader
 
 ### More frames per second
 
-Start with the last part of the settings file: `openbf2.gfx.enhanced.quality 2` (medium) or `1` (low). It turns many costly effects down together and works at once, also in the console. `3` (high, the standard) is the full look again. [What each level turns down](dx12-enhanced.md#quality-levels).
+Start with the last part of the settings file: `openbf2.gfx.enhanced.quality 2` (medium) or `1` (low). It turns many costly effects down together and works at once, also in the console. `3` (high, the standard) is the full look again. `4` is finer than the standard, for strong cards. [What each level changes](dx12-enhanced.md#quality-levels).
+
+Then choose for each subject, as in the menu of other games. Type the line in the console and look: it works at once. 0 = off, 1 = low, 2 = medium, 3 = high, 4 = finer, -1 = as `quality` says.
+
+| Line | Subject |
+| --- | --- |
+| `openbf2.gfx.enhanced.qualityShadows` | sun shadows near you |
+| `openbf2.gfx.enhanced.qualityLampShadows` | shadows in the light of lamps, fires and explosions |
+| `openbf2.gfx.enhanced.qualityContactShade` | soft shade in corners and under things (ambient occlusion) |
+| `openbf2.gfx.enhanced.qualityFog` | sun rays and light in the fog |
+| `openbf2.gfx.enhanced.qualityReflections` | mirror pictures in glass, metal and roads |
+| `openbf2.gfx.enhanced.qualityWater` | the surface of the water |
+| `openbf2.gfx.enhanced.qualitySurfaces` | depth and fine grains in walls and things close by |
+| `openbf2.gfx.enhanced.qualityGround` | puddles, relief and pattern of the ground |
+| `openbf2.gfx.enhanced.qualitySmoke` | light and shade of smoke and dust |
+| `openbf2.gfx.enhanced.qualityGlobalLight` | the light that ground and walls send back |
+
+Example for a card like the GTX 1060: `quality 1`, then `qualityShadows 2` for the sun shadows, or `qualityReflections 3` for the mirrors. Take the one you like best.
+`openbf2.gfx.enhanced.sharpness 0.5` makes the picture sharper. Its cost is not measured; it is four more reads in one pass.
 
 If that is not enough, or you want to choose yourself, try one line at a time, in this order. The first ones change the picture least:
 

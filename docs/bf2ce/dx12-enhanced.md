@@ -36,7 +36,8 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 
 | Command | Values | Default | Needs | What it does |
 | --- | --- | --- | --- | --- |
-| `openbf2.gfx.enhanced.quality` | 1, 2, 3 | 3 | a zip of 2026 | One choice for weaker graphics cards: 1 = low, 2 = medium, 3 = high = everything as in the settings file. [What each level turns down](#quality-levels). Built and measured 2026-12-31 |
+| `openbf2.gfx.enhanced.quality` | 1 to 4 | 3 | a zip of 2026 | One choice for the whole picture: 1 = low, 2 = medium, 3 = high = everything as in the settings file, 4 = finer, for strong cards. [What each level changes](#quality-levels). 1 to 3 built and measured 2026-12-31; 4 is not built yet |
+| `openbf2.gfx.enhanced.quality<Group>` | -1 to 4 | -1 | a zip of 2026 | The same for one subject: `qualityShadows`, `qualityLampShadows`, `qualityContactShade`, `qualityFog`, `qualityReflections`, `qualityWater`, `qualitySurfaces`, `qualityGround`, `qualitySmoke`, `qualityGlobalLight`. -1 = as `quality` says, 0 = off. [What each level changes](#quality-levels). Not built yet |
 | `openbf2.gfx.enhanced.manyLights` | 0, 1 | 0 | tier 2015+ | up to 1024 lights on all surfaces instead of the few of the original; also a soft bright area around the sun at 2020+. Walls with a light map leave out the lamps of the map, because their light is in the light map already, as in the original |
 | `openbf2.gfx.enhanced.effectLights` | 0, 1 | 0 | `manyLights 1` | explosions and fires give light |
 | `openbf2.gfx.enhanced.weaponLights` | 0 to 256 (= no limit) | 0 | `manyLights 1` | Built; off in the settings files, not judged in the game. Shots of ordinary weapons light the ground and the walls beside them. The number is the largest number of these lights at one time: the nearest weapons come first, so your own is always there. One light for each weapon, 4 to 11 m, renewed by each shot. No shadow: a light can show on the ground behind a thin wall. A pistol with a silencer gives none. It takes the place of the light that the original game has in a muzzle flash (0.75 to 3 m, two frames long). Try 8. |
@@ -54,6 +55,8 @@ At start-up the environment variable `BF2_GFX_ENHANCED_<NAME>=1` does the same, 
 | `openbf2.gfx.enhanced.farShade` | 0, 1 | 0 | 2026 realistic | Beyond the reach of the sun map, plants and things without a light map read the file `NAME.sunshade` of the level (see below). |
 | `openbf2.gfx.enhanced.bloom` | 0, 1 | 0 | tier 2015+ | bright spots glow a little |
 | `openbf2.gfx.enhanced.postPolish` | 0, 1 | 0 | tier 2015+ | light sharpening, less banding; local contrast at 2020+; at 2026 a mild tone: light parts warmer, dark parts cooler |
+| `openbf2.gfx.enhanced.sharpness` | 0 to 1 | 0 | `postPolish 1`, a zip of 2026 | How sharp the picture is. 0 = as the zip is tuned (2026: no sharpening), 1 = clearly sharper. Turn the sharpening of the graphics driver off, or leaves and wires get black dots. FSR has its own: `fsrSharpness`. Not built yet |
+| `openbf2.gfx.enhanced.colourTone` | 0 to 1 | 1 | `postPolish 1`, a zip of 2026 | The warm tone in light parts and the cool tone in dark parts, with a little more contrast. 0 = the colours as the scene has them. Not built yet |
 | `openbf2.gfx.enhanced.heatHaze` | 0, 1 | 0 | tier 2015+ | Hot air over what burns: vehicles and fuel that explode, burning wrecks and other fires. Grenades, shells, mines and bombs leave none (since 2026-12-29). From tier 2020 on, without MSAA, walls in front hide it and the weapon in the hands is not bent. Nothing moves within 6 % of the picture height round the middle of the screen, and nothing moves more than 3 pixels at 1080 lines. The 8 largest sources in the picture count |
 | `openbf2.gfx.enhanced.heatHazeBarrel` | 0, 1 | 0 | `heatHaze 1` | Hot air over the barrel of a weapon that has fired much: from a heat of 0.2 on, weak at 0.3, full just before the weapon gets too hot. The heat is that of the game itself; nothing is sent |
 | `openbf2.gfx.enhanced.heatHazeExhaust` | 0, 1 | 0 | `heatHaze 1`, tier 2020+ | Hot air behind the engines of helicopters (while the rotor turns), jets, and the tanks M1A2, T-90 and Type 98 (while they drive and 6 seconds after, so a tank that waits gives nothing away). The places are worked out from the size of the hull, not read from the game |
@@ -202,30 +205,61 @@ With `realLight 1` and 2026 realistic, smoke is lit like a ball by the sun and t
 
 ### Quality levels
 
-`openbf2.gfx.enhanced.quality` turns the costly effects down together. It works at once, needs no restart, no new map and no new shaders.
-Level 3 (high) is the standard and changes nothing. Levels 1 and 2 are limits: a switch that the settings file has off or lower stays as it is. Level 3 brings the values of the settings file back.
+`openbf2.gfx.enhanced.quality` is one choice for the whole picture. Under it stands one choice for each subject, as in the graphics menu of other games. All of them work at once: no restart, no new map, no new shaders.
 
-| Switch | High | Medium | Low | What you lose |
+- 0 = off, 1 = low, 2 = medium, 3 = high, 4 = finer. `quality` itself goes from 1 to 4.
+- 3 (the standard) changes nothing: everything is as the settings file has it.
+- 0 to 2 are limits. A switch that the settings file has off or lower stays as it is.
+- 4 raises only how exactly an effect is worked out. It turns nothing on that the settings file has off.
+- A subject at -1 (the standard) follows `quality`. Any other number counts for that subject alone, whatever `quality` says. Example: `quality 1` with `qualityShadows 3` and `qualityReflections 3`.
+
+| Subject | 4 finer | 2 medium | 1 low (all of medium, and) | 0 off (all of low, and) |
 | --- | --- | --- | --- | --- |
-| `thingShadows` | as in the file | 0 | 0 | shadows of handles, hatches and arms on the thing itself. The moving shadows of the original game stay |
-| `godRays` | as in the file | 0 | 0 | rays of the sun in dusty air |
-| `lampShadow` | as in the file | 16 | 0 | lamps far away light through walls, as in the original game |
-| `lampShadowQuick` | as in the file | 2 | 0 | ... explosions and shots too, when there are many at once |
-| `lampShadowMoving` | as in the file | 4 | 0 | shadows of soldiers and vehicles in the light of lamps |
-| `lampContact` | as in the file | 0 | 0 | the last half metre of these shadows |
-| `handShade`, `parallaxShadow` | as in the file | 0 | 0 | small shadows on the weapon in your hands and in walls |
-| `smokeLightFast` | as in the file | at least 2 | at least 2 | nothing with the Realistic file, which has 2 already |
-| `sunMap` | as in the file | as in the file | 0 | sharp sun shadows near you. Those of the light maps, of `groundShadows` and of the original game stay. The moon of night levels goes with it |
-| `bounceLight` | as in the file | as in the file | 0 | exact contact shade, the soft shade under vehicles and the shadow of smoke. `ssao` takes over |
-| `volumetricFog` | as in the file | 0, on night levels as in the file | 0 | light and shade in the fog, dust in the air near you. The amount of fog of the level stays. On night levels the glow of the lamps goes with it |
-| `localMirror`, `streetMirror`, `waterMirror` | as in the file | as in the file | 0 | mirror pictures of rooms, streets and banks. The sky is still mirrored |
-| `softShadows` | as in the file | as in the file | 0 | edges of moving shadows that get wider with the distance |
-| `parallaxStrength`, `closeDetail`, `wheelDust` | as in the file | as in the file | 0 | depth in walls, fine grains close to the eye, rolling dust of wheels |
+| `qualityShadows` | `sunMapSize` 8192 (about 1 GB of memory on the card) | no small shadows of handles, hatches and hands on the thing itself (`thingShadows`, `handShade` 0) | `sunMapSize` 2048, edges that do not get wider (`softShadows` 0) | `sunMap` 0. The shadows of the light maps, of `groundShadows` and of the original game stay. The moon of night levels goes with it |
+| `qualityLampShadows` | `lampShadowSize` 512, `lampShadowSoft` 1 | 16 lamps, 2 explosions or shots at once, 4 with soldiers and vehicles; `lampContact` 0 | 8 lamps, no explosions, no soldiers and vehicles | none: light goes through walls, as in the original game |
+| `qualityContactShade` | `bounceDetail` 2 | `bounceDetail` 0 (the Realistic file has 0 already) | `bounceLight` 0: `ssao` draws the corners. The soft shade under vehicles and the shadow of smoke go with it | `ssao` 0 |
+| `qualityFog` | `fogDetail` 2 | `godRays` 0 | by day `volumetricFog` 0: fog in one colour, no dust in the air near you. The amount of fog of the level stays | the same on night levels: the glow of the lamps goes with it |
+| `qualityReflections` | `mirrorDetail` 2 | `streetMirror` 0 | `localMirror` 0: things mirror the sky and no rooms | `skyMirror` 0: the reflection maps of the original game |
+| `qualityWater` | as 3 | `waterMirror` 0: no banks in the water | `waterWake` 0 | `waterFoam` 0 |
+| `qualitySurfaces` | as 3 | `parallaxShadow` 0 | `closeDetail` 0 | `parallaxStrength` 0: flat walls |
+| `qualityGround` | as 3 | `wetGround` 0: no puddles | `rockRelief`, `farRelief` 0 | `groundTiling` 0: the pattern of the ground repeats |
+| `qualitySmoke` | `smokeLightFast` 0: light in each pixel of the smoke. Dear in thick smoke | `smokeLightFast` at least 2 (the Realistic file has 2 already) | `wheelDust`, `smokeShade`, `smokeAir` 0 | `smokeEffects` 0: smoke as in the original game |
+| `qualityGlobalLight` | as 3 | `bounceDirections` 0 | `bounceFine` 0 | `globalLight` 0 |
 
-The levels never touch: the light of sun, sky and lamps, the light worked out beforehand (`globalLight`), the eye, gloss and metal, the radial fog, how well smoke hides, the grass, and FSR.
+`qualityGlobalLight` changes the light itself, not only how exactly it is drawn. 2 to 0 need less memory on the card. A change reads other light files, so the game stops for a moment.
+
+What `quality` gives each subject:
+
+| `quality` | Shadows | LampShadows | ContactShade | Fog | Reflections | Water | Surfaces | Ground | Smoke | GlobalLight |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 low | 0 | 0 | 1 | 0 | 1 | 2 | 0 | 3 | 1 | 3 |
+| 2 medium | 2 | 2 | 3 | 1 | 3 | 3 | 2 | 3 | 2 | 3 |
+| 3 high, 4 finer | 3, 4 | 3, 4 | 3, 4 | 3, 4 | 3, 4 | 3, 4 | 3, 4 | 3, 4 | 3, 4 | 3, 4 |
+
+No level changes how much fog there is, how well smoke hides or how much grass stands: nobody sees more than others because of it.
+
+Other choices that games have in their menu, each with a switch of its own here:
+
+| In other games | Here |
+| --- | --- |
+| anti-aliasing | `temporalAA`; or FSR: `amdFsr`, `thirdPartyFsr` |
+| upscaling | `fsrMode` 0 to 3 |
+| sharpness | `sharpness`; with FSR `fsrSharpness` |
+| colour tone, contrast | `colourTone`, `realLightContrast` |
+| eye adaptation | `exposure`, `localExposure` |
+| bloom, glare of the sun | `bloom` (Faithful), `glare` with `glareStrength` (Realistic) |
+| depth of field | `dof`; weapon in front of the eye while you aim: `sightBlur` |
+| heat and shock waves | `heatHaze` with `heatHazeStrength`, `shockwave` with `shockwaveStrength` |
+| cloud shadows, clouds | `cloudShade`, `skyDetail` |
+| wind in plants | `wind` |
+| memory for light maps | `lightMapDetail` 0 to 2 (counts from the next map) |
+| night vision | `nightVision` 0 original, 1 green, 2 white |
+
 Why these switches: on a GTX 1060 at 1080p (2026-12-25) `sunMap` with `thingShadows` took 10.9 ms of a frame of 27 to 30 ms, `volumetricFog` with `godRays` 6.2, `bounceLight` 5.6, `lampShadow` 3.7, `lampContact` 3.0 and `localMirror` 2.6 to 3.9. Some have become cheaper since. Measured on the same card on Wake Island (build 48465499, time of the graphics card, median of a run of 150 s): high 22.7 ms, medium 19.2, low 10.1. Off on top of medium: `volumetricFog` 2.3 ms less, the three mirrors 2.4, `bounceLight` 1.7, `sunMap` 1.2, `softShadows` no difference; one run each, and two equal runs differ by 1.1 ms. After these numbers medium got `volumetricFog` 0 too. Measured again (1513b2b8, 2027-01-01): high 21.1 ms, medium 17.1, low 9.7, and 46, 57 and 97 frames per second.
 
-Order in the settings file: the line stands last. A single line below it counts on top of the level. The game reads the file again after each map, so a level typed in the console lasts until the next map; write it into the file to keep it.
+Those numbers are for `quality` 1 to 3. The single subjects and level 4 are not measured.
+
+Order in the settings file: these lines stand last, in any order among themselves. A single switch below them counts on top of the level. The game reads the file again after each map, so a level typed in the console lasts until the next map; write it into the file to keep it.
 With the sm6 zip and `steadyShaders 1` the full gain comes about a minute after a change, because the graphics card first gets new shader states in the background.
 
 ### Shader model 6
@@ -266,6 +300,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `clearAir` | 0 | 0 | - |
 | `closeDetail` | 0 | 1 | 1 |
 | `cloudShade` | 0 | 1 | 1 |
+| `colourTone` | 1 | 1 | 1 |
 | `crownShade` | 1 | 1 | - |
 | `depthLift` | 0 | 1 | 1 |
 | `dof` | 0 | 0 | - |
@@ -330,6 +365,7 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `backgroundLight` | 1 | 0 | - |
 | `nightVision` | 0 | 1 | 0 |
 | `objectLight` | 0 | 1 | - |
+| `sharpness` | 0 | 0 | 0 |
 | `tracedLamps` | 0 | 0 | - |
 | `ownBodyShadow` | 0 | 0 | 0 |
 | `ownHandShadow` | 0 | 0 | 0 |
@@ -338,6 +374,16 @@ The names go after `openbf2.gfx.enhanced.`. Default = the value without a settin
 | `parallaxStrength` | 1 | 1 | 1 |
 | `postPolish` | 0 | 1 | 1 |
 | `quality` | 3 | 3 | 3 |
+| `qualityContactShade` | -1 | -1 | -1 |
+| `qualityFog` | -1 | -1 | -1 |
+| `qualityGlobalLight` | -1 | -1 | -1 |
+| `qualityGround` | -1 | -1 | -1 |
+| `qualityLampShadows` | -1 | -1 | -1 |
+| `qualityReflections` | -1 | -1 | -1 |
+| `qualityShadows` | -1 | -1 | -1 |
+| `qualitySmoke` | -1 | -1 | -1 |
+| `qualitySurfaces` | -1 | -1 | -1 |
+| `qualityWater` | -1 | -1 | -1 |
 | `radialFog` | 1 | 1 | 1 |
 | `radialFogStrength` | 1 | 1 | 1 |
 | `realFlash` | 0 | 1 | 1 |
