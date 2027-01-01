@@ -194,6 +194,7 @@ set SOURCES=^
  "%BF2%\RendDX9\EnhancedDepthEffects.cpp" ^
  "%BF2%\RendDX9\SmokeLayers.cpp" ^
  "%BF2%\RendDX9\EnhancedTiming.cpp" ^
+ "%BF2%\RendDX9\SmokeCorners.cpp" ^
  "%BF2%\RendDX9\RendDX9Init.cpp" ^
  "%BF2%\RendDX9\BufferManager.cpp" ^
  "%BF2%\RendDX9\QueryManager.cpp" ^

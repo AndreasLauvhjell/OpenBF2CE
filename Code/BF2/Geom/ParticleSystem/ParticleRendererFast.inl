@@ -141,6 +141,8 @@ struct PsmTextureGroup
     unsigned int squares[PsmGridDown];
 };
 
+#include "ParticleRendererCorners.inl"                  // openbf2.gfx.smokeCorners
+
 // Sorts the particles begin..end (in the order from far to near) into draws. `next` links the particles of one draw.
 static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest, unsigned int count, std::vector<PsmTextureGroup>& groups, std::vector<int>& next)
 {
@@ -181,8 +183,8 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
 }
 
 // Draws the sorted sprites of the prepared view, from far to near, with the technique that is set at the first draw (`technique`, 0 = the usual one). `layers`: the slice of each picture goes to the
-// vertex shader (OpenBF2_SmokeLayers.hlsli).
-static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, const std::string* technique, bool layers)
+// vertex shader (OpenBF2_SmokeLayers.hlsli). `cut`: without the empty corners of the pictures.
+static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, const std::string* technique, bool layers, bool cut = false)
 {
     static std::vector<PsmTextureGroup> groups;         // used again: no memory for each frame
     static std::vector<int> next;
@@ -204,17 +206,29 @@ static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, co
             dx9rend::effectBegin(effect);
             dx9rend::effectBeginPass(effect, 0);
         }
-        unsigned char* output = psmLockParticleVertices(renderer, (end - done) * 6, !begun);
+        const unsigned int vertices = cut ? psmCutPictures(renderer, farthest - done, end - done) : (end - done) * 6;
+        unsigned char* output = psmLockParticleVertices(renderer, vertices, !begun);
         begun = true;
         if (!output) { psmParticleDrawDebug(668, "Failed to lock"); return false; }
-        for (const PsmTextureGroup& group : groups)
-            for (int i = group.first; i >= 0; i = next[i], output += 6 * 64)
+        for (PsmTextureGroup& group : groups)
+        {
+            unsigned char* const start = output;
+            for (int i = group.first; i >= 0; i = next[i])
             {
                 if (next[i] >= 0) psmParticleSoon(farthest[-static_cast<int>(done) - next[i]]);
                 const unsigned int nearer = count - 1u - done - static_cast<unsigned int>(i);      // so many pictures are nearer
                 const float slice = layers ? 16.0f * static_cast<float>(nearer * PsmSlices / count) : 0.0f;
-                psmWriteParticleVerticesFast(renderer, farthest[-static_cast<int>(done) - i], output, slice);
+                unsigned char* const particle = farthest[-static_cast<int>(done) - i];
+                if (cut)
+                    output += psmWriteCutPicture(renderer, particle, g_psmCuts[i], output, slice);
+                else
+                {
+                    psmWriteParticleVerticesFast(renderer, particle, output, slice);
+                    output += 6 * 64;
+                }
             }
+            group.count = static_cast<unsigned int>(output - start) / 64;       // from here on: vertices
+        }
         dx9rend::vertexBufferUnlock(buffer);
         for (const PsmTextureGroup& group : groups)
         {
@@ -224,7 +238,7 @@ static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, co
                 psmSortedParticleTexture(renderer, texture);
             }
             psmCountParticleDraw(0);
-            psmSubmitParticleVertices(renderer, group.count * 6);
+            psmSubmitParticleVertices(renderer, group.count);
         }
         done = end;
     }
@@ -263,7 +277,7 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
     const bool additive = psmDrawField<unsigned short>(psmSpriteField<unsigned char**>(renderer, 0x18)[startIndex], 0x90) != 0;
     const bool layers = !additive && psmMeasureLayers(renderer, count);
     psmParticleBlend(additive);
-    if (!psmDrawSortedBatches(renderer, count, 0, layers))
+    if (!psmDrawSortedBatches(renderer, count, 0, layers, !additive && psmMayCut()))
         return false;
     if (layers)
         dx9rend::smokeLayersEnd(g_psmLayers);

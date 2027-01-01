@@ -255,6 +255,15 @@ static void psmConstructLayers(unsigned char* renderer)
     g_psmLayers.map = dx9rend::effectGetShaderParameterTyped(effect, std::string("OBF2SmokeLayersMap"));
 }
 
+// [CHOSEN, not recovered] openbf2.gfx.smokeCorners: a marker of Particles.fx that nothing sets, `float OBF2SmokeCorners : OBF2SmokeCorners`. The shaders of OpenBF2 for 2020 and later, which are those
+// with OBF2SmokeLayers, light a picture as a ball. They have the marker when they know each place inside the square and not only its corners. Other shaders, such as the original ones, need nothing.
+static dx9rend::ShaderParameter* g_psmSmokeCorners = 0;
+
+static void psmConstructCorners(unsigned char* renderer)
+{
+    g_psmSmokeCorners = dx9rend::effectGetShaderParameterTyped(psmSpriteField<dx9rend::Effect*>(renderer, 0x1DD0), std::string("OBF2SmokeCorners"));
+}
+
 // PE 0x101750E0
 static void psmConstructMeshParticleRenderer(unsigned char* renderer)
 {

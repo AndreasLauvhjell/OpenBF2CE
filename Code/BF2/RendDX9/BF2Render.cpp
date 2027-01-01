@@ -98,6 +98,7 @@
 #include "ResourceTracker.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "PostProductionFrameWork.h"
+#include "SmokeCorners.h"
 #include "PipScope.h"                       // [CHOSEN, not recovered] OpenBF2 PiP scope prototype
 #include "../GeomMisc/FSQuadDrawer.h"        // the top-down capture's copy and the overlay draw
 // RW-266: the host classes the frame loop dispatches into, typed - see hostCalls below.
@@ -1629,6 +1630,7 @@ void RD9_THUNK renderer_onDeviceLost(void* listener RD9_THUNK_EDX)
     dx9rend::textureReleaseRef(renderer->m_overlayTexture);              // +0x8D8
     dx9rend::enhancedSceneDepthRelease();                                    // dx12-enhanced
     dx9rend::smokeLayersRelease();
+    dx9rend::smokeCornersRelease();
     geom::enhancedSunMapRelease();
     geom::enhancedLampShadowRelease();
     geom::enhancedSkyPictureRelease();
@@ -3109,6 +3111,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
         geom::enhancedSunMapBeginFrame();                  // dx12-enhanced: openbf2.gfx.enhanced.thingShadows
         enhancedSceneDepthBeginFrame();                    // dx12-enhanced: a readable depth buffer while an effect needs one
         smokeLayersBeginFrame();                           // openbf2.gfx.smokeLayers
+        smokeCornersBeginFrame();                          // openbf2.gfx.smokeCorners
         stageMark("00 beginScene");   // [TEMP] BF2_STAGETIMES
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
