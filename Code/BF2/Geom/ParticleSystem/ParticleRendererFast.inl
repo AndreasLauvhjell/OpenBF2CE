@@ -277,6 +277,9 @@ static unsigned int psmWriteLightMap(unsigned char* renderer, unsigned int count
     if (!particles::lightMap().load(std::memory_order_relaxed) || reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_shaderQuality != 3 || !g_psmLayers.numbers || !g_psmLayers.map
         || !dx9rend::effectHasTechnique(effect, write))
         return 0;
+    // Its light is that of smokeLightFast 2. The light pictures of sixWaySmoke change it from pixel to pixel.
+    if (::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::smokeLightFast) < 2 || ::bf2gfx11::enhanced::smokeNow(&::bf2gfx11::enhanced::Switches::sixWaySmoke))
+        return 0;
     const unsigned int square = dx9rend::smokeLightMapSquare(count);
     if (!square)
         return 0;

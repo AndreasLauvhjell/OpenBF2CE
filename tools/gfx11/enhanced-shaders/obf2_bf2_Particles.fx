@@ -24,6 +24,7 @@ int OBF2_Active_bf2_Particles = OBF2_TIER;   // proof marker, read by the render
 #if OBF2_TIER >= 2020 && OBF2_SM5
 #include "shaders/OpenBF2_SoftSmoke.hlsli"
 #include "shaders/OpenBF2_SmokeLayers.hlsli"
+#include "shaders/OpenBF2_SmokeLightMap.hlsli"
 	#define OBF2_SOFT(input) OBF2_SoftSmoke(input.OBF2Clip, input.OBF2WPos.w)
 // Smoke and dust as balls in the sunlight. OBF2Ball = place on the picture (-1..1, view space, so the turning of the texture does not turn the light), sun in view space in OBF2ToSun.
 // Ball normal n = (x, y, -sqrt(1 - x*x - y*y)); the average of n over the disc is (0, 0, -2/3), so dot(n, sun) minus dot(average, sun) is zero on average.
@@ -469,6 +470,54 @@ vec4 psParticleHighFast(VS_PARTICLE_OUTPUT input, OBF2_LAMPS_PASSED(in), OBF2_WO
 	obf2FastRim = obf2RoomRim;
 	return obf2ParticleHigh(input, float4x3(obf2Middle, obf2Right, obf2Up, obf2Rim), true, true);
 }
+
+#if OBF2_TIER >= 2020
+// Switch openbf2.gfx.smokeLightMap (OpenBF2_SmokeLightMap.hlsli), first draw: the light of psParticleHighFast, once for each picture of smoke
+VS_PARTICLE_OUTPUT vsSmokeLightWrite(appdata input, uniform mat4x4 myWV, uniform mat4x4 myWP, uniform TemplateParameters templ[10], OBF2_LAMPS_PASSED(out), OBF2_WORLD_PASSED(out))
+{
+	VS_PARTICLE_OUTPUT Out = vsParticleFast(input, myWV, myWP, templ, obf2Middle, obf2Right, obf2Up, obf2Rim, obf2SunX, obf2SunY, obf2RoomMiddle, obf2RoomRight, obf2RoomUp, obf2RoomRim);
+	Out.HPos = OBF2_SmokeLightPlace(Out.OBF2Ball, Out.texCoords2.z);
+	return Out;
+}
+float4 psSmokeLightWrite(VS_PARTICLE_OUTPUT input, OBF2_LAMPS_PASSED(in), OBF2_WORLD_PASSED(in)) : COLOR
+{
+	float4 clip = OBF2_SmokeLightEdge(input.OBF2Clip, input.OBF2Ball);
+	float2 ball = OBF2_SmokeLightEdge(float4(input.OBF2Ball, 0, 0), input.OBF2Ball).xy;
+	input.OBF2Ball = ball;
+	float lut = tex2Dlod(lutSampler, float4(input.texCoords2.xy, 0, 0)).a;
+	[branch] if (OBF2_SMOKELIGHT_ON)
+	{
+		OBF2_SmokeBallFast(ball, clip, input.OBF2ToSun.xyz, input.OBF2ToSun.w, obf2SunX, obf2SunY, obf2RoomRim.w);
+		obf2SmokeAround = float4(OBF2_SmokeLamps(ball, obf2RoomMiddle.rgb, obf2RoomRight, obf2RoomUp, obf2RoomRim.rgb), obf2RoomMiddle.w);
+	}
+	float3 light = calcParticleLighting(lut, input.animBFactorAndLMapIntOffset.b, input.lightFactorAndAlphaBlend.a) * OBF2_SUNNY(input, lut);
+	light += OBF2_SmokeLamps(ball, obf2Middle, obf2Right, obf2Up, obf2Rim) * input.lightFactorAndAlphaBlend.a;
+	return float4(2.0 * input.color.rgb * light, 1.0);
+}
+
+// ... second draw
+VS_PARTICLE_OUTPUT vsSmokeLightUse(appdata input, uniform mat4x4 myWV, uniform mat4x4 myWP, uniform TemplateParameters templ[10], out float2 obf2LightAt : TEXCOORD11)
+{
+	VS_PARTICLE_OUTPUT Out = vsParticle(input, myWV, myWP, templ);
+	obf2LightAt = OBF2_SmokeLightAt(Out.OBF2Ball, Out.texCoords2.z);
+	return Out;
+}
+float4 psSmokeLightUse(VS_PARTICLE_OUTPUT input, float2 obf2LightAt : TEXCOORD11) : COLOR
+{
+	float4 color = lerp(tex2D(diffuseSampler, input.texCoords0), tex2D(diffuseSampler2, input.texCoords1), input.animBFactorAndLMapIntOffset.a);
+	[branch] if (color.a * input.lightFactorAndAlphaBlend.b <= min(OBF2AirPattern.z, 0.0)) color.rgb = 0;      // the constant as in obf2ParticleHigh: it marks all smoke shaders
+	else
+	{
+		color.rgb *= OBF2_SmokeLightRead(obf2LightAt);
+		OBF2_FIRE(input)
+	}
+	color.a *= input.lightFactorAndAlphaBlend.b;
+	OBF2_CloudShape(color, input.OBF2Ball, input.OBF2ToSun.xy, input.OBF2Cloud.xy, input.OBF2Cloud.z, input.OBF2Cloud.w, input.OBF2WPos.w);
+	color.a *= OBF2_SOFT(input);
+	color.rgb = OBF2_LateFog(color.rgb, input.OBF2Fog, input.OBF2Air.x);
+	return color;
+}
+#endif
 #endif
 #endif
 
@@ -623,6 +672,44 @@ technique ParticleHighFast
 #endif
 
 #if OBF2_TIER >= 2020 && OBF2_SM5
+#if OBF2_REALISM
+// Switch openbf2.gfx.smokeLightMap (ParticleRendererFast.inl draws both in place of ParticleHighFast)
+technique SmokeLightWrite
+{
+	pass p0
+	{
+		CullMode = NONE;
+		ZEnable = FALSE;
+		ZWriteEnable = FALSE;
+		StencilEnable = FALSE;
+		AlphaTestEnable = FALSE;
+		AlphaBlendEnable = FALSE;
+		FogEnable = FALSE;
+		VertexShader = compile vs_1_1 vsSmokeLightWrite(viewMat, projMat, tParameters);
+		PixelShader = compile LOWPSMODEL psSmokeLightWrite();
+	}
+}
+technique SmokeLightUse
+{
+	pass p0
+	{
+		CullMode = NONE;
+		ZEnable = TRUE;
+		ZFunc = LESSEQUAL;
+		ZWriteEnable = FALSE;
+		StencilEnable = FALSE;
+		StencilFunc = ALWAYS;
+		StencilPass = ZERO;
+		AlphaTestEnable = TRUE;
+		AlphaRef = <alphaPixelTestRef>;
+		AlphaBlendEnable = TRUE;
+
+		VertexShader = compile vs_1_1 vsSmokeLightUse(viewMat, projMat, tParameters);
+		PixelShader = compile LOWPSMODEL psSmokeLightUse();
+	}
+}
+#endif
+
 // Switch openbf2.gfx.smokeLayers (ParticleRendererFast.inl draws both before ParticleHigh)
 technique SmokeLayersMeasure
 {
