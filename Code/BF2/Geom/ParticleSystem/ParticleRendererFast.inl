@@ -183,8 +183,8 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
 }
 
 // Draws the sorted sprites of the prepared view, from far to near, with the technique that is set at the first draw (`technique`, 0 = the usual one). `layers`: the slice of each picture goes to the
-// vertex shader (OpenBF2_SmokeLayers.hlsli). `cut`: without the empty corners of the pictures.
-static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, const std::string* technique, bool layers, bool cut = false)
+// vertex shader (OpenBF2_SmokeLayers.hlsli). `cut`: without the empty corners of the pictures. `numbered`: the vertex shader gets the number of each picture from the farthest on (OpenBF2_SmokeLightMap.hlsli).
+static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, const std::string* technique, bool layers, bool cut = false, bool numbered = false)
 {
     static std::vector<PsmTextureGroup> groups;         // used again: no memory for each frame
     static std::vector<int> next;
@@ -217,7 +217,7 @@ static bool psmDrawSortedBatches(unsigned char* renderer, unsigned int count, co
             {
                 if (next[i] >= 0) psmParticleSoon(farthest[-static_cast<int>(done) - next[i]]);
                 const unsigned int nearer = count - 1u - done - static_cast<unsigned int>(i);      // so many pictures are nearer
-                const float slice = layers ? 16.0f * static_cast<float>(nearer * PsmSlices / count) : 0.0f;
+                const float slice = numbered ? 16.0f * static_cast<float>(done + static_cast<unsigned int>(i)) : layers ? 16.0f * static_cast<float>(nearer * PsmSlices / count) : 0.0f;
                 unsigned char* const particle = farthest[-static_cast<int>(done) - i];
                 if (cut)
                     output += psmWriteCutPicture(renderer, particle, g_psmCuts[i], output, slice);
@@ -268,6 +268,67 @@ static bool psmMeasureLayers(unsigned char* renderer, unsigned int count)
     return true;
 }
 
+// openbf2.gfx.smokeLightMap, before the usual draw: the light of each picture into its own square. Returns the texels of a square, 0 = the usual draw works out the light itself.
+static unsigned int psmWriteLightMap(unsigned char* renderer, unsigned int count)
+{
+    static const std::string write("SmokeLightWrite");
+    void* const effect = psmSpriteField<void*>(renderer, 0x1DD0);
+    void* const buffer = psmSpriteField<void*>(renderer, 0x1DCC);
+    if (!particles::lightMap().load(std::memory_order_relaxed) || reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_shaderQuality != 3 || !g_psmLayers.numbers || !g_psmLayers.map
+        || !dx9rend::effectHasTechnique(effect, write))
+        return 0;
+    const unsigned int square = dx9rend::smokeLightMapSquare(count);
+    if (!square)
+        return 0;
+    unsigned char** const farthest = psmSpriteField<unsigned char**>(renderer, 0x18) + psmSpriteField<int>(renderer, 4);
+    dx9rend::smokeLightMapWrite(g_psmLayers, square);
+    bool whole = true;
+    for (unsigned int done = 0; done < count && whole;)
+    {
+        const unsigned int end = psmBatchSortedParticles(renderer, done, count);
+        if (!done)
+        {
+            dx9rend::effectSetTechniqueByName(effect, write);
+            dx9rend::effectBegin(effect);
+            dx9rend::effectBeginPass(effect, 0);
+        }
+        const unsigned int vertices = (end - done) * 6;
+        unsigned char* output = psmLockParticleVertices(renderer, vertices, !done);
+        whole = output != 0;
+        if (!whole)
+            break;
+        for (unsigned int i = done; i < end; ++i, output += 6 * 64)
+        {
+            if (i + 4 < end) psmParticleSoon(farthest[-static_cast<int>(i) - 4]);
+            psmWriteParticleVerticesFast(renderer, farthest[-static_cast<int>(i)], output, 16.0f * static_cast<float>(i));
+        }
+        dx9rend::vertexBufferUnlock(buffer);
+        psmSubmitParticleVertices(renderer, vertices);
+        done = end;
+    }
+    dx9rend::effectEnd(effect);
+    dx9rend::smokeLightMapUse(g_psmLayers, square);
+    if (whole)
+        return square;
+    dx9rend::smokeLayersEnd(g_psmLayers);
+    return 0;
+}
+
+// One line in the log each time a switch for smoke begins or ends to have an effect, or a reason why it has none. Otherwise shaders that do not know the switch look like a switch without a gain.
+static void psmTellSmoke(bool additive, bool lit)
+{
+    static int toldCorners = 0, toldLight = 0;          // 0 = off, 1 = works, 2 = the shaders do not know it
+    if (additive)
+        return;
+    const int cornersNow = !particles::corners().load(std::memory_order_relaxed) ? 0 : psmMayCut() ? 1 : 2, lightNow = !particles::lightMap().load(std::memory_order_relaxed) ? 0 : lit ? 1 : 2;
+    if (cornersNow != toldCorners)
+        ::renddx9abi::logf("[smoke] smokeCorners: %s", cornersNow == 1 ? "works" : cornersNow ? "on, but the shaders of this level do not know it" : "off");
+    if (lightNow != toldLight)
+        ::renddx9abi::logf("[smoke] smokeLightMap: %s", lightNow == 1 ? "works" : lightNow ? "on, but not used: it needs the realistic shaders of 2026, high effects quality and smokeLightFast 2, without sixWaySmoke" : "off");
+    toldCorners = cornersNow;
+    toldLight = lightNow;
+}
+
 // All sorted sprites of the prepared view. Only while the blend mode cannot change between them (m_forceSortedParticleType off).
 static bool psmDrawSortedParticlesFast(unsigned char* renderer)
 {
@@ -275,11 +336,14 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
     const int startIndex = psmSpriteField<int>(renderer, 4);
     const unsigned int count = remaining;
     const bool additive = psmDrawField<unsigned short>(psmSpriteField<unsigned char**>(renderer, 0x18)[startIndex], 0x90) != 0;
-    const bool layers = !additive && psmMeasureLayers(renderer, count);
+    static const std::string useLight("SmokeLightUse");
+    const bool lit = !additive && psmWriteLightMap(renderer, count) != 0;
+    const bool layers = !additive && !lit && psmMeasureLayers(renderer, count);
+    psmTellSmoke(additive, lit);
     psmParticleBlend(additive);
-    if (!psmDrawSortedBatches(renderer, count, 0, layers, !additive && psmMayCut()))
+    if (!psmDrawSortedBatches(renderer, count, lit ? &useLight : 0, layers, !additive && psmMayCut(), lit))
         return false;
-    if (layers)
+    if (layers || lit)
         dx9rend::smokeLayersEnd(g_psmLayers);
     psmSpriteField<unsigned int>(renderer, 0x1C2C) += count;
     remaining = 0;

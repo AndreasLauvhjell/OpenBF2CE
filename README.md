@@ -65,6 +65,7 @@ So with six cores or fewer and the original shaders, Direct3D 9 can still be the
 | Textures by number and many draws in one command, for shader model 6 ([how it works](docs/bf2ce/dx11-dx12-renderer.md#textures-by-number-and-joined-draws-bindless)) | `openbf2.gfx.bindless 1` or `2`, DX12, before the map loads | not built yet, test bench only. Needs a shader set for model 6, which is not in this branch |
 | No light for smoke behind smoke | `openbf2.gfx.smokeLayers 1` | run on Mashtuur City with the shaders of 2026: 7 to 8 % less work for the card when smoke fills the picture, but up to 17 % more with a burning wreck. Leave it off for normal play |
 | No work for the empty corners of smoke, same picture | `openbf2.gfx.smokeCorners 1` | not built yet, test bench only. All renderers |
+| Light of smoke once for each picture and not for each pixel, same picture | `openbf2.gfx.smokeLightMap 1` | not built yet, test bench only. DX11, DX12, realistic shaders of 2026 |
 | Room for more smoke, and faster smoke | `openbf2.gfx.particleRoom`, `openbf2.gfx.particleFast` | built, not run |
 | Heavy models of mods get lighter with the distance | `openbf2.gfx.autoLod 0.5` | built, not run |
 | No flicker between two levels of detail | `openbf2.gfx.lodSteady 1` | built, not run |

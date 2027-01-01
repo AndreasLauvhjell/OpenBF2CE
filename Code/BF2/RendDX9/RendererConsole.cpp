@@ -1348,6 +1348,8 @@ int getSmokeLayers() { return ::dice::hfe::geom::particles::layers().load(); }
 void setSmokeLayers(int v) { ::dice::hfe::geom::particles::layers().store(v > 0 ? 1 : 0); }
 int getSmokeCorners() { return ::dice::hfe::geom::particles::corners().load(); }
 void setSmokeCorners(int v) { ::dice::hfe::geom::particles::corners().store(v > 0 ? 1 : 0); }
+int getSmokeLightMap() { return ::dice::hfe::geom::particles::lightMap().load(); }
+void setSmokeLightMap(int v) { ::dice::hfe::geom::particles::lightMap().store(v > 0 ? 1 : 0); }
 int getHideCovered() { return ::dice::hfe::geom::hidden::setting().load(); }
 void setHideCovered(int v) { ::dice::hfe::geom::hidden::setting().store(v > 0 ? 1 : 0); }
 bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
@@ -1420,6 +1422,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.particleFast", int, true, getParticleFast(), 
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.smokeLayers", int, true, getSmokeLayers(), setSmokeLayers, kRendererConsoleTag)
 // The empty corners of smoke, dust and fire are not drawn: the same picture with less work of the card (RendDX9/SmokeCorners.h). All renderers. 0 = off, 1 = on. Live.
 BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.smokeCorners", int, true, getSmokeCorners(), setSmokeCorners, kRendererConsoleTag)
+// The light of each picture of smoke is worked out once, in a small texture, and not again for each pixel (RendDX9/SmokeLayers.h). DX11 and DX12, realistic shaders of 2026. 0 = off, 1 = on. Live.
+BF2_CONSOLE_PROPERTY_FN_NAMED("gfx.smokeLightMap", int, true, getSmokeLightMap(), setSmokeLightMap, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

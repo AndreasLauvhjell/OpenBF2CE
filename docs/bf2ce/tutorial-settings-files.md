@@ -35,6 +35,7 @@ shown is the default.
 | `openbf2.gfx.hdrWhite <nits>`, `hdrBrightest <nits>` | 0 | With `hdr 1`: the brightness of white and of the brightest light. 0 = what Windows and the screen say. |
 | `openbf2.gfx.smokeLayers 0\|1` | 0 | No light for smoke that is hidden behind smoke (DX11, DX12, shaders of 2020 and later). |
 | `openbf2.gfx.smokeCorners 0\|1` | 0 | The same smoke with less work for the card: the empty corners are not drawn. Set it before the map loads. |
+| `openbf2.gfx.smokeLightMap 0\|1` | 0 | The same smoke with much less work for the card: its light is worked out once for each picture (DX11, DX12, realistic shaders of 2026). |
 | `openbf2.gfx.particleFast 0\|1` | 0 | The same smoke with less work for the processor. |
 | `openbf2.gfx.particleRoom 1-16` | 1 | Room for so many times more smoke in a level. Set it before the map loads. All players of a server should have the same value. |
 | `openbf2.gfx.lodSteady 0\|1` | 0 | No flicker of a thing that stands exactly at a limit between two models. |
