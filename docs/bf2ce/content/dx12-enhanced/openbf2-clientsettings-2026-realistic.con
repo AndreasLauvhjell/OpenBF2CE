@@ -240,6 +240,10 @@ rem Cheaper light on smoke, worked out at a few places of each picture and not i
 openbf2.gfx.enhanced.smokeLightFast 2
 rem Lumps of smoke get light and shade from the real direction of the light, if the mod has light pictures for the smoke. 2026 Realistic only. 0 or 1. Default 0.
 openbf2.gfx.enhanced.sixWaySmoke 0
+rem Only for speed: the light of each picture of smoke is worked out once in a small square, not in each pixel. The smoke looks the same. 0 = off. Default 0. Needs smokeLightFast 2 and sixWaySmoke 0.
+openbf2.gfx.smokeLightMap 1
+rem Only for speed: the empty corners of smoke pictures are not drawn. The smoke looks the same. 0 = off. Default 0. Works from the next map when you change it.
+openbf2.gfx.smokeCorners 1
 rem A thin line of smoke from the barrel of an overheated weapon. The original game has none. 0 to 1. Default 0.
 openbf2.gfx.enhanced.barrelSmoke 1
 rem Real glass in red dot sights: weak tint, weak mirror picture, a soft glow round the dot. 0 to 1. Default 0. Not seen in the game yet.
