@@ -7,6 +7,7 @@ Needs g++-mingw-w64-x86-64. Reads the working tree, writes only in a temporary f
 3. BF2.exe: CMake takes every .cpp under Code/BF2 into the game too. The units changed since --base are compiled again without BF2_IMAGE_RENDDX9.
    A name that they newly need must have a home in the game. A file that is only for RendDX9.dll needs #ifdef BF2_IMAGE_RENDDX9 round its text.
 4. New .cpp files that no list of the RendDX9.dll build names.
+5. New lines with std::min( or std::max( outside Platform/Gfx11: windows.h has macros with these names, and MSVC stops with C2589. MinGW does not see it. Write (std::min)(a, b).
 Units that MinGW cannot read (they use what only MSVC has) are counted and named only if they changed since --base."""
 import argparse, concurrent.futures as cf, os, re, shutil, subprocess, sys, tempfile
 
@@ -132,6 +133,12 @@ def main():
         print('BF2.exe: %d changed units' % len(game))
     for unit in new:
         if unit not in units and unit.startswith(('Geom/', 'RendDX9/', 'Platform/Gfx11/')): report('%s is new and not in Code/Build/renddx9.cmd' % unit)
+    at = None
+    for line in git('diff', '-U0', '--diff-filter=AM', a.base, '--', 'Code/BF2').splitlines():
+        if line.startswith('+++ '):
+            at = line[6:] if re.search(r'\.(cpp|h|inl)$', line) and not line.startswith(('+++ b/Code/BF2/Platform/Gfx11/', '+++ b/Code/BF2/External/')) else None
+            if at and re.search(r'define NOMINMAX|undef (min|max)\b', open(at, errors='replace').read()): at = None
+        elif at and line.startswith('+') and re.search(r'\bstd::(min|max)\(|>::(min|max)\(', line.split('//')[0]): report('%s: a macro of Windows breaks this line, write (std::min)(a, b): %s' % (at, line[1:].strip()[:120]))
     print('%d faults' % bad); return 1 if bad else 0
 
 if __name__ == '__main__': sys.exit(main())
