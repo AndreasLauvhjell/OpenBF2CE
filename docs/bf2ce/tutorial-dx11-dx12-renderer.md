@@ -61,9 +61,9 @@ Type these in the console, or write them in `mods/<your mod>/settings/openbf2-cl
 | Less delay from the mouse to the picture when the graphics card is the slow part | `openbf2.gfx.lowLatency 1` | at any time |
 | More FPS in thick smoke, on a card with variable rate shading tier 2 (RX 6000, RTX 20, GTX 16, Arc, and newer) | `openbf2.gfx.coarseSmoke 2` | at any time |
 | The same for the whole picture, or for water | `openbf2.gfx.coarseShading 1`, `openbf2.gfx.coarseWater 1` | at any time |
-| No work for the light of smoke that is hidden behind smoke (shaders of 2020 and later) | `openbf2.gfx.smokeLayers 1` | at any time |
-| Less work for the card in smoke, same picture (not tried in the game yet) | `openbf2.gfx.smokeCorners 1` | before the map loads |
-| Much less work for the card in smoke, same picture (realistic shaders of 2026, not tried in the game yet) | `openbf2.gfx.smokeLightMap 1` | at any time |
+| Less work for the card when smoke fills the whole picture (shaders of 2020 and later). With a small or burning cloud it costs more than it saves, so measure your own scene | `openbf2.gfx.smokeLayers 1` | at any time |
+| A little less work for the card in smoke, same picture | `openbf2.gfx.smokeCorners 1` | before the map loads |
+| Much less work for the card in smoke, same picture (realistic shaders of 2026) | `openbf2.gfx.smokeLightMap 1` | at any time |
 | Less work for the processor in smoke, same picture | `openbf2.gfx.particleFast 1` | at any time |
 | No flicker of a house or vehicle that stands exactly at a limit between two models | `openbf2.gfx.lodSteady 1` | at any time |
 | A scope where only the lens zooms (first the F2000; [how to add weapons](../tutorial-pip-scope.md)) | `openbf2.renderer.pipScope 1` | at any time |
