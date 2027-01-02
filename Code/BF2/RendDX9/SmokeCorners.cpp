@@ -83,8 +83,8 @@ struct Level
     // Also outside the texture, for both ways in which a sampler can go on there.
     bool solidAt(int x, int y) const
     {
-        const int xs[2] = { std::min(std::max(x, 0), width - 1), ((x % width) + width) % width };
-        const int ys[2] = { std::min(std::max(y, 0), height - 1), ((y % height) + height) % height };
+        const int xs[2] = { (std::min)((std::max)(x, 0), width - 1), ((x % width) + width) % width };
+        const int ys[2] = { (std::min)((std::max)(y, 0), height - 1), ((y % height) + height) % height };
         if (xs[0] == xs[1] && ys[0] == ys[1]) return solid(xs[0], ys[0]);
         return solid(xs[0], ys[0]) || solid(xs[1], ys[1]) || solid(xs[0], ys[1]) || solid(xs[1], ys[0]);
     }
@@ -188,7 +188,7 @@ unsigned int measure(const Key& key, Entry& entry)
     {
         for (; level < levels; ++level)
         {
-            if (FAILED(texture->GetLevelDesc(level, &about)) || (level && std::max(about.Width * key.range[0], about.Height * key.range[1]) < kTexels[kind]))
+            if (FAILED(texture->GetLevelDesc(level, &about)) || (level && (std::max)(about.Width * key.range[0], about.Height * key.range[1]) < kTexels[kind]))
                 break;
             D3DLOCKED_RECT locked;
             if (FAILED(texture->LockRect(level, &locked, 0, D3DLOCK_READONLY)) || !locked.pBits)
