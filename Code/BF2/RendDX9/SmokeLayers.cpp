@@ -49,7 +49,17 @@ struct Kept
 };
 thread_local Kept t_kept;
 
-IDirect3DDevice9* deviceNow() { return static_cast<IDirect3DDevice9*>(renderDevice()); }
+// The device that this thread draws with. A list of particles can play on a drawing context (openbf2.mt.drawContexts) while the draw thread goes on: the target, the depth buffer and the viewport
+// of the draw thread are then those of a later part of the frame.
+IDirect3DDevice9* deviceNow()
+{
+    IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice());
+#if defined(BF2_GFX_DX11)
+    return ::bf2gfx11::contextDevice(device);
+#else
+    return device;
+#endif
+}
 
 EngineTexture* createTarget(unsigned int width, unsigned int height, D3DFORMAT format = D3DFMT_R16F)
 {

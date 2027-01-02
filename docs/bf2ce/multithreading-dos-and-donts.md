@@ -48,6 +48,8 @@ Everything else in this guide is about C++.
 - Do take the values of the main view for a second picture (scope lens, mirror) and change only those that differ. What the game thread published last can already belong to the next frame [code].
 - Do use two textures or buffers in turn for contents that are new in every frame. A drawing context can still read the one of the frame before [code].
 - Do put back every target, depth buffer and viewport that your pass changes [code].
+- Do ask `bf2gfx11::contextDevice(device)` for the device before you read or set a target, a depth buffer or a viewport yourself. `renderDevice()` is always the device of the draw thread.
+  A list that plays on a drawing context gets the values of a later part of the frame from it [fault: all smoke gone].
 - Do call `flushRenderTargetsSeam()` before you hand a list to a drawing context in a new way of your own. A target change waits until the next draw, and a context copies what the device has now [fault: all objects of the night maps black].
 - Do give a list the render target of *its own* place in the frame (`drawThreadStateKeepTargets`). "The target of the frame" is one value on the renderer, and the end of the post-production sets it back
   to the back buffer. A list that started late then drew the ground under the finished picture [fault: black ground, only now and then].
@@ -219,6 +221,7 @@ static void glow(const Glow& live)
 | Crash during a fight with explosions | a projectile was freed while it stood in a draw queue | leave the queue before you die |
 | Crash at every map change with expansion pack lights | lights waited three frames for their end, and the map had no more frames | empty the waiting list by hand |
 | Far hills flat green | a context set a value in its own copy of an effect, and the copy was thrown away | bring written values back, or send them every time |
+| All smoke gone with `openbf2.gfx.smokeLightMap 1` | the pass asked the draw thread's device for the target to go back to, but its list played on a drawing context | take the device from `contextDevice` |
 | Shader constants of zero on Kubra Dam | constant memory was used again while an old draw still pointed at it | ask for the age before every use, on every path |
 | Picture stood still for 2 s, or a crash later | a query wrote into the command list without the lock | every writer takes the lock, also the small ones |
 | Six threads slower than one | each draw took a shared lock and raised a shared counter | keep the last answer per thread |
