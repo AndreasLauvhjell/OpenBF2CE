@@ -123,21 +123,22 @@ inline int applyAll(bool night)
         { GlobalLight,   &S::bounceFine,        L,  { 0,    0,    K },    K,    0, 0, false },
         { GlobalLight,   &S::globalLight,       L,  { 0,    K,    K },    K,    0, 0, false },
     };
+    constexpr float F = float(kKeep);
     static Row<float> parts[] = {
-        { Shadows,       &S::handShade,         L,  { 0,    0,    0 },    K,    0, 0, false },
-        { LampShadows,   &S::lampContact,       L,  { 0,    0,    0 },    K,    0, 0, false },
-        { Reflections,   &S::streetMirror,      L,  { 0,    0,    0 },    K,    0, 0, false },
-        { Water,         &S::waterWake,         L,  { 0,    0,    K },    K,    0, 0, false },
-        { Water,         &S::waterFoam,         L,  { 0,    K,    K },    K,    0, 0, false },
-        { Surfaces,      &S::parallaxShadow,    L,  { 0,    0,    0 },    K,    0, 0, false },
-        { Surfaces,      &S::closeDetail,       L,  { 0,    0,    K },    K,    0, 0, false },
-        { Surfaces,      &S::parallaxStrength,  L,  { 0,    K,    K },    K,    0, 0, false },      // not `parallax`: the height maps are loaded with a level, and high must work again at once
-        { Ground,        &S::wetGround,         L,  { 0,    0,    0 },    K,    0, 0, false },
-        { Ground,        &S::rockRelief,        L,  { 0,    0,    K },    K,    0, 0, false },
-        { Ground,        &S::farRelief,         L,  { 0,    0,    K },    K,    0, 0, false },
-        { Smoke,         &S::smokeShade,        L,  { 0,    0,    K },    K,    0, 0, false },
-        { Smoke,         &S::smokeAir,          L,  { 0,    0,    K },    K,    0, 0, false },
-        { Smoke,         &S::wheelDust,         L,  { 0,    0,    K },    K,    0, 0, false },
+        { Shadows,       &S::handShade,         L,  { 0,    0,    0 },    F,    0, 0, false },
+        { LampShadows,   &S::lampContact,       L,  { 0,    0,    0 },    F,    0, 0, false },
+        { Reflections,   &S::streetMirror,      L,  { 0,    0,    0 },    F,    0, 0, false },
+        { Water,         &S::waterWake,         L,  { 0,    0,    F },    F,    0, 0, false },
+        { Water,         &S::waterFoam,         L,  { 0,    F,    F },    F,    0, 0, false },
+        { Surfaces,      &S::parallaxShadow,    L,  { 0,    0,    0 },    F,    0, 0, false },
+        { Surfaces,      &S::closeDetail,       L,  { 0,    0,    F },    F,    0, 0, false },
+        { Surfaces,      &S::parallaxStrength,  L,  { 0,    F,    F },    F,    0, 0, false },      // not `parallax`: the height maps are loaded with a level, and high must work again at once
+        { Ground,        &S::wetGround,         L,  { 0,    0,    0 },    F,    0, 0, false },
+        { Ground,        &S::rockRelief,        L,  { 0,    0,    F },    F,    0, 0, false },
+        { Ground,        &S::farRelief,         L,  { 0,    0,    F },    F,    0, 0, false },
+        { Smoke,         &S::smokeShade,        L,  { 0,    0,    F },    F,    0, 0, false },
+        { Smoke,         &S::smokeAir,          L,  { 0,    0,    F },    F,    0, 0, false },
+        { Smoke,         &S::wheelDust,         L,  { 0,    0,    F },    F,    0, 0, false },
     };
     int changed = 0;
     for (Row<int>& row : numbers) {
